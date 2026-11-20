@@ -28,7 +28,7 @@ services:
   # The kept store: Reservations, the queue and rate-limit counts. A full store refuses writes (noeviction) instead of
   # dropping keys. Nothing is saved to disk (3.11).
   store:
-    image: redis:8.8.4-alpine
+    image: redis:8.10.3-alpine
     command:
       - redis-server
       - --requirepass
@@ -52,7 +52,7 @@ services:
 
   # The cache store: copies that can be rebuilt. The least recently used key goes first when it is full.
   cache:
-    image: redis:8.8.4-alpine
+    image: redis:8.10.3-alpine
     command:
       - redis-server
       - --requirepass
