@@ -4,7 +4,7 @@
 
 FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
 
-FROM python:3.14.10-slim-trixie AS base
+FROM python:3.15.2-slim-trixie AS base
 COPY --from=uv /uv /uvx /bin/
 # Bytecode compiled once at build; copy (not hard link) because the cache is a mount; the image's own Python.
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --locked --no-install-project
 
-FROM python:3.14.10-slim-trixie AS runtime
+FROM python:3.15.2-slim-trixie AS runtime
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app
 # The base image ships pip with its own copies of urllib3 and msgpack, which the app never uses and scanners flag, and
 # its Debian packages can lag a fixed release: remove pip and take the OS security updates (standard 12, images).
@@ -48,7 +48,7 @@ CMD ["uvicorn", "src.main:app_from_environment", "--factory", "--host", "0.0.0.0
      "--no-server-header", "--no-proxy-headers", "--no-access-log", \
      "--timeout-keep-alive", "65", "--timeout-graceful-shutdown", "35"]
 
-FROM python:3.14.10-slim-trixie AS test
+FROM python:3.15.2-slim-trixie AS test
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app
 WORKDIR /app
 COPY --from=dev-deps /opt/venv /opt/venv
