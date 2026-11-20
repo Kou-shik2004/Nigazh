@@ -1,8 +1,0 @@
-# CI only: a throwaway Postgres on memory, with the durability settings off. Safe because nothing here is kept
-# (standard `stack/infra.md`, CI: GitHub Actions). Used as `COMPOSE_FILE=docker-compose.yml:docker-compose.ci.yml`.
-services:
-  postgres:
-    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
-    volumes: !override []
-    tmpfs:
-      - /var/lib/postgresql

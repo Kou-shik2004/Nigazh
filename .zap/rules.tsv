@@ -1,3 +1,0 @@
-# ZAP rules: ID, IGNORE or WARN or FAIL, a reason. A false alarm is listed here once, with its reason.
-10023	IGNORE	Debug error messages: it matches words inside the OpenAPI document, which is development only and hidden in production (checked 20 Nov 2026)
-90022	IGNORE	Application error disclosure: the same words inside the OpenAPI document; real errors answer the fixed safe message (tested)
