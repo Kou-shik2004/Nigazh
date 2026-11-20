@@ -1,0 +1,83 @@
+[project]
+name = "concert-backend"
+version = "0.1.0"
+description = "Concert booking API: FastAPI app, Celery jobs"
+requires-python = ">=3.15"
+# Minimums only; uv.lock pins the exact versions.
+dependencies = [
+    "anyio>=4.16.0",
+    "fastapi>=0.162.6",
+    "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.3",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "asgi-lifespan>=2.1.0",
+    "httpx>=0.28.1",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.5",
+    "time-machine>=3.6.0",
+]
+
+[tool.uv]
+package = false
+# Supply chain (D40, standard 12): a release must be a week old before uv picks it.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+
+[tool.ruff.lint]
+select = [
+    # Style and correctness (stack/backend-python.md).
+    "E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF",
+    # Errors checked: no blind except, no try/except/pass (standard 12, CI quality gates).
+    "BLE001", "S110",
+    # Complexity caps.
+    "C901", "PLR0912", "PLR0915",
+    # Security: the bandit rules, among them S608 (SQL from strings), S311 (random for security
+    # values, low-level 10 H5/C10) and S602-S607 (subprocess and shell, H9).
+    "S",
+    # No globals.
+    "PLW0603",
+    # No magic numbers.
+    "PLR2004",
+    # Explained suppressions: no blanket noqa, no stale noqa.
+    "PGH004", "RUF100",
+    # Banned libraries, each naming its replacement.
+    "TID251",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Low-level 10 H2: nothing here may deserialize untrusted bytes into code.
+"pickle".msg = "Unpickling runs code. Store plain data as JSON."
+"marshal".msg = "marshal is unsafe on untrusted data. Use JSON."
+"yaml.load".msg = "Use yaml.safe_load."
+"jose".msg = "python-jose is unmaintained. Use PyJWT."
+"async_asgi_testclient".msg = "Use httpx.AsyncClient with ASGITransport."
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert with `assert`, compare with literal expected values and start the app as a process.
+"tests/**" = ["S101", "PLR2004", "S603"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+explicit_package_bases = true
+exclude = ["alembic/versions"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "--strict-markers"
