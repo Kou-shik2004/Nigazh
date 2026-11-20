@@ -1,0 +1,102 @@
+"""structlog on top of stdlib logging, one setup for every process (low-level 7, Logs).
+
+Every line carries `timestamp`, `level`, `logger`, `event`, `service`, `environment` and
+`release`. The request, account and task fields arrive through `merge_contextvars` once the request
+context, auth and Celery bind them. `trace_id` and `span_id` join with telemetry (B6), when there is
+a span to read them from.
+"""
+
+import logging
+import sys
+from typing import Literal
+
+import sentry_sdk
+import structlog
+from structlog.typing import EventDict, Processor, WrappedLogger
+
+from src.core import config
+
+Service = Literal["api", "worker", "scheduler"]
+
+log = structlog.get_logger(__name__)
+
+
+def _fixed_fields(core: config.CoreSettings, service: Service) -> Processor:
+    fields = {"service": service, "environment": core.environment.value, "release": core.release}
+
+    def add(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDict:
+        event.update(fields)
+        return event
+
+    return add
+
+
+def configure_logging(core: config.CoreSettings, service: Service) -> None:
+    shared: list[Processor] = [
+        structlog.contextvars.merge_contextvars,
+        _fixed_fields(core, service),
+        structlog.stdlib.add_log_level,
+        structlog.stdlib.add_logger_name,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+    ]
+    # JSON keeps a traceback as structured frames; the console renderer prints it as text itself.
+    renderers: list[Processor] = (
+        [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
+        if core.log_format == "json"
+        else [structlog.dev.ConsoleRenderer()]
+    )
+    structlog.configure(
+        processors=[
+            structlog.stdlib.filter_by_level,
+            *shared,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        # Off: tests set up logging again for every app, and capture_logs cannot reach a cached
+        # logger (structlog docs, Testing). The saving would be one logger assembly per use.
+        cache_logger_on_first_use=False,
+    )
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(
+        structlog.stdlib.ProcessorFormatter(
+            foreign_pre_chain=shared,
+            processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, *renderers],
+        )
+    )
+    root = logging.getLogger()
+    root.handlers = [handler]
+    root.setLevel(core.log_level)
+
+    # Uvicorn's records go up to the root handler only, so none is written twice.
+    for name in ("uvicorn", "uvicorn.error"):
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers = []
+        uvicorn_logger.propagate = True
+    # Our access-log middleware writes the one access line (low-level 7).
+    logging.getLogger("uvicorn.access").disabled = True
+
+
+def init_sentry(core: config.CoreSettings) -> None:
+    """Start Sentry before the app is built: it patches FastAPI and Starlette when it starts."""
+    # The settings validator already requires the DSN with the flag; this also narrows its type.
+    if not core.use_sentry or core.sentry_dsn is None:
+        # Never in production: the production check refuses Sentry off.
+        log.warning("sentry_disabled", reason="CONCERT_CORE_USE_SENTRY is not true")
+        return
+    sentry_sdk.init(
+        dsn=core.sentry_dsn.get_secret_value(),
+        environment=core.environment.value,
+        release=core.release,
+        # No user details, cookies (Clerk's session token) or request bodies (webhooks) leave the
+        # app (low-level 10, C6); headers keep Sentry's default denylist of sensitive names.
+        data_collection={"user_info": False, "cookies": {"mode": "off"}, "http_bodies": []},
+    )
+    # Read back from the client (P71); the DSN holds the project key, so it is not logged.
+    options = sentry_sdk.get_client().options
+    log.info(
+        "sentry_ready",
+        sentry_environment=options["environment"],
+        sentry_release=options["release"],
+    )

@@ -50,7 +50,8 @@ code reads the environment itself, so tests build the app with their own setting
   `Setting CONCERT_CORE_ENVIRONMENT: Input should be ...`. The bad value is never printed.
 - In production, `check_production` also refuses known unsafe values and names each one. For now it refuses any secret
   (`SecretStr`) that is empty, contains a placeholder word (`changethis`, `changeme`) or is shorter than 32
-  characters, and the API docs turned on.
+  characters, the API docs turned on, and Sentry turned off.
+- An empty variable counts as unset (`CONCERT_CORE_SENTRY_DSN=` means "no DSN").
 - `.env.example` lists every variable; a test fails when it and the settings classes differ.
 
 | Variable | Default | Meaning |
@@ -60,6 +61,10 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_PORT` | `8000` | The port Uvicorn listens on inside the container |
 | `CONCERT_CORE_DOCS_ENABLED` | `false` | The API docs at `/api/docs` and `/api/openapi.json` |
 | `CONCERT_CORE_THREAD_POOL_SIZE` | `40` | AnyIO's worker threads for blocking calls |
+| `CONCERT_CORE_LOG_FORMAT` | `json` | `json` or `console` |
+| `CONCERT_CORE_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `CONCERT_CORE_USE_SENTRY` | `false` | Error tracking on; then the DSN is required |
+| `CONCERT_CORE_SENTRY_DSN` | none | The Sentry project's DSN (a secret: never logged) |
 
 ## The server
 
@@ -70,6 +75,23 @@ it also reloads on code changes.
 
 The lifespan in `main.py` is the one place clients are built. It sets AnyIO's thread pool size and, in development,
 turns on asyncio's debug mode, which logs any callback that holds the event loop for more than 100 ms.
+
+## Logs and error tracking
+
+`core/logging.py` sets up structlog on top of stdlib `logging`, so the app's own lines and every library's records
+(Uvicorn, later SQLAlchemy and Celery) go through the same processors to one handler on stdout.
+
+- Every line has `timestamp` (ISO, UTC), `level`, `logger`, `event`, `service` (`api`, `worker`, `scheduler`),
+  `environment` and `release`. Values bound with structlog's contextvars (the request ID, the account) are added to
+  every line; `trace_id` and `span_id` arrive with telemetry.
+- JSON in staging and production; coloured console text in development. An exception keeps its traceback as
+  structured frames in JSON.
+- Uvicorn's own handlers are removed (no line is written twice) and `uvicorn.access` is off: the app writes its own
+  access line.
+- Start-up writes `thread_pool_ready` (the size read back from AnyIO), `sentry_ready` or a `sentry_disabled` warning,
+  and `app_started` (environment, release, port); shutdown writes `app_stopped`.
+- Sentry starts in `create_app`, before the FastAPI app is built, because it patches FastAPI and Starlette when it
+  starts. It sends no user details, no cookies and no request bodies; Sentry's own tracing is off.
 
 ## Quality gates
 

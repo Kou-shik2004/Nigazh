@@ -11,6 +11,12 @@ from src.core import config
 from tests.support import make_settings, running
 
 GOOD_SECRET = "k" * 32
+# Production needs Sentry on; these tests turn it on so each checks only its own rule.
+PRODUCTION = {
+    "environment": "production",
+    "use_sentry": True,
+    "sentry_dsn": "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
+}
 
 
 class FakeSettings(BaseSettings):
@@ -27,7 +33,7 @@ class WithSecret(config.Settings):
 
 
 def with_secret(secret: str, environment: str = "production") -> WithSecret:
-    base = make_settings(environment=environment)
+    base = make_settings(**(PRODUCTION | {"environment": environment}))
     return WithSecret(core=base.core, fake=FakeSettings(signing_key=SecretStr(secret)))
 
 
@@ -52,7 +58,7 @@ async def test_docs_are_hidden_by_default() -> None:
 
 
 def test_production_refuses_docs_on() -> None:
-    lines = refusal(make_settings(environment="production", docs_enabled=True))
+    lines = refusal(make_settings(**PRODUCTION, docs_enabled=True))
 
     assert lines == ["CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production"]
 
@@ -86,7 +92,7 @@ def test_other_environments_skip_the_check(environment: str) -> None:
 def test_every_failure_is_named_at_once() -> None:
     settings = with_secret("short")
     settings = WithSecret(
-        core=make_settings(environment="production", docs_enabled=True).core, fake=settings.fake
+        core=make_settings(**PRODUCTION, docs_enabled=True).core, fake=settings.fake
     )
 
     assert sorted(refusal(settings)) == [

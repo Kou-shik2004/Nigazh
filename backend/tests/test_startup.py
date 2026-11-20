@@ -80,6 +80,9 @@ def test_valid_settings_serve_and_sigterm_stops_cleanly(environment: str, exit_c
         process.wait(timeout=15)
 
     assert process.returncode == exit_code
+    # The lifespan's shutdown ran to its end: the graceful stop finished.
+    assert process.stdout is not None
+    assert "app_stopped" in process.stdout.read()
 
 
 def test_production_check_failure_stops_the_process() -> None:

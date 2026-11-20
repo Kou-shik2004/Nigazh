@@ -3,7 +3,10 @@
 import asyncio
 
 from anyio import to_thread
+from asgi_lifespan import LifespanManager
+from structlog.testing import capture_logs
 
+from src import main
 from tests.support import make_settings, running
 
 
@@ -17,6 +20,27 @@ async def test_thread_pool_is_put_back_after_shutdown() -> None:
         pass
 
     assert to_thread.current_default_thread_limiter().total_tokens == 40
+
+
+async def test_start_up_and_shutdown_are_logged() -> None:
+    # Built before capturing: create_app sets up structlog, which would replace the capture.
+    app = main.create_app(make_settings(release="9f2c1ab", port=8123, thread_pool_size=17))
+    with capture_logs() as logs:
+        async with LifespanManager(app):
+            started = list(logs)
+        stopped = logs[len(started) :]
+
+    assert started == [
+        {"event": "thread_pool_ready", "size": 17, "log_level": "info"},
+        {
+            "event": "app_started",
+            "environment": "test",
+            "release": "9f2c1ab",
+            "port": 8123,
+            "log_level": "info",
+        },
+    ]
+    assert stopped == [{"event": "app_stopped", "log_level": "info"}]
 
 
 async def test_event_loop_debug_is_on_in_development() -> None:

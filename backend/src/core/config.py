@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass, fields
 from enum import StrEnum
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError, model_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,7 +17,10 @@ class Environment(StrEnum):
 
 
 class CoreSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CONCERT_CORE_", env_nested_delimiter="__")
+    # An empty variable counts as unset, so `CONCERT_CORE_SENTRY_DSN=` is "no DSN", not "".
+    model_config = SettingsConfigDict(
+        env_prefix="CONCERT_CORE_", env_nested_delimiter="__", env_ignore_empty=True
+    )
 
     environment: Environment
     # The commit SHA the image was built from (standard 09, release on every signal).
@@ -23,8 +28,23 @@ class CoreSettings(BaseSettings):
     port: int = 8000
     # Off unless the environment turns it on: the safe production value (standard 08).
     docs_enabled: bool = False
+    # JSON at info is the safe production value; development sets console text and debug (D26).
+    log_format: Literal["json", "console"] = "json"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # AnyIO's default; blocking clients (Razorpay, S3, Celery sends) each hold a thread (D28).
     thread_pool_size: int = Field(default=40, ge=1)
+    # Optional integration, switched on by its flag; then its DSN is required (standard 08).
+    use_sentry: bool = False
+    sentry_dsn: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def _sentry_needs_its_dsn(self) -> Self:
+        if self.use_sentry and self.sentry_dsn is None:
+            raise PydanticCustomError(
+                "sentry_dsn_missing",
+                "CONCERT_CORE_SENTRY_DSN: required when CONCERT_CORE_USE_SENTRY is true",
+            )
+        return self
 
 
 @dataclass(frozen=True)
@@ -80,16 +100,23 @@ def check_production(settings: Settings) -> None:
                 lines.append(f"{_env_name(area, name)}: the secret {problem}")
     if settings.core.docs_enabled:
         lines.append("CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production")
+    if not settings.core.use_sentry:
+        lines.append("CONCERT_CORE_USE_SENTRY: Sentry must be on in production")
     if lines:
         raise ProductionCheckError(lines)
 
 
 def _describe(error: ValidationError, prefix: str) -> list[str]:
     # The input value is left out on purpose: it may be a secret (low-level 10, C6).
-    return [
-        f"{prefix}{'__'.join(str(part) for part in item['loc']).upper()}: {item['msg']}"
-        for item in error.errors(include_input=False, include_url=False)
-    ]
+    lines = []
+    for item in error.errors(include_input=False, include_url=False):
+        if item["loc"]:
+            name = prefix + "__".join(str(part) for part in item["loc"]).upper()
+            lines.append(f"{name}: {item['msg']}")
+        else:
+            # A rule over several fields; its message names the variables itself.
+            lines.append(item["msg"])
+    return lines
 
 
 def load_settings() -> Settings:

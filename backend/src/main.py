@@ -4,15 +4,21 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import structlog
 from anyio import to_thread
 from fastapi import FastAPI
 
 from src.core import config
+from src.core import logging as core_logging
+
+log = structlog.get_logger(__name__)
 
 
 def create_app(settings: config.Settings) -> FastAPI:
     config.check_production(settings)
     core = settings.core
+    core_logging.configure_logging(core, service="api")
+    core_logging.init_sentry(core)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -20,16 +26,22 @@ def create_app(settings: config.Settings) -> FastAPI:
         limiter = to_thread.current_default_thread_limiter()
         threads_before = limiter.total_tokens
         limiter.total_tokens = core.thread_pool_size  # D28
+        # Read back from the limiter, not the settings: proof the setting reached it (P71).
+        log.info("thread_pool_ready", size=limiter.total_tokens)
 
         loop = asyncio.get_running_loop()
         debug_before = loop.get_debug()
         # Coverage 04: in development, log every callback that holds the event loop over 100 ms.
         loop.set_debug(core.environment is config.Environment.DEVELOPMENT)
+        log.info(
+            "app_started", environment=core.environment.value, release=core.release, port=core.port
+        )
         try:
             yield
         finally:
             loop.set_debug(debug_before)
             limiter.total_tokens = threads_before
+            log.info("app_stopped")
 
     docs = core.docs_enabled
     return FastAPI(
