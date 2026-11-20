@@ -1,0 +1,149 @@
+# Development stack (ticket 01). Every tag is pinned. Both stores are published on localhost only, for Redis Insight.
+# Required variables stop `docker compose up` when missing (standard 12, Docker Compose on one server).
+name: concert
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: ${CONCERT_CORE_DB__MASTER_USER:?set in .env}
+      POSTGRES_PASSWORD: ${CONCERT_CORE_DB__MASTER_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  # The kept store: Reservations, the queue and rate-limit counts. A full store refuses writes (noeviction) instead of
+  # dropping keys. Nothing is saved to disk (3.11).
+  store:
+    image: redis:8.8.4-alpine
+    command:
+      - redis-server
+      - --requirepass
+      - ${STORE_PASSWORD:?set in .env}
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a '${STORE_PASSWORD}' ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  # The cache store: copies that can be rebuilt. The least recently used key goes first when it is full.
+  cache:
+    image: redis:8.8.4-alpine
+    command:
+      - redis-server
+      - --requirepass
+      - ${CACHE_PASSWORD:?set in .env}
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a '${CACHE_PASSWORD}' ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    logging: *logging
+
+  # Creates the three roles and the database as the master user, then migrates as the migration user; runs once.
+  migrate:
+    build: &backend-build
+      context: backend
+      target: runtime
+    command: ["sh", "-c", "python -m src.core.db_bootstrap && python -m src.core.migrate"]
+    env_file: .env
+    environment: &in-compose
+      CONCERT_CORE_DB__HOST: postgres
+      CONCERT_CORE_STORE_URL: redis://:${STORE_PASSWORD}@store:6379/0
+      CONCERT_CORE_BROKER_URL: redis://:${STORE_PASSWORD}@store:6379/1
+      CONCERT_CORE_CACHE_URL: redis://:${CACHE_PASSWORD}@cache:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  # One app copy: one Uvicorn process as PID 1 (the flags are in the Dockerfile). The stop grace is above Uvicorn's
+  # 35 s graceful shutdown, so Docker never kills a process that is still finishing requests.
+  app:
+    build: *backend-build
+    env_file: .env
+    environment: *in-compose
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      store:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    stop_grace_period: 40s
+    healthcheck:
+      # The host name `localhost` is in the allowed hosts. A degraded app answers 200, a draining one 503.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  # The tests, in the image CI builds, against the real services above (`docker compose --profile test run --rm tests`).
+  tests:
+    profiles: [test]
+    build:
+      context: backend
+      target: test
+    env_file: .env
+    environment:
+      <<: *in-compose
+      TEST_STORE_URL: redis://:${STORE_PASSWORD}@store:6379
+      TEST_CACHE_URL: redis://:${CACHE_PASSWORD}@cache:6379
+    volumes:
+      # The test that compares `.env.example` with the settings classes reads it from here.
+      - ./.env.example:/app/.env.example:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      store:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

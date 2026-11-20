@@ -1,0 +1,20 @@
+meta {
+  name: Unknown path
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/nothing
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq NOT_FOUND
+}
+
+docs {
+  Every error leaves as code, message, status, override, errors and action.
+}

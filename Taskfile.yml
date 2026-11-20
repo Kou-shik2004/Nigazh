@@ -1,0 +1,54 @@
+# The daily commands (standard `stack/infra.md`). `task --list` shows them. Each wraps the real command.
+version: "3"
+
+dotenv: [".env"]
+
+tasks:
+  up:
+    desc: Start the whole development stack (Postgres, both stores, Mailpit, migrations, one app copy)
+    cmds:
+      - docker compose up -d --build --wait app
+
+  down:
+    desc: Stop the stack and keep its data
+    cmds:
+      - docker compose down
+
+  reset:
+    desc: Stop the stack and DELETE its data (the database volume)
+    prompt: This deletes the development database. Continue?
+    cmds:
+      - docker compose down --volumes
+
+  logs:
+    desc: Follow the app's logs
+    cmds:
+      - docker compose logs -f app
+
+  lint:
+    desc: Ruff (errors and format check) and mypy, inside the test image
+    cmds:
+      - docker compose --profile test run --rm --build tests sh -c "ruff check . && ruff format --check . && mypy src tests migrations"
+
+  test:
+    desc: The backend tests, inside the test image, against the real services
+    cmds:
+      - docker compose up -d --wait postgres store cache
+      - docker compose --profile test run --rm --build tests pytest -n 4 {{.CLI_ARGS}}
+
+  test:local:
+    desc: The backend tests from the host (faster to iterate; needs `uv` and the services up)
+    dir: backend
+    cmds:
+      - uv run pytest -n 4 {{.CLI_ARGS}}
+
+  migrations:up:
+    desc: Create the roles and migrate the development database to head
+    cmds:
+      - docker compose run --rm migrate
+
+  migrations:new:
+    desc: "New migration file: task migrations:new -- add_show_table (write its SQL by hand, with a downgrade)"
+    dir: backend
+    cmds:
+      - uv run alembic revision -m "{{.CLI_ARGS}}"

@@ -1,0 +1,143 @@
+name: backend
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", "docker-compose*.yml", ".env.example", ".zap/**", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["backend/**", "docker-compose*.yml", ".env.example", ".zap/**", ".github/workflows/backend.yml"]
+  schedule:
+    # Weekly: a new advisory against an unchanged lock file still shows up (standard 12, supply chain).
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+# A newer push cancels the run still going for the same branch.
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
+
+jobs:
+  quality:
+    name: lint, types, tests, migrations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Settings that run as they are
+        run: cp .env.example .env
+      - name: Build the image the tests run in
+        run: docker compose --profile test build tests
+      - name: Start the real services
+        run: docker compose up -d --wait postgres store cache
+      - name: Lint and types, inside the image
+        run: >
+          docker compose --profile test run --rm tests
+          sh -c "ruff check . && ruff format --check . && mypy src tests migrations"
+      - name: Tests, inside the image
+        run: docker compose --profile test run --rm tests pytest -n 4
+      - name: Migrations up, down, up on an empty database
+        run: |
+          docker compose run --rm migrate
+          docker compose run --rm --entrypoint alembic migrate downgrade base
+          docker compose run --rm --entrypoint alembic migrate upgrade head
+      - name: Logs of the services, when something failed
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose --profile test down --volumes
+
+  scan:
+    name: image and dependency scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint the Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: backend/Dockerfile
+      - name: Build the runtime image
+        run: docker build --target runtime -t concert-backend:scan backend
+      - name: Scan the image (a fixable high or critical finding fails the build)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: concert-backend:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Known vulnerabilities in the locked dependencies
+        run: |
+          docker build --target test -t concert-backend:test backend
+          docker run --rm concert-backend:test pip-audit
+
+  zap:
+    name: ZAP API scan
+    # Every push and pull request: `main` deploys straight to production, so the scan gates every change.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the stack the scan runs against
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait app
+      - name: ZAP API scan from the OpenAPI document
+        uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
+        with:
+          target: http://localhost:8000/api/openapi.json
+          format: openapi
+          rules_file_name: .zap/rules.tsv
+          allow_issue_writing: false
+          fail_action: true
+      - name: Logs of the services, when something failed
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes
+
+  image:
+    name: image for ARM and x86
+    # Only after the checks, and only on main. One image, built once, for both CPU types: ARM for production,
+    # x86 for staging on the LOQ (D31). QEMU builds the ARM half: native ARM runners are paid on a private repo.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, scan, zap]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name (GitHub's registry needs it in lower case)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/concert-backend" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
