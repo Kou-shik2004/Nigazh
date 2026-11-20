@@ -44,7 +44,8 @@ def free_port() -> int:
     ("environment", "exit_code"),
     [
         # Uvicorn shuts down gracefully, then raises the captured signal again (uvicorn/server.py,
-        # capture_signals), so the process ends by SIGTERM: exit code 143 in Docker.
+        # capture_signals), so the process ends by SIGTERM. As a container's PID 1 the kernel
+        # ignores that second signal, so `docker stop` shows exit code 0.
         ("test", -signal.SIGTERM),
         # The reloader's supervisor stops its child, then exits by itself.
         ("development", 0),
@@ -82,7 +83,10 @@ def test_valid_settings_serve_and_sigterm_stops_cleanly(environment: str, exit_c
     assert process.returncode == exit_code
     # The lifespan's shutdown ran to its end: the graceful stop finished.
     assert process.stdout is not None
-    assert "app_stopped" in process.stdout.read()
+    output = process.stdout.read()
+    assert "app_stopped" in output
+    # The app is built once per start: one warning, even with the reloader's two processes.
+    assert output.count("sentry_disabled") == 1
 
 
 def test_production_check_failure_stops_the_process() -> None:

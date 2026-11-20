@@ -11,6 +11,7 @@ import uvicorn
 
 from src import main
 from src.core import config
+from src.core import logging as core_logging
 
 # Uvicorn flags of D11 (docs/design/low-level/03-request-pipeline.md, Edge and server settings).
 SERVER_OPTIONS: dict[str, Any] = {
@@ -32,14 +33,18 @@ SERVER_OPTIONS: dict[str, Any] = {
 def main_() -> int:
     try:
         settings = config.load_settings()
-        app = main.create_app(settings)
+        reload = settings.core.environment is config.Environment.DEVELOPMENT
+        # With reload, the child process builds the app (build_app); building it here too would
+        # start every client twice. The production check never applies in development.
+        app = None if reload else main.create_app(settings)
     except config.SettingsError as error:
         for line in error.lines:
             print(f"Setting {line}", file=sys.stderr)
         return 1
 
-    if settings.core.environment is config.Environment.DEVELOPMENT:
-        # Reload needs an import string; the reloaded process builds its app through build_app.
+    if app is None:
+        # The reloader's own lines go through the same log setup as the app's.
+        core_logging.configure_logging(settings.core, service="api")
         uvicorn.run(
             "src.main:build_app",
             factory=True,

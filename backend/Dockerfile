@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1
+# The backend image (D40, standard 12 Container images, stack/infra.md Production image).
+# Stages: build (production dependencies) -> runtime (the default, what every environment runs);
+# dev adds the dev tools for Compose and the CI test run.
+
+FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
+
+FROM python:3.15.2-slim-trixie AS base
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app/backend
+
+FROM base AS build
+COPY --from=uv /uv /bin/uv
+# Dependencies only, so this layer is rebuilt only when uv.lock changes.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --locked --no-dev --no-install-project
+
+FROM build AS dev-deps
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --locked --no-install-project
+
+FROM base AS app-base
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+# Compose (with src/ bind-mounted for reload) and the CI test run (with backend/ mounted).
+FROM app-base AS dev
+COPY --from=dev-deps /opt/venv /opt/venv
+COPY src ./src
+# The mounted folder may belong to another user (Linux), so the tools keep their caches in /tmp.
+ENV RUFF_CACHE_DIR=/tmp/ruff-cache \
+    MYPY_CACHE_DIR=/tmp/mypy-cache \
+    PYTEST_ADDOPTS="-p no:cacheprovider"
+USER app
+CMD ["python", "-m", "src"]
+
+FROM app-base AS runtime
+COPY --from=build /opt/venv /opt/venv
+COPY src ./src
+# The release on every signal is the commit SHA (standard 09); an image without it is refused.
+ARG COMMIT_SHA
+RUN test -n "${COMMIT_SHA}" || { echo "build with --build-arg COMMIT_SHA=<sha>" >&2; exit 1; }
+ENV CONCERT_CORE_RELEASE=${COMMIT_SHA}
+USER app
+# Exec form: python is PID 1 and gets SIGTERM directly (3.14).
+CMD ["python", "-m", "src"]

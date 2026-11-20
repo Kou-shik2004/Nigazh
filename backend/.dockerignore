@@ -1,0 +1,12 @@
+# Only src/, pyproject.toml and uv.lock are needed in the build (standard 12, Container images).
+.env
+.env.*
+.git
+.venv
+tests
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+Dockerfile
+.dockerignore

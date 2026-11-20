@@ -1,0 +1,120 @@
+# The development stack (low-level 3, Per environment): Postgres, the two in-memory stores (3.11)
+# and one app copy. The `test` profile adds the service CI runs the quality gates in.
+# Every published port is bound to 127.0.0.1 only (low-level 5, published ports); tools added
+# later (Mailpit, the S3-compatible store, Grafana) follow the same rule.
+
+name: concert
+
+x-store: &store
+  image: redis:8.10.3-trixie
+  healthcheck:
+    test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+  postgres:
+    # The newest major version RDS supports outside its preview (18), so development matches
+    # production (D27 factor 10).
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: concert
+      POSTGRES_DB: concert
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      # Named by major version: a major upgrade needs a fresh data directory.
+      - postgres-18:/var/lib/postgresql
+      # Creates the separate test database, so a test run never wipes development data.
+      - ./compose/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "concert", "--dbname", "concert"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Every key that is the only copy, and Celery's queues (3.11). A full store refuses writes.
+  kept-store:
+    <<: *store
+    command:
+      - redis-server
+      - --requirepass
+      - ${KEPT_STORE_PASSWORD:?set KEPT_STORE_PASSWORD in .env}
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+      # No saving to disk: a restart must not load old Seat locks and queue places (3.11).
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    environment:
+      # redis-cli reads the password from here, so it never shows in the process list.
+      REDISCLI_AUTH: ${KEPT_STORE_PASSWORD:?set KEPT_STORE_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  # The copies (3.16). A full store drops the least recently used copy.
+  cache-store:
+    <<: *store
+    command:
+      - redis-server
+      - --requirepass
+      - ${CACHE_STORE_PASSWORD:?set CACHE_STORE_PASSWORD in .env}
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    environment:
+      REDISCLI_AUTH: ${CACHE_STORE_PASSWORD:?set CACHE_STORE_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:6380:6379"
+
+  api:
+    build:
+      context: ./backend
+      target: dev
+    env_file: .env
+    volumes:
+      # Code changes reload without a rebuild.
+      - ./backend/src:/app/backend/src
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kept-store:
+        condition: service_healthy
+      cache-store:
+        condition: service_healthy
+    # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11).
+    stop_grace_period: 40s
+
+  # `docker compose --profile test run --rm tests`: the quality gates inside the dev image, against
+  # the real services (low-level 8). Tests build their own settings, so no .env is read.
+  tests:
+    profiles: [test]
+    build:
+      context: ./backend
+      target: dev
+    volumes:
+      - ./backend:/app/backend
+      - ./.env.example:/app/.env.example:ro
+    command: ["sh", "-c", "ruff check . && ruff format --check . && mypy . && pytest"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kept-store:
+        condition: service_healthy
+      cache-store:
+        condition: service_healthy
+
+volumes:
+  postgres-18:

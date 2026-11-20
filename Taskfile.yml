@@ -1,0 +1,55 @@
+# The daily commands (stack/infra.md, Scripts). `task --list` shows them.
+# Each wraps the real docker compose command; migrations, seed and load join with their tickets.
+version: "3"
+
+tasks:
+  up:
+    desc: Start the development stack and wait until every service is healthy
+    preconditions:
+      - sh: test -f .env
+        msg: "No .env file: run `cp .env.example .env` first"
+    cmds:
+      - docker compose up --build --detach --wait
+
+  down:
+    desc: Stop the development stack (data volumes are kept)
+    cmds:
+      - docker compose down
+
+  logs:
+    desc: Follow the app's log lines
+    cmds:
+      - docker compose logs --follow api
+
+  build:
+    desc: Build the production image for this commit
+    cmds:
+      - docker build --build-arg COMMIT_SHA={{.SHA}} --tag concert-api:{{.SHA}} backend
+    vars:
+      SHA:
+        sh: git rev-parse --short HEAD
+
+  check:
+    desc: Run every quality gate (lint, format, types, tests) inside the dev image, as CI does
+    cmds:
+      - docker compose --profile test run --rm --build tests
+
+  test:
+    desc: Run the tests inside the dev image (extra pytest arguments after --)
+    cmds:
+      - docker compose --profile test run --rm --build tests pytest {{.CLI_ARGS}}
+
+  lint:
+    desc: Check lint and formatting
+    cmds:
+      - docker compose --profile test run --rm --build tests sh -c "ruff check . && ruff format --check ."
+
+  format:
+    desc: Fix lint findings that are safe to fix, and format the code
+    cmds:
+      - docker compose --profile test run --rm --build tests sh -c "ruff check --fix . && ruff format ."
+
+  typecheck:
+    desc: Run mypy in strict mode
+    cmds:
+      - docker compose --profile test run --rm --build tests mypy .
