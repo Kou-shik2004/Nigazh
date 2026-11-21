@@ -13,7 +13,7 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── core/            what every area uses: settings, logging, database, stores, (later) errors, middleware
+│   ├── core/            what every area uses: settings, logging, database, stores, errors, base models, (later) middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
 ├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
 ├── alembic.ini          where the migrations are; the connection comes from our settings
@@ -147,6 +147,25 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
   and `concert_readonly`. Their passwords come from `.env` (`CONCERT_MIGRATION_DATABASE_PASSWORD`,
   `CONCERT_CORE_DATABASE_PASSWORD`, `POSTGRES_READONLY_PASSWORD`). After changing the script, recreate the volume:
   `docker compose down -v`.
+
+## Errors
+
+Every error leaves in one JSON shape (`src/core/errors.py`, standard 03): `code`, `message`, `status`, `override`,
+`errors` (one entry per bad field, named by its JSON name), and `action` only when the client must do something.
+
+- An area raises a typed error (`BadRequestError`, `NotFoundError`, `ConflictError`, `ServiceUnavailableError`) with
+  its own code; it never picks a status itself.
+- Handlers turn FastAPI's validation error into 400 `VALIDATION_FAILED`, Starlette's 404 and 405 into `NOT_FOUND` and
+  `METHOD_NOT_ALLOWED` (with `Allow`), a constraint error into `<TABLE>_ALREADY_EXISTS`, `<REFERENCED>_NOT_FOUND`,
+  `<TABLE>_REQUIRED` or `<TABLE>_INVALID` (read from the driver's names, never the message), a busy database into 503
+  `SERVICE_BUSY` (`Retry-After: 5`) and a database that cannot be reached into 503 `SERVICE_UNAVAILABLE`
+  (`Retry-After: 30`, the "back soon" page). A 503 is a warning line, never a Sentry event.
+- A bug answers the fixed 500 `INTERNAL_SERVER_ERROR`; it is logged once at error level with its traceback and sent to
+  Sentry once.
+- The OpenAPI document shows the 400 `ErrorBody` on every route and never FastAPI's 422.
+- Request models derive from `RequestModel` (camelCase JSON, trimmed strings, unknown fields refused, and every `str`
+  needs a `max_length` or the class fails to define); response models from `ResponseModel` (camelCase, times in UTC).
+- `tests/assertions.py` holds `assert_entity`, `assert_error` and `assert_exact_list`.
 
 ## Migrations
 

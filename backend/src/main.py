@@ -8,7 +8,7 @@ import structlog
 from anyio import to_thread
 from fastapi import FastAPI
 
-from src.core import config, database, stores
+from src.core import config, database, errors, stores
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -60,12 +60,15 @@ def create_app(settings: config.Settings) -> FastAPI:
             log.info("app_stopped")
 
     docs = core.docs_enabled
-    return FastAPI(
+    app = FastAPI(
         lifespan=lifespan,
         docs_url="/api/docs" if docs else None,
         openapi_url="/api/openapi.json" if docs else None,
         redoc_url=None,
+        responses=errors.RESPONSES,
     )
+    errors.install(app)
+    return app
 
 
 def build_app() -> FastAPI:

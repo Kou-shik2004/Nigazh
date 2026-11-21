@@ -162,13 +162,16 @@ async def empty_tables(conn: asyncpg.Connection) -> None:
 
 
 @asynccontextmanager
-async def serving(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+async def serving(
+    app: FastAPI, *, raise_app_exceptions: bool = True
+) -> AsyncIterator[httpx.AsyncClient]:
     """An app already built, through its lifespan, with an in-process HTTP client.
 
     Build the app before `capture_logs()`: `create_app` sets up structlog, which replaces a capture.
+    `raise_app_exceptions=False` lets a test read the 500 a bug answers instead of the exception.
     """
     async with LifespanManager(app) as manager:
-        transport = httpx.ASGITransport(app=manager.app)
+        transport = httpx.ASGITransport(app=manager.app, raise_app_exceptions=raise_app_exceptions)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             yield client
 

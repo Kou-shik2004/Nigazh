@@ -1,0 +1,321 @@
+"""The one error shape, the typed errors and the handlers that answer with them (low-level 5).
+
+Every error leaves as `ErrorBody` (D22). An area raises a typed error with its own code
+(`<area>/models.py`); the handlers below turn library and database errors into the same shape.
+Codes owned by later layers are added with them.
+"""
+
+from collections.abc import Mapping
+from enum import StrEnum
+from http import HTTPStatus
+from typing import Any, ClassVar, cast
+
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+from sqlalchemy.exc import DBAPIError, NoResultFound
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from src.core import database
+
+log = structlog.get_logger(__name__)
+
+
+class ErrorCode(StrEnum):
+    """The codes core owns ("One situation, one answer", low-level 5)."""
+
+    VALIDATION_FAILED = "VALIDATION_FAILED"
+    NOT_FOUND = "NOT_FOUND"
+    SERVICE_BUSY = "SERVICE_BUSY"
+    SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
+    INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
+
+
+# A busy moment (a full pool, a deadlock) passes in seconds; the design gives no value, so the
+# client waits a little before trying again.
+BUSY_RETRY_AFTER_SECONDS = 5
+# The "back soon" page reloads after this long (3.13).
+UNAVAILABLE_RETRY_AFTER_SECONDS = 30
+
+
+class _ErrorModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, serialize_by_alias=True)
+
+
+class FieldError(_ErrorModel):
+    field: str
+    error: str
+
+
+class ErrorAction(_ErrorModel):
+    type: str
+    message: str
+    value: str
+
+
+class ErrorBody(_ErrorModel):
+    """Standard 03: `action` is left out unless the client must do something next."""
+
+    code: str
+    message: str
+    status: int
+    override: bool
+    errors: list[FieldError]
+    action: ErrorAction | None = None
+
+
+class AppError(Exception):
+    """A typed error: a service raises it with its code and never picks a status (low-level 5).
+
+    The status is `status`, not `status_code`: Sentry reports any handled error with a 5xx
+    `status_code`, and a 503 is an operational error kept out of Sentry (standard 07).
+    """
+
+    status: ClassVar[int] = HTTPStatus.INTERNAL_SERVER_ERROR
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        errors: list[FieldError] | None = None,
+        override: bool = False,
+        action: ErrorAction | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(code)
+        self.code = code
+        self.message = message
+        self.errors = errors or []
+        self.override = override
+        self.action = action
+        self.headers = headers
+
+    def body(self) -> ErrorBody:
+        return ErrorBody(
+            code=self.code,
+            message=self.message,
+            status=self.status,
+            override=self.override,
+            errors=self.errors,
+            action=self.action,
+        )
+
+
+class BadRequestError(AppError):
+    status = HTTPStatus.BAD_REQUEST
+
+
+class NotFoundError(AppError):
+    status = HTTPStatus.NOT_FOUND
+
+
+class ConflictError(AppError):
+    status = HTTPStatus.CONFLICT
+
+
+class ServiceUnavailableError(AppError):
+    status = HTTPStatus.SERVICE_UNAVAILABLE
+
+
+def _respond(body: ErrorBody, headers: Mapping[str, str] | None = None) -> JSONResponse:
+    content = body.model_dump(mode="json", exclude_none=True)
+    return JSONResponse(content, status_code=body.status, headers=headers)
+
+
+def render(error: AppError) -> JSONResponse:
+    return _respond(error.body(), error.headers)
+
+
+# Each handler below is registered for one class, so its `error` is that class (`cast`).
+
+
+async def _app_error(_request: Request, error: Exception) -> JSONResponse:
+    return render(cast(AppError, error))
+
+
+def _field_name(location: tuple[int | str, ...]) -> str:
+    # FastAPI puts where the value came from first (`body`, `query`, `path`, `header`, `cookie`);
+    # the rest is the JSON name the client sent (Pydantic reports aliases).
+    parts = [str(part) for part in location[1:]]
+    return ".".join(parts) if parts else str(location[0])
+
+
+async def _validation_error(_request: Request, error: Exception) -> JSONResponse:
+    errors = []
+    for item in cast(RequestValidationError, error).errors():
+        if item["type"] == "json_invalid":
+            # The location is a character position, not a field.
+            errors.append(FieldError(field="body", error="must be valid JSON"))
+        else:
+            errors.append(FieldError(field=_field_name(item["loc"]), error=item["msg"]))
+    return render(
+        BadRequestError(ErrorCode.VALIDATION_FAILED, "Some fields are not valid", errors=errors)
+    )
+
+
+async def _http_error(_request: Request, error: Exception) -> JSONResponse:
+    """Starlette's and FastAPI's own errors: the unknown path, the wrong method (with `Allow`)."""
+    http_error = cast(StarletteHTTPException, error)
+    status = HTTPStatus(http_error.status_code)
+    # The status's own name is the code: NOT_FOUND, METHOD_NOT_ALLOWED.
+    body = ErrorBody(
+        code=status.name, message=status.phrase, status=status, override=False, errors=[]
+    )
+    return _respond(body, http_error.headers)
+
+
+# SQLSTATEs (Postgres, Appendix A) that mean "busy", answered 503 SERVICE_BUSY (low-level 5).
+BUSY = {
+    "53300": "too many connections",
+    "57014": "statement timeout",
+    "40P01": "deadlock",
+    "40001": "serialization failure",
+}
+# The server is going away or cannot take connections now: class 08 and these three.
+GONE = {"57P01", "57P02", "57P03"}
+
+
+def _sqlstate(error: DBAPIError) -> str | None:
+    return getattr(error.orig, "sqlstate", None)
+
+
+def _driver_error(error: DBAPIError) -> Any:
+    """asyncpg's own error, which carries the constraint, table and column names."""
+    return error.orig.__cause__ if error.orig is not None else None
+
+
+def _constraint_error(error: DBAPIError, sqlstate: str) -> AppError | None:
+    """The database's safety net of standard 07, read from the names the driver reports."""
+    driver = _driver_error(error)
+    table = getattr(driver, "table_name", None)
+    if table is None:
+        return None
+    entity = table.upper()
+    if sqlstate == "23505":
+        return ConflictError(
+            f"{entity}_ALREADY_EXISTS",
+            f"A {table.replace('_', ' ')} with this value already exists",
+        )
+    if sqlstate == "23503":
+        # `<table>_<column>_fkey` (migrations/README.md): the column names what is missing.
+        column = driver.constraint_name.removeprefix(f"{table}_").removesuffix("_fkey")
+        referenced = column.removesuffix("_id")
+        return BadRequestError(
+            f"{referenced.upper()}_NOT_FOUND",
+            f"The {referenced.replace('_', ' ')} does not exist",
+        )
+    if sqlstate == "23502":
+        return BadRequestError(
+            f"{entity}_REQUIRED",
+            "A required value is missing",
+            errors=[FieldError(field=to_camel(driver.column_name), error="is required")],
+        )
+    if sqlstate == "23514":
+        return BadRequestError(f"{entity}_INVALID", "A value is not allowed")
+    return None
+
+
+def _unavailable(reason: str) -> ServiceUnavailableError:
+    log.warning("database_unavailable", reason=reason)
+    return ServiceUnavailableError(
+        ErrorCode.SERVICE_UNAVAILABLE,
+        "We will be back in a few minutes",
+        headers={"Retry-After": str(UNAVAILABLE_RETRY_AFTER_SECONDS)},
+    )
+
+
+def _busy(**fields: str) -> ServiceUnavailableError:
+    log.warning("database_busy", **fields)
+    return ServiceUnavailableError(
+        ErrorCode.SERVICE_BUSY,
+        "We are very busy right now. Please try again in a moment.",
+        headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+    )
+
+
+async def _database_error(_request: Request, error: Exception) -> JSONResponse:
+    """A database error nobody translated where its business context was known."""
+    error = cast(DBAPIError, error)
+    sqlstate = _sqlstate(error)
+    if error.connection_invalidated or (sqlstate and (sqlstate[:2] == "08" or sqlstate in GONE)):
+        return render(_unavailable(sqlstate or "connection_lost"))
+    if sqlstate in BUSY:
+        return render(_busy(sqlstate=sqlstate))
+    translated = _constraint_error(error, sqlstate) if sqlstate else None
+    if translated is None:
+        # Anything else is a bug: the 500 path logs it and reports it.
+        raise error
+    return render(translated)
+
+
+async def _pool_timeout(_request: Request, _error: Exception) -> JSONResponse:
+    return render(_busy(sqlstate="pool_timeout"))
+
+
+async def _database_unavailable(_request: Request, error: Exception) -> JSONResponse:
+    return render(_unavailable(str(error)))
+
+
+async def _no_row(_request: Request, _error: Exception) -> JSONResponse:
+    # NoResultFound carries no table; repositories use `one_or_none()` and raise their area's
+    # `<ENTITY>_NOT_FOUND`, so this is only the safety net.
+    return render(NotFoundError(ErrorCode.NOT_FOUND, "Nothing was found"))
+
+
+INTERNAL_MESSAGE = "Something went wrong on our side. Please try again."
+
+
+async def unhandled_error(_request: Request, error: Exception) -> JSONResponse:
+    """A bug: the fixed 500, logged once with its traceback; the error-level line goes to Sentry
+    through its logging integration (one event: its dedupe drops the same exception again)."""
+    log.error("unhandled_error", exc_info=error)
+    return _respond(
+        ErrorBody(
+            code=ErrorCode.INTERNAL_SERVER_ERROR,
+            message=INTERNAL_MESSAGE,
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            override=False,
+            errors=[],
+        )
+    )
+
+
+def _openapi_with_400(app: FastAPI) -> dict[str, Any]:
+    """FastAPI documents its 422 on every route; ours answer 400 `ErrorBody` (`fastapi/api.md`)."""
+    if app.openapi_schema:
+        return app.openapi_schema
+    document = get_openapi(title=app.title, version=app.version, routes=app.routes)
+    for path in document.get("paths", {}).values():
+        for operation in path.values():
+            operation["responses"].pop("422", None)
+    schemas = document.get("components", {}).get("schemas", {})
+    for name in ("HTTPValidationError", "ValidationError"):
+        schemas.pop(name, None)
+    app.openapi_schema = jsonable_encoder(document)
+    return app.openapi_schema
+
+
+# Every route documents the 400 it can answer, in the shared shape.
+RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: {"model": ErrorBody, "description": "Validation failed"},
+}
+
+
+def install(app: FastAPI) -> None:
+    app.add_exception_handler(AppError, _app_error)
+    app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(StarletteHTTPException, _http_error)
+    app.add_exception_handler(DBAPIError, _database_error)
+    app.add_exception_handler(PoolTimeoutError, _pool_timeout)
+    app.add_exception_handler(database.DatabaseUnavailableError, _database_unavailable)
+    app.add_exception_handler(NoResultFound, _no_row)
+    # On Starlette's ServerErrorMiddleware: a bug anywhere, our own middleware included (D23).
+    app.add_exception_handler(Exception, unhandled_error)
+    app.openapi = lambda: _openapi_with_400(app)  # type: ignore[method-assign]
