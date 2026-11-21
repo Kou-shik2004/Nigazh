@@ -11,8 +11,9 @@
     "typecheck": "tsc -b",
     "knip": "VITE_ENVIRONMENT=development knip",
     "test": "TZ=UTC vitest run",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run knip && npm test",
-    "hooks": "lefthook install"
+    "check": "npm run lint && npm run design:lint && npm run format:check && npm run typecheck && npm run knip && npm test",
+    "hooks": "lefthook install",
+    "design:lint": "node scripts/design-lint.mjs"
   },
   "dependencies": {
     "react": "19.3.1",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.13",
+    "@google/design.md": "0.4.0",
     "@rolldown/plugin-babel": "0.3.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
@@ -43,6 +45,11 @@
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.0"
+  },
+  "overrides": {
+    "@google/design.md": {
+      "zod": "4.6.7"
+    }
   },
   "engines": {
     "node": "^26.9.0",

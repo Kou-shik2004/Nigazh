@@ -20,8 +20,8 @@ describe('start', () => {
 
     start(putRootInPage())
 
-    expect((await screen.findByRole('heading', { level: 1, name: 'Concert' })).textContent).toBe(
-      'Concert',
+    expect((await screen.findByRole('heading', { level: 1, name: 'Rowlight' })).textContent).toBe(
+      'Rowlight',
     )
   })
 

@@ -7,6 +7,6 @@ describe('App', () => {
   it('shows the name of the app as the page heading', () => {
     render(<App />)
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Concert' }).textContent).toBe('Concert')
+    expect(screen.getByRole('heading', { level: 1, name: 'Rowlight' }).textContent).toBe('Rowlight')
   })
 })

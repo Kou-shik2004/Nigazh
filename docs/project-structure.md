@@ -39,6 +39,9 @@ frontend/
 ├── package.json         scripts (`check` runs every gate), exact dependency versions, `allowScripts`
 ├── .npmrc               exact versions, 7-day install cooldown, strict install scripts, engine-strict
 ├── .node-version        the Node release of CI and the dev image
+├── DESIGN.md            the look (Poster wall): colour, type, spacing and shape tokens in YAML, plus the rules in prose
+├── scripts/             design-lint.mjs: runs the DESIGN.md lint and fails on warnings (contrast) as well as errors
+├── public/              favicon.svg, favicon.ico, apple-touch-icon.png, og-image.png (linked from index.html in 04-09)
 ├── src/
 │   ├── main.tsx         the entry (one line); start.tsx checks the settings, then draws the app
 │   ├── env.ts           the VITE_ settings schema; the only reader of import.meta.env
@@ -51,7 +54,7 @@ frontend/
 ```
 
 Run the app with `task up` (the `web` service). The gates run with npm on the Mac and in CI: `cd frontend && npm run check`
-(lint, format check, types, knip, tests; the browser tests need `npx playwright install chromium` once). Install the git
+(lint, DESIGN.md lint, format check, types, knip, tests; the browser tests need `npx playwright install chromium` once). Install the git
 hooks once per clone with `cd frontend && npm run hooks`.
 
 ### Areas

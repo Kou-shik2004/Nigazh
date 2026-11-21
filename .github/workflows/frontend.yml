@@ -65,6 +65,8 @@ jobs:
 
       - name: Lint
         run: npm run lint
+      - name: Design tokens lint (DESIGN.md)
+        run: npm run design:lint
       - name: Format check
         run: npm run format:check
       - name: Typecheck
