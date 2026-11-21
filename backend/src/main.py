@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute
 
 from src.accounts import client as clerk_client
 from src.accounts import router as accounts_router
+from src.admin import router as admin_router
 from src.core import config, database, errors, health, middleware, stores
 from src.core import logging as core_logging
 from src.organizers import router as organizers_router
@@ -118,6 +119,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     accounts_router.router,
     organizers_router.organizer_router,
     organizers_router.admin_router,
+    admin_router.router,
     shows_router.router,
 )
 

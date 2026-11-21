@@ -75,6 +75,8 @@ class Permission(StrEnum):
     # The Admin's list of applications, and approving or rejecting one (3.23).
     ORGANIZER_PROFILE_READ_ANY = "organizer_profile:read_any"
     ORGANIZER_APPROVE = "organizer:approve"
+    # The Admin's history of actions (3.23).
+    ADMIN_ACTION_READ = "admin_action:read"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -97,6 +99,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.VENUE_READ,
             Permission.ORGANIZER_PROFILE_READ_ANY,
             Permission.ORGANIZER_APPROVE,
+            Permission.ADMIN_ACTION_READ,
         }
     ),
 }

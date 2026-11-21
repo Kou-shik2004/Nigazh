@@ -17,10 +17,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from redis.asyncio import Redis
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
+from sqlalchemy import text
 
 from src import main
 from src.accounts import models as accounts_models
-from src.core import config
+from src.core import config, database
 from tests import tokens
 
 
@@ -232,3 +233,21 @@ async def running(settings: config.Settings) -> AsyncIterator[tuple[FastAPI, htt
     app = main.create_app(settings)
     async with serving(app) as client:
         yield app, client
+
+
+async def explain(sql: str, params: dict[str, Any], *, sequential_scans: bool = False) -> str:
+    """The plan Postgres picks for this statement.
+
+    By default sequential scans are off, which proves an index can serve a query on a table of a
+    few rows (always read by a sequential scan otherwise). A test that loaded realistic data and
+    ran `ANALYZE` passes `sequential_scans=True`: the plan is then the planner's own choice.
+    """
+    engine = database.build_engine(make_settings().core)
+    try:
+        async with engine.begin() as conn:
+            if not sequential_scans:
+                await conn.execute(text("SET LOCAL enable_seqscan = off"))
+            rows = await conn.execute(text(f"EXPLAIN {sql}"), params)
+            return "\n".join(row[0] for row in rows)
+    finally:
+        await engine.dispose()

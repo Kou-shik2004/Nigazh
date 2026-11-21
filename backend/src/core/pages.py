@@ -1,14 +1,21 @@
-"""The two list shapes every list uses (3.17, standard 03 Lists). This file holds the numbered one;
-the cursor one joins it with the first cursor list (03-04).
+"""The two list shapes every list uses (3.17, standard 03 Lists): numbered pages and cursor pages.
 
-Each list subclasses `PageQuery` with its own page size, cap and `sortBy` allow-list, so the numbers
-sit next to the list they belong to and validation fills every default: the query code never sees a
-missing value.
+Each list subclasses `PageQuery` or `CursorQuery` with its own page size and cap (and a `sortBy`
+allow-list on a numbered one), so the numbers sit next to the list they belong to and validation
+fills every default: the query code never sees a missing value.
 """
 
+import base64
+import binascii
+import json
+from collections.abc import Callable
+from datetime import datetime
+from functools import cached_property
 from math import ceil
+from uuid import UUID
 
-from pydantic import ConfigDict, Field
+from pydantic import AwareDatetime, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
+from pydantic_core import PydanticCustomError
 
 from src.core.models import RequestModel, ResponseModel
 
@@ -49,3 +56,81 @@ class NumberedPage[T](ResponseModel):
             total=total,
             total_pages=ceil(total / query.page_size),
         )
+
+
+# A cursor is where the last row of a page was: its sort time and its ID, which breaks ties. Every
+# cursor list is ordered by a time (3.17: Booking time, show date, action time), so the position is
+# always a time and an ID. The browser treats the text as opaque; it is encoded, not signed: a
+# changed cursor that is still well formed only moves the start of a list the caller may read in
+# full anyway.
+_POSITION = TypeAdapter(tuple[AwareDatetime, UUID])
+
+
+class Position:
+    """Where a cursor page starts after."""
+
+    def __init__(self, at: datetime, id: UUID) -> None:
+        self.at = at
+        self.id = id
+
+
+def encode_cursor(at: datetime, id: UUID) -> str:
+    """URL-safe base64 of `[time, id]`, without padding."""
+    raw = json.dumps([at.isoformat(), str(id)]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str) -> Position:
+    """The position a cursor holds, or a `ValueError` when it is not one this code made."""
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        parts = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        at, row_id = _POSITION.validate_python(parts)
+    except (ValueError, binascii.Error, ValidationError) as error:
+        # UnicodeDecodeError and JSONDecodeError are ValueErrors.
+        raise ValueError("not a cursor") from error
+    return Position(at, row_id)
+
+
+class CursorQuery(RequestModel):
+    """`?cursor=&limit=`; a list with other numbers declares its own `limit`."""
+
+    model_config = ConfigDict(validate_by_name=False)
+
+    # A cursor made here is about 100 characters (a time and an ID in base64).
+    cursor: str | None = Field(default=None, max_length=200)
+    # Most cursor lists are 20 (max 50, 3.17).
+    limit: int = Field(default=20, ge=1, le=50)
+
+    @field_validator("cursor")
+    @classmethod
+    def _is_a_cursor(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                decode_cursor(value)
+            except ValueError as error:
+                raise PydanticCustomError("invalid_cursor", "is not a valid cursor") from error
+        return value
+
+    @cached_property
+    def position(self) -> Position | None:
+        return decode_cursor(self.cursor) if self.cursor is not None else None
+
+
+class CursorPage[T](ResponseModel):
+    """`{data, nextCursor}` (standard 03); `nextCursor` is null on the last page."""
+
+    data: list[T]
+    next_cursor: str | None
+
+    @classmethod
+    def of(
+        cls, rows: list[T], *, limit: int, position: Callable[[T], tuple[datetime, UUID]]
+    ) -> CursorPage[T]:
+        """`rows` are the page's rows plus one more when there is another page: the list asks the
+        database for `limit + 1`, so no count is needed (and none is promised)."""
+        page = rows[:limit]
+        next_cursor = None
+        if len(rows) > limit:
+            next_cursor = encode_cursor(*position(page[-1]))
+        return cls(data=page, next_cursor=next_cursor)

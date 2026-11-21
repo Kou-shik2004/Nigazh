@@ -10,9 +10,17 @@ import httpx
 import pytest
 
 from src import main
+from src.organizers import repository as organizers_repository
 from tests.assertions import assert_error
 from tests.auth import add_account, assert_refused, clerk_refuses_every_call, signed_in
-from tests.support import SERVICES, connect_as, connect_as_migrator, make_settings, serving
+from tests.support import (
+    SERVICES,
+    connect_as,
+    connect_as_migrator,
+    explain,
+    make_settings,
+    serving,
+)
 
 LIST = "/api/v1/admin/organizer-profiles"
 KEYS = {
@@ -413,3 +421,32 @@ async def test_the_decision_is_logged_once_after_the_commit(
     assert [(line["profile_id"], line["account_id"], line["level"]) for line in events] == [
         (profile_id, str(admin["id"]), "info")
     ]
+
+
+async def test_the_list_and_its_count_use_the_index_with_no_sort() -> None:
+    conn = await connect_as_migrator()
+    try:
+        # 20,000 profiles in three statuses, analysed: the planner then chooses as on a real table.
+        await conn.execute(
+            "INSERT INTO account (clerk_user_id, role) "
+            "SELECT 'user_' || g, 'organizer' FROM generate_series(1, 20000) g"
+        )
+        await conn.execute(
+            "INSERT INTO organizer_profile (account_id, organization_name, phone, about, status, "
+            "applied_at) SELECT id, 'x', '1234567', 'x', "
+            "(ARRAY['pending', 'approved', 'rejected'])[1 + (row_number() OVER ())::int % 3]"
+            "::profile_status, now() - make_interval(secs => (row_number() OVER ())::int) "
+            "FROM account"
+        )
+        await conn.execute("ANALYZE account, organizer_profile")
+    finally:
+        await conn.close()
+
+    plan = await explain(
+        str(organizers_repository.LIST_FOR_ADMIN),
+        {"status": "pending", "limit": 50, "offset": 0},
+        sequential_scans=True,
+    )
+
+    assert "organizer_profile_status_applied_at_id_idx" in plan, plan
+    assert "Sort" not in plan, plan

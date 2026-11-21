@@ -1,18 +1,22 @@
 """`GET /venues`, `GET /venues/{venueId}` and the numbered list they start (03-01; 3.17)."""
 
-from typing import Any
 from uuid import UUID
 
 import httpx
 import pytest
-from sqlalchemy import text
 
 from src import main
-from src.core import database
 from src.shows import repository as shows_repository
 from tests.assertions import assert_error
 from tests.auth import clerk_refuses_every_call, signed_in
-from tests.support import SERVICES, connect_as, connect_as_migrator, make_settings, serving
+from tests.support import (
+    SERVICES,
+    connect_as,
+    connect_as_migrator,
+    explain,
+    make_settings,
+    serving,
+)
 
 PAGE_KEYS = {"data", "page", "limit", "total", "totalPages"}
 VENUE_KEYS = {"id", "name", "city"}
@@ -256,22 +260,6 @@ async def test_without_a_token_both_routes_answer_401(path: str) -> None:
         response = await http.get(f"/api/v1{path}")
 
     assert_error(response, 401, "UNAUTHORIZED")
-
-
-async def explain(sql: str, params: dict[str, Any]) -> str:
-    """The plan Postgres picks with sequential scans off: proves an index can serve the query.
-
-    A table of a few rows is always read by a sequential scan, so the plan with real data is
-    deferred to the load test (D9, CV5).
-    """
-    engine = database.build_engine(make_settings().core)
-    try:
-        async with engine.begin() as conn:
-            await conn.execute(text("SET LOCAL enable_seqscan = off"))
-            rows = await conn.execute(text(f"EXPLAIN {sql}"), params)
-            return "\n".join(row[0] for row in rows)
-    finally:
-        await engine.dispose()
 
 
 async def test_the_name_order_uses_an_index() -> None:
