@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Concert API: sign in and Swagger</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 0; }
+    #bar { padding: 8px 16px; background: #1b1b1f; color: #fff; display: flex; gap: 12px; align-items: center; }
+    #bar button { font: inherit; padding: 3px 12px; }
+    #sign-in { display: flex; justify-content: center; padding: 32px; }
+  </style>
+</head>
+<body>
+  <div id="bar" hidden><span id="who">Signed in</span><button id="out">Sign out</button>
+    <span style="opacity:.7">Every Swagger call carries a fresh Clerk token. Authorize is not needed.</span></div>
+  <div id="sign-in"></div>
+  <div id="swagger" hidden></div>
+  <script>
+    (async () => {
+      const pk = (await (await fetch("/pk")).text()).trim();
+      const host = atob(pk.split("_")[2]).replace(/\$$/, "");
+      const load = (src, attrs = {}) => new Promise((ok, fail) => {
+        const s = document.createElement("script");
+        s.src = src; s.crossOrigin = "anonymous";
+        for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
+        s.onload = ok; s.onerror = () => fail(new Error("could not load " + src));
+        document.head.appendChild(s);
+      });
+      await load(`https://${host}/npm/@clerk/ui@1/dist/ui.browser.js`);
+      await load(`https://${host}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, { "data-clerk-publishable-key": pk });
+      await Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+      if (!Clerk.isSignedIn) {
+        Clerk.mountSignIn(document.getElementById("sign-in"));
+        Clerk.addListener(({ session }) => { if (session) location.reload(); });
+        return;
+      }
+      document.getElementById("sign-in").hidden = true;
+      document.getElementById("bar").hidden = false;
+      document.getElementById("who").textContent = "Signed in as " + (Clerk.user?.primaryEmailAddress?.emailAddress ?? "");
+      document.getElementById("out").onclick = async () => { await Clerk.signOut(); location.reload(); };
+      await load("https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js");
+      document.getElementById("swagger").hidden = false;
+      SwaggerUIBundle({
+        url: "/api/openapi.json",
+        dom_id: "#swagger",
+        // A new token for every call: Clerk's last only 60 seconds, and getToken() renews as needed.
+        requestInterceptor: async (req) => {
+          req.headers["Authorization"] = `Bearer ${await Clerk.session.getToken()}`;
+          return req;
+        },
+      });
+    })().catch((e) => { document.body.prepend(Object.assign(document.createElement("pre"), { textContent: String(e) })); });
+  </script>
+</body>
+</html>

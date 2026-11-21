@@ -118,6 +118,31 @@ services:
     # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11).
     stop_grace_period: 40s
 
+  # Development only, until the frontend exists (F1): Clerk sign-in, then the API's Swagger with a fresh
+  # token on every call. Open http://localhost:5173. It reuses the dev image for its Python.
+  dev-signin:
+    image: concert-backend-dev
+    build:
+      context: ./backend
+      target: dev
+    command: ["python", "/dev-signin/serve.py"]
+    environment:
+      API_URL: http://api:8000
+      # Public (the sign-in page needs it); from the Clerk dashboard, API keys.
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+    volumes:
+      - ./compose/dev-signin:/dev-signin:ro
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5173/pk', timeout=3)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
   # `docker compose --profile test run --rm tests`: the quality gates inside the dev image, against
   # the real services (low-level 8). Tests build their own settings from these TEST_ variables only:
   # each test worker makes its own database and uses its own store database numbers.

@@ -37,6 +37,7 @@ Every port is published on `127.0.0.1` only, so nothing is reachable from the ne
 | Service | Address | How to connect |
 |---|---|---|
 | API | http://127.0.0.1:8000 | API docs at http://127.0.0.1:8000/api/docs (development only) |
+| Sign-in and Swagger | http://localhost:5173 | Clerk sign-in (email and password, or Google), then the API's Swagger with a fresh token on every call; for trying signed-in routes until the frontend exists. Needs `CLERK_PUBLISHABLE_KEY` in `.env` |
 | Postgres 18 | `127.0.0.1:5432` | User `concert`, database `concert` (tests use `concert_test`), password `POSTGRES_PASSWORD` in `.env`; TablePlus or `psql` |
 | Kept store (Redis 8) | `127.0.0.1:6379` | Password `CONCERT_CORE_STORE_PASSWORD` in `.env`; Redis Insight |
 | Cache store (Redis 8) | `127.0.0.1:6380` | Password `CONCERT_CORE_CACHE_PASSWORD` in `.env`; Redis Insight |
@@ -54,7 +55,8 @@ and suspension, read on every request. The development instance is set up like t
 | Account portal / user profile | "Delete account" on |
 | Domains, allowed origins, redirect URLs | Only the site's own domains and `http://localhost:5173` (local) |
 
-Its keys go only into the ignored `.env`; `.env.example` names them:
+Its keys go only into the ignored `.env`; `.env.example` names them (the publishable key, `CLERK_PUBLISHABLE_KEY`, is public
+and only the sign-in page at http://localhost:5173 uses it):
 
 - `CONCERT_ACCOUNTS_CLERK_SECRET_KEY`: API keys, Secret key (backend only).
 - `CONCERT_ACCOUNTS_CLERK_JWT_KEY`: API keys, JWKS Public Key (PEM), on one line.
