@@ -1,0 +1,190 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Every rule is an error and the run uses --max-warnings 0, so a warning also fails (react.md, Lint and format).
+  // The rules, and where each one comes from, are in frontend design 1 (E13), 7 (E9), 10 (E14) and low-level 10 (C7).
+  "plugins": ["typescript", "react", "jsx-a11y", "import", "vitest"],
+  "categories": { "correctness": "error" },
+  "jsPlugins": [
+    // The React Compiler's rules. `react-hooks` is the name of Oxlint's own plugin, which has no compiler rules, so
+    // the ESLint plugin is loaded under another name. The compiler skips what it cannot compile without saying so;
+    // these rules say it (react.md, Lint and format).
+    { "name": "react-hooks-js", "specifier": "eslint-plugin-react-hooks" },
+    // ESLint's own `no-restricted-syntax`, which Oxlint does not have natively. It bans `import.meta.env`.
+    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" }
+  ],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react-hooks-js/static-components": "error",
+    "react-hooks-js/use-memo": "error",
+    "react-hooks-js/void-use-memo": "error",
+    "react-hooks-js/preserve-manual-memoization": "error",
+    "react-hooks-js/incompatible-library": "error",
+    "react-hooks-js/immutability": "error",
+    "react-hooks-js/globals": "error",
+    "react-hooks-js/refs": "error",
+    "react-hooks-js/set-state-in-effect": "error",
+    "react-hooks-js/error-boundaries": "error",
+    "react-hooks-js/purity": "error",
+    "react-hooks-js/set-state-in-render": "error",
+    "react-hooks-js/unsupported-syntax": "error",
+    "react-hooks-js/config": "error",
+    "react-hooks-js/gating": "error",
+
+    // A `switch` over the API's error codes must name every code (react.md, API client).
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+
+    // jsx-a11y recommended (standard 11, Accessibility and devices).
+    "jsx-a11y/alt-text": "error",
+    "jsx-a11y/anchor-has-content": "error",
+    "jsx-a11y/anchor-is-valid": "error",
+    "jsx-a11y/aria-activedescendant-has-tabindex": "error",
+    "jsx-a11y/aria-props": "error",
+    "jsx-a11y/aria-proptypes": "error",
+    "jsx-a11y/aria-role": "error",
+    "jsx-a11y/aria-unsupported-elements": "error",
+    "jsx-a11y/autocomplete-valid": "error",
+    "jsx-a11y/click-events-have-key-events": "error",
+    "jsx-a11y/heading-has-content": "error",
+    "jsx-a11y/html-has-lang": "error",
+    "jsx-a11y/iframe-has-title": "error",
+    "jsx-a11y/img-redundant-alt": "error",
+    "jsx-a11y/interactive-supports-focus": "error",
+    "jsx-a11y/label-has-associated-control": "error",
+    "jsx-a11y/lang": "error",
+    "jsx-a11y/media-has-caption": "error",
+    "jsx-a11y/mouse-events-have-key-events": "error",
+    "jsx-a11y/no-access-key": "error",
+    "jsx-a11y/no-aria-hidden-on-focusable": "error",
+    "jsx-a11y/no-autofocus": "error",
+    "jsx-a11y/no-distracting-elements": "error",
+    "jsx-a11y/no-interactive-element-to-noninteractive-role": "error",
+    "jsx-a11y/no-noninteractive-element-interactions": "error",
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+    "jsx-a11y/no-noninteractive-tabindex": "error",
+    "jsx-a11y/no-redundant-roles": "error",
+    "jsx-a11y/no-static-element-interactions": "error",
+    "jsx-a11y/role-has-required-aria-props": "error",
+    "jsx-a11y/role-supports-aria-props": "error",
+    "jsx-a11y/scope": "error",
+    "jsx-a11y/tabindex-no-positive": "error",
+
+    // Size caps, as warnings that fail the run. The numbers are go-boilerplate's, the reference repository of
+    // standard 12 (CI quality gates): a function of at most 100 lines, cyclomatic complexity at most 20.
+    "complexity": ["warn", 20],
+    "max-lines-per-function": [
+      "warn",
+      { "max": 100, "skipBlankLines": true, "skipComments": true }
+    ],
+
+    // HTML sinks (low-level 10, C7): data is rendered as text and no user HTML exists, so no sink is needed.
+    // `react/no-danger` covers `dangerouslySetInnerHTML`; the properties and methods are listed here.
+    "react/no-danger": "error",
+    "no-restricted-properties": [
+      "error",
+      {
+        "property": "innerHTML",
+        "message": "No HTML sink: render data as text (low-level 10, C7)."
+      },
+      {
+        "property": "outerHTML",
+        "message": "No HTML sink: render data as text (low-level 10, C7)."
+      },
+      {
+        "property": "insertAdjacentHTML",
+        "message": "No HTML sink: render data as text (low-level 10, C7)."
+      },
+      { "object": "document", "property": "write", "message": "No HTML sink (low-level 10, C7)." },
+      {
+        "object": "document",
+        "property": "writeln",
+        "message": "No HTML sink (low-level 10, C7)."
+      },
+      { "object": "process", "property": "env", "message": "Read settings through src/env.ts." }
+    ],
+
+    // `import.meta.env` is read only in src/env.ts (frontend design 7, E9; the override below lifts it there).
+    "eslint-js/no-restricted-syntax": [
+      "error",
+      {
+        "selector": "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='env']",
+        "message": "Read settings through src/env.ts, the only reader of import.meta.env (frontend design 7, E9)."
+      }
+    ],
+
+    // Banned imports (react.md, Lint and format). `fireEvent` sends an event no person could send; use `userEvent`
+    // (F77). `axios`: every call goes through the generated client (react.md, Anti-patterns).
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@testing-library/react",
+            "importNames": ["fireEvent"],
+            "message": "Use `const user = userEvent.setup()` and `await user.click(...)` (F77)."
+          },
+          {
+            "name": "@testing-library/dom",
+            "importNames": ["fireEvent"],
+            "message": "Use `const user = userEvent.setup()` and `await user.click(...)` (F77)."
+          },
+          {
+            "name": "axios",
+            "message": "Every API call goes through the generated client (react.md)."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      // Imports go one way: lib and components -> features -> routes (frontend design 1, E13). Nothing below the
+      // features may import them or the routes.
+      "files": ["src/lib/**", "src/components/**"],
+      "rules": {
+        "typescript/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/features/**", "@/routes/**", "**/features/**", "**/routes/**"],
+                "message": "lib and components never import features or routes (frontend design 1, E13)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // A feature never imports another feature or a route (E13). A feature's folder is flat: its own files are
+      // imported as `./file`, everything shared as `@/components`, `@/lib`, `@/client`. Relative `../` and the
+      // `@/features` alias are banned, so a new feature folder is covered with no entry to add here.
+      "files": ["src/features/**"],
+      "rules": {
+        "typescript/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/features/**", "../**", "@/routes/**"],
+                "message": "A feature imports its own files as ./file and shared code as @/components or @/lib; never another feature or a route (frontend design 1, E13)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/env.ts"],
+      "rules": { "eslint-js/no-restricted-syntax": "off" }
+    },
+    {
+      // A `describe` block holds every test of a file, so it is longer than any function the cap is meant for.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "max-lines-per-function": "off" }
+    }
+  ],
+  "ignorePatterns": ["dist", ".vitest"]
+}

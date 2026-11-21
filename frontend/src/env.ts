@@ -1,0 +1,29 @@
+import { z } from 'zod'
+
+// The app's public settings (frontend design 7, E9). Everything here ships to the browser, so a secret never
+// belongs in it. This file is the only reader of `import.meta.env` (lint), and it is also run by
+// `vite.config.ts` before `dev` and `build`, so a missing or wrong setting stops them with this message.
+const schema = z.object({
+  VITE_ENVIRONMENT: z.enum(['development', 'staging', 'production'], {
+    error: 'must be one of development, staging, production',
+  }),
+})
+
+export type Env = z.infer<typeof schema>
+
+export function parseEnv(source: Record<string, unknown>): Env {
+  const result = schema.safeParse(source)
+  if (!result.success) {
+    const lines = result.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`)
+    throw new Error(
+      `Invalid frontend settings (the VITE_ settings are public and are checked before dev and build):\n${lines.join('\n')}`,
+    )
+  }
+  return result.data
+}
+
+// Called first when the app starts (main.tsx). Not run at import, because vite.config.ts imports this file in Node,
+// where `import.meta.env` does not exist.
+export function readEnv(): Env {
+  return parseEnv(import.meta.env)
+}

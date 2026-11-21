@@ -1,0 +1,78 @@
+# The frontend's quality gates (standard 12, CI quality gates and Supply chain; frontend design 10, E14).
+# One step per gate, so a red run names the gate. The build, the size budget and the built-file scans come with 04-10.
+name: frontend
+
+on:
+  push:
+    paths:
+      - frontend/**
+      - lefthook.yml
+      - .github/workflows/frontend.yml
+  pull_request:
+    paths:
+      - frontend/**
+      - lefthook.yml
+      - .github/workflows/frontend.yml
+  # Weekly too, so a new advisory against an unchanged lock file still shows up (like security.yml).
+  schedule:
+    - cron: "47 4 * * 1"
+
+# Read-only unless a job asks for more (standard 12, Supply chain).
+permissions:
+  contents: read
+
+# A newer push cancels the run still going on the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: install, audit, lint, format, types, dead code, tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: hadolint
+        working-directory: .
+        run: docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d < frontend/Dockerfile
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.node-version
+          # No npm cache: a restored cache is a way for another run to plant code (standard 12, Supply chain), and
+          # an install here takes seconds.
+          package-manager-cache: false
+
+      # Node bundles an older npm, which ignores `allowScripts`; install the one `packageManager` pins. It is
+      # installed outside a lock file by necessity (npm cannot lock itself), but at an exact version that package.json
+      # names and that is more than 7 days old, so the zizmor finding is accepted for this one line.
+      - name: Install the pinned npm
+        run: npm install --global "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")" # zizmor: ignore[adhoc-packages]
+
+      # `.npmrc` holds strict-allow-scripts: a dependency with an unapproved install script fails this step.
+      - name: npm ci
+        run: npm ci
+
+      - name: npm audit
+        run: npm audit
+
+      - name: Lint
+        run: npm run lint
+      - name: Format check
+        run: npm run format:check
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Dead code (knip)
+        run: npm run knip
+
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Vitest
+        run: npm test

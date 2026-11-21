@@ -1,0 +1,22 @@
+# Git hooks (frontend design 10, E14; stack file, Quality gates). Install once per clone, from this folder:
+#   frontend/node_modules/.bin/lefthook install
+# Only frontend files start anything, so a backend or docs commit is not slowed down. CI runs the same gates.
+pre-commit:
+  commands:
+    frontend-format:
+      root: frontend/
+      glob: "*.{ts,tsx,json,jsonc}"
+      run: npx oxfmt {staged_files}
+      stage_fixed: true
+    frontend-lint:
+      root: frontend/
+      glob: "*.{ts,tsx}"
+      run: npx oxlint --type-aware --report-unused-disable-directives-severity=error --max-warnings 0 {staged_files}
+
+# The full set of gates before anything leaves the machine.
+pre-push:
+  commands:
+    frontend-check:
+      root: frontend/
+      glob: "*.{ts,tsx,json,jsonc,html}"
+      run: npm run check

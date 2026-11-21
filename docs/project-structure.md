@@ -20,15 +20,39 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── tests/
 ├── Dockerfile           the image: build, dev and runtime stages
 └── .dockerignore
+frontend/                the React app (Vite, TypeScript): see below
 bruno/                   the API collection (Bruno, YAML): one environment per stage; secrets only in bruno/.env
 compose/postgres/init/   run once when the database volume is new: the three database users
 docker-compose.yml       the development stack, and the `test` profile CI uses
 docker-compose.ci.yml    CI only: the test Postgres without durability, its data in memory
-.github/                 workflows (backend, security) and Dependabot
+.github/                 workflows (backend, frontend, security) and Dependabot
 .zap/rules.tsv           ZAP's API scan: which rules fail the run
+lefthook.yml            git hooks: frontend files are formatted and linted on commit, fully checked on push
 Taskfile.yml             the daily commands (`task --list`)
 .env.example             every setting with a value that runs locally and in CI
 ```
+
+### Frontend
+
+```
+frontend/
+├── package.json         scripts (`check` runs every gate), exact dependency versions, `allowScripts`
+├── .npmrc               exact versions, 7-day install cooldown, strict install scripts, engine-strict
+├── .node-version        the Node release of CI and the dev image
+├── src/
+│   ├── main.tsx         the entry (one line); start.tsx checks the settings, then draws the app
+│   ├── env.ts           the VITE_ settings schema; the only reader of import.meta.env
+│   ├── strings.ts       every text the person sees
+│   └── test/            the browser test setup (MSW worker and its hooks)
+├── vite.config.ts       React Compiler, the `/api` proxy, the settings check before dev and build
+├── vitest.config.ts     two projects: `unit` (node) and `browser` (Chromium)
+├── .oxlintrc.json       lint rules (all errors); .oxfmtrc.json formatting; knip.jsonc dead-code check
+└── Dockerfile           the dev image of the Compose `web` service (no production image: S3 serves the build)
+```
+
+Run the app with `task up` (the `web` service). The gates run with npm on the Mac and in CI: `cd frontend && npm run check`
+(lint, format check, types, knip, tests; the browser tests need `npx playwright install chromium` once). Install the git
+hooks once per clone with `frontend/node_modules/.bin/lefthook install`.
 
 ### Areas
 

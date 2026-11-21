@@ -1,0 +1,8 @@
+# Only the package files, configs and src/ are needed in the image.
+.env
+.env.*
+node_modules
+dist
+.vitest
+Dockerfile
+.dockerignore

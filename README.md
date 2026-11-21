@@ -38,6 +38,7 @@ Every port is published on `127.0.0.1` only, so nothing is reachable from the ne
 |---|---|---|
 | API | http://127.0.0.1:8000 | API docs at http://127.0.0.1:8000/api/docs (development only) |
 | Sign-in and Swagger | http://localhost:5173 | Clerk sign-in (email and password, or Google), then the API's Swagger with a fresh token on every call; for trying signed-in routes until the frontend exists. Needs `CLERK_PUBLISHABLE_KEY` in `.env` |
+| Frontend (Vite) | http://localhost:5174 | The React app, hot reload from `frontend/src`; `/api` is proxied to the API. Moves to 5173 when it replaces the sign-in helper above |
 | Postgres 18 | `127.0.0.1:5432` | User `concert`, database `concert` (tests use `concert_test`), password `POSTGRES_PASSWORD` in `.env`; TablePlus or `psql` |
 | Kept store (Redis 8) | `127.0.0.1:6379` | Password `CONCERT_CORE_STORE_PASSWORD` in `.env`; Redis Insight |
 | Cache store (Redis 8) | `127.0.0.1:6380` | Password `CONCERT_CORE_CACHE_PASSWORD` in `.env`; Redis Insight |
