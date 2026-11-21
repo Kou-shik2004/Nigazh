@@ -343,23 +343,25 @@ async def test_a_typed_error_answers_its_own_code_and_logs_nothing_itself() -> N
 
 @pytest.fixture
 async def tables() -> AsyncIterator[None]:
-    """Two tables named by the convention of `migrations/README.md`, one with an underscore."""
+    """Two tables named by the convention of `migrations/README.md`, one with an underscore.
+
+    Named `hall`, not `venue`: the real `venue` table exists since 03-01."""
     migrator = await connect_as_migrator()
     try:
         await migrator.execute(
-            "CREATE TABLE venue (id int PRIMARY KEY, name text NOT NULL, "
-            "CONSTRAINT venue_name_key UNIQUE (name))"
+            "CREATE TABLE hall (id int PRIMARY KEY, name text NOT NULL, "
+            "CONSTRAINT hall_name_key UNIQUE (name))"
         )
         await migrator.execute(
-            "CREATE TABLE show_seat (id int PRIMARY KEY, venue_id int, seat_label text NOT NULL, "
+            "CREATE TABLE hall_seat (id int PRIMARY KEY, hall_id int, seat_label text NOT NULL, "
             "seat_index int NOT NULL, "
-            "CONSTRAINT show_seat_venue_id_fkey FOREIGN KEY (venue_id) REFERENCES venue (id) "
+            "CONSTRAINT hall_seat_hall_id_fkey FOREIGN KEY (hall_id) REFERENCES hall (id) "
             "ON DELETE RESTRICT, "
-            "CONSTRAINT show_seat_seat_index_check CHECK (seat_index >= 0))"
+            "CONSTRAINT hall_seat_seat_index_check CHECK (seat_index >= 0))"
         )
-        await migrator.execute("INSERT INTO venue VALUES (1, 'Hall')")
+        await migrator.execute("INSERT INTO hall VALUES (1, 'Hall')")
         yield
-        await migrator.execute("DROP TABLE show_seat, venue")
+        await migrator.execute("DROP TABLE hall_seat, hall")
     finally:
         await migrator.close()
 
@@ -368,15 +370,15 @@ async def tables() -> AsyncIterator[None]:
 @pytest.mark.parametrize(
     ("statement", "status", "code", "errors"),
     [
-        ("INSERT INTO venue VALUES (2, 'Hall')", 409, "VENUE_ALREADY_EXISTS", []),
-        ("INSERT INTO show_seat VALUES (1, 99, 'A1', 0)", 400, "VENUE_NOT_FOUND", []),
+        ("INSERT INTO hall VALUES (2, 'Hall')", 409, "HALL_ALREADY_EXISTS", []),
+        ("INSERT INTO hall_seat VALUES (1, 99, 'A1', 0)", 400, "HALL_NOT_FOUND", []),
         (
-            "INSERT INTO show_seat VALUES (1, 1, NULL, 0)",
+            "INSERT INTO hall_seat VALUES (1, 1, NULL, 0)",
             400,
-            "SHOW_SEAT_REQUIRED",
+            "HALL_SEAT_REQUIRED",
             [{"field": "seatLabel", "error": "is required"}],
         ),
-        ("INSERT INTO show_seat VALUES (1, 1, 'A1', -1)", 400, "SHOW_SEAT_INVALID", []),
+        ("INSERT INTO hall_seat VALUES (1, 1, 'A1', -1)", 400, "HALL_SEAT_INVALID", []),
     ],
 )
 async def test_a_constraint_nobody_translated_answers_by_its_names(
@@ -623,8 +625,9 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     document = build().openapi()
 
     operations = [operation for path in document["paths"].values() for operation in path.values()]
-    # The three test routes, `GET /me` (02-02) and the health route (01-10).
-    assert len(operations) == 5
+    # The three test routes, `GET /me` (02-02), the two Venue routes (03-01) and the health route
+    # (01-10).
+    assert len(operations) == 7
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

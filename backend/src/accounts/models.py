@@ -66,13 +66,17 @@ class Permission(StrEnum):
     # The Admin's account list (B12). Here already, so the refusal path has a real permission to
     # refuse (02-03).
     ACCOUNT_READ_ANY = "account:read_any"
+    # The Venues, for every role (3.23).
+    VENUE_READ = "venue:read"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
 PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
-    Role.BUYER: frozenset({Permission.ACCOUNT_READ_OWN}),
-    Role.ORGANIZER: frozenset({Permission.ACCOUNT_READ_OWN}),
-    Role.ADMIN: frozenset({Permission.ACCOUNT_READ_OWN, Permission.ACCOUNT_READ_ANY}),
+    Role.BUYER: frozenset({Permission.ACCOUNT_READ_OWN, Permission.VENUE_READ}),
+    Role.ORGANIZER: frozenset({Permission.ACCOUNT_READ_OWN, Permission.VENUE_READ}),
+    Role.ADMIN: frozenset(
+        {Permission.ACCOUNT_READ_OWN, Permission.ACCOUNT_READ_ANY, Permission.VENUE_READ}
+    ),
 }
 
 

@@ -97,6 +97,19 @@ def filled(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "1", path)
 
 
+def reaches_another_route(app: FastAPI, path: str, own: str) -> bool:
+    """Whether a route other than `own` and the catch-all takes this path: `/venues/{venueId}`
+    takes `/venues/no-such-path`, so below `/venues` that path is not unknown, and its answer is
+    that route's. `own` stays checked: a route that swallows the paths below it is what is
+    caught."""
+    scope = {"type": "http", "method": "GET", "path": path, "root_path": ""}
+    return any(
+        route.matches(scope)[0] is Match.FULL
+        for route in iter_route_contexts(app.router.routes)
+        if route.path not in {own, "/api/{path:path}"}
+    )
+
+
 async def non_json_below_api_routes(app: FastAPI) -> list[str]:
     """An unknown path below every API route answers the JSON 404 (the catch-all, D2)."""
     # A route context's path is typed optional: only a route kind with no path has none.
@@ -109,6 +122,8 @@ async def non_json_below_api_routes(app: FastAPI) -> list[str]:
     async with serving(app) as http:
         for path in sorted(paths):
             below = f"{filled(path)}/no-such-path"
+            if reaches_another_route(app, below, path):
+                continue
             response = await http.get(below)
             body = response.json() if response.headers["content-type"] == "application/json" else {}
             if response.status_code != 404 or body.get("code") != "NOT_FOUND":
@@ -312,6 +327,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
     # The API's own routes first (02-02), then the routers passed in, then the system routes.
     assert [operation["operationId"] for _, _, operation in operations(app)] == [
         "accounts-read_me",
+        "venues-list_venues",
+        "venues-read_venue",
         "things-list_things",
         "system-read_health",
     ]
