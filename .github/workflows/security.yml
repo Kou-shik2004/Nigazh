@@ -1,0 +1,58 @@
+# Scans over the whole repository (D40; standard 12, Supply chain; stack/infra.md, CI). No path filter:
+# a secret or a workflow change can be in any commit. Weekly too, so a new advisory against an unchanged
+# lock file still shows up.
+name: security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: gitleaks (full history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: >-
+          docker run --rm -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner
+
+  workflows:
+    name: zizmor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run zizmor==1.32.0 --format=github .github/workflows
+
+  dependencies:
+    name: pip-audit (locked production dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same uv as the image (backend/Dockerfile) turns the lock file into hashed pins; pip-audit
+      # checks them without installing anything.
+      - run: |
+          docker run --rm -v "$PWD/backend:/backend" -v "$RUNNER_TEMP:/out" -w /backend \
+            ghcr.io/astral-sh/uv:0.13.9 \
+            export --frozen --no-dev --no-emit-project --format requirements-txt -o /out/requirements.txt
+          pipx run pip-audit==2.10.1 --strict --disable-pip --require-hashes -r "$RUNNER_TEMP/requirements.txt"

@@ -1,0 +1,38 @@
+# Dependency updates (D40; standard 12, Supply chain): each waits 7 days after its release (security
+# updates skip the wait), patch updates come grouped, minor and major ones one at a time. The update is
+# made in the working copy and published; Dependabot then closes its own pull request.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python-patch:
+        update-types: [patch]
+
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions-patch:
+        update-types: [patch]

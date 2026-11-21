@@ -27,6 +27,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-install-project
 
 FROM base AS app-base
+# The base image is pinned, but Debian's security fixes reach it only when it is rebuilt: take them
+# now, so the image scan (Trivy, 01-12) sees no fixable finding. The base image's own pip is never
+# used (the app's venv has none) and carries old vendored copies of urllib3 and msgpack: removed.
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall --yes --root-user-action=ignore pip
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 ENV PATH=/opt/venv/bin:$PATH \
