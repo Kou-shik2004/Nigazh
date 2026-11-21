@@ -1,0 +1,7 @@
+name: development
+variables:
+  - name: baseUrl
+    value: http://localhost:8000
+    enabled: true
+    secret: false
+    description: The Compose stack's app copy (task up)

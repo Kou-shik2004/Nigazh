@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src import main
 from src.core import config
+from tests.assertions import assert_error
 from tests.support import PRODUCTION_READY, make_settings, running
 
 GOOD_SECRET = "k" * 32
@@ -51,10 +52,9 @@ async def test_docs_answer_when_on() -> None:
 
 async def test_docs_are_hidden_by_default() -> None:
     async with running(make_settings()) as (_, client):
-        assert (await client.get("/api/docs")).status_code == 404
-        assert (await client.get("/api/openapi.json")).status_code == 404
-        assert (await client.get("/docs")).status_code == 404
-        assert (await client.get("/redoc")).status_code == 404
+        # The JSON 404 every unknown path gets, so nothing tells that docs exist elsewhere.
+        for path in ["/api/docs", "/api/openapi.json", "/docs", "/redoc"]:
+            assert_error(await client.get(path), 404, "NOT_FOUND")
 
 
 def test_production_refuses_docs_on() -> None:

@@ -20,6 +20,7 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── tests/
 ├── Dockerfile           the image: build, dev and runtime stages
 └── .dockerignore
+bruno/                   the API collection (Bruno, YAML): one environment per stage; secrets only in bruno/.env
 compose/postgres/init/   run once when the database volume is new: the three database users
 docker-compose.yml       the development stack, and the `test` profile CI uses
 Taskfile.yml             the daily commands (`task --list`)
@@ -160,6 +161,26 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
   `CONCERT_CORE_DATABASE_PASSWORD`, `POSTGRES_READONLY_PASSWORD`). After changing the script, recreate the volume:
   `docker compose down -v`.
 
+## Routes
+
+- API routes live under `/api/v1`: each area's router is passed to `create_app(settings, routers)`, which mounts it
+  there. System routes stay outside the prefix (`/api/health`, `/api/docs`, the webhooks), so a `v2` never moves them.
+- The last route is the API catch-all, `/api/{path:path}` (`core/errors.py`): an unknown path below `/api` gets the
+  JSON 404, and a path another route has with a different method gets 405 with `Allow` (sorted). Routers are passed
+  into `create_app`, not included afterwards, because a route added after the catch-all is never reached.
+- Every route needs a tag: its operation ID is `<tag>-<name>`, so the generated client's names stay stable.
+- The API docs (`/api/docs`, `/api/openapi.json`) exist only when `CONCERT_CORE_DOCS_ENABLED` is on; production
+  refuses it.
+- FastAPI 0.162 keeps an included router as one lazy entry, and `scope["route"]` holds the route without the prefix
+  it was included under. Code that walks the routes or needs the full template (`/api/v1/shows/{showId}`, in every
+  log line) uses FastAPI's `iter_route_contexts` (`middleware.route_template`).
+- `tests/test_whole_app.py` checks every route from the app's own list: the 400 `ErrorBody` documented and never 422,
+  a tag and a unique operation ID, each static route reached by its own path (no parameter route or catch-all before
+  it), and a JSON 404 below every API route. Each check also has a test with a route built to break it.
+- `bruno/` is the API collection: `cd bruno && npx @usebruno/cli run --env development` runs it against `task up`.
+  Staging's and production's base URLs, and later the sign-in token, come from `bruno/.env` (copy
+  `bruno/.env.example`).
+
 ## Middleware
 
 `src/core/middleware.py`, every one a pure ASGI class, outermost first (low-level 3, D12):
@@ -170,7 +191,8 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 2. **Host check:** a `Host` not in `CONCERT_CORE_ALLOWED_HOSTS` gets 400 `HOST_NOT_ALLOWED`, before anything logs.
 3. (B4: the IP limits.)
 4. **Request context** and 5. **access line** (Logs and error tracking, above).
-6. **Body limit:** 64 KB, 6 MB on the two Poster `PUT` paths (the same as Nginx); 413 `PAYLOAD_TOO_LARGE`, for a
+6. **Body limit:** 64 KB, 6 MB on the two Poster `PUT` paths (`/api/v1/{organizer,admin}/shows/{id}/poster`, the
+   same as Nginx); 413 `PAYLOAD_TOO_LARGE`, for a
    declared length and for a chunked body counted as it is read.
 7. **500 safety net:** a route's bug becomes the JSON 500 here, so it passes back through the others and gets the
    headers and the request ID; a stream that fails after it started is logged and the connection closed.

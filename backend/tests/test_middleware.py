@@ -21,46 +21,46 @@ DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42"
 KB = 1024
 MB = 1024 * KB
 
-router = APIRouter()
+router = APIRouter(tags=["test"])
 
 
-@router.get("/api/ok")
+@router.get("/ok")
 async def ok() -> dict[str, str]:
     return {"ok": "yes"}
 
 
-@router.post("/api/echo")
+@router.post("/echo")
 async def echo(request: Request) -> dict[str, int]:
     return {"size": len(await request.body())}
 
 
-@router.put("/api/organizer/shows/{showId}/poster")
+@router.put("/organizer/shows/{showId}/poster")
 async def organizer_poster(
     show_id: Annotated[str, Path(alias="showId")], request: Request
 ) -> dict[str, int]:
     return {"size": len(await request.body())}
 
 
-@router.post("/api/organizer/shows/{showId}/poster")
+@router.post("/organizer/shows/{showId}/poster")
 async def poster_by_post(
     show_id: Annotated[str, Path(alias="showId")], request: Request
 ) -> dict[str, int]:
     return {"size": len(await request.body())}
 
 
-@router.put("/api/admin/shows/{showId}/poster")
+@router.put("/admin/shows/{showId}/poster")
 async def admin_poster(
     show_id: Annotated[str, Path(alias="showId")], request: Request
 ) -> dict[str, int]:
     return {"size": len(await request.body())}
 
 
-@router.get("/api/bug")
+@router.get("/bug")
 async def bug() -> None:
     raise RuntimeError("boom")
 
 
-@router.get("/api/stream")
+@router.get("/stream")
 async def stream() -> StreamingResponse:
     async def chunks() -> AsyncIterator[bytes]:
         yield b"first"
@@ -70,9 +70,7 @@ async def stream() -> StreamingResponse:
 
 
 def build(**settings: Any) -> FastAPI:
-    app = main.create_app(make_settings(**settings))
-    app.include_router(router)
-    return app
+    return main.create_app(make_settings(**settings), [router])
 
 
 @pytest.fixture
@@ -123,12 +121,12 @@ def test_our_middleware_run_in_the_decided_order() -> None:
 @pytest.mark.parametrize(
     ("method", "path", "headers", "status"),
     [
-        ("GET", "/api/ok", {}, 200),
-        ("GET", "/api/ok", {"Host": "evil.example"}, 400),
-        ("GET", "/api/nothing-here", {}, 404),
-        ("DELETE", "/api/ok", {}, 405),
-        ("POST", "/api/echo", {"Content-Length": str(64 * KB + 1)}, 413),
-        ("GET", "/api/bug", {}, 500),
+        ("GET", "/api/v1/ok", {}, 200),
+        ("GET", "/api/v1/ok", {"Host": "evil.example"}, 400),
+        ("GET", "/api/v1/nothing-here", {}, 404),
+        ("DELETE", "/api/v1/ok", {}, 405),
+        ("POST", "/api/v1/echo", {"Content-Length": str(64 * KB + 1)}, 413),
+        ("GET", "/api/v1/bug", {}, 500),
     ],
 )
 async def test_every_answer_carries_the_security_headers(
@@ -146,14 +144,14 @@ async def test_every_answer_carries_the_security_headers(
 
 @pytest.mark.parametrize("host", ["test", "TEST", "test.", "test:8000"])
 async def test_our_host_is_accepted(client: Any, host: str) -> None:
-    response = await client.get("/api/ok", headers={"Host": host})
+    response = await client.get("/api/v1/ok", headers={"Host": host})
 
     assert response.status_code == 200
 
 
 @pytest.mark.parametrize("host", ["evil.example", "test.evil.example", "evil.example:80", ""])
 async def test_another_host_is_refused_before_the_request_context(client: Any, host: str) -> None:
-    response = await client.get("/api/ok", headers={"Host": host})
+    response = await client.get("/api/v1/ok", headers={"Host": host})
 
     assert_error(response, 400, "HOST_NOT_ALLOWED")
     assert_security_headers(response.headers)
@@ -163,7 +161,7 @@ async def test_another_host_is_refused_before_the_request_context(client: Any, h
 
 async def test_a_request_with_no_host_header_is_refused() -> None:
     # httpx always sends a Host, so the app is called as a server would call it for HTTP/1.0.
-    messages = await call(build(), http_scope("/api/ok", []))
+    messages = await call(build(), http_scope("/api/v1/ok", []))
 
     assert messages[0]["status"] == 400
 
@@ -173,14 +171,14 @@ async def test_a_request_with_no_host_header_is_refused() -> None:
 )
 async def test_a_bracketed_ipv6_host_is_read_whole(host: str, status: int) -> None:
     async with serving(build(allowed_hosts=["[::1]"])) as http:
-        response = await http.get("/api/ok", headers={"Host": host})
+        response = await http.get("/api/v1/ok", headers={"Host": host})
 
     assert response.status_code == status
 
 
 async def test_a_star_allows_any_host() -> None:
     async with serving(build(allowed_hosts=["*"])) as http:
-        response = await http.get("/api/ok", headers={"Host": "anything.example"})
+        response = await http.get("/api/v1/ok", headers={"Host": "anything.example"})
 
     assert response.status_code == 200
 
@@ -205,13 +203,13 @@ def test_production_refuses_a_star() -> None:
 
 
 async def test_a_body_at_the_limit_is_read(client: Any) -> None:
-    response = await client.post("/api/echo", content=b"x" * (64 * KB))
+    response = await client.post("/api/v1/echo", content=b"x" * (64 * KB))
 
     assert response.json() == {"size": 64 * KB}
 
 
 async def test_a_declared_body_over_the_limit_is_refused(client: Any) -> None:
-    response = await client.post("/api/echo", content=b"x" * (64 * KB + 1))
+    response = await client.post("/api/v1/echo", content=b"x" * (64 * KB + 1))
 
     body = assert_error(response, 413, "PAYLOAD_TOO_LARGE")
     assert body["errors"] == []
@@ -231,13 +229,13 @@ def chunked(size: int) -> AsyncIterator[bytes]:
 
 
 async def test_a_chunked_body_at_the_limit_is_read(client: Any) -> None:
-    response = await client.post("/api/echo", content=chunked(64 * KB))
+    response = await client.post("/api/v1/echo", content=chunked(64 * KB))
 
     assert response.json() == {"size": 64 * KB}
 
 
 async def test_a_chunked_body_over_the_limit_is_refused(client: Any) -> None:
-    response = await client.post("/api/echo", content=chunked(64 * KB + 1))
+    response = await client.post("/api/v1/echo", content=chunked(64 * KB + 1))
 
     assert_error(response, 413, "PAYLOAD_TOO_LARGE")
     assert_security_headers(response.headers)
@@ -246,7 +244,7 @@ async def test_a_chunked_body_over_the_limit_is_refused(client: Any) -> None:
 @pytest.mark.parametrize("role", ["organizer", "admin"])
 @pytest.mark.parametrize("send", ["declared", "chunked"])
 async def test_a_poster_put_has_the_larger_limit(client: Any, role: str, send: str) -> None:
-    path = f"/api/{role}/shows/s1/poster"
+    path = f"/api/v1/{role}/shows/s1/poster"
 
     def body(size: int) -> Any:
         return b"x" * size if send == "declared" else chunked(size)
@@ -259,7 +257,7 @@ async def test_a_poster_put_has_the_larger_limit(client: Any, role: str, send: s
 
 
 async def test_a_poster_post_keeps_the_small_limit(client: Any) -> None:
-    response = await client.post("/api/organizer/shows/s1/poster", content=b"x" * (64 * KB + 1))
+    response = await client.post("/api/v1/organizer/shows/s1/poster", content=b"x" * (64 * KB + 1))
 
     assert_error(response, 413, "PAYLOAD_TOO_LARGE")
 
@@ -276,7 +274,7 @@ async def test_a_route_bug_gets_the_json_500_with_every_header(
     # The default client raises what reaches the server: the safety net leaves nothing to raise.
     async with serving(app) as http:
         capsys.readouterr()
-        response = await http.get("/api/bug")
+        response = await http.get("/api/v1/bug")
     sentry_sdk.flush()
 
     assert_error(response, 500, "INTERNAL_SERVER_ERROR")
@@ -331,7 +329,7 @@ async def test_a_stream_that_fails_after_it_started_is_logged_once_and_not_rewri
     # closes the connection, which is the point (D23).
     app = build()
     with capture_logs() as logs:
-        messages = await call(app, http_scope("/api/stream", [(b"host", b"test")]))
+        messages = await call(app, http_scope("/api/v1/stream", [(b"host", b"test")]))
 
     starts = [m for m in messages if m["type"] == "http.response.start"]
     bodies = [m.get("body", b"") for m in messages if m["type"] == "http.response.body"]

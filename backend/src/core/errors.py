@@ -11,16 +11,18 @@ from http import HTTPStatus
 from typing import Any, ClassVar, cast
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from fastapi.routing import iter_route_contexts
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 from sqlalchemy.exc import DBAPIError, NoResultFound
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Match
 
 log = structlog.get_logger(__name__)
 
@@ -183,6 +185,36 @@ async def _http_error(_request: Request, error: Exception) -> JSONResponse:
     the body limit's 413 (`core/middleware.py`)."""
     http_error = cast(StarletteHTTPException, error)
     return http_error_response(http_error.status_code, http_error.headers)
+
+
+# The API catch-all (low-level 3, D2): every method, so no request below /api falls through it.
+catch_all = APIRouter(tags=["system"])
+
+
+@catch_all.api_route(
+    "/api/{path:path}",
+    methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    include_in_schema=False,
+)
+async def api_catch_all(request: Request) -> None:
+    """Declared last: a JSON 404, or a 405 with `Allow` when another route has the path.
+
+    Starlette's router keeps looking after a route that matches only the path, and this route
+    matches every method, so the 405 Starlette would give must be found here.
+
+    FastAPI 0.162 keeps an included router as one lazy entry; `iter_route_contexts` is how its own
+    OpenAPI builder walks every route inside one. It has no docs page, so `test_errors.py` breaks if
+    an update renames or changes it.
+    """
+    allowed: set[str] = set()
+    for route in iter_route_contexts(request.app.router.routes):
+        if route.matches(request.scope)[0] is Match.PARTIAL:
+            allowed |= route.methods or set()
+    if allowed:
+        raise StarletteHTTPException(
+            HTTPStatus.METHOD_NOT_ALLOWED, headers={"Allow": ", ".join(sorted(allowed))}
+        )
+    raise StarletteHTTPException(HTTPStatus.NOT_FOUND)
 
 
 # SQLSTATEs (Postgres, Appendix A) that mean "busy", answered 503 SERVICE_BUSY (low-level 5).

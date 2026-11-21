@@ -1,0 +1,7 @@
+name: production
+variables:
+  - name: baseUrl
+    value: "{{process.env.PRODUCTION_BASE_URL}}"
+    enabled: true
+    secret: false
+    description: The site's own domain (the deploy layer sets it), read from bruno/.env

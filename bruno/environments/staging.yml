@@ -1,0 +1,7 @@
+name: staging
+variables:
+  - name: baseUrl
+    value: "{{process.env.STAGING_BASE_URL}}"
+    enabled: true
+    secret: false
+    description: The LOQ's stack; its address depends on the network, so it is set in bruno/.env

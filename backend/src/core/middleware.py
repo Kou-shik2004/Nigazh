@@ -13,8 +13,10 @@ from uuid import uuid4
 
 import structlog
 from fastapi import Request
+from fastapi.routing import iter_route_contexts
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.routing import Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.core import config, errors
@@ -29,7 +31,8 @@ access_log = structlog.get_logger(ACCESS_LOGGER)
 # just above the 5 MB Poster cap (3.18) on the two Poster uploads.
 BODY_LIMIT = 64 * 1024
 POSTER_BODY_LIMIT = 6 * 1024 * 1024
-POSTER_UPLOAD = re.compile(r"^/api/(organizer|admin)/shows/[^/]+/poster$")
+# The two Poster `PUT` routes (low-level 2), under the version prefix.
+POSTER_UPLOAD = re.compile(r"^/api/v1/(organizer|admin)/shows/[^/]+/poster$")
 # 3.24, D19: on every answer. The pages get their own CSP from CloudFront; a JSON answer is never
 # framed (OWASP REST cheat sheet: `frame-ancestors 'none'`).
 SECURITY_HEADERS = {
@@ -107,9 +110,24 @@ class RequestContextMiddleware:
             structlog.contextvars.bind_contextvars(**before)
 
 
+def route_template(scope: Scope) -> str | None:
+    """The full template of the route that took the request (`/api/v1/shows/{showId}`), or None.
+
+    FastAPI 0.162 puts an included router's own route in `scope["route"]`, without the prefix it
+    was included under; the full template is found as OpenTelemetry's FastAPI instrumentation does
+    (its #4700), with FastAPI's public `iter_route_contexts`.
+    """
+    if scope.get("route") is None:
+        return None
+    for route in iter_route_contexts(scope["app"].router.routes):
+        if route.matches(scope)[0] is Match.FULL:
+            return route.path
+    return None
+
+
 async def bind_route(request: Request) -> None:
     """A global dependency: once routed, every line carries the route template, not the raw path."""
-    structlog.contextvars.bind_contextvars(route=request.scope["route"].path)
+    structlog.contextvars.bind_contextvars(route=route_template(request.scope))
 
 
 class AccessLogMiddleware:
@@ -135,8 +153,7 @@ class AccessLogMiddleware:
         try:
             await self.app(scope, receive, send_with_status)
         finally:
-            route = scope.get("route")
-            template = route.path if route is not None else None
+            template = route_template(scope)
             user_agent = Headers(scope=scope).get("user-agent", "")[:MAX_USER_AGENT]
             access_log.log(
                 _level(status, template),

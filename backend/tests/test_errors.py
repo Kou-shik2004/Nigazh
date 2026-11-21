@@ -49,11 +49,11 @@ class Thing(ResponseModel):
     seen_at: datetime
 
 
-router = APIRouter()
+router = APIRouter(tags=["test"])
 
 
 # Path parameters are camelCase in the URL, as in low-level 2 (`/shows/{showId}`).
-@router.post("/api/things/{thingId}")
+@router.post("/things/{thingId}")
 async def create_thing(
     thing_id: Annotated[UUID, Path(alias="thingId")], body: NewThing, limit: int = 10
 ) -> Thing:
@@ -67,7 +67,7 @@ async def create_thing(
     )
 
 
-@router.get("/api/naive-time")
+@router.get("/naive-time")
 async def naive_time() -> Thing:
     return Thing(
         thing_id=UUID(int=1),
@@ -80,7 +80,7 @@ async def naive_time() -> Thing:
     )
 
 
-@router.get("/api/bug")
+@router.get("/bug")
 async def bug() -> None:
     raise RuntimeError("SELECT secret FROM internals at /app/backend/src/x.py")
 
@@ -97,9 +97,9 @@ def own_lines(logs: list[Any]) -> list[Any]:
 
 def with_sql(*statements: str) -> APIRouter:
     """A route that runs the given statements in one transaction as the app user."""
-    sql_router = APIRouter()
+    sql_router = APIRouter(tags=["test"])
 
-    @sql_router.post("/api/sql")
+    @sql_router.post("/sql")
     async def run(engine: database.Engine) -> None:
         async with engine.begin() as conn:
             for statement in statements:
@@ -109,10 +109,7 @@ def with_sql(*statements: str) -> APIRouter:
 
 
 def build(*routers: APIRouter, **settings: Any) -> FastAPI:
-    app = main.create_app(make_settings(**settings))
-    for extra in routers or (router,):
-        app.include_router(extra)
-    return app
+    return main.create_app(make_settings(**settings), routers or [router])
 
 
 @pytest.fixture
@@ -126,7 +123,7 @@ async def client() -> AsyncIterator[Any]:
 
 async def test_a_valid_request_passes_trimmed_and_answers_in_camel_case(client: Any) -> None:
     response = await client.post(
-        f"/api/things/{UUID(int=7)}?limit=3",
+        f"/api/v1/things/{UUID(int=7)}?limit=3",
         json={"name": "  Asha  ", "profile": {"firstName": " A "}, "count": 2},
     )
 
@@ -143,14 +140,14 @@ async def test_a_valid_request_passes_trimmed_and_answers_in_camel_case(client: 
 
 
 async def test_a_naive_time_leaves_as_utc(client: Any) -> None:
-    response = await client.get("/api/naive-time")
+    response = await client.get("/api/v1/naive-time")
 
     assert response.json()["seenAt"] == "2026-11-04T09:30:00Z"
 
 
 async def test_every_bad_field_is_one_entry_named_by_its_json_name(client: Any) -> None:
     response = await client.post(
-        "/api/things/not-a-uuid?limit=many",
+        "/api/v1/things/not-a-uuid?limit=many",
         json={"name": "x" * 11, "profile": {}, "count": "two"},
     )
 
@@ -162,7 +159,7 @@ async def test_every_bad_field_is_one_entry_named_by_its_json_name(client: Any) 
 
 async def test_a_string_at_its_limit_passes(client: Any) -> None:
     response = await client.post(
-        f"/api/things/{UUID(int=7)}",
+        f"/api/v1/things/{UUID(int=7)}",
         json={"name": "x" * 10, "profile": {"firstName": "A"}, "count": 1},
     )
 
@@ -171,7 +168,7 @@ async def test_a_string_at_its_limit_passes(client: Any) -> None:
 
 async def test_an_unknown_field_is_refused(client: Any) -> None:
     response = await client.post(
-        f"/api/things/{UUID(int=7)}",
+        f"/api/v1/things/{UUID(int=7)}",
         json={"name": "a", "profile": {"firstName": "A"}, "count": 1, "role": "admin"},
     )
 
@@ -182,7 +179,9 @@ async def test_an_unknown_field_is_refused(client: Any) -> None:
 @pytest.mark.parametrize("content", [b"{not json", b""])
 async def test_a_body_that_is_not_json_is_one_entry(client: Any, content: bytes) -> None:
     response = await client.post(
-        f"/api/things/{UUID(int=7)}", content=content, headers={"content-type": "application/json"}
+        f"/api/v1/things/{UUID(int=7)}",
+        content=content,
+        headers={"content-type": "application/json"},
     )
 
     body = assert_error(response, 400, "VALIDATION_FAILED")
@@ -191,14 +190,14 @@ async def test_a_body_that_is_not_json_is_one_entry(client: Any, content: bytes)
 
 async def test_a_malformed_path_id_never_reaches_the_route() -> None:
     reached: list[str] = []
-    probe = APIRouter()
+    probe = APIRouter(tags=["test"])
 
-    @probe.get("/api/probe/{probeId}")
+    @probe.get("/probe/{probeId}")
     async def get_probe(probe_id: Annotated[UUID, Path(alias="probeId")]) -> None:
         reached.append(str(probe_id))
 
     async with serving(build(probe)) as http:
-        response = await http.get("/api/probe/123")
+        response = await http.get("/api/v1/probe/123")
 
     assert_error(response, 400, "VALIDATION_FAILED")
     assert reached == []
@@ -222,7 +221,7 @@ def test_an_optional_request_string_without_a_max_length_is_refused_too() -> Non
 
 
 async def test_an_unknown_path_is_a_json_404(client: Any) -> None:
-    body = assert_error(await client.get("/api/nothing-here"), 404, "NOT_FOUND")
+    body = assert_error(await client.get("/api/v1/nothing-here"), 404, "NOT_FOUND")
 
     assert body["errors"] == []
     # Standard 03: `action` is absent unless the client must do something.
@@ -230,29 +229,86 @@ async def test_an_unknown_path_is_a_json_404(client: Any) -> None:
 
 
 async def test_a_wrong_method_is_a_405_with_allow(client: Any) -> None:
-    response = await client.delete("/api/naive-time")
+    response = await client.delete("/api/v1/naive-time")
 
     assert_error(response, 405, "METHOD_NOT_ALLOWED")
     assert response.headers["allow"] == "GET"
 
 
-async def test_a_library_error_of_another_status_keeps_the_shape() -> None:
-    teapot = APIRouter()
+async def test_api_routes_live_under_v1_only(client: Any) -> None:
+    assert (await client.get("/api/v1/naive-time")).status_code == 200
+    assert_error(await client.get("/api/naive-time"), 404, "NOT_FOUND")
+    assert_error(await client.get("/naive-time"), 404, "NOT_FOUND")
 
-    @teapot.get("/api/teapot")
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # Below /api: the catch-all (D2).
+        "/api/nothing-here",
+        "/api/",
+        "/api/v1/naive-time/below",
+        # Outside /api: Starlette's own 404, through the same handler.
+        "/nothing-here",
+    ],
+)
+async def test_every_unknown_path_is_a_json_404(client: Any, path: str) -> None:
+    assert_error(await client.get(path), 404, "NOT_FOUND")
+
+
+async def test_the_405_lists_every_method_of_the_path_in_order() -> None:
+    # Four methods over two routes: a set's own order (string hashes change per process) matches
+    # the sorted one by chance only once in 24 runs.
+    methods = APIRouter(tags=["test"])
+
+    @methods.api_route("/seats", methods=["PUT", "POST"])
+    async def write_seats() -> None:
+        pass
+
+    @methods.api_route("/seats", methods=["PATCH", "DELETE"])
+    async def change_seats() -> None:
+        pass
+
+    async with serving(build(methods)) as http:
+        response = await http.get("/api/v1/seats")
+
+    assert_error(response, 405, "METHOD_NOT_ALLOWED")
+    assert response.headers["allow"] == "DELETE, PATCH, POST, PUT"
+
+
+async def test_a_wrong_method_on_another_route_of_the_path_still_reaches_it() -> None:
+    # The catch-all answers 405 only when no route takes the method.
+    methods = APIRouter(tags=["test"])
+
+    @methods.get("/seats")
+    async def get_seats() -> dict[str, str]:
+        return {"route": "get"}
+
+    @methods.delete("/seats")
+    async def delete_seats() -> dict[str, str]:
+        return {"route": "delete"}
+
+    async with serving(build(methods)) as http:
+        assert (await http.delete("/api/v1/seats")).json() == {"route": "delete"}
+
+
+async def test_a_library_error_of_another_status_keeps_the_shape() -> None:
+    teapot = APIRouter(tags=["test"])
+
+    @teapot.get("/teapot")
     async def brew() -> None:
         raise StarletteHTTPException(418)
 
     async with serving(build(teapot)) as http:
-        body = assert_error(await http.get("/api/teapot"), 418, "IM_A_TEAPOT")
+        body = assert_error(await http.get("/api/v1/teapot"), 418, "IM_A_TEAPOT")
 
     assert body["message"] == "I'm a Teapot"
 
 
 async def test_a_typed_error_answers_its_own_code_and_logs_nothing_itself() -> None:
-    taken = APIRouter()
+    taken = APIRouter(tags=["test"])
 
-    @taken.post("/api/seats")
+    @taken.post("/seats")
     async def reserve() -> None:
         raise ConflictError(
             "SEAT_TAKEN",
@@ -265,7 +321,7 @@ async def test_a_typed_error_answers_its_own_code_and_logs_nothing_itself() -> N
     app = build(taken)
     with capture_logs() as logs:
         async with serving(app) as http:
-            response = await http.post("/api/seats")
+            response = await http.post("/api/v1/seats")
 
     body = assert_error(response, 409, "SEAT_TAKEN")
     assert body == {
@@ -326,7 +382,7 @@ async def test_a_constraint_nobody_translated_answers_by_its_names(
     statement: str, status: int, code: str, errors: list[dict[str, str]]
 ) -> None:
     async with serving(build(with_sql(statement))) as http:
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     body = assert_error(response, status, code)
     assert body["errors"] == errors
@@ -347,7 +403,7 @@ async def test_a_busy_database_answers_service_busy(sqlstate: str) -> None:
     app = build(with_sql(statement))
     with capture_logs() as logs:
         async with serving(app) as http:
-            response = await http.post("/api/sql")
+            response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_BUSY")
     assert response.headers["retry-after"] == "5"
@@ -357,9 +413,9 @@ async def test_a_busy_database_answers_service_busy(sqlstate: str) -> None:
 
 
 async def test_the_pool_timing_out_answers_service_busy() -> None:
-    hold = APIRouter()
+    hold = APIRouter(tags=["test"])
 
-    @hold.post("/api/sql")
+    @hold.post("/sql")
     async def two_connections(engine: database.Engine) -> None:
         async with engine.connect(), engine.connect():
             pass
@@ -368,7 +424,7 @@ async def test_the_pool_timing_out_answers_service_busy() -> None:
         hold, database_pool_size=1, database_max_overflow=0, database_pool_timeout_seconds=0.2
     )
     async with serving(app) as http:
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_BUSY")
 
@@ -384,7 +440,7 @@ async def test_the_pool_timing_out_answers_service_busy() -> None:
 async def test_a_database_error_nobody_can_translate_stays_a_bug(statement: str) -> None:
     app = build(with_sql(statement))
     async with serving(app, raise_app_exceptions=False) as http:
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     assert_error(response, 500, "INTERNAL_SERVER_ERROR")
 
@@ -393,7 +449,7 @@ async def test_a_dead_database_answers_back_soon(closed_port: int) -> None:
     app = build(with_sql("SELECT 1"), database_host="127.0.0.1", database_port=closed_port)
     with capture_logs() as logs:
         async with serving(app) as http:
-            response = await http.post("/api/sql")
+            response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
     assert response.headers["retry-after"] == "30"
@@ -414,7 +470,7 @@ async def test_a_hung_database_answers_back_soon(hung_port: int) -> None:
         database_connect_timeout_seconds=0.3,
     )
     async with serving(app) as http:
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
     assert response.headers["retry-after"] == "30"
@@ -424,48 +480,48 @@ async def test_a_hung_database_answers_back_soon(hung_port: int) -> None:
 async def test_a_server_going_away_answers_back_soon(sqlstate: str) -> None:
     statement = f"DO $$ BEGIN RAISE EXCEPTION 'gone' USING ERRCODE = '{sqlstate}'; END $$"
     async with serving(build(with_sql(statement))) as http:
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
     assert response.headers["retry-after"] == "30"
 
 
 async def test_no_row_where_one_was_expected_is_a_404() -> None:
-    one = APIRouter()
+    one = APIRouter(tags=["test"])
 
-    @one.post("/api/sql")
+    @one.post("/sql")
     async def exactly_one(engine: database.Engine) -> None:
         async with engine.connect() as conn:
             (await conn.execute(text("SELECT 1 WHERE false"))).one()
 
     async with serving(build(one)) as http:
-        assert_error(await http.post("/api/sql"), 404, "NOT_FOUND")
+        assert_error(await http.post("/api/v1/sql"), 404, "NOT_FOUND")
 
 
 async def test_a_pooled_connection_killed_from_outside_answers_back_soon() -> None:
     # No SQLSTATE here: the socket is simply gone, which only `connection_invalidated` shows.
-    pids = APIRouter()
+    pids = APIRouter(tags=["test"])
 
-    @pids.post("/api/pid")
+    @pids.post("/pid")
     async def backend_pid(engine: database.Engine) -> int:
         async with engine.connect() as conn:
             pid: int = (await conn.execute(text("SELECT pg_backend_pid()"))).scalar_one()
             return pid
 
-    @pids.post("/api/sql")
+    @pids.post("/sql")
     async def select_one(engine: database.Engine) -> None:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
 
     app = build(pids, database_pool_pre_ping=False, database_pool_size=1, database_max_overflow=0)
     async with serving(app) as http:
-        pid = (await http.post("/api/pid")).json()
+        pid = (await http.post("/api/v1/pid")).json()
         master = await connect_as_master()
         try:
             assert await master.fetchval("SELECT pg_terminate_backend($1)", pid) is True
         finally:
             await master.close()
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
 
@@ -473,7 +529,7 @@ async def test_a_pooled_connection_killed_from_outside_answers_back_soon() -> No
 async def test_a_connection_lost_mid_request_answers_back_soon() -> None:
     app = build(with_sql("SELECT pg_terminate_backend(pg_backend_pid())"))
     async with serving(app) as http:
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
 
@@ -481,8 +537,10 @@ async def test_a_connection_lost_mid_request_answers_back_soon() -> None:
 # Bugs, logs and Sentry
 
 
-def sentry_on(app_settings: dict[str, Any] | None = None) -> tuple[FastAPI, Recording]:
-    app = build(**({"use_sentry": True, "sentry_dsn": DSN} | (app_settings or {})))
+def sentry_on(
+    app_settings: dict[str, Any] | None = None, *routers: APIRouter
+) -> tuple[FastAPI, Recording]:
+    app = build(*routers, **({"use_sentry": True, "sentry_dsn": DSN} | (app_settings or {})))
     client = sentry_sdk.get_client()
     recording = Recording()
     client.transport = recording
@@ -496,7 +554,7 @@ async def test_a_bug_is_a_fixed_500_logged_once_and_sent_to_sentry_once(
     app, recording = sentry_on({"log_format": "json"})
     async with serving(app) as http:
         capsys.readouterr()
-        response = await http.get("/api/bug")
+        response = await http.get("/api/v1/bug")
     sentry_sdk.flush()
 
     body = assert_error(response, 500, "INTERNAL_SERVER_ERROR")
@@ -518,12 +576,12 @@ async def test_an_operational_error_is_a_warning_and_never_reaches_sentry(
     capsys: pytest.CaptureFixture[str], closed_port: int
 ) -> None:
     app, recording = sentry_on(
-        {"log_format": "json", "database_host": "127.0.0.1", "database_port": closed_port}
+        {"log_format": "json", "database_host": "127.0.0.1", "database_port": closed_port},
+        with_sql("SELECT 1"),
     )
-    app.include_router(with_sql("SELECT 1"))
     async with serving(app) as http:
         capsys.readouterr()
-        response = await http.post("/api/sql")
+        response = await http.post("/api/v1/sql")
     sentry_sdk.flush()
 
     assert response.status_code == 503
@@ -535,16 +593,15 @@ async def test_an_operational_error_is_a_warning_and_never_reaches_sentry(
 
 
 async def test_a_typed_503_from_a_service_never_reaches_sentry() -> None:
-    paused = APIRouter()
+    paused = APIRouter(tags=["test"])
 
-    @paused.post("/api/reserve")
+    @paused.post("/reserve")
     async def reserve() -> None:
         raise ServiceUnavailableError("BOOKING_PAUSED", "Booking is paused")
 
-    app, recording = sentry_on()
-    app.include_router(paused)
+    app, recording = sentry_on(None, paused)
     async with serving(app) as http:
-        assert_error(await http.post("/api/reserve"), 503, "BOOKING_PAUSED")
+        assert_error(await http.post("/api/v1/reserve"), 503, "BOOKING_PAUSED")
     sentry_sdk.flush()
 
     assert recording.events == []

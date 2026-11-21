@@ -1,12 +1,13 @@
 """The app factory and its lifespan: the one place every client is built from the settings."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 import structlog
 from anyio import to_thread
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.routing import APIRoute
 
 from src.core import config, database, errors, middleware, stores
 from src.core import logging as core_logging
@@ -14,7 +15,25 @@ from src.core import logging as core_logging
 log = structlog.get_logger(__name__)
 
 
-def create_app(settings: config.Settings) -> FastAPI:
+API_V1 = "/api/v1"
+
+
+def operation_id(route: APIRoute) -> str:
+    """`<tag>-<name>`: stable operation IDs and generated client names (`fastapi/api.md`).
+
+    FastAPI 0.162 calls it when it first builds an included route (the first request, or the
+    OpenAPI document), so a route without a tag fails then; the whole-app tests build the document.
+    """
+    if not route.tags:
+        raise TypeError(f"{route.path}: every route needs a tag (its operation ID is <tag>-<name>)")
+    return f"{route.tags[0]}-{route.name}"
+
+
+def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> FastAPI:
+    """`routers` are the API's, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
+
+    They are passed in rather than added later because the catch-all must stay the last route.
+    """
     config.check_production(settings)
     core = settings.core
     core_logging.configure_logging(core, service="api")
@@ -67,8 +86,14 @@ def create_app(settings: config.Settings) -> FastAPI:
         redoc_url=None,
         responses=errors.RESPONSES,
         dependencies=[Depends(middleware.bind_route)],
+        generate_unique_id_function=operation_id,
     )
     errors.install(app)
+    # Route order (standard 03, D2): the API, the system routes outside the version prefix, then
+    # the catch-all last.
+    for router in routers:
+        app.include_router(router, prefix=API_V1)
+    app.include_router(errors.catch_all)
     # Low-level 3, Middleware order (D12), outermost first: security headers, host check, IP limits,
     # request context, access log, body limit, 500 safety net. Each `add_middleware` wraps the ones
     # added before it, so they are added innermost first.
