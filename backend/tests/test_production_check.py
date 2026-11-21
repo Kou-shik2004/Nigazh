@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src import main
 from src.core import config
-from tests.support import PRODUCTION_DATABASE, make_settings, running
+from tests.support import PRODUCTION_READY, make_settings, running
 
 GOOD_SECRET = "k" * 32
 # Every value production requires, so each test below checks only its own rule.
@@ -16,7 +16,7 @@ PRODUCTION = {
     "environment": "production",
     "use_sentry": True,
     "sentry_dsn": "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
-} | PRODUCTION_DATABASE
+} | PRODUCTION_READY
 
 
 class FakeSettings(BaseSettings):

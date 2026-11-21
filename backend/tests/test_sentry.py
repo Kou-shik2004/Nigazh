@@ -8,7 +8,7 @@ import sentry_sdk
 
 from src import main
 from src.core import config
-from tests.support import PRODUCTION_DATABASE, make_settings, settings_env
+from tests.support import PRODUCTION_READY, make_settings, settings_env
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42"
 
@@ -77,16 +77,14 @@ def test_on_without_a_dsn_is_refused(monkeypatch: pytest.MonkeyPatch, dsn: str |
 
 def test_production_refuses_sentry_off() -> None:
     with pytest.raises(config.ProductionCheckError) as caught:
-        main.create_app(make_settings(environment="production", **PRODUCTION_DATABASE))
+        main.create_app(make_settings(environment="production", **PRODUCTION_READY))
 
     assert caught.value.lines == ["CONCERT_CORE_USE_SENTRY: Sentry must be on in production"]
 
 
 def test_production_starts_with_sentry_on() -> None:
     main.create_app(
-        make_settings(
-            environment="production", use_sentry=True, sentry_dsn=DSN, **PRODUCTION_DATABASE
-        )
+        make_settings(environment="production", use_sentry=True, sentry_dsn=DSN, **PRODUCTION_READY)
     )
 
     assert sentry_sdk.get_client().options["environment"] == "production"

@@ -16,6 +16,9 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+ClientIpSource = Literal["cloudfront", "connection"]
+
+
 class CoreSettings(BaseSettings):
     # An empty variable counts as unset, so `CONCERT_CORE_SENTRY_DSN=` is "no DSN", not "".
     model_config = SettingsConfigDict(
@@ -81,6 +84,10 @@ class CoreSettings(BaseSettings):
     # the same path as a dead one (standard 05, short client timeouts; redis-py waits 5 s).
     store_connect_timeout_seconds: float = Field(default=1, gt=0)
     store_command_timeout_seconds: float = Field(default=1, gt=0)
+
+    # Where the client IP comes from (low-level 3): CloudFront's viewer address in production, the
+    # connection everywhere else (development has no CloudFront).
+    client_ip_source: ClientIpSource = "cloudfront"
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:
@@ -177,6 +184,10 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
         )
     if settings.core.database_ssl_mode != "verify-full":
         lines.append("CONCERT_CORE_DATABASE_SSL_MODE: must be verify-full in production")
+    if settings.core.client_ip_source != "cloudfront":
+        lines.append(
+            "CONCERT_CORE_CLIENT_IP_SOURCE: must be cloudfront in production (behind CloudFront)"
+        )
     if settings.core.docs_enabled:
         lines.append("CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production")
     if not settings.core.use_sentry:

@@ -46,13 +46,14 @@ BACKEND = Path(__file__).resolve().parent.parent
 SERVICES = TestServices()
 # A CA certificate made for the tests (its key was thrown away): stands in for the RDS bundle.
 TEST_CA = Path(__file__).parent / "fixtures" / "test-ca.pem"
-# The database values production requires, so a production test checks only its own rule.
-PRODUCTION_DATABASE: dict[str, Any] = {
+# The values production requires besides Sentry, so a production test checks only its own rule.
+PRODUCTION_READY: dict[str, Any] = {
     "database_password": "k" * 32,
     "database_ssl_mode": "verify-full",
     "database_ssl_root_cert": TEST_CA,
     "store_password": "s" * 32,
     "cache_password": "c" * 32,
+    "client_ip_source": "cloudfront",
 }
 # pytest-xdist names its workers gw0, gw1, ...; a run without xdist is one worker.
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
@@ -79,6 +80,7 @@ def core_values(**core: Any) -> dict[str, Any]:
         "broker_url": f"redis://{SERVICES.store_host}:{SERVICES.store_port}/{STORE_DB}",
         "cache_url": f"redis://{SERVICES.cache_host}:{SERVICES.cache_port}/{STORE_DB}",
         "cache_password": SERVICES.cache_password,
+        "client_ip_source": "connection",
     } | core
 
 

@@ -6,9 +6,9 @@ from contextlib import asynccontextmanager
 
 import structlog
 from anyio import to_thread
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
-from src.core import config, database, errors, stores
+from src.core import config, database, errors, middleware, stores
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -66,8 +66,12 @@ def create_app(settings: config.Settings) -> FastAPI:
         openapi_url="/api/openapi.json" if docs else None,
         redoc_url=None,
         responses=errors.RESPONSES,
+        dependencies=[Depends(middleware.bind_route)],
     )
     errors.install(app)
+    # Added innermost first: the last one added runs first (low-level 3, Middleware order).
+    app.add_middleware(middleware.AccessLogMiddleware)
+    app.add_middleware(middleware.RequestContextMiddleware, client_ip_source=core.client_ip_source)
     return app
 
 

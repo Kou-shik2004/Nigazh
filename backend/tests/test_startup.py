@@ -86,6 +86,9 @@ def test_valid_settings_serve_and_sigterm_stops_cleanly(environment: str, exit_c
     assert "app_stopped" in output
     # The app is built once per start: one warning, even with the reloader's two processes.
     assert output.count("sentry_disabled") == 1
+    # One access line per request, ours (01-07): Uvicorn's own access log is off.
+    assert "request_finished" in output
+    assert '"GET /no-such-path HTTP/1.1"' not in output
 
 
 def test_production_check_failure_stops_the_process() -> None:

@@ -80,6 +80,11 @@ async def bug() -> None:
     raise RuntimeError("SELECT secret FROM internals at /app/backend/src/x.py")
 
 
+def own_lines(logs: list[Any]) -> list[Any]:
+    """Every captured line but the access line (01-07), which records every request's status."""
+    return [line for line in logs if line["event"] != "request_finished"]
+
+
 def with_sql(*statements: str) -> APIRouter:
     """A route that runs the given statements in one transaction as the app user."""
     sql_router = APIRouter()
@@ -263,7 +268,7 @@ async def test_a_typed_error_answers_its_own_code_and_logs_nothing_itself() -> N
     }
     assert response.headers["retry-after"] == "1"
     # A client error is recorded by the access line (01-07), not by a line of its own.
-    assert [line for line in logs if line["log_level"] in {"warning", "error"}] == []
+    assert [line for line in own_lines(logs) if line["log_level"] in {"warning", "error"}] == []
 
 
 # The database
@@ -497,7 +502,7 @@ async def test_a_bug_is_a_fixed_500_logged_once_and_sent_to_sentry_once() -> Non
     body = assert_error(response, 500, "INTERNAL_SERVER_ERROR")
     assert body["message"] == "Something went wrong on our side. Please try again."
     assert "secret" not in response.text and "internals" not in response.text
-    errors = [line for line in logs if line["log_level"] == "error"]
+    errors = [line for line in own_lines(logs) if line["log_level"] == "error"]
     assert [line["event"] for line in errors] == ["unhandled_error"]
     assert len(recording.events) == 1
     [exception] = recording.events[0]["exception"]["values"]
@@ -515,7 +520,7 @@ async def test_an_operational_error_is_a_warning_and_never_reaches_sentry(
     sentry_sdk.flush()
 
     assert response.status_code == 503
-    assert [line for line in logs if line["log_level"] == "error"] == []
+    assert [line for line in own_lines(logs) if line["log_level"] == "error"] == []
     assert recording.events == []
 
 

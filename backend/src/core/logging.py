@@ -12,6 +12,7 @@ from typing import Literal
 
 import sentry_sdk
 import structlog
+from sentry_sdk.integrations.logging import ignore_logger
 from structlog.typing import EventDict, Processor, WrappedLogger
 
 from src.core import config
@@ -86,6 +87,8 @@ def init_sentry(core: config.CoreSettings) -> None:
         # Never in production: the production check refuses Sentry off.
         log.warning("sentry_disabled", reason="CONCERT_CORE_USE_SENTRY is not true")
         return
+    # The access line's 5xx are already reported or kept out on purpose (`core/middleware.py`).
+    ignore_logger("access")
     sentry_sdk.init(
         dsn=core.sentry_dsn.get_secret_value(),
         environment=core.environment.value,

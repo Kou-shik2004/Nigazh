@@ -13,7 +13,7 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── core/            what every area uses: settings, logging, database, stores, errors, base models, (later) middleware
+│   ├── core/            what every area uses: settings, logging, database, stores, errors, base models, middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
 ├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
 ├── alembic.ini          where the migrations are; the connection comes from our settings
@@ -85,6 +85,7 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_STORE_URL`, `_BROKER_URL`, `_CACHE_URL` | required | The kept store (database 0), Celery's broker (the kept store's database 1) and the cache store, as `redis://host:port/db` |
 | `CONCERT_CORE_STORE_PASSWORD`, `_CACHE_PASSWORD` | required | Each store's password (the broker uses the kept store's); never inside a URL |
 | `CONCERT_CORE_STORE_CONNECT_TIMEOUT_SECONDS`, `_COMMAND_TIMEOUT_SECONDS` | `1`, `1` | Every store client; a hung store fails like a dead one. No client-side retries |
+| `CONCERT_CORE_CLIENT_IP_SOURCE` | `cloudfront` | `cloudfront` (`CloudFront-Viewer-Address`) or `connection`; production requires `cloudfront` |
 | `CONCERT_MIGRATION_DATABASE_USER`, `_PASSWORD` | required | The migration user (`concert_migrator`); read only by `alembic` |
 
 ## The server
@@ -102,9 +103,16 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 `core/logging.py` sets up structlog on top of stdlib `logging`, so the app's own lines and every library's records
 (Uvicorn, later SQLAlchemy and Celery) go through the same processors to one handler on stdout.
 
-- Every line has `timestamp` (ISO, UTC), `level`, `logger`, `event`, `service` (`api`, `worker`, `scheduler`),
-  `environment` and `release`. Values bound with structlog's contextvars (the request ID, the account) are added to
-  every line; `trace_id` and `span_id` arrive with telemetry.
+- Every line has `timestamp` (ISO, UTC), `level`, `logger`, `event`, `service` (`api`, `worker`, `scheduler`,
+  `migrate`), `environment` and `release`. Values bound with structlog's contextvars are added to every line: inside a
+  request, `request_id`, `cf_id`, `client_ip`, `method` and `route` (the template, not the raw path); the account
+  arrives with sign-in, `trace_id` and `span_id` with telemetry.
+- Each request gets its own ID (`X-Request-ID` in the answer; an incoming one is never taken). The client IP comes
+  from `CloudFront-Viewer-Address` or the connection, by `CONCERT_CORE_CLIENT_IP_SOURCE`.
+- One access line per request, `request_finished` on the `access` logger: method, route, status, `duration_ms`,
+  client IP, user agent (200 characters at most), request ID, `cf_id`. Its level comes from the status (5xx error,
+  4xx warning, else info; a successful health probe at debug). Sentry ignores the `access` logger: a 5xx there is
+  already reported (a bug has its own event) or kept out on purpose (a 503).
 - JSON in staging and production; coloured console text in development. An exception keeps its traceback as
   structured frames in JSON.
 - Uvicorn's own handlers are removed (no line is written twice) and `uvicorn.access` is off: the app writes its own

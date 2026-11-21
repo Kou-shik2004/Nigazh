@@ -10,7 +10,7 @@ from structlog.testing import capture_logs
 from src import main
 from src.core import config
 from tests.support import (
-    PRODUCTION_DATABASE,
+    PRODUCTION_READY,
     SERVICES,
     WORKER,
     empty_stores,
@@ -217,7 +217,7 @@ def test_production_refuses_a_weak_store_password(
         environment="production",
         use_sentry=True,
         sentry_dsn="https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
-        **PRODUCTION_DATABASE | {setting: password},
+        **PRODUCTION_READY | {setting: password},
     )
 
     with pytest.raises(config.ProductionCheckError) as caught:
