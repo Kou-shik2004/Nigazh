@@ -1,5 +1,7 @@
 """The `account` table's SQL (low-level 4: hand-written, bound parameters, one purpose each)."""
 
+from uuid import UUID
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -14,6 +16,13 @@ INSERT_IF_MISSING = text(
     "INSERT INTO account (clerk_user_id, email, name) VALUES (:clerk_user_id, :email, :name) "  # noqa: S608
     f"ON CONFLICT (clerk_user_id) DO NOTHING RETURNING {COLUMNS}"
 )
+# The role change of an application (3.22): only a Buyer becomes an Organizer; an Organizer who
+# applies again is already one, and an Admin never reaches it (permission).
+MAKE_ORGANIZER = text("UPDATE account SET role = 'organizer' WHERE id = :id AND role = 'buyer'")
+
+
+async def make_organizer(conn: AsyncConnection, *, account_id: UUID) -> None:
+    await conn.execute(MAKE_ORGANIZER, {"id": account_id})
 
 
 async def get_by_clerk_id(

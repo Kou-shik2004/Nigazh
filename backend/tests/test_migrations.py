@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0003", True, 1)
+    assert await schema_state(empty_database) == ("0004", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0003", True, 1)
+    assert await schema_state(empty_database) == ("0004", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -126,6 +126,30 @@ async def test_0003_up_inserts_the_venues_and_down_removes_the_table(empty_datab
     assert await venues(empty_database) == VENUES_AFTER_0003
 
 
+async def profile_objects(database: str) -> tuple[bool, list[str]]:
+    conn = await connect_as_migrator(database)
+    try:
+        has_table = await conn.fetchval("SELECT to_regclass('organizer_profile') IS NOT NULL")
+        values = await conn.fetch(
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+            "WHERE t.typname = 'profile_status' ORDER BY e.enumsortorder"
+        )
+        return has_table, [row["enumlabel"] for row in values]
+    finally:
+        await conn.close()
+
+
+async def test_0004_down_removes_the_profile_table_and_its_type(empty_database: str) -> None:
+    await migrate("upgrade", "head", database=empty_database)
+    assert await profile_objects(empty_database) == (True, ["pending", "approved", "rejected"])
+
+    await migrate("downgrade", "0003", database=empty_database)
+    assert await profile_objects(empty_database) == (False, [])
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await profile_objects(empty_database) == (True, ["pending", "approved", "rejected"])
+
+
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
     with capture_logs() as logs:
         await migrate("upgrade", "head", database=empty_database)
@@ -133,9 +157,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0003", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0003", "log_level": "info"},
-        {"event": "migrated", "from_version": "0003", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0004", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0004", "log_level": "info"},
+        {"event": "migrated", "from_version": "0004", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -165,7 +189,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0003"
+    assert migrated["to_version"] == "0004"
     assert migrated["service"] == "migrate"
 
 

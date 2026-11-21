@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import ResponseModel
+from src.organizers.models import ProfileStatus
 
 
 class AccountsSettings(BaseSettings):
@@ -68,12 +69,24 @@ class Permission(StrEnum):
     ACCOUNT_READ_ANY = "account:read_any"
     # The Venues, for every role (3.23).
     VENUE_READ = "venue:read"
+    # A Buyer (with no payment) or an Organizer applies (3.22); an Organizer reads their own.
+    ORGANIZER_PROFILE_APPLY = "organizer_profile:apply"
+    ORGANIZER_PROFILE_READ_OWN = "organizer_profile:read_own"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
 PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
-    Role.BUYER: frozenset({Permission.ACCOUNT_READ_OWN, Permission.VENUE_READ}),
-    Role.ORGANIZER: frozenset({Permission.ACCOUNT_READ_OWN, Permission.VENUE_READ}),
+    Role.BUYER: frozenset(
+        {Permission.ACCOUNT_READ_OWN, Permission.VENUE_READ, Permission.ORGANIZER_PROFILE_APPLY}
+    ),
+    Role.ORGANIZER: frozenset(
+        {
+            Permission.ACCOUNT_READ_OWN,
+            Permission.VENUE_READ,
+            Permission.ORGANIZER_PROFILE_APPLY,
+            Permission.ORGANIZER_PROFILE_READ_OWN,
+        }
+    ),
     Role.ADMIN: frozenset(
         {Permission.ACCOUNT_READ_OWN, Permission.ACCOUNT_READ_ANY, Permission.VENUE_READ}
     ),
@@ -101,12 +114,17 @@ class MeResponse(ResponseModel):
     name: str | None
     role: Role
     status: Status
+    # The Organizer's profile status; null for a Buyer or an Admin, who have no profile.
+    organizer_profile_status: ProfileStatus | None
     created_at: datetime
     updated_at: datetime
 
     @classmethod
-    def of(cls, account: Account) -> Self:
-        return cls.model_validate(account.model_dump(exclude={"clerk_user_id"}))
+    def of(cls, account: Account, organizer_profile_status: ProfileStatus | None) -> Self:
+        return cls.model_validate(
+            account.model_dump(exclude={"clerk_user_id"})
+            | {"organizer_profile_status": organizer_profile_status}
+        )
 
 
 class SessionClaims(BaseModel):

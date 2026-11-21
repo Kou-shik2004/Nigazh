@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
 from src.core import database, errors
+from src.organizers import service as organizers_service
 
 log = structlog.get_logger(__name__)
 
@@ -144,5 +145,10 @@ async def read_me(
         accounts_models.Account,
         Depends(require_permission(accounts_models.Permission.ACCOUNT_READ_OWN)),
     ],
+    engine: database.Engine,
 ) -> accounts_models.MeResponse:
-    return accounts_models.MeResponse.of(account)
+    # Only an Organizer has a profile (the role changes with it, 03-02): no read for anyone else.
+    profile_status = None
+    if account.role is accounts_models.Role.ORGANIZER:
+        profile_status = await organizers_service.profile_status(engine, account.id)
+    return accounts_models.MeResponse.of(account, profile_status)

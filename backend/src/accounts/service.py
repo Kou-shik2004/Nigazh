@@ -1,8 +1,10 @@
 """The caller's account: read on every request, made on a first sign-in (3.22)."""
 
+from uuid import UUID
+
 import structlog
 from clerk_backend_api import Clerk
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.accounts import client as clerk_client
 from src.accounts import models as accounts_models
@@ -48,3 +50,9 @@ async def _first_sign_in(
     if created:
         log.info("account_created", account_id=str(account.id))
     return account
+
+
+async def make_organizer(conn: AsyncConnection, account_id: UUID) -> None:
+    """For the organizers area's application, on its connection so both writes share one
+    transaction (low-level 4, writes via owner)."""
+    await accounts_repository.make_organizer(conn, account_id=account_id)

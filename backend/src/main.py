@@ -16,6 +16,7 @@ from src.accounts import client as clerk_client
 from src.accounts import router as accounts_router
 from src.core import config, database, errors, health, middleware, stores
 from src.core import logging as core_logging
+from src.organizers import router as organizers_router
 from src.shows import router as shows_router
 
 log = structlog.get_logger(__name__)
@@ -113,7 +114,11 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
 
 
 # Every area's routers, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
-API_ROUTERS: tuple[APIRouter, ...] = (accounts_router.router, shows_router.router)
+API_ROUTERS: tuple[APIRouter, ...] = (
+    accounts_router.router,
+    organizers_router.organizer_router,
+    shows_router.router,
+)
 
 
 def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> FastAPI:

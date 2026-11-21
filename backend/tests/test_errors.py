@@ -625,9 +625,9 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     document = build().openapi()
 
     operations = [operation for path in document["paths"].values() for operation in path.values()]
-    # The three test routes, `GET /me` (02-02), the two Venue routes (03-01) and the health route
-    # (01-10).
-    assert len(operations) == 7
+    # The three test routes, `GET /me` (02-02), the two Venue routes (03-01), the two profile
+    # routes (03-02) and the health route (01-10).
+    assert len(operations) == 9
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

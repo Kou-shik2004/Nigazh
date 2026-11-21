@@ -74,7 +74,16 @@ async def test_a_valid_token_answers_the_callers_account(http: httpx.AsyncClient
     assert response.status_code == 200, response.text
     body = response.json()
     # The exact keys (C3): a new column never leaks by default.
-    assert set(body) == {"id", "email", "name", "role", "status", "createdAt", "updatedAt"}
+    assert set(body) == {
+        "id",
+        "email",
+        "name",
+        "role",
+        "status",
+        "organizerProfileStatus",
+        "createdAt",
+        "updatedAt",
+    }
     assert_entity(body)
     assert body | {"id": None, "createdAt": None, "updatedAt": None} == {
         "id": None,
@@ -82,6 +91,8 @@ async def test_a_valid_token_answers_the_callers_account(http: httpx.AsyncClient
         "name": "Asha Rao",
         "role": "organizer",
         "status": "active",
+        # An Organizer row with no profile (not a state the app makes): null, not an error.
+        "organizerProfileStatus": None,
         "createdAt": None,
         "updatedAt": None,
     }
