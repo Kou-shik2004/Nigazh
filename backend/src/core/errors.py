@@ -31,7 +31,9 @@ class ErrorCode(StrEnum):
     """The codes core owns ("One situation, one answer", low-level 5)."""
 
     VALIDATION_FAILED = "VALIDATION_FAILED"
+    HOST_NOT_ALLOWED = "HOST_NOT_ALLOWED"
     NOT_FOUND = "NOT_FOUND"
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
     SERVICE_BUSY = "SERVICE_BUSY"
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
@@ -160,15 +162,29 @@ async def _validation_error(_request: Request, error: Exception) -> JSONResponse
     )
 
 
+# Codes this API keeps although Python's names differ (3.13 renamed 413 CONTENT_TOO_LARGE).
+HTTP_CODES = {HTTPStatus.REQUEST_ENTITY_TOO_LARGE: ErrorCode.PAYLOAD_TOO_LARGE}
+
+
+def error_response(status: int, code: str, message: str) -> JSONResponse:
+    """For middleware that answers before any handler runs (the host check)."""
+    return _respond(ErrorBody(code=code, message=message, status=status, override=False, errors=[]))
+
+
+def http_error_response(status_code: int, headers: Mapping[str, str] | None = None) -> JSONResponse:
+    """An HTTP error in the shared shape; its code is the status's own name (NOT_FOUND,
+    METHOD_NOT_ALLOWED) unless `HTTP_CODES` keeps another."""
+    status = HTTPStatus(status_code)
+    code = HTTP_CODES.get(status, status.name)
+    body = ErrorBody(code=code, message=status.phrase, status=status, override=False, errors=[])
+    return _respond(body, headers)
+
+
 async def _http_error(_request: Request, error: Exception) -> JSONResponse:
-    """Starlette's and FastAPI's own errors: the unknown path, the wrong method (with `Allow`)."""
+    """Starlette's and FastAPI's own errors: the unknown path, the wrong method (with `Allow`),
+    the body limit's 413 (`core/middleware.py`)."""
     http_error = cast(StarletteHTTPException, error)
-    status = HTTPStatus(http_error.status_code)
-    # The status's own name is the code: NOT_FOUND, METHOD_NOT_ALLOWED.
-    body = ErrorBody(
-        code=status.name, message=status.phrase, status=status, override=False, errors=[]
-    )
-    return _respond(body, http_error.headers)
+    return http_error_response(http_error.status_code, http_error.headers)
 
 
 # SQLSTATEs (Postgres, Appendix A) that mean "busy", answered 503 SERVICE_BUSY (low-level 5).
@@ -272,10 +288,13 @@ async def _no_row(_request: Request, _error: Exception) -> JSONResponse:
 INTERNAL_MESSAGE = "Something went wrong on our side. Please try again."
 
 
-async def unhandled_error(_request: Request, error: Exception) -> JSONResponse:
-    """A bug: the fixed 500, logged once with its traceback; the error-level line goes to Sentry
-    through its logging integration (one event: its dedupe drops the same exception again)."""
-    log.error("unhandled_error", exc_info=error)
+def log_bug(error: BaseException, *, response_started: bool = False) -> None:
+    """A bug is logged once, with its traceback; the error-level line goes to Sentry through its
+    logging integration (one event: its dedupe drops the same exception if it is seen again)."""
+    log.error("unhandled_error", exc_info=error, response_started=response_started)
+
+
+def internal_error_response() -> JSONResponse:
     return _respond(
         ErrorBody(
             code=ErrorCode.INTERNAL_SERVER_ERROR,
@@ -285,6 +304,13 @@ async def unhandled_error(_request: Request, error: Exception) -> JSONResponse:
             errors=[],
         )
     )
+
+
+async def unhandled_error(_request: Request, error: Exception) -> JSONResponse:
+    """On Starlette's ServerErrorMiddleware: a bug in one of our own middleware. A route's bug is
+    answered by the safety net inside them (`core/middleware.py`), with the security headers."""
+    log_bug(error)
+    return internal_error_response()
 
 
 def _openapi_with_400(app: FastAPI) -> dict[str, Any]:

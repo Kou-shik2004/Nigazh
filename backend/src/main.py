@@ -69,9 +69,18 @@ def create_app(settings: config.Settings) -> FastAPI:
         dependencies=[Depends(middleware.bind_route)],
     )
     errors.install(app)
-    # Added innermost first: the last one added runs first (low-level 3, Middleware order).
+    # Low-level 3, Middleware order (D12), outermost first: security headers, host check, IP limits,
+    # request context, access log, body limit, 500 safety net. Each `add_middleware` wraps the ones
+    # added before it, so they are added innermost first.
+    app.add_middleware(middleware.SafetyNetMiddleware)
+    app.add_middleware(middleware.BodyLimitMiddleware)
     app.add_middleware(middleware.AccessLogMiddleware)
     app.add_middleware(middleware.RequestContextMiddleware, client_ip_source=core.client_ip_source)
+    # B4: the IP limits go here, outside everything that logs or traces.
+    app.add_middleware(middleware.HostCheckMiddleware, allowed_hosts=core.allowed_hosts)
+    app.add_middleware(
+        middleware.SecurityHeadersMiddleware, hsts_max_age_seconds=core.hsts_max_age_seconds
+    )
     return app
 
 

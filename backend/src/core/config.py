@@ -88,6 +88,11 @@ class CoreSettings(BaseSettings):
     # Where the client IP comes from (low-level 3): CloudFront's viewer address in production, the
     # connection everywhere else (development has no CloudFront).
     client_ip_source: ClientIpSource = "cloudfront"
+    # The `Host` names the app answers (low-level 3): the site's own names and the one the
+    # container's health check uses. `*` allows any, and production refuses it.
+    allowed_hosts: list[str]
+    # HSTS starts short (3.24): a mistake stays in browsers this long. A year at launch.
+    hsts_max_age_seconds: int = Field(default=300, ge=0)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:
@@ -188,6 +193,8 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
         lines.append(
             "CONCERT_CORE_CLIENT_IP_SOURCE: must be cloudfront in production (behind CloudFront)"
         )
+    if "*" in settings.core.allowed_hosts:
+        lines.append("CONCERT_CORE_ALLOWED_HOSTS: * is refused in production; name each host")
     if settings.core.docs_enabled:
         lines.append("CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production")
     if not settings.core.use_sentry:

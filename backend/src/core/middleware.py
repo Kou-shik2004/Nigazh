@@ -6,6 +6,7 @@ structlog's contextvars inside a route would not reach the lines written here.
 
 import ipaddress
 import logging
+import re
 import time
 from http import HTTPStatus
 from uuid import uuid4
@@ -13,9 +14,10 @@ from uuid import uuid4
 import structlog
 from fastapi import Request
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.core import config
+from src.core import config, errors
 
 log = structlog.get_logger(__name__)
 # Its own logger, kept out of Sentry (`core/logging.py`): a 5xx access line repeats a failure that
@@ -23,6 +25,23 @@ log = structlog.get_logger(__name__)
 ACCESS_LOGGER = "access"
 access_log = structlog.get_logger(ACCESS_LOGGER)
 
+# The same body limits as Nginx's `client_max_body_size` (D11): far above any JSON body here, and
+# just above the 5 MB Poster cap (3.18) on the two Poster uploads.
+BODY_LIMIT = 64 * 1024
+POSTER_BODY_LIMIT = 6 * 1024 * 1024
+POSTER_UPLOAD = re.compile(r"^/api/(organizer|admin)/shows/[^/]+/poster$")
+# 3.24, D19: on every answer. The pages get their own CSP from CloudFront; a JSON answer is never
+# framed (OWASP REST cheat sheet: `frame-ancestors 'none'`).
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    # Browser features the app never uses (Razorpay's checkout runs on the page, not on an answer).
+    "Permissions-Policy": (
+        "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
+        "microphone=(), payment=(), usb=()"
+    ),
+}
 # The health route of 3.14 (01-10): a successful probe every few seconds says nothing at info.
 HEALTH_PATH = "/api/health"
 # Low-level 7: the user agent on the access line is cut to this many characters.
@@ -135,3 +154,123 @@ def _level(status: int, route: str | None) -> int:
     if status >= HTTPStatus.BAD_REQUEST:
         return logging.WARNING
     return logging.DEBUG if route == HEALTH_PATH else logging.INFO
+
+
+class SecurityHeadersMiddleware:
+    """Outermost of ours: every answer gets the headers of 3.24, a refusal and a 500 included."""
+
+    def __init__(self, app: ASGIApp, *, hsts_max_age_seconds: int) -> None:
+        self.app = app
+        self.headers = SECURITY_HEADERS | {
+            "Strict-Transport-Security": f"max-age={hsts_max_age_seconds}"
+        }
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in self.headers.items():
+                    headers[name] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def _host_name(host: str) -> str:
+    """`Host` without its port, lowercase, with no trailing dot (`TEST.:8000` is `test`)."""
+    # An IPv6 address is bracketed (`[::1]:8000`); anything else ends at its first colon.
+    name = host.partition("]")[0] + "]" if host.startswith("[") else host.partition(":")[0]
+    return name.lower().rstrip(".")
+
+
+class HostCheckMiddleware:
+    """A `Host` that is not ours gets 400 `HOST_NOT_ALLOWED` in the shared shape, before anything
+    that logs or touches a store (low-level 3). Starlette's TrustedHostMiddleware answers text."""
+
+    def __init__(self, app: ASGIApp, *, allowed_hosts: list[str]) -> None:
+        self.app = app
+        self.any_host = "*" in allowed_hosts
+        self.allowed = {_host_name(host) for host in allowed_hosts}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and not self.any_host:
+            host = _host_name(Headers(scope=scope).get("host", ""))
+            if host not in self.allowed:
+                # Counted, never logged one by one (low-level 7; the metric is B6's).
+                response = errors.error_response(
+                    400, errors.ErrorCode.HOST_NOT_ALLOWED, "This host is not served here"
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+class BodyLimitMiddleware:
+    """The body limits of D11 in every environment, answered in the shared shape.
+
+    A declared `Content-Length` over the limit is refused at once. A body without one is counted
+    as it is read; going over raises Starlette's 413 HTTPException, which FastAPI passes on from its
+    body reading ("if a middleware raises an HTTPException, it should be raised again") to our
+    handler. FastAPI's own `max_body_size` answers plain text, so it is not used.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        poster = scope["method"] == "PUT" and POSTER_UPLOAD.match(scope["path"])
+        limit = POSTER_BODY_LIMIT if poster else BODY_LIMIT
+        declared = Headers(scope=scope).get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > limit:
+            await errors.http_error_response(413)(scope, receive, send)
+            return
+        received = 0
+
+        async def counted_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise HTTPException(413)
+            return message
+
+        await self.app(scope, counted_receive, send)
+
+
+class SafetyNetMiddleware:
+    """Last of ours, closest to the routes (D23): a route's bug becomes the JSON 500 here, so it
+    passes back through every middleware above and gets the headers and the request ID."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def send_tracking(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_tracking)
+        # Every bug, on purpose: this is the net under the typed handlers (standard 07).
+        except Exception as error:  # noqa: BLE001
+            errors.log_bug(error, response_started=started)
+            if started:
+                # The status and headers are gone: returning lets the server close the connection,
+                # and nothing is written twice (standard 07).
+                return
+            await errors.internal_error_response()(scope, receive, send)

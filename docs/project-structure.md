@@ -86,6 +86,8 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_STORE_PASSWORD`, `_CACHE_PASSWORD` | required | Each store's password (the broker uses the kept store's); never inside a URL |
 | `CONCERT_CORE_STORE_CONNECT_TIMEOUT_SECONDS`, `_COMMAND_TIMEOUT_SECONDS` | `1`, `1` | Every store client; a hung store fails like a dead one. No client-side retries |
 | `CONCERT_CORE_CLIENT_IP_SOURCE` | `cloudfront` | `cloudfront` (`CloudFront-Viewer-Address`) or `connection`; production requires `cloudfront` |
+| `CONCERT_CORE_ALLOWED_HOSTS` | required | The `Host` names answered, a JSON list (`["localhost","127.0.0.1"]`); `*` allows any, refused in production |
+| `CONCERT_CORE_HSTS_MAX_AGE_SECONDS` | `300` | `Strict-Transport-Security`'s `max-age`: short at first, a year at launch |
 | `CONCERT_MIGRATION_DATABASE_USER`, `_PASSWORD` | required | The migration user (`concert_migrator`); read only by `alembic` |
 
 ## The server
@@ -120,7 +122,9 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 - Start-up writes `thread_pool_ready` (the size read back from AnyIO), `sentry_ready` or a `sentry_disabled` warning,
   and `app_started` (environment, release, port); shutdown writes `app_stopped`.
 - Sentry starts in `create_app`, before the FastAPI app is built, because it patches FastAPI and Starlette when it
-  starts. It sends no user details, no cookies and no request bodies; Sentry's own tracing is off.
+  starts. It sends no user details, no cookies and no request bodies; Sentry's own tracing is off. A bug reaches
+  Sentry through its logging integration, once, with its traceback (`_to_stdlib` in `core/logging.py` puts the
+  exception on the stdlib record).
 
 ## Image and Compose
 
@@ -155,6 +159,23 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
   and `concert_readonly`. Their passwords come from `.env` (`CONCERT_MIGRATION_DATABASE_PASSWORD`,
   `CONCERT_CORE_DATABASE_PASSWORD`, `POSTGRES_READONLY_PASSWORD`). After changing the script, recreate the volume:
   `docker compose down -v`.
+
+## Middleware
+
+`src/core/middleware.py`, every one a pure ASGI class, outermost first (low-level 3, D12):
+
+1. **Security headers** on every answer, refusals and 500s included: `Strict-Transport-Security`,
+   `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
+   `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (unused features off). No `Server`.
+2. **Host check:** a `Host` not in `CONCERT_CORE_ALLOWED_HOSTS` gets 400 `HOST_NOT_ALLOWED`, before anything logs.
+3. (B4: the IP limits.)
+4. **Request context** and 5. **access line** (Logs and error tracking, above).
+6. **Body limit:** 64 KB, 6 MB on the two Poster `PUT` paths (the same as Nginx); 413 `PAYLOAD_TOO_LARGE`, for a
+   declared length and for a chunked body counted as it is read.
+7. **500 safety net:** a route's bug becomes the JSON 500 here, so it passes back through the others and gets the
+   headers and the request ID; a stream that fails after it started is logged and the connection closed.
+
+There is no CORS middleware: the site and the API share one origin (D18).
 
 ## Errors
 

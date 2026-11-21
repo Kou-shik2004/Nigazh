@@ -1,5 +1,6 @@
 """Every error leaves in the one shape of low-level 5 (ticket 01-06)."""
 
+import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
@@ -9,8 +10,6 @@ import pytest
 import sentry_sdk
 from fastapi import APIRouter, FastAPI, Path
 from pydantic import Field
-from sentry_sdk.envelope import Envelope
-from sentry_sdk.transport import Transport
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from structlog.testing import capture_logs
@@ -20,7 +19,13 @@ from src.core import database
 from src.core.errors import ConflictError, ErrorAction, ServiceUnavailableError
 from src.core.models import RequestModel, ResponseModel
 from tests.assertions import assert_error
-from tests.support import connect_as_master, connect_as_migrator, make_settings, serving
+from tests.support import (
+    Recording,
+    connect_as_master,
+    connect_as_migrator,
+    make_settings,
+    serving,
+)
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42"
 
@@ -78,6 +83,11 @@ async def naive_time() -> Thing:
 @router.get("/api/bug")
 async def bug() -> None:
     raise RuntimeError("SELECT secret FROM internals at /app/backend/src/x.py")
+
+
+def json_lines(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
+    out = capsys.readouterr().out
+    return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
 
 
 def own_lines(logs: list[Any]) -> list[Any]:
@@ -471,19 +481,6 @@ async def test_a_connection_lost_mid_request_answers_back_soon() -> None:
 # Bugs, logs and Sentry
 
 
-class Recording(Transport):
-    """Keeps Sentry's envelopes in memory instead of sending them."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.events: list[Any] = []
-
-    def capture_envelope(self, envelope: Envelope) -> None:
-        event = envelope.get_event()
-        if event is not None:
-            self.events.append(event)
-
-
 def sentry_on(app_settings: dict[str, Any] | None = None) -> tuple[FastAPI, Recording]:
     app = build(**({"use_sentry": True, "sentry_dsn": DSN} | (app_settings or {})))
     client = sentry_sdk.get_client()
@@ -492,35 +489,48 @@ def sentry_on(app_settings: dict[str, Any] | None = None) -> tuple[FastAPI, Reco
     return app, recording
 
 
-async def test_a_bug_is_a_fixed_500_logged_once_and_sent_to_sentry_once() -> None:
-    app, recording = sentry_on()
-    with capture_logs() as logs:
-        async with serving(app, raise_app_exceptions=False) as http:
-            response = await http.get("/api/bug")
+async def test_a_bug_is_a_fixed_500_logged_once_and_sent_to_sentry_once(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # No capture_logs here: it skips the hand-over to stdlib logging that Sentry listens to.
+    app, recording = sentry_on({"log_format": "json"})
+    async with serving(app) as http:
+        capsys.readouterr()
+        response = await http.get("/api/bug")
     sentry_sdk.flush()
 
     body = assert_error(response, 500, "INTERNAL_SERVER_ERROR")
     assert body["message"] == "Something went wrong on our side. Please try again."
     assert "secret" not in response.text and "internals" not in response.text
-    errors = [line for line in own_lines(logs) if line["log_level"] == "error"]
-    assert [line["event"] for line in errors] == ["unhandled_error"]
+    errors = [line for line in json_lines(capsys) if line["level"] == "error"]
+    assert [(line["event"], line["logger"]) for line in errors] == [
+        ("unhandled_error", "src.core.errors"),
+        ("request_finished", "access"),
+    ]
     assert len(recording.events) == 1
+    # The event carries the exception itself, with its traceback.
     [exception] = recording.events[0]["exception"]["values"]
     assert exception["type"] == "RuntimeError"
+    assert exception["stacktrace"]["frames"][-1]["function"] == "bug"
 
 
 async def test_an_operational_error_is_a_warning_and_never_reaches_sentry(
-    closed_port: int,
+    capsys: pytest.CaptureFixture[str], closed_port: int
 ) -> None:
-    app, recording = sentry_on({"database_host": "127.0.0.1", "database_port": closed_port})
+    app, recording = sentry_on(
+        {"log_format": "json", "database_host": "127.0.0.1", "database_port": closed_port}
+    )
     app.include_router(with_sql("SELECT 1"))
-    with capture_logs() as logs:
-        async with serving(app) as http:
-            response = await http.post("/api/sql")
+    async with serving(app) as http:
+        capsys.readouterr()
+        response = await http.post("/api/sql")
     sentry_sdk.flush()
 
     assert response.status_code == 503
-    assert [line for line in own_lines(logs) if line["log_level"] == "error"] == []
+    levels = {line["event"]: line["level"] for line in json_lines(capsys)}
+    assert levels["database_unavailable"] == "warning"
+    # The 503's access line is at error (low-level 7), and Sentry ignores the access logger.
+    assert levels["request_finished"] == "error"
     assert recording.events == []
 
 

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -14,6 +15,8 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from redis.asyncio import Redis
+from sentry_sdk.envelope import Envelope
+from sentry_sdk.transport import Transport
 
 from src import main
 from src.core import config
@@ -81,6 +84,8 @@ def core_values(**core: Any) -> dict[str, Any]:
         "cache_url": f"redis://{SERVICES.cache_host}:{SERVICES.cache_port}/{STORE_DB}",
         "cache_password": SERVICES.cache_password,
         "client_ip_source": "connection",
+        # httpx's base URL, and the address the process tests call.
+        "allowed_hosts": ["test", "127.0.0.1"],
     } | core
 
 
@@ -93,7 +98,12 @@ def settings_env(**core: Any) -> dict[str, str]:
     """The same settings as the environment variables a real process reads (`python -m src`)."""
     env = {}
     for name, value in core_values(**core).items():
-        text = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        if isinstance(value, SecretStr):
+            text = value.get_secret_value()
+        elif isinstance(value, list):
+            text = json.dumps(value)
+        else:
+            text = str(value)
         env[f"CONCERT_CORE_{name.upper()}"] = text
     return env
 
@@ -102,6 +112,19 @@ def migration_settings() -> config.MigrationSettings:
     return config.MigrationSettings(
         database_user=MIGRATOR, database_password=SERVICES.migrator_password
     )
+
+
+class Recording(Transport):
+    """Keeps Sentry's events in memory instead of sending them: `get_client().transport = ...`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[Any] = []
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        event = envelope.get_event()
+        if event is not None:
+            self.events.append(event)
 
 
 def store_client(server: Literal["kept", "cache"], db: int = STORE_DB) -> Redis:

@@ -8,7 +8,7 @@ a span to read them from.
 
 import logging
 import sys
-from typing import Literal
+from typing import Any, Literal
 
 import sentry_sdk
 import structlog
@@ -33,6 +33,21 @@ def _fixed_fields(core: config.CoreSettings, service: Service) -> Processor:
     return add
 
 
+def _to_stdlib(
+    logger: WrappedLogger, name: str, event: EventDict
+) -> tuple[tuple[EventDict], dict[str, Any]]:
+    """structlog's hand-over to stdlib logging, with the exception on the stdlib record too.
+
+    `wrap_for_formatter` keeps `exc_info` only inside the event, so a handler outside structlog
+    (Sentry's logging integration) would get a bug's line without its traceback. Our formatter
+    renders from the event and clears the record's copy, so nothing is printed twice.
+    """
+    args, kwargs = structlog.stdlib.ProcessorFormatter.wrap_for_formatter(logger, name, event)
+    if event.get("exc_info"):
+        return args, {**kwargs, "exc_info": event["exc_info"]}
+    return args, kwargs
+
+
 def configure_logging(core: config.CoreSettings, service: Service) -> None:
     shared: list[Processor] = [
         structlog.contextvars.merge_contextvars,
@@ -51,7 +66,7 @@ def configure_logging(core: config.CoreSettings, service: Service) -> None:
         processors=[
             structlog.stdlib.filter_by_level,
             *shared,
-            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+            _to_stdlib,
         ],
         logger_factory=structlog.stdlib.LoggerFactory(),
         wrapper_class=structlog.stdlib.BoundLogger,
