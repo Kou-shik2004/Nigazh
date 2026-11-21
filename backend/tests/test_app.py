@@ -75,6 +75,14 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "timeout_ms": 5000,
             "log_level": "info",
         },
+        # 02-02: the token check (its values are tested in test_auth.py).
+        {
+            "event": "token_check_ready",
+            "issuer": "https://concert-test.clerk.accounts.dev",
+            "authorized_parties": ["http://localhost:5173"],
+            "clock_skew_ms": 5000,
+            "log_level": "info",
+        },
         {
             "event": "app_started",
             "environment": "test",

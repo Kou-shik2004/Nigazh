@@ -114,6 +114,19 @@ class BadRequestError(AppError):
     status = HTTPStatus.BAD_REQUEST
 
 
+class UnauthorizedError(AppError):
+    """Always with `WWW-Authenticate: Bearer` (standard 03, Status codes)."""
+
+    status = HTTPStatus.UNAUTHORIZED
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code, message, headers={"WWW-Authenticate": "Bearer"})
+
+
+class ForbiddenError(AppError):
+    status = HTTPStatus.FORBIDDEN
+
+
 class NotFoundError(AppError):
     status = HTTPStatus.NOT_FOUND
 

@@ -185,7 +185,9 @@ def test_the_operation_id_check_catches_two_routes_with_one_name() -> None:
 def test_operation_ids_are_the_tag_and_the_function_name() -> None:
     app = main.create_app(make_settings(), [things_router("/things")])
 
+    # The API's own routes first (02-02), then the routers passed in, then the system routes.
     assert [operation["operationId"] for _, _, operation in operations(app)] == [
+        "accounts-read_me",
         "things-list_things",
         "system-read_health",
     ]

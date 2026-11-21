@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
 
 from src.accounts import client as clerk_client
+from src.accounts import router as accounts_router
 from src.core import config, database, errors, health, middleware, stores
 from src.core import logging as core_logging
 
@@ -64,6 +65,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         clerk_http = httpx.AsyncClient()
         app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.state.clerk)
+        app.state.token_check = accounts_router.build_token_check(settings.accounts)
+        accounts_router.log_token_check_ready(app.state.token_check)
         app.state.environment = core.environment.value
         app.state.draining = False
         # 3.14: Uvicorn installs its SIGTERM handler with `signal.signal` before the lifespan
@@ -108,8 +111,12 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
     return lifespan
 
 
+# Every area's routers, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
+API_ROUTERS: tuple[APIRouter, ...] = (accounts_router.router,)
+
+
 def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> FastAPI:
-    """`routers` are the API's, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
+    """`routers` are more routers mounted after the API's own, under `/api/v1` (the tests' own).
 
     They are passed in rather than added later because the catch-all must stay the last route.
     """
@@ -131,7 +138,7 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
     errors.install(app)
     # Route order (standard 03, D2): the API, the system routes outside the version prefix, then
     # the catch-all last.
-    for router in routers:
+    for router in (*API_ROUTERS, *routers):
         app.include_router(router, prefix=API_V1)
     app.include_router(health.router)
     app.include_router(errors.catch_all)

@@ -21,6 +21,7 @@ from sentry_sdk.transport import Transport
 from src import main
 from src.accounts import models as accounts_models
 from src.core import config
+from tests import tokens
 
 
 class TestServices(BaseSettings):
@@ -91,8 +92,14 @@ def core_values(**core: Any) -> dict[str, Any]:
 
 
 def accounts_values(**accounts: Any) -> dict[str, Any]:
-    """The accounts settings: a made-up Clerk key; `respx` or a fixture answers every Clerk call."""
-    return {"clerk_secret_key": "sk_test_" + "k" * 40} | accounts
+    """The accounts settings: a made-up Clerk secret key (`respx` or a fixture answers every Clerk
+    call) and the test signing key's public half as Clerk's token key (`tests/tokens.py`)."""
+    return {
+        "clerk_secret_key": "sk_test_" + "k" * 40,
+        "clerk_jwt_key": tokens.PUBLIC_PEM,
+        "clerk_issuer": tokens.ISSUER,
+        "authorized_parties": [tokens.PARTY],
+    } | accounts
 
 
 def accounts_settings(**accounts: Any) -> accounts_models.AccountsSettings:

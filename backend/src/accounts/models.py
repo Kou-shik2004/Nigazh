@@ -1,7 +1,16 @@
 """The accounts area's settings, models and errors (low-level 4: few, big files)."""
 
-from pydantic import BaseModel, Field, SecretStr
+from datetime import datetime
+from enum import StrEnum
+from typing import Self
+from uuid import UUID
+
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from src.core.models import ResponseModel
 
 
 class AccountsSettings(BaseSettings):
@@ -13,6 +22,86 @@ class AccountsSettings(BaseSettings):
     clerk_api_url: str = "https://api.clerk.com/v1"
     # Low-level 5, Clerk's row: the starting value until the first runs measure Clerk's p99.
     clerk_timeout_ms: int = Field(default=5000, ge=1)
+    # The token check (3.22): Clerk's public key as PEM (dashboard, API keys; one line or several,
+    # Clerk's SDK removes the line breaks), so no call to Clerk is made per request.
+    clerk_jwt_key: str
+    # The instance's Frontend API URL, the token's `iss`. Clerk's SDK skips the issuer
+    # (`verify_iss: False`), so the auth step compares it (low-level 10 C1).
+    clerk_issuer: str
+    # Our origins, the only parties a token may be made for (`azp`, 3.22, low-level 10 C2).
+    authorized_parties: list[str] = Field(min_length=1)
+    # "A few seconds of clock difference" (3.22; clerk-sdk-python #188); Clerk's SDK defaults to 5.
+    clock_skew_seconds: int = Field(default=5, ge=0)
+
+    @field_validator("clerk_jwt_key")
+    @classmethod
+    def _an_rsa_public_key(cls, value: str) -> str:
+        # A wrong key would refuse every token with a 401; refuse it at start instead (standard 08).
+        try:
+            key = load_pem_public_key(value.encode())
+        except ValueError as error:
+            raise ValueError("must be an RSA public key in PEM form") from error
+        if not isinstance(key, RSAPublicKey):
+            raise ValueError("must be an RSA public key in PEM form")
+        return value
+
+
+class Role(StrEnum):
+    BUYER = "buyer"
+    ORGANIZER = "organizer"
+    ADMIN = "admin"
+
+
+class Status(StrEnum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    DELETED = "deleted"
+
+
+class Account(BaseModel):
+    """One `account` row (low-level 1)."""
+
+    id: UUID
+    clerk_user_id: str | None
+    email: str | None
+    name: str | None
+    role: Role
+    status: Status
+    created_at: datetime
+    updated_at: datetime
+
+
+class MeResponse(ResponseModel):
+    """`GET /me` (low-level 2): the caller's own account; never the Clerk user ID."""
+
+    id: UUID
+    email: str | None
+    name: str | None
+    role: Role
+    status: Status
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def of(cls, account: Account) -> Self:
+        return cls.model_validate(account.model_dump(exclude={"clerk_user_id"}))
+
+
+class SessionClaims(BaseModel):
+    """Only the claims of Clerk's session token we use (standard 04, Data from other APIs).
+
+    `exp` is required: PyJWT checks it only when present, and a token without it never ends.
+    """
+
+    sub: str = Field(min_length=1)
+    iss: str
+    exp: int
+
+
+class ErrorCode(StrEnum):
+    UNAUTHORIZED = "UNAUTHORIZED"
+    ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED"
+    SIGN_IN_UNAVAILABLE = "SIGN_IN_UNAVAILABLE"
 
 
 class ClerkUser(BaseModel):
