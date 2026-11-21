@@ -44,10 +44,8 @@ def _run(conn: Connection) -> None:
 async def _migrate(core: config.CoreSettings, migration: config.MigrationSettings) -> None:
     # One connection for one run: no pool to keep.
     engine = create_async_engine(
-        database.url(core, migration.database_user),
-        async_creator=database.connector(
-            core, migration.database_user, migration.database_password
-        ),
+        database.url(core, migration.database_user, migration.database_password),
+        connect_args=database.connect_args(core),
         poolclass=NullPool,
     )
     try:

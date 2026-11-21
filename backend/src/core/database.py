@@ -6,10 +6,8 @@ module only makes the engine, hands it out and logs the SQL it runs.
 
 import ssl
 import time
-from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, cast
 
-import asyncpg
 import structlog
 from fastapi import Depends, Request
 from pydantic import SecretStr
@@ -26,10 +24,6 @@ log = structlog.get_logger(__name__)
 MAX_LOGGED_STATEMENT = 500
 
 
-class DatabaseUnavailableError(Exception):
-    """The database refused the connection or did not answer within the connect timeout (3.13)."""
-
-
 def ssl_context(core: config.CoreSettings) -> ssl.SSLContext | bool:
     """TLS to RDS checks the certificate against the bundle and the host name (low-level 5)."""
     if core.database_ssl_mode == "disable":
@@ -38,57 +32,38 @@ def ssl_context(core: config.CoreSettings) -> ssl.SSLContext | bool:
     return ssl.create_default_context(cafile=core.database_ssl_root_cert)
 
 
-def connector(
-    core: config.CoreSettings, user: str, password: SecretStr
-) -> Callable[[], Awaitable[asyncpg.Connection]]:
-    """How each new connection is opened, as SQLAlchemy's documented `async_creator`.
-
-    The parts go to asyncpg as separate arguments, so no password is ever escaped into a URL
-    (low-level 6). A refused or silent server raises plain OSError subclasses that SQLAlchemy
-    passes on unwrapped; they become one error here, where it is known they mean "the database
-    cannot be reached".
-    """
-    tls = ssl_context(core)
-
-    async def connect() -> asyncpg.Connection:
-        try:
-            return await asyncpg.connect(
-                host=core.database_host,
-                port=core.database_port,
-                user=user,
-                password=password.get_secret_value(),
-                database=core.database_name,
-                ssl=tls,
-                timeout=core.database_connect_timeout_seconds,
-                # Sent with every new connection, so they hold on every one (low-level 1).
-                server_settings={
-                    "statement_timeout": str(core.database_statement_timeout_ms),
-                    "idle_in_transaction_session_timeout": str(
-                        core.database_idle_in_transaction_timeout_ms
-                    ),
-                },
-            )
-        except OSError as error:  # ConnectionRefusedError, TimeoutError and the like
-            raise DatabaseUnavailableError(type(error).__name__) from error
-
-    return connect
-
-
-def url(core: config.CoreSettings, user: str) -> URL:
-    """Picks the dialect and names the server in logs; `connector` makes the connections."""
+def url(core: config.CoreSettings, user: str, password: SecretStr) -> URL:
+    """Built part by part, so any password works unescaped (low-level 6; standard 08)."""
     return URL.create(
         "postgresql+asyncpg",
         username=user,
+        password=password.get_secret_value(),
         host=core.database_host,
         port=core.database_port,
         database=core.database_name,
     )
 
 
+def connect_args(core: config.CoreSettings) -> dict[str, Any]:
+    """What SQLAlchemy's asyncpg dialect passes to `asyncpg.connect` for every new connection."""
+    return {
+        "ssl": ssl_context(core),
+        # asyncpg waits 60 s by default (`timeout`).
+        "timeout": core.database_connect_timeout_seconds,
+        # Sent with every new connection, so they hold on every one (low-level 1).
+        "server_settings": {
+            "statement_timeout": str(core.database_statement_timeout_ms),
+            "idle_in_transaction_session_timeout": str(
+                core.database_idle_in_transaction_timeout_ms
+            ),
+        },
+    }
+
+
 def build_engine(core: config.CoreSettings) -> AsyncEngine:
     engine = create_async_engine(
-        url(core, core.database_user),
-        async_creator=connector(core, core.database_user, core.database_password),
+        url(core, core.database_user, core.database_password),
+        connect_args=connect_args(core),
         pool_size=core.database_pool_size,
         max_overflow=core.database_max_overflow,
         pool_timeout=core.database_pool_timeout_seconds,

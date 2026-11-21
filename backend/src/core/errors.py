@@ -22,8 +22,6 @@ from sqlalchemy.exc import DBAPIError, NoResultFound
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src.core import database
-
 log = structlog.get_logger(__name__)
 
 
@@ -275,8 +273,17 @@ async def _pool_timeout(_request: Request, _error: Exception) -> JSONResponse:
     return render(_busy(sqlstate="pool_timeout"))
 
 
-async def _database_unavailable(_request: Request, error: Exception) -> JSONResponse:
-    return render(_unavailable(str(error)))
+async def _connection_failed(_request: Request, error: Exception) -> JSONResponse:
+    """The database could not be reached: refused, a bad host, or silent past the connect timeout.
+
+    asyncpg raises these as plain `OSError`s (`ConnectionRefusedError`, `socket.gaierror`,
+    `TimeoutError`) before a connection exists, so SQLAlchemy has no driver error to wrap; a
+    refusal by the server itself (a wrong password) arrives as `DBAPIError`. Catching `OSError` and
+    no wider is the fix CannObserv/notifier #147 measured on SQLAlchemy 2.0 and 2.1. No other client
+    here lets an `OSError` out (redis-py and httpx wrap theirs, checked 21 Nov), so it means the
+    database. A later client must be checked the same way.
+    """
+    return render(_unavailable(type(error).__name__))
 
 
 async def _no_row(_request: Request, _error: Exception) -> JSONResponse:
@@ -340,7 +347,7 @@ def install(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(DBAPIError, _database_error)
     app.add_exception_handler(PoolTimeoutError, _pool_timeout)
-    app.add_exception_handler(database.DatabaseUnavailableError, _database_unavailable)
+    app.add_exception_handler(OSError, _connection_failed)
     app.add_exception_handler(NoResultFound, _no_row)
     # On Starlette's ServerErrorMiddleware: a bug anywhere, our own middleware included (D23).
     app.add_exception_handler(Exception, unhandled_error)

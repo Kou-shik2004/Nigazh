@@ -123,19 +123,20 @@ async def test_a_password_with_url_characters_connects(odd_password_user: tuple[
         await engine.dispose()
 
 
-async def test_a_dead_database_is_unavailable(closed_port: int) -> None:
+async def test_a_dead_database_refuses_the_connection(closed_port: int) -> None:
+    # asyncpg raises it before a connection exists; errors.py answers it with the 503.
     engine = database.build_engine(
         make_settings(database_host="127.0.0.1", database_port=closed_port).core
     )
     try:
-        with pytest.raises(database.DatabaseUnavailableError):
+        with pytest.raises(ConnectionRefusedError):
             async with engine.connect():
                 pass
     finally:
         await engine.dispose()
 
 
-async def test_a_hung_database_is_unavailable_within_the_connect_timeout(hung_port: int) -> None:
+async def test_a_hung_database_times_out_within_the_connect_timeout(hung_port: int) -> None:
     engine = database.build_engine(
         make_settings(
             database_host="127.0.0.1",
@@ -145,7 +146,7 @@ async def test_a_hung_database_is_unavailable_within_the_connect_timeout(hung_po
     )
     started = time.monotonic()
     try:
-        with pytest.raises(database.DatabaseUnavailableError):
+        with pytest.raises(TimeoutError):
             async with engine.connect():
                 pass
     finally:
