@@ -93,6 +93,15 @@ async def read_venue(
     return await shows_service.get_venue(engine, venue_id)
 
 
+@shows_router.get("/shows", summary="Browse and search the Shows still ahead, a numbered page")
+async def browse_shows(
+    _caller: ShowViewer,
+    query: Annotated[shows_models.BrowseQuery, Query()],
+    engine: database.Engine,
+) -> pages.NumberedPage[shows_models.BrowseCard]:
+    return await shows_service.browse_shows(engine, query)
+
+
 @shows_router.get(
     "/shows/{showId}",
     summary="One Show: its Venue, dates and Blocks",

@@ -1,7 +1,7 @@
 """The shows area's models and error codes (low-level 4: few, big files). It grows with its tickets:
 03-01 has the Venues, 03-05 the Show form and the Organizer's Show."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -21,6 +21,15 @@ TEXT_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000
 TICKET_LIMIT_MAX = 20
 MAX_BLOCKS = 20
+# Search (3.15): text under 3 letters gives no letter pieces, so the database would read the whole
+# table; 100 is longer than any name.
+MIN_SEARCH_TEXT_LENGTH = 3
+MAX_SEARCH_TEXT_LENGTH = 100
+# How alike a typed word and a name must be to match: the word-similarity score (0 to 1) of
+# `pg_trgm`'s `<%` operator. Worked out from known answers in a scratch run (03-08): "arjit" scores
+# 0.44 on "Arijit Singh" and must match; the best unrelated name scores 0.33 ("Diljit Dosanjh"),
+# and the default of 0.6 would miss "arjit". 0.4 sits between them.
+NAME_MATCH_THRESHOLD = 0.4
 
 
 class ErrorCode(StrEnum):
@@ -194,3 +203,28 @@ class SeatMap(ResponseModel):
     """The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version."""
 
     booked_seats: list[int]
+
+
+class BrowseQuery(PageQuery):
+    """`GET /shows` (3.15, 3.17): pages of 20 (max 50, the inherited numbers). The text is trimmed
+    by `RequestModel`; one under 3 letters is ignored by the service. There is no `sortBy`: the
+    order is the best match with a text and the soonest start without one."""
+
+    text: str | None = Field(default=None, max_length=MAX_SEARCH_TEXT_LENGTH)
+    # An exact match, like `GET /venues`; the longest city name is far under 100 characters.
+    city: str | None = Field(default=None, max_length=100)
+    # Days, not times (standard 03): each means that calendar day in India (the service).
+    date_from: date | None = None
+    date_to: date | None = None
+
+
+class BrowseCard(ResponseModel):
+    """One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
+    B9 adds the Poster link."""
+
+    id: UUID
+    name: str
+    performer: str
+    venue: Venue
+    starts_at: datetime
+    booking_opens_at: datetime

@@ -273,3 +273,30 @@ async def get_seat_map(engine: AsyncEngine, show_id: UUID) -> shows_models.SeatM
     if booked is None:
         raise errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
     return shows_models.SeatMap(booked_seats=booked)
+
+
+async def browse_shows(
+    engine: AsyncEngine, query: shows_models.BrowseQuery
+) -> pages.NumberedPage[shows_models.BrowseCard]:
+    """The Buyer's list (3.15): published Shows still ahead, best match first, or soonest first."""
+    start, end = query.date_from, query.date_to
+    if start is not None and end is not None and start > end:
+        raise _bad_request([errors.FieldError(field="dateTo", error="must not be before dateFrom")])
+    # `RequestModel` has trimmed it; under 3 letters is no text at all, not an error (3.15).
+    text = query.text
+    if text is not None and len(text) < shows_models.MIN_SEARCH_TEXT_LENGTH:
+        text = None
+    filters = {
+        "q": text,
+        "city": query.city,
+        "date_from": query.date_from,
+        "date_to": query.date_to,
+    }
+    async with engine.connect() as conn:
+        if text is not None:
+            await shows_repository.use_name_threshold(conn)
+        total = await shows_repository.count_browse(conn, **filters)
+        cards = await shows_repository.list_browse(
+            conn, limit=query.page_size, offset=query.offset, **filters
+        )
+    return pages.NumberedPage.of(cards, total=total, query=query)

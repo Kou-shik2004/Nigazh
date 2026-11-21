@@ -290,3 +290,111 @@ async def booked_seats(conn: AsyncConnection, *, show_id: UUID) -> list[int] | N
     """The booked Seats' indexes, ascending, or None when there is no such Show."""
     row = (await conn.execute(BOOKED_SEATS, {"show_id": show_id})).one_or_none()
     return list(row.booked_seats) if row else None
+
+
+# Browse and search (03-08; 3.15). The text is only ever a bound value (`:q`), never part of the SQL
+# text and never in a `LIKE`. Both sides are lower-cased and accent-free, and each expression below
+# is written exactly as its index is (migration 0011), or Postgres cannot use the index.
+_NAME = "lower(public.immutable_unaccent(s.name))"
+_PERFORMER = "lower(public.immutable_unaccent(s.performer))"
+_VECTOR = "to_tsvector('simple', public.immutable_unaccent(coalesce(s.description, '')))"
+_TYPED = "lower(public.immutable_unaccent(CAST(:q AS text)))"
+_WORDS = "plainto_tsquery('simple', public.immutable_unaccent(CAST(:q AS text)))"
+# `<%` asks whether the typed word is close to a stretch of the name, which is why "arjit" finds
+# "Arijit Singh" where whole-name similarity does not; the threshold is
+# `pg_trgm.word_similarity_threshold`, set for the transaction by `use_name_threshold`.
+_NAME_MATCH = f"({_TYPED} <% {_NAME} OR {_TYPED} <% {_PERFORMER})"
+_TEXT_MATCH = f"({_NAME_MATCH} OR {_VECTOR} @@ {_WORDS})"
+# Any name match is worth 1 plus its similarity, and the description's rank (squeezed under 1 by the
+# `32` option) can only add to that: so every name match beats every description-only match, and a
+# better name beats a weaker one (3.15).
+_SCORE = (
+    f"CASE WHEN {_NAME_MATCH} THEN 1 + GREATEST(word_similarity({_TYPED}, {_NAME}), "
+    f"word_similarity({_TYPED}, {_PERFORMER})) ELSE 0 END + ts_rank({_VECTOR}, {_WORDS}, 32)"
+)
+# A day is a calendar day in India (the app is India-only, one time zone, NFR7): Postgres turns the
+# date into its first instant there, so no date can overflow in Python.
+_DAY_START = "CAST(:{} AS date)::timestamp AT TIME ZONE 'Asia/Kolkata'"
+_NEXT_DAY_START = "(CAST(:{} AS date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'"
+BROWSE_COLUMNS = (
+    "s.id, s.name, s.performer, s.starts_at, s.booking_opens_at, "
+    "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city"
+)
+
+
+def browse_statement(
+    *,
+    text_search: bool = False,
+    city: bool = False,
+    date_from: bool = False,
+    date_to: bool = False,
+    count: bool = False,
+) -> TextClause:
+    """One statement per combination of filters, built from the fixed pieces above and nothing a
+    client sent (the Admin list's pattern); values are bound parameters. A filter is not
+    `x IS NULL OR column = x`, which cannot use an index once Postgres keeps a generic plan."""
+    conditions = ["s.status = 'published'", "s.starts_at > now()"]
+    if city:
+        conditions.append("v.city = :city")
+    if date_from:
+        conditions.append(f"s.starts_at >= {_DAY_START.format('date_from')}")
+    if date_to:
+        conditions.append(f"s.starts_at < {_NEXT_DAY_START.format('date_to')}")
+    if text_search:
+        conditions.append(_TEXT_MATCH)
+    where = " AND ".join(conditions)
+    source = "FROM show s JOIN venue v ON v.id = s.venue_id"
+    if count:
+        return text(f"SELECT count(*) {source} WHERE {where}")
+    score = f", {_SCORE} AS score" if text_search else ""
+    order = "score DESC, s.starts_at, s.id" if text_search else "s.starts_at, s.id"
+    return text(
+        f"SELECT {BROWSE_COLUMNS}{score} {source} WHERE {where} "
+        f"ORDER BY {order} LIMIT :limit OFFSET :offset"
+    )
+
+
+async def use_name_threshold(conn: AsyncConnection) -> None:
+    """Set `pg_trgm.word_similarity_threshold` for this transaction only (the `true`), so the count
+    and the page of one request agree and no other request is touched."""
+    await conn.execute(
+        text("SELECT set_config('pg_trgm.word_similarity_threshold', :threshold, true)"),
+        {"threshold": str(shows_models.NAME_MATCH_THRESHOLD)},
+    )
+
+
+def _browse_params(filters: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in filters.items() if value is not None}
+
+
+async def count_browse(conn: AsyncConnection, **filters: Any) -> int:
+    """`filters` are `text_search` (as `q`), `city`, `date_from` and `date_to`; None is not set."""
+    params = _browse_params(filters)
+    statement = browse_statement(
+        text_search="q" in params,
+        city="city" in params,
+        date_from="date_from" in params,
+        date_to="date_to" in params,
+        count=True,
+    )
+    total: int = (await conn.execute(statement, params)).scalar_one()
+    return total
+
+
+async def list_browse(
+    conn: AsyncConnection, *, limit: int, offset: int, **filters: Any
+) -> list[shows_models.BrowseCard]:
+    params = _browse_params(filters)
+    statement = browse_statement(
+        text_search="q" in params,
+        city="city" in params,
+        date_from="date_from" in params,
+        date_to="date_to" in params,
+    )
+    result = await conn.execute(statement, params | {"limit": limit, "offset": offset})
+    cards = []
+    for row in result:
+        values = dict(row._mapping)
+        values.pop("score", None)
+        cards.append(shows_models.BrowseCard.model_validate(_with_venue(values)))
+    return cards

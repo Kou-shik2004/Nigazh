@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0010", True, 1)
+    assert await schema_state(empty_database) == ("0011", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0010", True, 1)
+    assert await schema_state(empty_database) == ("0011", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -294,7 +294,8 @@ async def show_indexes(database: str) -> list[str]:
     conn = await connect_as_migrator(database)
     try:
         rows = await conn.fetch(
-            "SELECT indexname FROM pg_indexes WHERE tablename = 'show' AND indexname <> 'show_pkey'"
+            "SELECT indexname FROM pg_indexes "
+            "WHERE indexname = 'show_organizer_id_starts_at_id_idx'"
         )
     finally:
         await conn.close()
@@ -343,6 +344,74 @@ async def test_0010_up_down_up_makes_and_drops_the_partial_booked_index(
     assert await booked_index(empty_database) == expected
 
 
+SEARCH_INDEXES = [
+    "show_description_fts_idx",
+    "show_name_trgm_idx",
+    "show_performer_trgm_idx",
+    "show_starts_at_id_published_idx",
+    "show_venue_id_idx",
+]
+
+
+async def search_objects(database: str) -> tuple[list[str], list[str], list[str]]:
+    """The two extensions, the wrapper (volatility and parallel safety) and the search indexes."""
+    conn = await connect_as_migrator(database)
+    try:
+        extensions = await conn.fetch(
+            "SELECT extname FROM pg_extension WHERE extname IN ('pg_trgm', 'unaccent') "
+            "ORDER BY extname"
+        )
+        wrapper = await conn.fetch(
+            "SELECT provolatile::text || proparallel::text AS kind FROM pg_proc "
+            "WHERE proname = 'immutable_unaccent'"
+        )
+        indexes = await conn.fetch(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'show' AND indexname = ANY($1) "
+            "ORDER BY indexname",
+            SEARCH_INDEXES,
+        )
+    finally:
+        await conn.close()
+    return (
+        [row["extname"] for row in extensions],
+        [row["kind"] for row in wrapper],
+        [row["indexname"] for row in indexes],
+    )
+
+
+async def test_0011_up_down_up_makes_and_drops_the_extensions_the_wrapper_and_the_indexes(
+    empty_database: str,
+) -> None:
+    # `is`: immutable and parallel safe; a plain function would be `vu` (volatile, unsafe).
+    present = (["pg_trgm", "unaccent"], ["is"], SEARCH_INDEXES)
+    await migrate("upgrade", "head", database=empty_database)
+    assert await search_objects(empty_database) == present
+
+    await migrate("downgrade", "0010", database=empty_database)
+    assert await search_objects(empty_database) == ([], [], [])
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await search_objects(empty_database) == present
+
+
+async def test_0011_the_app_user_may_call_the_wrapper_and_it_survives_an_empty_search_path(
+    empty_database: str,
+) -> None:
+    await migrate("upgrade", "head", database=empty_database)
+    conn = await connect_as("concert_app", SERVICES.app_password, empty_database)
+    try:
+        spelt = await conn.fetchval(
+            "SELECT public.immutable_unaccent('Beyonc\u00e9 \u00d1and\u00fa')"
+        )
+        assert spelt == "Beyonce Nandu"
+        # What a restore and the maintenance commands run with: a `search_path` that names nothing.
+        # The wrapper names its schema and its dictionary, so it still resolves.
+        await conn.execute("SET search_path = ''")
+        assert await conn.fetchval("SELECT public.immutable_unaccent('\u00e9')") == "e"
+    finally:
+        await conn.close()
+
+
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
     with capture_logs() as logs:
         await migrate("upgrade", "head", database=empty_database)
@@ -350,9 +419,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0010", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0010", "log_level": "info"},
-        {"event": "migrated", "from_version": "0010", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0011", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0011", "log_level": "info"},
+        {"event": "migrated", "from_version": "0011", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -382,7 +451,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0010"
+    assert migrated["to_version"] == "0011"
     assert migrated["service"] == "migrate"
 
 

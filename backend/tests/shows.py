@@ -76,23 +76,27 @@ async def add_show(
     venue_id: str,
     *,
     name: str = "Arijit Singh Live",
+    performer: str = "Arijit Singh",
+    description: str | None = None,
     starts_at: str = STARTS_AT,
     status: str = "published",
     show_id: str | None = None,
 ) -> str:
-    """A `show` row with no Blocks or Seats, as the app user writes it (the list and read tests
-    need only the row). Booking opens 30 days before the start; it closes at the start."""
+    """A `show` row with no Blocks or Seats, as the app user writes it (the list, read and browse
+    tests need only the row). Booking opens 30 days before the start; it closes at the start."""
     (row,) = await query(
-        "INSERT INTO show (id, organizer_id, venue_id, name, performer, starts_at, "
+        "INSERT INTO show (id, organizer_id, venue_id, name, performer, description, starts_at, "
         "booking_opens_at, booking_closes_at, refund_deadline, status, cancelled_at) "
-        "VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3::uuid, $4, 'Arijit Singh', "
-        "$5::timestamptz, $5::timestamptz - interval '30 days', $5::timestamptz, "
-        "$5::timestamptz - interval '5 days', $6::show_status, "
-        "CASE WHEN $6::show_status = 'cancelled' THEN now() END) RETURNING id::text",
+        "VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3::uuid, $4, $5, $6, "
+        "$7::timestamptz, $7::timestamptz - interval '30 days', $7::timestamptz, "
+        "$7::timestamptz - interval '5 days', $8::show_status, "
+        "CASE WHEN $8::show_status = 'cancelled' THEN now() END) RETURNING id::text",
         show_id,
         organizer_id,
         venue_id,
         name,
+        performer,
+        description,
         datetime.fromisoformat(starts_at),
         status,
     )
