@@ -335,6 +335,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "admin-list_actions",
         "venues-list_venues",
         "venues-read_venue",
+        "shows-read_show",
+        "shows-read_seat_map",
         "organizer-shows-create_show",
         "organizer-shows-list_own_shows",
         "organizer-shows-read_own_show",

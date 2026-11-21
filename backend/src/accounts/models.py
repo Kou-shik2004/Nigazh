@@ -79,6 +79,8 @@ class Permission(StrEnum):
     ADMIN_ACTION_READ = "admin_action:read"
     # An approved Organizer saves a Show (3.23; the approval itself is a service rule).
     SHOW_CREATE = "show:create"
+    # Browse, the Show page and the seat map: every role (3.23).
+    SHOW_READ = "show:read"
     # An Organizer reads and edits only their own Shows (the owner filter is in the query, 3.23).
     SHOW_READ_OWN = "show:read_own"
     SHOW_EDIT_OWN = "show:edit_own"
@@ -87,12 +89,18 @@ class Permission(StrEnum):
 # The one permission map (3.23): routes ask for a permission, never compare role names.
 PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.BUYER: frozenset(
-        {Permission.ACCOUNT_READ_OWN, Permission.VENUE_READ, Permission.ORGANIZER_PROFILE_APPLY}
+        {
+            Permission.ACCOUNT_READ_OWN,
+            Permission.VENUE_READ,
+            Permission.SHOW_READ,
+            Permission.ORGANIZER_PROFILE_APPLY,
+        }
     ),
     Role.ORGANIZER: frozenset(
         {
             Permission.ACCOUNT_READ_OWN,
             Permission.VENUE_READ,
+            Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_APPLY,
             Permission.ORGANIZER_PROFILE_READ_OWN,
             Permission.SHOW_CREATE,
@@ -105,6 +113,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.ACCOUNT_READ_OWN,
             Permission.ACCOUNT_READ_ANY,
             Permission.VENUE_READ,
+            Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_READ_ANY,
             Permission.ORGANIZER_APPROVE,
             Permission.ADMIN_ACTION_READ,

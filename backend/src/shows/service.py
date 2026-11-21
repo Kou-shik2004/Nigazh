@@ -256,3 +256,20 @@ async def update_show(
     if moved:
         log.info("show_schedule_changed", show_id=str(show_id), organizer_id=str(organizer.id))
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
+
+
+async def get_show(engine: AsyncEngine, show_id: UUID) -> shows_models.ShowDetail:
+    async with engine.connect() as conn:
+        row = await shows_repository.get_with_venue(conn, show_id=show_id)
+        if row is None:
+            raise errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
+        blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+    return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
+
+
+async def get_seat_map(engine: AsyncEngine, show_id: UUID) -> shows_models.SeatMap:
+    async with engine.connect() as conn:
+        booked = await shows_repository.booked_seats(conn, show_id=show_id)
+    if booked is None:
+        raise errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
+    return shows_models.SeatMap(booked_seats=booked)

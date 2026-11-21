@@ -152,6 +152,17 @@ LIST_BLOCKS = text(
 )
 
 
+def _with_venue(values: dict[str, Any]) -> dict[str, Any]:
+    """A row that joined its Venue (`venue_id`, `venue_name`, `venue_city`): those three become the
+    nested `venue`."""
+    venue = {
+        "id": values.pop("venue_id"),
+        "name": values.pop("venue_name"),
+        "city": values.pop("venue_city"),
+    }
+    return values | {"venue": venue}
+
+
 async def count_owned(
     conn: AsyncConnection, *, organizer_id: UUID, status: shows_models.ShowStatus | None
 ) -> int:
@@ -178,16 +189,7 @@ async def list_owned(
         result = await conn.execute(LIST_OWNED, params)
     else:
         result = await conn.execute(LIST_OWNED_BY_STATUS, params | {"status": status.value})
-    cards = []
-    for row in result:
-        values = dict(row._mapping)
-        venue = {
-            "id": values.pop("venue_id"),
-            "name": values.pop("venue_name"),
-            "city": values.pop("venue_city"),
-        }
-        cards.append(shows_models.ShowCard.model_validate(values | {"venue": venue}))
-    return cards
+    return [shows_models.ShowCard.model_validate(_with_venue(dict(row._mapping))) for row in result]
 
 
 async def get_owned(
@@ -258,3 +260,33 @@ async def delete_layout(conn: AsyncConnection, *, show_id: UUID) -> None:
     """The Seats first: each Seat points to its Block (`ON DELETE RESTRICT`)."""
     await conn.execute(DELETE_SEATS, {"show_id": show_id})
     await conn.execute(DELETE_BLOCKS, {"show_id": show_id})
+
+
+# The Show as a Buyer reads it (03-07): the Show with its Venue by a join (one Venue per Show, so
+# no row is multiplied); the Blocks are `LIST_BLOCKS`, one query for the whole child list (D10).
+GET_WITH_VENUE = text(
+    "SELECT s.id, s.name, s.performer, s.description, s.starts_at, s.booking_opens_at, "
+    "s.booking_closes_at, s.refund_deadline, s.ticket_limit, s.queue_enabled, s.status, "
+    "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city "
+    "FROM show s JOIN venue v ON v.id = s.venue_id WHERE s.id = :show_id"
+)
+# The booked Seats of one Show as one ascending array. The Show is the left side of the join, so a
+# missing Show is the one case with no row (404) and a Show with nothing booked still has a row,
+# with an empty array. The partial index (0010) holds exactly the rows this joins to.
+BOOKED_SEATS = text(
+    "SELECT COALESCE(array_agg(ss.seat_index ORDER BY ss.seat_index) "
+    "FILTER (WHERE ss.id IS NOT NULL), ARRAY[]::integer[]) AS booked_seats "
+    "FROM show s LEFT JOIN show_seat ss ON ss.show_id = s.id AND ss.status = 'booked' "
+    "WHERE s.id = :show_id GROUP BY s.id"
+)
+
+
+async def get_with_venue(conn: AsyncConnection, *, show_id: UUID) -> dict[str, Any] | None:
+    row = (await conn.execute(GET_WITH_VENUE, {"show_id": show_id})).one_or_none()
+    return _with_venue(dict(row._mapping)) if row else None
+
+
+async def booked_seats(conn: AsyncConnection, *, show_id: UUID) -> list[int] | None:
+    """The booked Seats' indexes, ascending, or None when there is no such Show."""
+    row = (await conn.execute(BOOKED_SEATS, {"show_id": show_id})).one_or_none()
+    return list(row.booked_seats) if row else None

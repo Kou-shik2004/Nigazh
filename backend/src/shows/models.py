@@ -168,3 +168,29 @@ class ShowCard(ResponseModel):
     starts_at: datetime
     booking_opens_at: datetime
     status: ShowStatus
+
+
+class ShowDetail(ResponseModel):
+    """A Show as a Buyer sees it (low-level 2): what a page needs to show and to book. Its own
+    model, not the Organizer's: the owner, the version and the bookkeeping dates are not here
+    (property-level authorization, standard 04)."""
+
+    id: UUID
+    name: str
+    performer: str
+    description: str | None
+    venue: Venue
+    starts_at: datetime
+    booking_opens_at: datetime
+    booking_closes_at: datetime
+    refund_deadline: datetime
+    ticket_limit: int
+    queue_enabled: bool
+    status: ShowStatus
+    blocks: list[Block]
+
+
+class SeatMap(ResponseModel):
+    """The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version."""
+
+    booked_seats: list[int]

@@ -75,13 +75,14 @@ def test_each_role_has_exactly_its_permissions() -> None:
         role.value: sorted(permission.value for permission in permissions)
         for role, permissions in accounts_models.PERMISSIONS.items()
     } == {
-        "buyer": ["account:read_own", "organizer_profile:apply", "venue:read"],
+        "buyer": ["account:read_own", "organizer_profile:apply", "show:read", "venue:read"],
         "organizer": [
             "account:read_own",
             "organizer_profile:apply",
             "organizer_profile:read_own",
             "show:create",
             "show:edit_own",
+            "show:read",
             "show:read_own",
             "venue:read",
         ],
@@ -91,6 +92,7 @@ def test_each_role_has_exactly_its_permissions() -> None:
             "admin_action:read",
             "organizer:approve",
             "organizer_profile:read_any",
+            "show:read",
             "venue:read",
         ],
     }

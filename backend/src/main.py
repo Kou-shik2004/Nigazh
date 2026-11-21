@@ -121,6 +121,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     organizers_router.admin_router,
     admin_router.router,
     shows_router.router,
+    shows_router.shows_router,
     shows_router.organizer_router,
 )
 

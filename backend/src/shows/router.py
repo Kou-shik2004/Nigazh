@@ -1,5 +1,5 @@
-"""The Venue routes (low-level 2, Browse; every role may read them, 3.23) and the Organizer's
-Show routes (one `APIRouter` per role group, low-level 4)."""
+"""The Venue routes and the Show page and seat map (low-level 2, Browse; every role may read them,
+3.23), and the Organizer's Show routes (one `APIRouter` per role group, low-level 4)."""
 
 import re
 from typing import Annotated
@@ -16,6 +16,11 @@ from src.shows import service as shows_service
 VenueReader = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.VENUE_READ)),
+]
+
+ShowViewer = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_READ)),
 ]
 
 ShowCreator = Annotated[
@@ -60,6 +65,7 @@ def expected_version(if_match: Annotated[str | None, Header()] = None) -> int:
 
 
 router = APIRouter(tags=["venues"], responses=accounts_router.AUTH_RESPONSES)
+shows_router = APIRouter(tags=["shows"], responses=accounts_router.AUTH_RESPONSES)
 organizer_router = APIRouter(
     prefix="/organizer", tags=["organizer-shows"], responses=accounts_router.AUTH_RESPONSES
 )
@@ -85,6 +91,32 @@ async def read_venue(
     engine: database.Engine,
 ) -> shows_models.Venue:
     return await shows_service.get_venue(engine, venue_id)
+
+
+@shows_router.get(
+    "/shows/{showId}",
+    summary="One Show: its Venue, dates and Blocks",
+    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
+)
+async def read_show(
+    _caller: ShowViewer,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+) -> shows_models.ShowDetail:
+    return await shows_service.get_show(engine, show_id)
+
+
+@shows_router.get(
+    "/shows/{showId}/seat-map",
+    summary="The booked Seats of one Show, as indexes",
+    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
+)
+async def read_seat_map(
+    _caller: ShowViewer,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+) -> shows_models.SeatMap:
+    return await shows_service.get_seat_map(engine, show_id)
 
 
 @organizer_router.post(

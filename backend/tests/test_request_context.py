@@ -20,9 +20,9 @@ from tests.support import PRODUCTION_READY, make_settings, serving
 router = APIRouter(tags=["test"])
 
 
-@router.get("/shows/{showId}")
-async def show(show_id: Annotated[str, Path(alias="showId")]) -> dict[str, str]:
-    structlog.get_logger("src.shows.service").info("show_read")
+@router.get("/gigs/{gigId}")
+async def gig(gig_id: Annotated[str, Path(alias="gigId")]) -> dict[str, str]:
+    structlog.get_logger("src.things.service").info("gig_read")
     return {"ok": "yes"}
 
 
@@ -66,7 +66,7 @@ async def test_each_request_gets_its_own_id_and_an_incoming_one_is_never_taken(
     incoming = "11111111-1111-4111-8111-111111111111"
     async with serving(build()) as http:
         capsys.readouterr()
-        first = await http.get("/api/v1/shows/s1", headers={"X-Request-ID": incoming})
+        first = await http.get("/api/v1/gigs/s1", headers={"X-Request-ID": incoming})
         second = await http.get("/api/v1/nothing-here")
 
     ids = [first.headers["x-request-id"], second.headers["x-request-id"]]
@@ -81,11 +81,11 @@ async def test_a_line_inside_a_route_carries_the_request_and_its_route_template(
 ) -> None:
     async with serving(build()) as http:
         capsys.readouterr()
-        response = await http.get("/api/v1/shows/s1", headers={"X-Amz-Cf-Id": "cf-abc=="})
+        response = await http.get("/api/v1/gigs/s1", headers={"X-Amz-Cf-Id": "cf-abc=="})
 
-    [read] = [line for line in lines(capsys) if line["event"] == "show_read"]
+    [read] = [line for line in lines(capsys) if line["event"] == "gig_read"]
     assert read["request_id"] == response.headers["x-request-id"]
-    assert read["route"] == "/api/v1/shows/{showId}"
+    assert read["route"] == "/api/v1/gigs/{gigId}"
     assert read["method"] == "GET"
     assert read["cf_id"] == "cf-abc=="
     assert read["client_ip"] == "127.0.0.1"
@@ -103,7 +103,7 @@ async def test_a_sql_line_carries_the_request_id(capsys: pytest.CaptureFixture[s
 
 async def test_nothing_stays_bound_after_the_request() -> None:
     async with serving(build()) as http:
-        await http.get("/api/v1/shows/s1")
+        await http.get("/api/v1/gigs/s1")
 
     assert structlog.contextvars.get_contextvars() == {}
 
@@ -127,7 +127,7 @@ async def test_cloudfront_mode_reads_the_viewer_address(
     headers = {"CloudFront-Viewer-Address": header} if header else {}
     async with serving(build(client_ip_source="cloudfront")) as http:
         capsys.readouterr()
-        await http.get("/api/v1/shows/s1", headers=headers)
+        await http.get("/api/v1/gigs/s1", headers=headers)
 
     [line] = access(capsys)
     assert line["client_ip"] == expected
@@ -136,7 +136,7 @@ async def test_cloudfront_mode_reads_the_viewer_address(
 async def test_connection_mode_ignores_the_header(capsys: pytest.CaptureFixture[str]) -> None:
     async with serving(build(client_ip_source="connection")) as http:
         capsys.readouterr()
-        await http.get("/api/v1/shows/s1", headers={"CloudFront-Viewer-Address": "198.51.100.7:1"})
+        await http.get("/api/v1/gigs/s1", headers={"CloudFront-Viewer-Address": "198.51.100.7:1"})
 
     [line] = access(capsys)
     assert line["client_ip"] == "127.0.0.1"
@@ -165,7 +165,7 @@ async def test_the_access_line_has_every_field(capsys: pytest.CaptureFixture[str
     async with serving(build()) as http:
         capsys.readouterr()
         response = await http.get(
-            "/api/v1/shows/s1", headers={"User-Agent": "u" * 201, "X-Amz-Cf-Id": "cf-1"}
+            "/api/v1/gigs/s1", headers={"User-Agent": "u" * 201, "X-Amz-Cf-Id": "cf-1"}
         )
 
     [line] = access(capsys)
@@ -183,7 +183,7 @@ async def test_the_access_line_has_every_field(capsys: pytest.CaptureFixture[str
         "cf_id": "cf-1",
         "client_ip": "127.0.0.1",
         "method": "GET",
-        "route": "/api/v1/shows/{showId}",
+        "route": "/api/v1/gigs/{gigId}",
         "status": 200,
         "user_agent": "u" * 200,
     }
@@ -192,7 +192,7 @@ async def test_the_access_line_has_every_field(capsys: pytest.CaptureFixture[str
 @pytest.mark.parametrize(
     ("path", "status", "level", "route"),
     [
-        ("/api/v1/shows/s1", 200, "info", "/api/v1/shows/{showId}"),
+        ("/api/v1/gigs/s1", 200, "info", "/api/v1/gigs/{gigId}"),
         # 400 is the first status of the warning class.
         ("/api/v1/numbers?n=many", 400, "warning", "/api/v1/numbers"),
         # An unknown API path is answered by the catch-all (D2), so its template is logged.
@@ -218,7 +218,7 @@ async def test_the_level_follows_the_status(
 async def test_a_short_user_agent_is_kept_whole(capsys: pytest.CaptureFixture[str]) -> None:
     async with serving(build()) as http:
         capsys.readouterr()
-        await http.get("/api/v1/shows/s1", headers={"User-Agent": "u" * 200})
+        await http.get("/api/v1/gigs/s1", headers={"User-Agent": "u" * 200})
 
     [line] = access(capsys)
     assert line["user_agent"] == "u" * 200
@@ -228,7 +228,7 @@ async def test_no_line_holds_a_token_or_a_cookie(capsys: pytest.CaptureFixture[s
     jwt_like = "eyJhbGciOiJSUzI1NiJ9.secret-payload.secret-signature"
     async with serving(build(environment="development")) as http:
         capsys.readouterr()
-        for path in ["/api/v1/shows/s1", "/api/v1/sql", "/api/v1/nothing-here"]:
+        for path in ["/api/v1/gigs/s1", "/api/v1/sql", "/api/v1/nothing-here"]:
             await http.get(
                 path,
                 headers={"Authorization": f"Bearer {jwt_like}", "Cookie": f"__session={jwt_like}"},
