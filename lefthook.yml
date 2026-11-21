@@ -1,5 +1,5 @@
 # Git hooks (frontend design 10, E14; stack file, Quality gates). Install once per clone, from this folder:
-#   frontend/node_modules/.bin/lefthook install
+#   cd frontend && npm run hooks
 # Only frontend files start anything, so a backend or docs commit is not slowed down. CI runs the same gates.
 pre-commit:
   commands:

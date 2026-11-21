@@ -52,7 +52,7 @@ frontend/
 
 Run the app with `task up` (the `web` service). The gates run with npm on the Mac and in CI: `cd frontend && npm run check`
 (lint, format check, types, knip, tests; the browser tests need `npx playwright install chromium` once). Install the git
-hooks once per clone with `frontend/node_modules/.bin/lefthook install`.
+hooks once per clone with `cd frontend && npm run hooks`.
 
 ### Areas
 
