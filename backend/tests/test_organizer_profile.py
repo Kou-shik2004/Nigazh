@@ -240,6 +240,17 @@ async def test_a_bad_value_is_a_field_error(change: dict[str, Any], field: str) 
     assert await profiles() == []
 
 
+async def test_a_nul_character_is_a_field_error_and_writes_nothing() -> None:
+    # Postgres refuses a NUL in text: this answered 500 before 03-05 found it.
+    _, headers = await signed_in("buyer")
+    async with serving(main.create_app(make_settings())) as http:
+        response = await put(http, headers, BODY | {"organizationName": "a\u0000b"})
+
+    body = assert_error(response, 400, "VALIDATION_FAILED")
+    assert [error["field"] for error in body["errors"]] == ["organizationName"]
+    assert await profiles() == []
+
+
 @pytest.mark.parametrize(
     "change",
     [

@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0007", True, 1)
+    assert await schema_state(empty_database) == ("0008", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0007", True, 1)
+    assert await schema_state(empty_database) == ("0008", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -209,6 +209,87 @@ async def test_0007_up_down_up_makes_and_drops_the_list_indexes(empty_database: 
     assert await admin_action_indexes(empty_database) == expected
 
 
+async def show_objects(database: str) -> tuple[list[str], list[str], list[str], bool]:
+    """The three Show tables, the labels of the two status types, the names of every constraint of
+    the three tables, and whether the app user may write all three."""
+    conn = await connect_as_migrator(database)
+    try:
+        tables = await conn.fetch(
+            "SELECT tablename FROM pg_tables "
+            "WHERE tablename IN ('show', 'show_block', 'show_seat') ORDER BY tablename"
+        )
+        labels = await conn.fetch(
+            "SELECT t.typname || ':' || e.enumlabel AS label FROM pg_enum e "
+            "JOIN pg_type t ON t.oid = e.enumtypid "
+            "WHERE t.typname IN ('show_status', 'seat_status') "
+            "ORDER BY t.typname, e.enumsortorder"
+        )
+        constraints = await conn.fetch(
+            # PostgreSQL 18 lists every NOT NULL as a constraint too (type `n`): not the rules here.
+            "SELECT conname FROM pg_constraint WHERE contype <> 'n' AND conrelid IN "
+            "(SELECT oid FROM pg_class WHERE relname IN ('show', 'show_block', 'show_seat')) "
+            "ORDER BY conname"
+        )
+        may_write = bool(tables) and all(
+            [
+                await conn.fetchval(
+                    "SELECT has_table_privilege('concert_app', $1, $2)", table["tablename"], right
+                )
+                for table in tables
+                for right in ("SELECT", "INSERT", "UPDATE", "DELETE")
+            ]
+        )
+        return (
+            [row["tablename"] for row in tables],
+            [row["label"] for row in labels],
+            [row["conname"] for row in constraints],
+            may_write,
+        )
+    finally:
+        await conn.close()
+
+
+SHOW_CONSTRAINTS = [
+    "show_block_pkey",
+    "show_block_price_check",
+    "show_block_row_count_check",
+    "show_block_seats_per_row_check",
+    "show_block_show_id_fkey",
+    "show_block_show_id_position_key",
+    "show_booking_window_check",
+    "show_organizer_id_fkey",
+    "show_pkey",
+    "show_refund_deadline_check",
+    "show_seat_pkey",
+    "show_seat_seat_index_check",
+    "show_seat_show_block_id_fkey",
+    "show_seat_show_id_fkey",
+    "show_seat_show_id_seat_index_key",
+    "show_ticket_limit_check",
+    "show_venue_id_fkey",
+]
+SHOW_LABELS = [
+    "seat_status:available",
+    "seat_status:booked",
+    "show_status:published",
+    "show_status:cancelled",
+]
+
+
+async def test_0008_up_down_up_makes_and_drops_the_show_tables_and_types(
+    empty_database: str,
+) -> None:
+    present = (["show", "show_block", "show_seat"], SHOW_LABELS, SHOW_CONSTRAINTS, True)
+    await migrate("upgrade", "head", database=empty_database)
+    assert await show_objects(empty_database) == present
+
+    await migrate("downgrade", "0007", database=empty_database)
+    assert await show_objects(empty_database) == ([], [], [], False)
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await show_objects(empty_database) == present
+
+
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
     with capture_logs() as logs:
         await migrate("upgrade", "head", database=empty_database)
@@ -216,9 +297,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0007", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0007", "log_level": "info"},
-        {"event": "migrated", "from_version": "0007", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0008", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0008", "log_level": "info"},
+        {"event": "migrated", "from_version": "0008", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -248,7 +329,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0007"
+    assert migrated["to_version"] == "0008"
     assert migrated["service"] == "migrate"
 
 

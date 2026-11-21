@@ -2,11 +2,33 @@
 
 from datetime import UTC, datetime
 from types import NoneType, UnionType
-from typing import Any, Union, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from annotated_types import MaxLen
-from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, field_serializer
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    SerializerFunctionWrapHandler,
+    field_serializer,
+    field_validator,
+)
 from pydantic.alias_generators import to_camel
+from pydantic_core import PydanticCustomError
+
+
+def _time_as_text(value: Any) -> Any:
+    # Pydantic reads a number as Unix seconds. Strict mode would refuse that, but FastAPI gives the
+    # model an already-parsed body, where strict mode also refuses every ISO string.
+    if not isinstance(value, str):
+        raise PydanticCustomError("time_text", "must be an RFC 3339 time with an offset, as text")
+    return value
+
+
+# A time a client sends: an RFC 3339 string with an offset (standard 03, Field values). A Unix
+# number and a time with no offset are refused.
+RequestTime = Annotated[AwareDatetime, BeforeValidator(_time_as_text)]
 
 
 def _is_text(annotation: Any) -> bool:
@@ -30,6 +52,15 @@ class RequestModel(BaseModel):
         # A client cannot set a field the model does not name (`role`, `status`, `price`).
         extra="forbid",
     )
+
+    @field_validator("*", check_fields=False)
+    @classmethod
+    def _no_nul_character(cls, value: Any) -> Any:
+        # Postgres refuses a NUL in text, so one would be a 500 at the first insert. One check here
+        # covers every request body and every list's query parameters.
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("must not contain a NUL character")
+        return value
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:

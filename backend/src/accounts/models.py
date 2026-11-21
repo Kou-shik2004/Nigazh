@@ -77,6 +77,8 @@ class Permission(StrEnum):
     ORGANIZER_APPROVE = "organizer:approve"
     # The Admin's history of actions (3.23).
     ADMIN_ACTION_READ = "admin_action:read"
+    # An approved Organizer saves a Show (3.23; the approval itself is a service rule).
+    SHOW_CREATE = "show:create"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -90,6 +92,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.VENUE_READ,
             Permission.ORGANIZER_PROFILE_APPLY,
             Permission.ORGANIZER_PROFILE_READ_OWN,
+            Permission.SHOW_CREATE,
         }
     ),
     Role.ADMIN: frozenset(

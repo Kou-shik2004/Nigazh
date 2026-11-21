@@ -167,6 +167,24 @@ async def test_a_string_at_its_limit_passes(client: Any) -> None:
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        ({"name": "a\u0000b", "profile": {"firstName": "A"}, "count": 1}, "name"),
+        ({"name": "a", "profile": {"firstName": "\u0000"}, "count": 1}, "profile.firstName"),
+    ],
+)
+async def test_a_nul_character_in_a_request_string_is_a_field_error(
+    client: Any, body: dict[str, Any], field: str
+) -> None:
+    # Postgres refuses a NUL in text, so it would be a 500 at the first insert (03-05, found
+    # on the Organizer profile and the Venue filter, which already had it).
+    response = await client.post(f"/api/v1/things/{UUID(int=7)}", json=body)
+
+    answer = assert_error(response, 400, "VALIDATION_FAILED")
+    assert [entry["field"] for entry in answer["errors"]] == [field]
+
+
 async def test_an_unknown_field_is_refused(client: Any) -> None:
     response = await client.post(
         f"/api/v1/things/{UUID(int=7)}",
@@ -627,8 +645,8 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     operations = [operation for path in document["paths"].values() for operation in path.values()]
     # The three test routes, `GET /me` (02-02), the two Venue routes (03-01), the two profile
     # routes (03-02), the Admin's three routes over them (03-03), `GET /admin/actions` (03-04)
-    # and the health route (01-10).
-    assert len(operations) == 13
+    # `POST /organizer/shows` (03-05) and the health route (01-10).
+    assert len(operations) == 14
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

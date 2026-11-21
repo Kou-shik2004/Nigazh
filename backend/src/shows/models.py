@@ -1,17 +1,29 @@
 """The shows area's models and error codes (low-level 4: few, big files). It grows with its tickets:
-03-01 has only the Venues."""
+03-01 has the Venues, 03-05 the Show form and the Organizer's Show."""
 
+from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
 from pydantic import Field
 
-from src.core.models import ResponseModel
+from src.core.models import RequestModel, RequestTime, ResponseModel
 from src.core.pages import PageQuery
+
+# The largest Venue (requirements, rough numbers A3; low-level 1): the load test's size and the
+# whole seat map in one read.
+MAX_SEATS_PER_SHOW = 15_000
 
 
 class ErrorCode(StrEnum):
     VENUE_NOT_FOUND = "VENUE_NOT_FOUND"
+    ORGANIZER_NOT_APPROVED = "ORGANIZER_NOT_APPROVED"
+
+
+class ShowStatus(StrEnum):
+    PUBLISHED = "published"
+    CANCELLED = "cancelled"
 
 
 class VenueSort(StrEnum):
@@ -38,3 +50,73 @@ class Venue(ResponseModel):
     id: UUID
     name: str
     city: str
+
+
+class BlockRequest(RequestModel):
+    """One Block of the form: a rectangle of rows and seats per row, with its price (low-level 2).
+
+    The limits are plain ones picked at build time, each with its reason (03-05, Decisions).
+    """
+
+    name: str = Field(min_length=1, max_length=100)
+    # A row label is one letter, A to Z (low-level 2 shows "A, B, C ...").
+    row_count: int = Field(ge=1, le=26)
+    # Far above a real row; the whole Show is capped at 15,000 Seats anyway.
+    seats_per_row: int = Field(ge=1, le=200)
+    # A JSON number or string is read as exact decimal text, never through a binary float (checked
+    # in a run, 03-05). `numeric(12,2)` holds two places; 500,000 rupees is far above any ticket.
+    price: Decimal = Field(gt=0, le=500_000, max_digits=8, decimal_places=2)
+
+
+class ShowRequest(RequestModel):
+    """The Show form (`POST /organizer/shows`). Only what the Organizer sets: the owner, the status,
+    the version and every date the server sets are never the body's (C3)."""
+
+    venue_id: UUID
+    name: str = Field(min_length=1, max_length=200)
+    performer: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    starts_at: RequestTime
+    booking_opens_at: RequestTime
+    # Low-level 2: it closes at the start unless the Organizer says earlier.
+    booking_closes_at: RequestTime | None = None
+    refund_deadline: RequestTime
+    # FR10: 4 unless the Organizer sets it; 20 is far above any venue's rule of tickets per person.
+    ticket_limit: int = Field(default=4, ge=1, le=20)
+    queue_enabled: bool = False
+    # At most 20 Blocks: a Venue's sections; the 15,000-Seat total is checked in the service.
+    blocks: list[BlockRequest] = Field(min_length=1, max_length=20)
+
+
+class Block(ResponseModel):
+    """One `show_block` row as the API answers it. The price is a decimal string (low-level 2)."""
+
+    id: UUID
+    name: str
+    row_count: int
+    seats_per_row: int
+    price: Decimal
+
+
+class OrganizerShow(ResponseModel):
+    """A Show as its Organizer sees it: the whole form and its bookkeeping (3.23: never the
+    Organizer's own account ID)."""
+
+    id: UUID
+    venue_id: UUID
+    name: str
+    performer: str
+    description: str | None
+    starts_at: datetime
+    booking_opens_at: datetime
+    booking_closes_at: datetime
+    refund_deadline: datetime
+    ticket_limit: int
+    queue_enabled: bool
+    status: ShowStatus
+    version: int
+    schedule_changed_at: datetime | None
+    cancelled_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    blocks: list[Block]

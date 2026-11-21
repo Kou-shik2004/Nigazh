@@ -9,9 +9,8 @@ from src import main
 from src.shows import repository as shows_repository
 from tests.assertions import assert_error
 from tests.auth import clerk_refuses_every_call, signed_in
+from tests.shows import add_venue
 from tests.support import (
-    SERVICES,
-    connect_as,
     connect_as_migrator,
     explain,
     make_settings,
@@ -20,23 +19,6 @@ from tests.support import (
 
 PAGE_KEYS = {"data", "page", "limit", "total", "totalPages"}
 VENUE_KEYS = {"id", "name", "city"}
-
-
-async def add_venue(name: str, city: str, *, venue_id: str | None = None) -> str:
-    """A row as the app user writes it (the migration's own Venues are emptied before each test)."""
-    conn = await connect_as("concert_app", SERVICES.app_password)
-    try:
-        row = await conn.fetchrow(
-            "INSERT INTO venue (id, name, city) "
-            "VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3) RETURNING id::text",
-            venue_id,
-            name,
-            city,
-        )
-    finally:
-        await conn.close()
-    assert row is not None
-    return str(row["id"])
 
 
 async def get(http: httpx.AsyncClient, path: str, role: str = "buyer") -> httpx.Response:
@@ -177,6 +159,8 @@ async def test_a_city_of_100_characters_is_accepted_and_101_is_refused() -> None
 @pytest.mark.parametrize(
     ("query", "field"),
     [
+        # A NUL in text is a 500 at the database; the query model refuses it first (03-05).
+        ("city=a%00b", "city"),
         ("pageSize=101", "pageSize"),
         ("pageSize=0", "pageSize"),
         ("pageSize=-1", "pageSize"),
