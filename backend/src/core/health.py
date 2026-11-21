@@ -91,16 +91,35 @@ def _kind(error: Exception) -> FailureKind:
     return "error"
 
 
+# Checks given up at their limit, kept until their clean-up ends (asyncio holds only weak references
+# to tasks).
+_cancelled_checks: set[asyncio.Task[None]] = set()
+
+
+def _forget(task: asyncio.Task[None]) -> None:
+    _cancelled_checks.discard(task)
+    if not task.cancelled():
+        # Read, so asyncio does not report an error nobody retrieved; the answer was already sent.
+        task.exception()
+
+
 async def _run(dependency: Dependency, client: object) -> Check:
     started = time.perf_counter()
-    try:
-        async with asyncio.timeout(CHECK_TIMEOUT_SECONDS):
-            await dependency.check(client)
-    # asyncio's own timeout is a `TimeoutError`, an `OSError`.
-    except (OSError, DBAPIError, PoolTimeoutError, RedisError) as error:
-        kind: FailureKind | None = _kind(error)
+    task = asyncio.ensure_future(dependency.check(client))
+    done, _ = await asyncio.wait({task}, timeout=CHECK_TIMEOUT_SECONDS)
+    kind: FailureKind | None = None
+    if not done:
+        # The answer is not held by the clean-up: cancelling a query on a paused database makes
+        # asyncpg send the server a cancel request, which waits seconds more (found in the app run).
+        task.cancel()
+        _cancelled_checks.add(task)
+        task.add_done_callback(_forget)
+        kind = "timeout"
     else:
-        kind = None
+        try:
+            task.result()
+        except (OSError, DBAPIError, PoolTimeoutError, RedisError) as error:
+            kind = _kind(error)
     elapsed_ms = (time.perf_counter() - started) * 1000
     return Check(status="up" if kind is None else "down", response_time_ms=elapsed_ms, error=kind)
 

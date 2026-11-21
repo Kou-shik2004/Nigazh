@@ -23,6 +23,9 @@ backend/                 FastAPI app and (later) Celery jobs
 bruno/                   the API collection (Bruno, YAML): one environment per stage; secrets only in bruno/.env
 compose/postgres/init/   run once when the database volume is new: the three database users
 docker-compose.yml       the development stack, and the `test` profile CI uses
+docker-compose.ci.yml    CI only: the test Postgres without durability, its data in memory
+.github/                 workflows (backend, security) and Dependabot
+.zap/rules.tsv           ZAP's API scan: which rules fail the run
 Taskfile.yml             the daily commands (`task --list`)
 .env.example             every setting with a value that runs locally and in CI
 ```
@@ -159,6 +162,13 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 - It runs as user `app`, named by number (`USER 10001:10001`) so a host can check it is not root (hadolint DL3066).
   `CMD ["python", "-m", "src"]` in exec form, so Python is PID 1 and gets SIGTERM.
 - The runtime stage refuses to build without `--build-arg COMMIT_SHA=<sha>`, which becomes `CONCERT_CORE_RELEASE`.
+  An environment that sets `CONCERT_CORE_RELEASE` itself overrides it, so the deploy's environment leaves it out.
+- The shared stage takes Debian's pending security fixes at build (`apt-get upgrade`) and removes the base image's own
+  `pip`, which the app never uses and which carries old vendored copies of `urllib3` and `msgpack`. The image is built
+  once per commit and scanned before it is pushed, so what deploys is what was scanned.
+- **Published image:** on every push to `main`, CI builds the runtime image natively on an x86 and an ARM runner,
+  scans each with Trivy (a fixable high or critical finding stops it before the push), pushes both by digest, then
+  tags them together as `ghcr.io/kou-shik2004/concert-api:<commit SHA>`. The package is private.
 - `.dockerignore` keeps tests, `.env` files, the venv and caches out of the build.
 
 `docker-compose.yml` runs Postgres 18.7, the kept store and the cache store (Redis 8.10.3) and one app copy:
@@ -280,6 +290,23 @@ or the workflow itself. A newer push cancels the older run on the same branch, a
 5. The services start from the same Compose file plus `docker-compose.ci.yml`: the test Postgres runs without
    durability (`fsync`, `synchronous_commit`, `full_page_writes` off) with its data in memory.
 6. The migrations run up, down and up with the real `alembic` command, then pytest runs in the `tests` service.
+
+The same workflow also runs **ZAP's API scan** on every backend push: the Compose stack starts, and ZAP reads
+`/api/openapi.json` on `127.0.0.1` and attacks every documented route. `.zap/rules.tsv` makes every rule fail the run;
+a rule set to `WARN` is reported but passes, with its reason on its line. After `checks` and `zap` pass on `main`, the
+`image` and `publish` jobs build and push the image (above).
+
+`.github/workflows/security.yml` runs on every push and pull request and weekly, with no path filter:
+
+- **gitleaks** over the full history (a committed secret);
+- **zizmor** over the workflows (script injection, unpinned actions, broad permissions);
+- **pip-audit** over the locked production dependencies, exported by uv with their hashes, with nothing installed.
+
+Supply chain: every action is pinned to a commit SHA with its version in a comment, every image a workflow runs is
+pinned by digest, the default token is read-only (a job that pushes the image asks for `packages: write` itself), and
+no job that publishes restores a cache a pull request could write. `.github/dependabot.yml` proposes updates for uv,
+the Dockerfile, Compose and the actions, weekly, each at least 7 days old (security updates at once), patch updates
+grouped. An update is made in the working copy and published; Dependabot then closes its own pull request.
 
 CI runs in the published repository only. `scripts/publish-bms.sh --branch <name>` publishes the same files to a
 throwaway branch, which is how a deliberate break is shown to turn the run red.

@@ -1,5 +1,6 @@
 """The health route, the start-up check and draining (ticket 01-10; 3.14, D39; standard 07)."""
 
+import asyncio
 import json
 import signal
 import time
@@ -14,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from structlog.testing import capture_logs
 
 from src import main
-from src.core import database
+from src.core import database, health
 from tests.assertions import assert_error
 from tests.support import make_settings, serving
 
@@ -98,7 +99,32 @@ async def test_a_hung_store_is_reported_as_a_timeout_within_its_own_limit(hung_p
     assert response.status_code == 200
     assert report(response.json())["checks"]["cache"] == {"status": "down", "error": "timeout"}
     # The check's own 2 s limit, not the client's 5 s.
-    assert 1.9 < took < 3
+    assert 1.9 < took < 2.5
+
+
+async def test_a_check_answers_at_its_limit_even_when_cancelling_it_is_slow() -> None:
+    # Found in the app run: a paused Postgres held the answer 4 s, because asyncpg cancels a
+    # running query by sending the server a cancel request, which waits too. A real paused server
+    # cannot be made here, so this check behaves the same way.
+    cleaned: list[str] = []
+
+    async def slow_to_cancel(_client: object) -> None:
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            await asyncio.sleep(1)
+            cleaned.append("done")
+            raise
+
+    began = time.monotonic()
+    check = await health._run(health.Dependency("slow", required=False, check=slow_to_cancel), None)
+    took = time.monotonic() - began
+
+    assert (check.status, check.error) == ("down", "timeout")
+    assert 1.9 < took < 2.5
+    # The clean-up still runs to its end, after the answer.
+    await asyncio.sleep(1.2)
+    assert cleaned == ["done"]
 
 
 def engine_on(port: int, **settings: Any) -> AsyncEngine:
@@ -155,7 +181,7 @@ async def test_a_hung_database_is_503_with_a_timeout(app: FastAPI, hung_port: in
 
     assert response.status_code == 503
     assert report(response.json())["checks"]["database"] == {"status": "down", "error": "timeout"}
-    assert 1.9 < took < 3
+    assert 1.9 < took < 2.5
 
 
 async def test_a_full_pool_is_a_database_timeout() -> None:
