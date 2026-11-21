@@ -83,6 +83,8 @@ services:
       - "127.0.0.1:6380:6379"
 
   api:
+    # One name for the dev image, shared with `tests`: CI builds it once and both reuse it (01-11).
+    image: concert-backend-dev
     build:
       context: ./backend
       target: dev
@@ -121,6 +123,7 @@ services:
   # each test worker makes its own database and uses its own store database numbers.
   tests:
     profiles: [test]
+    image: concert-backend-dev
     build:
       context: ./backend
       target: dev

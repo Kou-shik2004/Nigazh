@@ -1,0 +1,90 @@
+# The backend's quality gates (standard 12, CI quality gates; low-level 8; D31, D34).
+# The dev image is built once; lint, types and tests run inside it, the tests against the services of
+# the same Compose file (its `test` profile). `.env.example` is the CI `.env`, so its values must work.
+name: backend
+
+on:
+  push:
+    paths:
+      - backend/**
+      - compose/**
+      - docker-compose.yml
+      - docker-compose.ci.yml
+      - .env.example
+      - Taskfile.yml
+      - .github/workflows/backend.yml
+  pull_request:
+    paths:
+      - backend/**
+      - compose/**
+      - docker-compose.yml
+      - docker-compose.ci.yml
+      - .env.example
+      - Taskfile.yml
+      - .github/workflows/backend.yml
+
+# Read-only unless a job asks for more (standard 12, Supply chain).
+permissions:
+  contents: read
+
+# A newer push cancels the run still going on the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE: docker compose -f docker-compose.yml -f docker-compose.ci.yml
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: cp .env.example .env
+
+      - name: Every published port is on 127.0.0.1 (low-level 5)
+        run: |
+          $COMPOSE --profile test config --format json \
+            | jq -e '[.services[].ports[]? | .host_ip] | all(. == "127.0.0.1")'
+
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d < backend/Dockerfile
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the dev image once
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: dev
+          load: true
+          tags: concert-backend-dev
+          cache-from: type=gha,scope=backend-dev
+          cache-to: type=gha,scope=backend-dev,mode=max
+
+      - name: ruff check
+        run: $COMPOSE --profile test run --rm --no-deps tests ruff check .
+      - name: ruff format
+        run: $COMPOSE --profile test run --rm --no-deps tests ruff format --check .
+      - name: mypy
+        run: $COMPOSE --profile test run --rm --no-deps tests mypy .
+
+      - name: Start the services
+        run: $COMPOSE up --detach --wait postgres kept-store cache-store
+
+      - name: Migrations up, down, up (D6)
+        run: |
+          $COMPOSE run --rm --no-deps api alembic upgrade head
+          $COMPOSE run --rm --no-deps api alembic downgrade base
+          $COMPOSE run --rm --no-deps api alembic upgrade head
+
+      - name: pytest
+        run: $COMPOSE --profile test run --rm --no-deps tests pytest
+
+      - name: Service logs
+        if: failure()
+        run: $COMPOSE logs --no-color

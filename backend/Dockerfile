@@ -43,7 +43,8 @@ COPY migrations ./migrations
 ENV RUFF_CACHE_DIR=/tmp/ruff-cache \
     MYPY_CACHE_DIR=/tmp/mypy-cache \
     PYTEST_ADDOPTS="-p no:cacheprovider"
-USER app
+# By number, so a host can check it is not root without reading /etc/passwd (hadolint DL3066).
+USER 10001:10001
 CMD ["python", "-m", "src"]
 
 FROM app-base AS runtime
@@ -56,6 +57,7 @@ COPY migrations ./migrations
 ARG COMMIT_SHA
 RUN test -n "${COMMIT_SHA}" || { echo "build with --build-arg COMMIT_SHA=<sha>" >&2; exit 1; }
 ENV CONCERT_CORE_RELEASE=${COMMIT_SHA}
-USER app
+# By number, so a host can check it is not root without reading /etc/passwd (hadolint DL3066).
+USER 10001:10001
 # Exec form: python is PID 1 and gets SIGTERM directly (3.14).
 CMD ["python", "-m", "src"]
