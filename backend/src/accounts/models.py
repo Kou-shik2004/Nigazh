@@ -1,5 +1,6 @@
 """The accounts area's settings, models and errors (low-level 4: few, big files)."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
 from typing import Self
@@ -58,6 +59,23 @@ class Status(StrEnum):
     DELETED = "deleted"
 
 
+class Permission(StrEnum):
+    """What a role may do (3.23). Each layer adds the permissions of its routes."""
+
+    ACCOUNT_READ_OWN = "account:read_own"
+    # The Admin's account list (B12). Here already, so the refusal path has a real permission to
+    # refuse (02-03).
+    ACCOUNT_READ_ANY = "account:read_any"
+
+
+# The one permission map (3.23): routes ask for a permission, never compare role names.
+PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
+    Role.BUYER: frozenset({Permission.ACCOUNT_READ_OWN}),
+    Role.ORGANIZER: frozenset({Permission.ACCOUNT_READ_OWN}),
+    Role.ADMIN: frozenset({Permission.ACCOUNT_READ_OWN, Permission.ACCOUNT_READ_ANY}),
+}
+
+
 class Account(BaseModel):
     """One `account` row (low-level 1)."""
 
@@ -101,6 +119,7 @@ class SessionClaims(BaseModel):
 class ErrorCode(StrEnum):
     UNAUTHORIZED = "UNAUTHORIZED"
     ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED"
+    FORBIDDEN = "FORBIDDEN"
     SIGN_IN_UNAVAILABLE = "SIGN_IN_UNAVAILABLE"
 
 

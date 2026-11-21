@@ -1,5 +1,6 @@
 """Signed-in callers for the tests: an `account` row and a real token for it (3.22, low-level 8)."""
 
+import itertools
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -73,3 +74,40 @@ def clerk_refuses_every_call() -> Iterator[respx.MockRouter]:
 
 def user_answer(**fields: Any) -> httpx.Response:
     return httpx.Response(200, json=CLERK_USER | fields)
+
+
+_callers = itertools.count(1)
+
+
+async def signed_in(
+    role: str = "buyer", *, status: str = "active"
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """A new account of this role, and the headers of a real token for it."""
+    clerk_user_id = f"user_{role}_{next(_callers)}"
+    row = await add_account(
+        clerk_user_id, role=role, status=status, email=f"{clerk_user_id}@example.org", name=role
+    )
+    return row, tokens.bearer(tokens.sign_token(clerk_user_id))
+
+
+async def assert_refused(
+    http: httpx.AsyncClient, method: str, path: str, roles: list[str], **request: Any
+) -> None:
+    """BFLA (3.23): each of these roles gets exactly 403 `FORBIDDEN`."""
+    for role in roles:
+        _, headers = await signed_in(role)
+        with clerk_refuses_every_call():
+            response = await http.request(method, path, headers=headers, **request)
+        assert response.status_code == 403, (role, response.status_code, response.text)
+        assert response.json()["code"] == "FORBIDDEN", (role, response.text)
+
+
+async def assert_hidden_from_other(
+    http: httpx.AsyncClient, method: str, path: str, *, role: str, code: str, **request: Any
+) -> None:
+    """BOLA (3.23): another account of the same role gets exactly the 404 of a missing row."""
+    _, headers = await signed_in(role)
+    with clerk_refuses_every_call():
+        response = await http.request(method, path, headers=headers, **request)
+    assert response.status_code == 404, (response.status_code, response.text)
+    assert response.json()["code"] == code, response.text

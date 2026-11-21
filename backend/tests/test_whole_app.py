@@ -7,17 +7,29 @@ check is shown to fail.
 
 import re
 from collections import Counter
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.dependencies.models import Dependant
 from fastapi.responses import HTMLResponse
 from fastapi.routing import iter_route_contexts
 from pydantic import BaseModel
+from sqlalchemy import text
 from starlette.routing import Match
 
 from src import main
-from tests.support import make_settings, serving
+from src.accounts import models as accounts_models
+from src.accounts import router as accounts_router
+from src.core import database
+from tests.auth import clerk_refuses_every_call, signed_in
+from tests.support import (
+    WORKER,
+    connect_as_migrator,
+    make_settings,
+    serving,
+    store_client,
+)
 
 # The docs routes are on, so the walk covers them too.
 SETTINGS = {"docs_enabled": True}
@@ -106,6 +118,92 @@ async def non_json_below_api_routes(app: FastAPI) -> list[str]:
     return problems
 
 
+# The only routes open without a permission (3.22, 3.23): health, the docs, and the catch-all, which
+# answers 404 or 405 for anything else. The two webhooks join with B7 and B8.
+PUBLIC = {"/api/health", "/api/docs", "/api/openapi.json", "/api/{path:path}"}
+
+
+def _declares_permission(dependant: Dependant) -> bool:
+    return any(
+        isinstance(sub.call, accounts_router.RequirePermission) or _declares_permission(sub)
+        for sub in dependant.dependencies
+    )
+
+
+def routes_without_permission(app: FastAPI) -> list[str]:
+    """Deny by default (3.23): every route declares `require_permission`, unless it is public."""
+    problems = []
+    for route in iter_route_contexts(app.router.routes):
+        path = route.path or ""
+        if path in PUBLIC:
+            continue
+        dependant = getattr(route, "dependant", None)
+        if dependant is None or not _declares_permission(dependant):
+            problems.append(f"{','.join(sorted(route.methods or []))} {path}")
+    return problems
+
+
+def operations_without_bearer(app: FastAPI) -> list[str]:
+    """Every API operation shows Bearer security in the docs (low-level 2, API docs)."""
+    return [
+        f"{method} {path}"
+        for method, path, operation in operations(app)
+        if path.startswith("/api/v1/") and operation.get("security") != [{"ClerkSession": []}]
+    ]
+
+
+async def stored_state() -> tuple[list[Any], list[Any]]:
+    """Every row of every table, and every key of this worker's kept-store database.
+
+    Not the cache store: a GET that fills a cache copy (B5, 3.16) changes no state.
+    """
+    conn = await connect_as_migrator()
+    try:
+        tables = await conn.fetch(
+            "SELECT quote_ident(tablename) AS name FROM pg_tables "
+            "WHERE schemaname = 'public' AND tablename <> 'alembic_version' ORDER BY tablename"
+        )
+        rows = [
+            (
+                table["name"],
+                sorted(str(tuple(row)) for row in await conn.fetch(f"TABLE {table['name']}")),
+            )
+            for table in tables
+        ]
+    finally:
+        await conn.close()
+    store = store_client("kept")
+    try:
+        keys = sorted([(key, await store.dump(key)) for key in await store.keys("*")])
+    finally:
+        await store.aclose()
+    return rows, keys
+
+
+async def gets_that_change_state(app: FastAPI) -> list[str]:
+    """No GET changes state (3.24 D19: no CSRF token because of it). Each GET is called as each
+    role; the accounts are made before, since a first sign-in's row is the auth step's (02-02)."""
+    gets = sorted(
+        {
+            route.path or ""
+            for route in iter_route_contexts(app.router.routes)
+            if "GET" in (route.methods or set()) and (route.path or "").startswith("/api/")
+        }
+    )
+    problems = []
+    async with serving(app) as http:
+        callers = [await signed_in(role.value) for role in accounts_models.Role]
+        for path in gets:
+            for _, headers in callers:
+                before = await stored_state()
+                with clerk_refuses_every_call():
+                    await http.get(filled(path), headers=headers)
+                if await stored_state() != before:
+                    problems.append(f"GET {path}")
+                    break
+    return problems
+
+
 # The real app
 
 
@@ -115,6 +213,32 @@ def test_every_route_documents_the_400_and_never_422() -> None:
     # The health route (01-10) is documented: the check has something to walk.
     assert ("GET", "/api/health") in [(method, path) for method, path, _ in operations(app)]
     assert undocumented_400s(app) == []
+
+
+def test_every_route_declares_a_permission_unless_it_is_public() -> None:
+    app = real_app()
+
+    # `GET /me` is checked, so the walk reaches the API's routes.
+    assert "/api/v1/me" in {route.path for route in iter_route_contexts(app.router.routes)}
+    assert routes_without_permission(app) == []
+
+
+def test_every_api_operation_shows_bearer_security() -> None:
+    document = real_app().openapi()
+
+    assert document["components"]["securitySchemes"] == {
+        "ClerkSession": {
+            "type": "http",
+            "scheme": "bearer",
+            "description": "Clerk's session token",
+        }
+    }
+    assert ("GET", "/api/v1/me") in [(m, p) for m, p, _ in operations(real_app())]
+    assert operations_without_bearer(real_app()) == []
+
+
+async def test_no_get_route_changes_state() -> None:
+    assert await gets_that_change_state(real_app()) == []
 
 
 def test_every_route_has_a_tag_and_a_unique_operation_id() -> None:
@@ -235,3 +359,61 @@ async def test_the_json_check_catches_a_route_that_answers_html_below_it() -> No
     assert await non_json_below_api_routes(app) == [
         "GET /api/v1/files/1/no-such-path: 200 text/html; charset=utf-8"
     ]
+
+
+def test_the_permission_walk_catches_a_route_without_one() -> None:
+    bad = APIRouter(tags=["things"])
+
+    @bad.get("/things")
+    async def list_things() -> None:
+        pass
+
+    # Signed in but no permission: still refused by the walk.
+    @bad.get("/signed-in-only")
+    async def read_signed_in(_account: accounts_router.CurrentAccount) -> None:
+        pass
+
+    app = main.create_app(make_settings(), [bad])
+
+    assert routes_without_permission(app) == ["GET /api/v1/things", "GET /api/v1/signed-in-only"]
+
+
+def test_the_bearer_check_catches_an_operation_with_no_token() -> None:
+    app = main.create_app(make_settings(), [things_router("/things")])
+
+    assert operations_without_bearer(app) == ["GET /api/v1/things"]
+
+
+async def test_the_get_check_catches_a_get_that_writes() -> None:
+    bad = APIRouter(tags=["things"])
+    reader = Depends(
+        accounts_router.require_permission(accounts_models.Permission.ACCOUNT_READ_OWN)
+    )
+
+    @bad.get("/visits")
+    async def count_visit(
+        _account: Annotated[accounts_models.Account, reader], engine: database.Engine
+    ) -> None:
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE account SET name = 'visited'"))
+
+    app = main.create_app(make_settings(), [bad])
+
+    assert await gets_that_change_state(app) == ["GET /api/v1/visits"]
+
+
+async def test_the_get_check_catches_a_get_that_writes_to_the_store() -> None:
+    bad = APIRouter(tags=["things"])
+    reader = Depends(
+        accounts_router.require_permission(accounts_models.Permission.ACCOUNT_READ_OWN)
+    )
+
+    @bad.get("/hits")
+    async def count_hit(
+        _account: Annotated[accounts_models.Account, reader], request: Request
+    ) -> None:
+        await request.app.state.store.incr(f"hits:{WORKER}")
+
+    app = main.create_app(make_settings(), [bad])
+
+    assert await gets_that_change_state(app) == ["GET /api/v1/hits"]

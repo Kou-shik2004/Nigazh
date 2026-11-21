@@ -131,6 +131,8 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
         docs_url="/api/docs" if docs else None,
         openapi_url="/api/openapi.json" if docs else None,
         redoc_url=None,
+        # Swagger's OAuth2 redirect page: no OAuth2 flow here (Bearer only), so no public route.
+        swagger_ui_oauth2_redirect_url=None,
         responses=errors.RESPONSES,
         dependencies=[Depends(middleware.bind_route)],
         generate_unique_id_function=operation_id,

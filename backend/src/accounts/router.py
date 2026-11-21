@@ -107,6 +107,28 @@ async def current_account(
 
 CurrentAccount = Annotated[accounts_models.Account, Depends(current_account)]
 
+
+@dataclass(frozen=True)
+class RequirePermission:
+    """The dependency every route declares (3.23); the whole-app test finds it by this class.
+
+    Frozen, so FastAPI can cache it per request like any dependency.
+    """
+
+    permission: accounts_models.Permission
+
+    async def __call__(self, account: CurrentAccount) -> accounts_models.Account:
+        if self.permission not in accounts_models.PERMISSIONS[account.role]:
+            # A security event (low-level 7): the request ID, IP, account and role are bound.
+            log.warning("permission_refused", permission=self.permission.value)
+            raise errors.ForbiddenError(accounts_models.ErrorCode.FORBIDDEN, "You may not do this")
+        return account
+
+
+def require_permission(permission: accounts_models.Permission) -> RequirePermission:
+    return RequirePermission(permission)
+
+
 AUTH_RESPONSES: dict[int | str, dict[str, object]] = {
     401: {"model": errors.ErrorBody, "description": "No valid session"},
     403: {"model": errors.ErrorBody, "description": "Suspended, or the role may not do this"},
@@ -117,5 +139,10 @@ router = APIRouter(tags=["accounts"], responses=AUTH_RESPONSES)
 
 
 @router.get("/me", summary="The signed-in caller's own account")
-async def read_me(account: CurrentAccount) -> accounts_models.MeResponse:
+async def read_me(
+    account: Annotated[
+        accounts_models.Account,
+        Depends(require_permission(accounts_models.Permission.ACCOUNT_READ_OWN)),
+    ],
+) -> accounts_models.MeResponse:
     return accounts_models.MeResponse.of(account)
