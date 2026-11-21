@@ -156,7 +156,8 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 
 - Base `python:3.15.2-slim-trixie` and `ghcr.io/astral-sh/uv:0.13.9`, both pinned. The image builds for ARM
   (production) and x86 (staging on the LOQ) from the same Dockerfile.
-- It runs as user `app` (uid 10001). `CMD ["python", "-m", "src"]` in exec form, so Python is PID 1 and gets SIGTERM.
+- It runs as user `app`, named by number (`USER 10001:10001`) so a host can check it is not root (hadolint DL3066).
+  `CMD ["python", "-m", "src"]` in exec form, so Python is PID 1 and gets SIGTERM.
 - The runtime stage refuses to build without `--build-arg COMMIT_SHA=<sha>`, which becomes `CONCERT_CORE_RELEASE`.
 - `.dockerignore` keeps tests, `.env` files, the venv and caches out of the build.
 
@@ -265,3 +266,20 @@ TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST
   Tests run the real app through its lifespan (`asgi-lifespan`'s `LifespanManager`) with `httpx.AsyncClient`, against
   real Postgres, and start `python -m src` as a real process to test start-up.
 - **Supply chain:** uv takes no release younger than 7 days (`exclude-newer`); `uv.lock` pins every version.
+
+### CI (GitHub Actions)
+
+`.github/workflows/backend.yml` runs on every push and pull request that touches the backend, Compose, `.env.example`
+or the workflow itself. A newer push cancels the older run on the same branch, and the token is read-only.
+
+1. `.env.example` becomes `.env`, so its values must work as they are.
+2. Every port Compose publishes must be on `127.0.0.1`; hadolint lints `backend/Dockerfile`.
+3. The dev image is built once (layers cached by GitHub Actions); `api` and `tests` both use it as
+   `concert-backend-dev`.
+4. ruff, the ruff format check and mypy run in that image, with no services.
+5. The services start from the same Compose file plus `docker-compose.ci.yml`: the test Postgres runs without
+   durability (`fsync`, `synchronous_commit`, `full_page_writes` off) with its data in memory.
+6. The migrations run up, down and up with the real `alembic` command, then pytest runs in the `tests` service.
+
+CI runs in the published repository only. `scripts/publish-bms.sh --branch <name>` publishes the same files to a
+throwaway branch, which is how a deliberate break is shown to turn the run red.
