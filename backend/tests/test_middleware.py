@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import pytest
 import sentry_sdk
-from fastapi import APIRouter, FastAPI, Path, Request
+from fastapi import APIRouter, FastAPI, Path, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 from structlog.testing import capture_logs
@@ -58,6 +58,11 @@ async def admin_poster(
 @router.get("/bug")
 async def bug() -> None:
     raise RuntimeError("boom")
+
+
+@router.get("/own-cache")
+async def own_cache() -> Response:
+    return Response(b"x", headers={"Cache-Control": "private, max-age=60"})
 
 
 @router.get("/stream")
@@ -136,6 +141,17 @@ async def test_every_answer_carries_the_security_headers(
     response = await client.request(method, path, headers=headers, content=content)
 
     assert response.status_code == status
+    assert_security_headers(response.headers)
+    # Nothing may be kept by a browser or a shared cache unless a route says so (standard 03,
+    # HTTP caching): an answer can hold one person's data, and none is a safe default.
+    assert response.headers["cache-control"] == "no-store"
+
+
+async def test_a_route_that_sets_its_own_cache_control_keeps_it(client: Any) -> None:
+    response = await client.get("/api/v1/own-cache")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=60"
     assert_security_headers(response.headers)
 
 

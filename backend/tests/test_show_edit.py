@@ -511,6 +511,130 @@ async def test_after_booking_opens_the_text_and_a_later_start_may_change(
         assert response.json()[field] == value
 
 
+def whole_form(shown: dict[str, Any]) -> dict[str, Any]:
+    """What an edit form sends when it resends everything it read (the Blocks without their IDs)."""
+    keys = [
+        "venueId",
+        "name",
+        "performer",
+        "description",
+        "startsAt",
+        "bookingOpensAt",
+        "bookingClosesAt",
+        "refundDeadline",
+        "ticketLimit",
+        "queueEnabled",
+    ]
+    blocks = [
+        {k: b[k] for k in ("name", "rowCount", "seatsPerRow", "price")} for b in shown["blocks"]
+    ]
+    return {key: shown[key] for key in keys} | {"blocks": blocks}
+
+
+@pytest.mark.parametrize("opened", [False, True])
+async def test_a_form_that_resends_everything_unchanged_is_saved_as_no_change(opened: bool) -> None:
+    # RFC 7396 (merge patch): a field sent with the value it has is no change. A locked field is
+    # refused only when its value would really change.
+    async with editing() as edit:
+        if opened:
+            await open_booking(edit.show_id)
+        before = (await edit.read()).json()
+        response = await edit.patch(whole_form(before))
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        ignored = {"version", "updatedAt"}
+        assert {k: v for k, v in body.items() if k not in ignored} == {
+            k: v for k, v in before.items() if k not in ignored
+        }
+        assert body["scheduleChangedAt"] is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("bookingClosesAt", "2030-01-15T13:00:00Z"),
+        ("refundDeadline", "2030-01-10T13:00:00Z"),
+        ("ticketLimit", 4),
+        ("queueEnabled", False),
+        ("blocks", TWO_BLOCKS),
+    ],
+)
+async def test_after_booking_opens_a_locked_field_with_its_stored_value_is_accepted(
+    field: str, value: Any
+) -> None:
+    async with editing() as edit:
+        await open_booking(edit.show_id)
+        response = await edit.patch({field: value})
+
+        assert response.status_code == 200, response.text
+
+
+async def test_after_booking_opens_the_stored_venue_is_accepted_and_another_is_refused() -> None:
+    async with editing() as edit:
+        await open_booking(edit.show_id)
+        same = await edit.patch({"venueId": edit.venue_id})
+        other = await edit.patch({"venueId": OTHER_VENUE}, if_match='"2"')
+
+        assert same.status_code == 200, same.text
+        assert errors_of(other) == [("venueId", "cannot be changed after booking opens")]
+
+
+async def test_after_booking_opens_only_the_field_that_really_changes_is_named() -> None:
+    async with editing() as edit:
+        await open_booking(edit.show_id)
+        response = await edit.patch({"ticketLimit": 5, "queueEnabled": False, "blocks": TWO_BLOCKS})
+
+        assert errors_of(response) == [("ticketLimit", "cannot be changed after booking opens")]
+
+
+async def test_after_booking_opens_the_same_layout_leaves_every_seat_as_it_is() -> None:
+    async with editing() as edit:
+        await open_booking(edit.show_id)
+        await query(
+            "UPDATE show_seat SET status = 'booked' "
+            "WHERE show_id = $1::uuid AND seat_index IN (1, 6)",
+            edit.show_id,
+        )
+        before = await query("SELECT id::text, seat_index, status::text FROM show_seat ORDER BY id")
+        response = await edit.patch({"blocks": TWO_BLOCKS})
+
+        assert response.status_code == 200, response.text
+        # Not made again: the same rows, and the two booked Seats still booked.
+        after = await query("SELECT id::text, seat_index, status::text FROM show_seat ORDER BY id")
+        assert after == before
+        assert sorted(r["seat_index"] for r in before if r["status"] == "booked") == [1, 6]
+        assert response.json()["blocks"] == edit.created["blocks"]
+
+
+@pytest.mark.parametrize("change", ["price", "rows", "seats", "name", "order", "count"])
+async def test_a_layout_that_differs_in_any_way_is_a_change(change: str) -> None:
+    gold, silver = TWO_BLOCKS
+    layouts = {
+        "price": [gold | {"price": "1500.01"}, silver],
+        "rows": [gold | {"rowCount": 3}, silver],
+        "seats": [gold | {"seatsPerRow": 4}, silver],
+        "name": [gold | {"name": "Platinum"}, silver],
+        "order": [silver, gold],
+        "count": [gold],
+    }
+    async with editing() as edit:
+        await open_booking(edit.show_id)
+        response = await edit.patch({"blocks": layouts[change]})
+
+        assert errors_of(response) == [("blocks", "cannot be changed after booking opens")]
+
+
+async def test_before_booking_opens_the_same_layout_does_not_make_the_seats_again() -> None:
+    async with editing() as edit:
+        before = await query("SELECT id::text FROM show_seat ORDER BY id")
+        response = await edit.patch({"blocks": TWO_BLOCKS})
+
+        assert response.status_code == 200, response.text
+        assert await query("SELECT id::text FROM show_seat ORDER BY id") == before
+        assert response.json()["blocks"] == edit.created["blocks"]
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

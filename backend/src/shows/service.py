@@ -1,6 +1,7 @@
 """The Venues' reads and the Organizer's Shows (low-level 4: the rules, the transaction, the
 business event)."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -155,21 +156,41 @@ def _bad_request(found: list[errors.FieldError]) -> errors.BadRequestError:
     )
 
 
+def layout_of(
+    blocks: Sequence[shows_models.Block | shows_models.BlockRequest],
+) -> list[tuple[Any, ...]]:
+    """What makes two layouts the same: each Block's name, rows, seats per row and price, in order
+    (a price of `800` and `800.00` are one decimal)."""
+    return [(b.name, b.row_count, b.seats_per_row, b.price) for b in blocks]
+
+
 def check_edit(
-    current: dict[str, Any], patch: shows_models.ShowPatch, *, now: datetime
+    current: dict[str, Any],
+    patch: shows_models.ShowPatch,
+    *,
+    now: datetime,
+    same_layout: bool,
 ) -> list[errors.FieldError]:
     """The rules of an edit (low-level 2): what may change now, and the form's rules over the
-    result of the merge, with the stored values filling in what the edit did not send."""
+    result of the merge, with the stored values filling in what the edit did not send.
+
+    A field sent with the value it already has is no change (RFC 7396, merge patch), so a form
+    that resends everything it read is not refused for its locked fields; only a real change is."""
     given = patch.model_fields_set
     found: list[errors.FieldError] = []
     if current["booking_open"]:
         for name in shows_models.ShowPatch.model_fields:
             if name in given and name not in EDITABLE_AFTER_OPENING:
-                found.append(
-                    errors.FieldError(
-                        field=to_camel(name), error="cannot be changed after booking opens"
+                if name == "blocks":
+                    unchanged = same_layout
+                else:
+                    unchanged = getattr(patch, name) == current[name]
+                if not unchanged:
+                    found.append(
+                        errors.FieldError(
+                            field=to_camel(name), error="cannot be changed after booking opens"
+                        )
                     )
-                )
         # Booking close and the refund deadline are fixed by now and must stay before the start,
         # so a Show is postponed, never brought forward (low-level 2).
         if "starts_at" in given and patch.starts_at < current["starts_at"]:
@@ -224,7 +245,11 @@ async def update_show(
         )
         if current["version"] != version:
             raise stale
-        found = check_edit(current, patch, now=datetime.now(UTC))
+        current_blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+        same_layout = patch.blocks is not None and layout_of(patch.blocks) == layout_of(
+            current_blocks
+        )
+        found = check_edit(current, patch, now=datetime.now(UTC), same_layout=same_layout)
         if found:
             raise _bad_request(found)
         moved = "starts_at" in given and patch.starts_at != current["starts_at"]
@@ -246,16 +271,16 @@ async def update_show(
         )
         if row is None:
             raise stale
-        if patch.blocks is not None:
+        blocks = current_blocks
+        if patch.blocks is not None and not same_layout:
             # Booking has not opened, so no Seat is held or sold: the Seats are made again with
-            # their new Blocks, in this transaction (low-level 2).
+            # their new Blocks, in this transaction (low-level 2). The same layout sent again is
+            # left alone: after booking opens its Seats are held and sold.
             await shows_repository.delete_layout(conn, show_id=show_id)
             blocks = await shows_repository.insert_blocks(
                 conn, show_id=show_id, blocks=patch.blocks
             )
             await shows_repository.insert_seats(conn, show_id=show_id)
-        else:
-            blocks = await shows_repository.list_blocks(conn, show_id=show_id)
     # After the commit (low-level 7): an edit that rolled back never logs its events.
     log.info("show_updated", show_id=str(show_id), organizer_id=str(organizer.id))
     if moved:

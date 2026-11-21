@@ -174,7 +174,12 @@ def _level(status: int, route: str | None) -> int:
 
 
 class SecurityHeadersMiddleware:
-    """Outermost of ours: every answer gets the headers of 3.24, a refusal and a 500 included."""
+    """Outermost of ours: every answer gets the headers of 3.24, a refusal and a 500 included.
+
+    It also gives every answer `Cache-Control: no-store` unless the route set its own (standard 03,
+    HTTP caching): an answer needs a login and can hold one person's data, so a browser or a shared
+    cache keeps nothing by default. Caching is a decision per route (the cache layer, B5).
+    """
 
     def __init__(self, app: ASGIApp, *, hsts_max_age_seconds: int) -> None:
         self.app = app
@@ -192,6 +197,8 @@ class SecurityHeadersMiddleware:
                 headers = MutableHeaders(scope=message)
                 for name, value in self.headers.items():
                     headers[name] = value
+                if "cache-control" not in headers:
+                    headers["Cache-Control"] = "no-store"
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
