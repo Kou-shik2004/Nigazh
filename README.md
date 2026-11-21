@@ -27,6 +27,8 @@ task down                 # stop the stack; the database volume is kept
 
 Code under `backend/src/` reloads on save. After changing `pyproject.toml` or `uv.lock`, run `task up` again to rebuild
 the image.
+The stack does not migrate the database by itself: after pulling a new migration, run `task migrate` (it asks first).
+Without it a route that reads the new table answers 500.
 
 ## Local services
 
