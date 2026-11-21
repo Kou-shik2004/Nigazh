@@ -13,6 +13,7 @@ from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from redis.asyncio import Redis
 
 from src import main
 from src.core import config
@@ -32,6 +33,13 @@ class TestServices(BaseSettings):
     migrator_password: SecretStr
     app_password: SecretStr
     readonly_password: SecretStr
+    # The two in-memory stores (3.11); locally the cache store is published on 6380.
+    store_host: str = "127.0.0.1"
+    store_port: int = 6379
+    store_password: SecretStr
+    cache_host: str = "127.0.0.1"
+    cache_port: int = 6380
+    cache_password: SecretStr
 
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -43,16 +51,20 @@ PRODUCTION_DATABASE: dict[str, Any] = {
     "database_password": "k" * 32,
     "database_ssl_mode": "verify-full",
     "database_ssl_root_cert": TEST_CA,
+    "store_password": "s" * 32,
+    "cache_password": "c" * 32,
 }
 # pytest-xdist names its workers gw0, gw1, ...; a run without xdist is one worker.
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
 DATABASE = f"concert_test_{WORKER}"
 MIGRATOR = "concert_migrator"
+# This worker's database number in both stores: 0 and 1 are the app's and Celery's (low-level 8).
+STORE_DB = 2 + int(WORKER.removeprefix("gw"))
 
 
-def make_settings(**core: Any) -> config.Settings:
-    """Test settings built from arguments only, so the machine's environment never leaks in."""
-    values: dict[str, Any] = {
+def core_values(**core: Any) -> dict[str, Any]:
+    """This worker's core settings: its own database and store database numbers."""
+    return {
         "environment": "test",
         "release": "test-release",
         "database_host": SERVICES.postgres_host,
@@ -61,14 +73,42 @@ def make_settings(**core: Any) -> config.Settings:
         "database_user": "concert_app",
         "database_password": SERVICES.app_password,
         "database_ssl_mode": "disable",
+        # The broker shares this worker's number with the kept store: the tests never use Celery's.
+        "store_url": f"redis://{SERVICES.store_host}:{SERVICES.store_port}/{STORE_DB}",
+        "store_password": SERVICES.store_password,
+        "broker_url": f"redis://{SERVICES.store_host}:{SERVICES.store_port}/{STORE_DB}",
+        "cache_url": f"redis://{SERVICES.cache_host}:{SERVICES.cache_port}/{STORE_DB}",
+        "cache_password": SERVICES.cache_password,
     } | core
-    return config.Settings(core=config.CoreSettings.model_validate(values))
+
+
+def make_settings(**core: Any) -> config.Settings:
+    """Test settings built from arguments only, so the machine's environment never leaks in."""
+    return config.Settings(core=config.CoreSettings.model_validate(core_values(**core)))
+
+
+def settings_env(**core: Any) -> dict[str, str]:
+    """The same settings as the environment variables a real process reads (`python -m src`)."""
+    env = {}
+    for name, value in core_values(**core).items():
+        text = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        env[f"CONCERT_CORE_{name.upper()}"] = text
+    return env
 
 
 def migration_settings() -> config.MigrationSettings:
     return config.MigrationSettings(
         database_user=MIGRATOR, database_password=SERVICES.migrator_password
     )
+
+
+def store_client(server: Literal["kept", "cache"], db: int = STORE_DB) -> Redis:
+    """A plain client on one database number, to see where the app's clients wrote."""
+    if server == "kept":
+        host, port, password = SERVICES.store_host, SERVICES.store_port, SERVICES.store_password
+    else:
+        host, port, password = SERVICES.cache_host, SERVICES.cache_port, SERVICES.cache_password
+    return Redis(host=host, port=port, db=db, password=password.get_secret_value())
 
 
 async def connect_as(
@@ -104,6 +144,12 @@ async def migrate(
     await asyncio.to_thread(step, alembic_config, revision)
 
 
+async def empty_stores(stores: list[Redis]) -> None:
+    """The clean start of low-level 8 in the stores: this worker's database number in each."""
+    for store in stores:
+        await store.flushdb()
+
+
 async def empty_tables(conn: asyncpg.Connection) -> None:
     """The clean start of low-level 8: one TRUNCATE of every table the migrations made."""
     tables = await conn.fetch(
@@ -116,10 +162,20 @@ async def empty_tables(conn: asyncpg.Connection) -> None:
 
 
 @asynccontextmanager
-async def running(settings: config.Settings) -> AsyncIterator[tuple[FastAPI, httpx.AsyncClient]]:
-    """The real app, through its lifespan, with an in-process HTTP client."""
-    app = main.create_app(settings)
+async def serving(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    """An app already built, through its lifespan, with an in-process HTTP client.
+
+    Build the app before `capture_logs()`: `create_app` sets up structlog, which replaces a capture.
+    """
     async with LifespanManager(app) as manager:
         transport = httpx.ASGITransport(app=manager.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            yield app, client
+            yield client
+
+
+@asynccontextmanager
+async def running(settings: config.Settings) -> AsyncIterator[tuple[FastAPI, httpx.AsyncClient]]:
+    """The real app, through its lifespan, with an in-process HTTP client."""
+    app = main.create_app(settings)
+    async with serving(app) as client:
+        yield app, client

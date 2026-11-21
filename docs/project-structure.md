@@ -13,7 +13,7 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── core/            what every area uses: settings, logging, database, (later) stores, errors, middleware
+│   ├── core/            what every area uses: settings, logging, database, stores, (later) errors, middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
 ├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
 ├── alembic.ini          where the migrations are; the connection comes from our settings
@@ -82,6 +82,9 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_DATABASE_CONNECT_TIMEOUT_SECONDS` | `5` | A database that has not answered by then is "unavailable" |
 | `CONCERT_CORE_DATABASE_STATEMENT_TIMEOUT_MS`, `_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `5000`, `10000` | Sent to the server on every connection |
 | `CONCERT_CORE_DATABASE_SLOW_QUERY_MS` | `500` | A slower query is logged as a `slow_query` warning |
+| `CONCERT_CORE_STORE_URL`, `_BROKER_URL`, `_CACHE_URL` | required | The kept store (database 0), Celery's broker (the kept store's database 1) and the cache store, as `redis://host:port/db` |
+| `CONCERT_CORE_STORE_PASSWORD`, `_CACHE_PASSWORD` | required | Each store's password (the broker uses the kept store's); never inside a URL |
+| `CONCERT_CORE_STORE_CONNECT_TIMEOUT_SECONDS`, `_COMMAND_TIMEOUT_SECONDS` | `1`, `1` | Every store client; a hung store fails like a dead one. No client-side retries |
 | `CONCERT_MIGRATION_DATABASE_USER`, `_PASSWORD` | required | The migration user (`concert_migrator`); read only by `alembic` |
 
 ## The server
@@ -130,8 +133,11 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 `docker-compose.yml` runs Postgres 18.7, the kept store and the cache store (Redis 8.10.3) and one app copy:
 
 - Every port is published on `127.0.0.1` only. A tool added later must follow the same rule.
-- Each store has its own password, as in production. The kept store uses `noeviction` with 256 MB, the cache store
-  `allkeys-lru` with 64 MB, and neither saves to disk (3.11).
+- Each store has its own password, as in production, taken from the app's own settings in `.env`
+  (`CONCERT_CORE_STORE_PASSWORD`, `CONCERT_CORE_CACHE_PASSWORD`), so each value is written once. The kept store uses
+  `noeviction` with 256 MB, the cache store `allkeys-lru` with 64 MB, and neither saves to disk (3.11).
+- At start the app pings the three store clients together; one that cannot be reached is a `store_unreachable` error
+  line and the app starts degraded (3.14).
 - The app waits for every service to be healthy, reloads on code changes (`backend/src/` is mounted), and has 40 s to
   stop: more than Uvicorn's 35 s graceful shutdown.
 - The `test` profile's `tests` service runs the four quality gates in the dev image, with `backend/` mounted and the
@@ -156,17 +162,19 @@ logs `migrated` with both versions, or `migrations_up_to_date`. The app never ru
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy .
-TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST_READONLY_PASSWORD=... uv run pytest
+TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST_READONLY_PASSWORD=... \
+  TEST_STORE_PASSWORD=... TEST_CACHE_PASSWORD=... uv run pytest
 ```
 
-(the four passwords are the `.env` values the `tests` service passes in)
+(the passwords are the `.env` values the `tests` service passes in)
 
 - **Ruff:** the style groups `E F W I UP B SIM ASYNC RUF`; the error, complexity, security, globals, magic-number and
   suppression groups of standard 12 (`BLE001 S110 C901 PLR0912 PLR0915 S PLW0603 PLR2004 PGH004 RUF100`); `TID251`
   bans `pickle`, `marshal`, `yaml.load`, `jose` and `async_asgi_testclient`, each with its replacement. Line length 100.
 - **mypy:** `strict`, with the pydantic plugin.
 - **pytest:** `pytest-asyncio` in auto mode on one session event loop, `pytest-xdist` with one worker per CPU. Each
-  worker makes its own database (`concert_test_<worker>`) and migrates it; every test starts with its tables emptied.
+  worker (at most 8) makes its own database (`concert_test_<worker>`) and migrates it, and uses its own database number
+  in both stores (2 to 9); every test starts with its tables and its store numbers emptied.
   Tests run the real app through its lifespan (`asgi-lifespan`'s `LifespanManager`) with `httpx.AsyncClient`, against
   real Postgres, and start `python -m src` as a real process to test start-up.
 - **Supply chain:** uv takes no release younger than 7 days (`exclude-newer`); `uv.lock` pins every version.

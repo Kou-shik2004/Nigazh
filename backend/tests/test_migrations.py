@@ -21,6 +21,7 @@ from tests.support import (
     connect_as_master,
     connect_as_migrator,
     migrate,
+    settings_env,
 )
 
 EMPTY = f"concert_migrations_{WORKER}"
@@ -92,16 +93,7 @@ def alembic_command(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
 
 
 def command_env(database: str) -> dict[str, str]:
-    return {
-        "CONCERT_CORE_ENVIRONMENT": "test",
-        "CONCERT_CORE_RELEASE": "abc123",
-        "CONCERT_CORE_LOG_FORMAT": "json",
-        "CONCERT_CORE_DATABASE_HOST": SERVICES.postgres_host,
-        "CONCERT_CORE_DATABASE_PORT": str(SERVICES.postgres_port),
-        "CONCERT_CORE_DATABASE_NAME": database,
-        "CONCERT_CORE_DATABASE_USER": "concert_app",
-        "CONCERT_CORE_DATABASE_PASSWORD": SERVICES.app_password.get_secret_value(),
-        "CONCERT_CORE_DATABASE_SSL_MODE": "disable",
+    return settings_env(database_name=database, log_format="json") | {
         "CONCERT_MIGRATION_DATABASE_USER": MIGRATOR,
         "CONCERT_MIGRATION_DATABASE_PASSWORD": SERVICES.migrator_password.get_secret_value(),
     }

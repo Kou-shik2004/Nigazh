@@ -4,7 +4,7 @@ from dataclasses import dataclass, fields
 from enum import StrEnum
 from typing import Literal, Self
 
-from pydantic import Field, FilePath, SecretStr, ValidationError, model_validator
+from pydantic import Field, FilePath, RedisDsn, SecretStr, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -67,6 +67,20 @@ class CoreSettings(BaseSettings):
     database_idle_in_transaction_timeout_ms: int = Field(default=10000, ge=1)
     # Ten times a normal query (low-level 7); the load test sets the real value.
     database_slow_query_ms: int = Field(default=500, ge=1)
+
+    # The two in-memory stores (3.11): the kept store (database 0), Celery's broker (the kept
+    # store's database 1, its own client) and the cache store. Each password is its own setting,
+    # not part of a URL, so the production check's secret rule covers it; the broker is on the
+    # kept store's server and uses its password.
+    store_url: RedisDsn
+    broker_url: RedisDsn
+    cache_url: RedisDsn
+    store_password: SecretStr
+    cache_password: SecretStr
+    # A store command takes under a millisecond, so a store that needs a second is hung and takes
+    # the same path as a dead one (standard 05, short client timeouts; redis-py waits 5 s).
+    store_connect_timeout_seconds: float = Field(default=1, gt=0)
+    store_command_timeout_seconds: float = Field(default=1, gt=0)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:

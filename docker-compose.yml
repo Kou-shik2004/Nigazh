@@ -46,7 +46,7 @@ services:
     command:
       - redis-server
       - --requirepass
-      - ${KEPT_STORE_PASSWORD:?set KEPT_STORE_PASSWORD in .env}
+      - ${CONCERT_CORE_STORE_PASSWORD:?set CONCERT_CORE_STORE_PASSWORD in .env}
       - --maxmemory
       - 256mb
       - --maxmemory-policy
@@ -58,7 +58,7 @@ services:
       - "no"
     environment:
       # redis-cli reads the password from here, so it never shows in the process list.
-      REDISCLI_AUTH: ${KEPT_STORE_PASSWORD:?set KEPT_STORE_PASSWORD in .env}
+      REDISCLI_AUTH: ${CONCERT_CORE_STORE_PASSWORD:?set CONCERT_CORE_STORE_PASSWORD in .env}
     ports:
       - "127.0.0.1:6379:6379"
 
@@ -68,7 +68,7 @@ services:
     command:
       - redis-server
       - --requirepass
-      - ${CACHE_STORE_PASSWORD:?set CACHE_STORE_PASSWORD in .env}
+      - ${CONCERT_CORE_CACHE_PASSWORD:?set CONCERT_CORE_CACHE_PASSWORD in .env}
       - --maxmemory
       - 64mb
       - --maxmemory-policy
@@ -78,7 +78,7 @@ services:
       - --appendonly
       - "no"
     environment:
-      REDISCLI_AUTH: ${CACHE_STORE_PASSWORD:?set CACHE_STORE_PASSWORD in .env}
+      REDISCLI_AUTH: ${CONCERT_CORE_CACHE_PASSWORD:?set CONCERT_CORE_CACHE_PASSWORD in .env}
     ports:
       - "127.0.0.1:6380:6379"
 
@@ -120,6 +120,11 @@ services:
       TEST_MIGRATOR_PASSWORD: ${CONCERT_MIGRATION_DATABASE_PASSWORD:?set CONCERT_MIGRATION_DATABASE_PASSWORD in .env}
       TEST_APP_PASSWORD: ${CONCERT_CORE_DATABASE_PASSWORD:?set CONCERT_CORE_DATABASE_PASSWORD in .env}
       TEST_READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD:?set POSTGRES_READONLY_PASSWORD in .env}
+      TEST_STORE_HOST: kept-store
+      TEST_STORE_PASSWORD: ${CONCERT_CORE_STORE_PASSWORD:?set CONCERT_CORE_STORE_PASSWORD in .env}
+      TEST_CACHE_HOST: cache-store
+      TEST_CACHE_PORT: 6379
+      TEST_CACHE_PASSWORD: ${CONCERT_CORE_CACHE_PASSWORD:?set CONCERT_CORE_CACHE_PASSWORD in .env}
     command: ["sh", "-c", "ruff check . && ruff format --check . && mypy . && pytest"]
     depends_on:
       postgres:

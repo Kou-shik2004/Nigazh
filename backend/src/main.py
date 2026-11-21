@@ -8,7 +8,7 @@ import structlog
 from anyio import to_thread
 from fastapi import FastAPI
 
-from src.core import config, database
+from src.core import config, database, stores
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -36,6 +36,15 @@ def create_app(settings: config.Settings) -> FastAPI:
         # Built here, not at import, so tests point it at their own database (low-level 6).
         app.state.engine = database.build_engine(core)
         database.log_ready(app.state.engine)
+        clients = stores.build_clients(core)
+        app.state.store, app.state.broker, app.state.cache = (
+            clients["kept"],
+            clients["broker"],
+            clients["cache"],
+        )
+        for name, client in clients.items():
+            stores.log_ready(name, client)
+        await stores.check_all(clients)
         log.info(
             "app_started", environment=core.environment.value, release=core.release, port=core.port
         )
@@ -43,6 +52,8 @@ def create_app(settings: config.Settings) -> FastAPI:
             yield
         finally:
             # Closed in the reverse order of opening (3.14).
+            for client in reversed(clients.values()):
+                await client.aclose()
             await app.state.engine.dispose()
             loop.set_debug(debug_before)
             limiter.total_tokens = threads_before

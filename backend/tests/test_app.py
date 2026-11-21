@@ -7,7 +7,7 @@ from asgi_lifespan import LifespanManager
 from structlog.testing import capture_logs
 
 from src import main
-from tests.support import DATABASE, SERVICES, make_settings, running
+from tests.support import DATABASE, SERVICES, STORE_DB, make_settings, running
 
 
 async def test_thread_pool_size_reaches_anyio() -> None:
@@ -46,6 +46,24 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "pool_pre_ping": True,
             "log_level": "info",
         },
+        # 01-05: one line per store client (their values are tested in test_stores.py).
+        *(
+            {
+                "event": "store_ready",
+                "store": store,
+                "host": host,
+                "port": port,
+                "db": STORE_DB,
+                "connect_timeout_seconds": 1,
+                "command_timeout_seconds": 1,
+                "log_level": "info",
+            }
+            for store, host, port in [
+                ("kept", SERVICES.store_host, SERVICES.store_port),
+                ("broker", SERVICES.store_host, SERVICES.store_port),
+                ("cache", SERVICES.cache_host, SERVICES.cache_port),
+            ]
+        ),
         {
             "event": "app_started",
             "environment": "test",

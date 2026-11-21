@@ -8,17 +8,7 @@ import sentry_sdk
 
 from src import main
 from src.core import config
-from tests.support import PRODUCTION_DATABASE, make_settings
-
-# The database settings every start needs, as environment variables (their values are not checked
-# here).
-REQUIRED_DATABASE = {
-    "CONCERT_CORE_DATABASE_HOST": "localhost",
-    "CONCERT_CORE_DATABASE_NAME": "concert",
-    "CONCERT_CORE_DATABASE_USER": "concert_app",
-    "CONCERT_CORE_DATABASE_PASSWORD": "p",
-    "CONCERT_CORE_DATABASE_SSL_MODE": "disable",
-}
+from tests.support import PRODUCTION_DATABASE, make_settings, settings_env
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42"
 
@@ -71,9 +61,7 @@ def test_on_when_set_and_every_setting_reaches_the_client(
 def test_on_without_a_dsn_is_refused(monkeypatch: pytest.MonkeyPatch, dsn: str | None) -> None:
     for name in [n for n in os.environ if n.startswith("CONCERT_")]:
         monkeypatch.delenv(name)
-    monkeypatch.setenv("CONCERT_CORE_ENVIRONMENT", "test")
-    monkeypatch.setenv("CONCERT_CORE_RELEASE", "r")
-    for name, value in REQUIRED_DATABASE.items():
+    for name, value in settings_env().items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("CONCERT_CORE_USE_SENTRY", "true")
     if dsn is not None:
