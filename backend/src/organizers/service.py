@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
-from src.core import errors
+from src.admin import models as admin_models
+from src.admin import service as admin_service
+from src.core import errors, pages
 from src.organizers import models as organizers_models
 from src.organizers import repository as organizers_repository
 
@@ -51,3 +53,56 @@ async def profile_status(
 ) -> organizers_models.ProfileStatus | None:
     async with engine.connect() as conn:
         return await organizers_repository.get_status(conn, account_id=account_id)
+
+
+async def list_for_admin(
+    engine: AsyncEngine, query: organizers_models.AdminProfilesQuery
+) -> pages.NumberedPage[organizers_models.AdminProfile]:
+    async with engine.connect() as conn:
+        total = await organizers_repository.count_for_admin(conn, status=query.status)
+        profiles = await organizers_repository.list_for_admin(
+            conn, status=query.status, limit=query.page_size, offset=query.offset
+        )
+    return pages.NumberedPage.of(profiles, total=total, query=query)
+
+
+# The two decisions: the new status, and the kind of row and event each one makes (3.4).
+DECISIONS = {
+    organizers_models.ProfileStatus.APPROVED: admin_models.Action.ORGANIZER_APPROVED,
+    organizers_models.ProfileStatus.REJECTED: admin_models.Action.ORGANIZER_REJECTED,
+}
+
+
+async def decide(
+    engine: AsyncEngine,
+    admin: accounts_models.Account,
+    profile_id: UUID,
+    new_status: organizers_models.ProfileStatus,
+) -> organizers_models.AdminProfile:
+    """Approve or reject a `pending` profile; its `admin_action` row is in the same transaction."""
+    action = DECISIONS[new_status]
+    async with engine.begin() as conn:
+        profile = await organizers_repository.decide(
+            conn, profile_id=profile_id, new_status=new_status
+        )
+        if profile is None:
+            # The conditional update changed no row: either there is no such profile, or it was
+            # decided already (low-level 5: a failed condition answers its 409).
+            if await organizers_repository.exists(conn, profile_id=profile_id):
+                raise errors.ConflictError(
+                    organizers_models.ErrorCode.ORGANIZER_PROFILE_ALREADY_DECIDED,
+                    "This application was already decided",
+                )
+            raise errors.NotFoundError(
+                organizers_models.ErrorCode.ORGANIZER_PROFILE_NOT_FOUND, "No such application"
+            )
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=action,
+            target_type=admin_models.TargetType.ORGANIZER_PROFILE,
+            target_id=profile_id,
+            changes={"status": {"old": "pending", "new": new_status.value}},
+        )
+    log.info(action.value, profile_id=str(profile_id))
+    return profile

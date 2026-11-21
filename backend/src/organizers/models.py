@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from src.core.models import RequestModel, ResponseModel
+from src.core.pages import PageQuery
 
 
 class ProfileStatus(StrEnum):
@@ -17,6 +18,7 @@ class ProfileStatus(StrEnum):
 
 class ErrorCode(StrEnum):
     ORGANIZER_PROFILE_NOT_FOUND = "ORGANIZER_PROFILE_NOT_FOUND"
+    ORGANIZER_PROFILE_ALREADY_DECIDED = "ORGANIZER_PROFILE_ALREADY_DECIDED"
 
 
 class ProfileRequest(RequestModel):
@@ -42,3 +44,25 @@ class OrganizerProfile(ResponseModel):
     applied_at: datetime
     created_at: datetime
     updated_at: datetime
+
+
+class AdminProfile(OrganizerProfile):
+    """What the Admin sees: the profile and who sent it. The name and email are the account's copy
+    (3.22) and are null once the deletion job has erased them."""
+
+    account_name: str | None
+    account_email: str | None
+
+
+class ProfileSort(StrEnum):
+    """The only order of the Admin's list (3.17): oldest first, the waiting list in order."""
+
+    APPLIED_AT = "appliedAt"
+
+
+class AdminProfilesQuery(PageQuery):
+    # 3.17: 50 by default, at most 100.
+    page_size: int = Field(default=50, ge=1, le=100)
+    sort_by: ProfileSort = ProfileSort.APPLIED_AT
+    # The waiting list unless asked for another status.
+    status: ProfileStatus = ProfileStatus.PENDING

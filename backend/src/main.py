@@ -117,6 +117,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
 API_ROUTERS: tuple[APIRouter, ...] = (
     accounts_router.router,
     organizers_router.organizer_router,
+    organizers_router.admin_router,
     shows_router.router,
 )
 

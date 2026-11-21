@@ -72,6 +72,9 @@ class Permission(StrEnum):
     # A Buyer (with no payment) or an Organizer applies (3.22); an Organizer reads their own.
     ORGANIZER_PROFILE_APPLY = "organizer_profile:apply"
     ORGANIZER_PROFILE_READ_OWN = "organizer_profile:read_own"
+    # The Admin's list of applications, and approving or rejecting one (3.23).
+    ORGANIZER_PROFILE_READ_ANY = "organizer_profile:read_any"
+    ORGANIZER_APPROVE = "organizer:approve"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -88,7 +91,13 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
         }
     ),
     Role.ADMIN: frozenset(
-        {Permission.ACCOUNT_READ_OWN, Permission.ACCOUNT_READ_ANY, Permission.VENUE_READ}
+        {
+            Permission.ACCOUNT_READ_OWN,
+            Permission.ACCOUNT_READ_ANY,
+            Permission.VENUE_READ,
+            Permission.ORGANIZER_PROFILE_READ_ANY,
+            Permission.ORGANIZER_APPROVE,
+        }
     ),
 }
 
@@ -159,3 +168,15 @@ class ClerkUnavailableError(Exception):
 
 class ClerkUserMissingError(Exception):
     """Clerk has no user with this ID (404)."""
+
+
+class AdminChange(StrEnum):
+    """What `make_admin` did, or would do."""
+
+    WOULD_MAKE = "would_make"
+    MADE = "made"
+    ALREADY = "already"
+
+
+class AdminCommandError(Exception):
+    """The command refuses; its message tells the person why."""

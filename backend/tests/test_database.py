@@ -236,7 +236,7 @@ async def test_the_clean_start_empties_every_table_but_the_migration_version() -
         await empty_tables(migrator)
 
         assert await migrator.fetchval("SELECT count(*) FROM clean_start_marker") == 0
-        assert await migrator.fetchval("SELECT version_num FROM alembic_version") == "0004"
+        assert await migrator.fetchval("SELECT version_num FROM alembic_version") == "0006"
     finally:
         await migrator.execute("DROP TABLE IF EXISTS clean_start_marker")
         await migrator.close()

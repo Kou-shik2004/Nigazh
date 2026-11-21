@@ -46,3 +46,29 @@ async def insert_if_missing(
         return accounts_models.Account.model_validate(dict(row._mapping)), True
     row = (await conn.execute(GET_BY_CLERK_ID, {"clerk_user_id": user.id})).one()
     return accounts_models.Account.model_validate(dict(row._mapping)), False
+
+
+# The Admin command (3.22, H10): the target row is locked, so two runs at once cannot both pass the
+# checks of `service.make_admin`.
+GET_BY_CLERK_ID_FOR_UPDATE = text(f"{GET_BY_CLERK_ID.text} FOR UPDATE")
+ANOTHER_ADMIN = text("SELECT clerk_user_id FROM account WHERE role = 'admin' AND id <> :id LIMIT 1")
+MAKE_ADMIN = text("UPDATE account SET role = 'admin' WHERE id = :id")
+
+
+async def get_by_clerk_id_for_update(
+    conn: AsyncConnection, *, clerk_user_id: str
+) -> accounts_models.Account | None:
+    row = (
+        await conn.execute(GET_BY_CLERK_ID_FOR_UPDATE, {"clerk_user_id": clerk_user_id})
+    ).one_or_none()
+    return accounts_models.Account.model_validate(dict(row._mapping)) if row else None
+
+
+async def another_admin(conn: AsyncConnection, *, account_id: UUID) -> str | None:
+    """The Clerk user ID of an Admin other than this account, if there is one."""
+    row = (await conn.execute(ANOTHER_ADMIN, {"id": account_id})).one_or_none()
+    return str(row.clerk_user_id) if row else None
+
+
+async def make_admin(conn: AsyncConnection, *, account_id: UUID) -> None:
+    await conn.execute(MAKE_ADMIN, {"id": account_id})

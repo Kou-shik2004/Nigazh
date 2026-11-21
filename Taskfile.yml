@@ -22,6 +22,11 @@ tasks:
     cmds:
       - docker compose run --rm api alembic upgrade head
 
+  admin:
+    desc: "Make the one Admin: task admin -- <clerk_user_id> [--execute] (without --execute it only says what it would do)"
+    cmds:
+      - docker compose run --rm api python -m src.accounts.admin_command {{.CLI_ARGS}}
+
   logs:
     desc: Follow the app's log lines
     cmds:

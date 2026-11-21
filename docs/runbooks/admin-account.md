@@ -1,7 +1,18 @@
 # The Admin account
 
-There is one Admin. It is a normal Clerk account made in Clerk's dashboard, given the `admin` role by the seed
-command (B3); nothing else can make an Admin, and the role is read from our `account` table on every request.
+There is one Admin. It is a normal Clerk account made in Clerk's dashboard, given the `admin` role by the Admin
+command; nothing else can make an Admin, and the role is read from our `account` table on every request.
+
+## Making the Admin
+
+1. Make the account in Clerk's dashboard (Users, Create user), with a long random password (below), then sign in
+   once, so our `account` row exists (the first sign-in makes it; the command refuses an ID it does not know).
+2. Copy the user's ID from the dashboard (`user_...`) and look first: `task admin -- user_XXXX` prints what it would
+   do and changes nothing.
+3. Run it for real: `task admin -- user_XXXX --execute`. It refuses, with its reason, when another Admin exists, when
+   the account is an Organizer (one role per account) or when it is not active. Running it again for the Admin says
+   so and changes nothing.
+4. On a deployed release the same command runs from that release's image (layer D adds the runbook line).
 
 ## Its password
 
