@@ -367,17 +367,21 @@ def _browse_params(filters: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in filters.items() if value is not None}
 
 
-async def count_browse(conn: AsyncConnection, **filters: Any) -> int:
-    """`filters` are `text_search` (as `q`), `city`, `date_from` and `date_to`; None is not set."""
-    params = _browse_params(filters)
-    statement = browse_statement(
+def _statement_for(params: dict[str, Any], *, count: bool = False) -> TextClause:
+    """The statement for the filters that are set (the count and the page share it)."""
+    return browse_statement(
         text_search="q" in params,
         city="city" in params,
         date_from="date_from" in params,
         date_to="date_to" in params,
-        count=True,
+        count=count,
     )
-    total: int = (await conn.execute(statement, params)).scalar_one()
+
+
+async def count_browse(conn: AsyncConnection, **filters: Any) -> int:
+    """`filters` are `q` (the text), `city`, `date_from` and `date_to`; None is not set."""
+    params = _browse_params(filters)
+    total: int = (await conn.execute(_statement_for(params, count=True), params)).scalar_one()
     return total
 
 
@@ -385,13 +389,7 @@ async def list_browse(
     conn: AsyncConnection, *, limit: int, offset: int, **filters: Any
 ) -> list[shows_models.BrowseCard]:
     params = _browse_params(filters)
-    statement = browse_statement(
-        text_search="q" in params,
-        city="city" in params,
-        date_from="date_from" in params,
-        date_to="date_to" in params,
-    )
-    result = await conn.execute(statement, params | {"limit": limit, "offset": offset})
+    result = await conn.execute(_statement_for(params), params | {"limit": limit, "offset": offset})
     cards = []
     for row in result:
         values = dict(row._mapping)

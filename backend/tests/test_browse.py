@@ -579,13 +579,36 @@ async def test_a_hostile_string_answers_a_sensible_list_and_harms_nothing(
     assert await count_shows() == 1
 
 
-@pytest.mark.parametrize("hostile", ["'; DROP TABLE show;--", "%%%"])
-async def test_text_with_nothing_to_match_lists_nothing(hostile: str) -> None:
+async def test_text_with_nothing_to_match_lists_nothing() -> None:
     await setup({"name": "Arijit Singh Live"})
     async with serving(main.create_app(make_settings())) as http:
-        response = await search(http, {"text": hostile})
+        response = await search(http, {"text": "'; DROP TABLE show;--"})
 
     assert names(response) == []
+
+
+@pytest.mark.parametrize("typed", ["%%%", "---", "a b", "_ _ _", "%z%", "\u00d1 \u00d1"])
+async def test_text_with_fewer_than_three_letters_or_digits_is_ignored(typed: str) -> None:
+    # Three characters are not three letters: these give the database no letter pieces to look
+    # for (3.15), so they are no text at all and the list is the plain one.
+    await setup(
+        {"name": "Arijit Singh Live", "starts_at": "2030-04-01T13:00:00Z"},
+        {"name": "Coldplay Live", "performer": "Coldplay", "starts_at": "2030-05-01T13:00:00Z"},
+    )
+    async with serving(main.create_app(make_settings())) as http:
+        no_text = await search(http)
+        response = await search(http, {"text": typed})
+
+    assert names(response) == ["Arijit Singh Live", "Coldplay Live"]
+    assert response.json() == no_text.json()
+
+
+async def test_letters_followed_by_marks_are_used() -> None:
+    await setup({"name": "Arijit Singh Live"}, {"name": "Coldplay Live", "performer": "Coldplay"})
+    async with serving(main.create_app(make_settings())) as http:
+        response = await search(http, {"text": "arij!!"})
+
+    assert names(response) == ["Arijit Singh Live"]
 
 
 @pytest.mark.parametrize("field", ["text", "city"])

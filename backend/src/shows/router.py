@@ -44,6 +44,11 @@ ShowEditor = Annotated[
 IF_MATCH = re.compile(r'"([1-9][0-9]{0,8})"')
 
 
+def etag(version: int) -> str:
+    """A Show's `ETag`: its version in quotes, the one form `expected_version` reads back."""
+    return f'"{version}"'
+
+
 def expected_version(if_match: Annotated[str | None, Header()] = None) -> int:
     """The version the client edited, from `If-Match` (standard 03, Concurrent edits). Missing is
     428; anything that is not one of our tags is a field error, `*` and weak tags included: they
@@ -145,7 +150,7 @@ async def create_show(
     # The new Show's own address, from the path this request came in on, so no prefix is repeated;
     # the version is the first `ETag`, so the next edit needs no read first (standard 03).
     response.headers["Location"] = f"{request.url.path}/{show.id}"
-    response.headers["ETag"] = f'"{show.version}"'
+    response.headers["ETag"] = etag(show.version)
     return show
 
 
@@ -170,7 +175,7 @@ async def read_own_show(
     engine: database.Engine,
 ) -> shows_models.OrganizerShow:
     show = await shows_service.get_own_show(engine, organizer, show_id)
-    response.headers["ETag"] = f'"{show.version}"'
+    response.headers["ETag"] = etag(show.version)
     return show
 
 
@@ -192,5 +197,5 @@ async def update_own_show(
     engine: database.Engine,
 ) -> shows_models.OrganizerShow:
     show = await shows_service.update_show(engine, organizer, show_id, version, body)
-    response.headers["ETag"] = f'"{show.version}"'
+    response.headers["ETag"] = etag(show.version)
     return show

@@ -21,8 +21,9 @@ TEXT_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000
 TICKET_LIMIT_MAX = 20
 MAX_BLOCKS = 20
-# Search (3.15): text under 3 letters gives no letter pieces, so the database would read the whole
-# table; 100 is longer than any name.
+# Search (3.15): a text with fewer than 3 letters or digits gives no letter pieces, so the database
+# would read the whole table. 3.15 fixes 100 as the longest text ("longer than any name"); a Show's
+# name here may run to 200, but nobody types 100 characters to find a Show, so 100 stays.
 MIN_SEARCH_TEXT_LENGTH = 3
 MAX_SEARCH_TEXT_LENGTH = 100
 # How alike a typed word and a name must be to match: the word-similarity score (0 to 1) of

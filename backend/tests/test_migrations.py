@@ -291,19 +291,20 @@ async def test_0008_up_down_up_makes_and_drops_the_show_tables_and_types(
 
 
 async def show_indexes(database: str) -> list[str]:
+    """The Organizer list's index: its name and its columns in order."""
     conn = await connect_as_migrator(database)
     try:
         rows = await conn.fetch(
-            "SELECT indexname FROM pg_indexes "
+            "SELECT indexname, indexdef FROM pg_indexes "
             "WHERE indexname = 'show_organizer_id_starts_at_id_idx'"
         )
     finally:
         await conn.close()
-    return [row["indexname"] for row in rows]
+    return [f"{row['indexname']}: {row['indexdef'].split(' USING ')[1]}" for row in rows]
 
 
 async def test_0009_up_down_up_makes_and_drops_the_organizer_index(empty_database: str) -> None:
-    expected = ["show_organizer_id_starts_at_id_idx"]
+    expected = ["show_organizer_id_starts_at_id_idx: btree (organizer_id, starts_at, id)"]
     await migrate("upgrade", "head", database=empty_database)
     assert await show_indexes(empty_database) == expected
 
