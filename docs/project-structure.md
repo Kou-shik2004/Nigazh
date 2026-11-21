@@ -101,6 +101,23 @@ it also reloads on code changes.
 The lifespan in `main.py` is the one place clients are built. It sets AnyIO's thread pool size and, in development,
 turns on asyncio's debug mode, which logs any callback that holds the event loop for more than 100 ms.
 
+### Start-up, health and shutdown (3.14)
+
+- One list in `core/health.py` drives both start-up and `GET /api/health`: the database is required; the kept store,
+  the broker and the cache store are optional. Outside services (Razorpay, email, Turnstile) are never checked.
+- At start every dependency is checked together. Each one down is a `dependency_unreachable` error line (with
+  `required` and the failure kind); a required one down stops the start, and `python -m src` exits with code 3.
+- `GET /api/health` (public, outside `/api/v1`): `{status, timestamp, environment, checks}`, each check
+  `{status, responseTimeMs, error}`. 503 `down` when the database is down, 200 `degraded` when a store is down, 200
+  `ok` otherwise. Each check has its own 2 s limit; the failure kind is `timeout`, `refused` or `error`, read from
+  the exception's class, never its text. Each failed check is a `health_check_failed` warning; a good probe's access
+  line is at debug, a failed one's at error.
+- **Draining:** Uvicorn installs its SIGTERM handler before the lifespan; the lifespan installs one that sets
+  `app.state.draining` and then calls Uvicorn's, and puts Uvicorn's back on the way out. While draining, health
+  answers 503 `draining`. Open requests finish within Uvicorn's 35 s graceful timeout; clients close in reverse order
+  of opening (the stores, then the engine), then `app_stopped` is written.
+- Test the stop with `docker compose stop api` (SIGTERM), never Ctrl+C (SIGINT).
+
 ## Logs and error tracking
 
 `core/logging.py` sets up structlog on top of stdlib `logging`, so the app's own lines and every library's records
@@ -149,10 +166,10 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 - Each store has its own password, as in production, taken from the app's own settings in `.env`
   (`CONCERT_CORE_STORE_PASSWORD`, `CONCERT_CORE_CACHE_PASSWORD`), so each value is written once. The kept store uses
   `noeviction` with 256 MB, the cache store `allkeys-lru` with 64 MB, and neither saves to disk (3.11).
-- At start the app pings the three store clients together; one that cannot be reached is a `store_unreachable` error
-  line and the app starts degraded (3.14).
 - The app waits for every service to be healthy, reloads on code changes (`backend/src/` is mounted), and has 40 s to
   stop: more than Uvicorn's 35 s graceful shutdown.
+- The `api` container's health check calls `/api/health` on `127.0.0.1` with Python's `urllib` (the slim image has no
+  curl): a 503 is unhealthy, a 200 `degraded` is not.
 - The `test` profile's `tests` service runs the four quality gates in the dev image, with `backend/` mounted and the
   services running; `task check` starts it.
 - Postgres has three users besides the master, made by `compose/postgres/init/01-roles.sh` when the volume is new:

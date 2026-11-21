@@ -10,8 +10,7 @@ from uuid import UUID
 
 import pytest
 import structlog
-from fastapi import APIRouter, FastAPI, Path, Response
-from fastapi.routing import APIRoute
+from fastapi import APIRouter, FastAPI, Path
 from sqlalchemy import text
 
 from src import main
@@ -38,17 +37,14 @@ async def bug() -> None:
     raise RuntimeError("boom")
 
 
-async def health(response: Response, down: bool = False) -> None:
-    response.status_code = 503 if down else 200
+@router.get("/numbers")
+async def numbers(n: int) -> dict[str, int]:
+    return {"n": n}
 
 
 def build(**settings: Any) -> FastAPI:
     values = {"log_format": "json", "log_level": "DEBUG"} | settings
-    app = main.create_app(make_settings(**values), [router])
-    # A stand-in at the system path until the real health route (01-10); first, so the
-    # catch-all does not take it.
-    app.router.routes.insert(0, APIRoute("/api/health", health, tags=["test"]))
-    return app
+    return main.create_app(make_settings(**values), [router])
 
 
 def lines(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
@@ -198,13 +194,13 @@ async def test_the_access_line_has_every_field(capsys: pytest.CaptureFixture[str
     [
         ("/api/v1/shows/s1", 200, "info", "/api/v1/shows/{showId}"),
         # 400 is the first status of the warning class.
-        ("/api/health?down=maybe", 400, "warning", "/api/health"),
+        ("/api/v1/numbers?n=many", 400, "warning", "/api/v1/numbers"),
         # An unknown API path is answered by the catch-all (D2), so its template is logged.
         ("/api/v1/nothing-here", 404, "warning", "/api/{path:path}"),
         ("/api/v1/bug", 500, "error", "/api/v1/bug"),
-        # A health probe that succeeds says nothing at info (low-level 7); one that fails does.
+        # A health probe that succeeds says nothing at info (low-level 7); a failed one is in
+        # test_health.py.
         ("/api/health", 200, "debug", "/api/health"),
-        ("/api/health?down=true", 503, "error", "/api/health"),
     ],
 )
 async def test_the_level_follows_the_status(

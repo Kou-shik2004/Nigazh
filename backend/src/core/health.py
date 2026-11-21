@@ -1,0 +1,175 @@
+"""Start-up and health checks from one list of dependencies (3.14 D39; standard 07).
+
+Each check has its own short limit and reports its status, its time and the kind of failure, never
+the error's text: the route is public. Outside services (Razorpay, the email provider, Turnstile)
+are not checked: their failures are handled per call (3.14).
+"""
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from http import HTTPStatus
+from typing import Any, Literal
+
+import structlog
+from fastapi import APIRouter, Request, Response
+from redis.asyncio import Redis
+from redis.exceptions import AuthenticationError, RedisError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from src.core import database
+from src.core.models import ResponseModel
+
+log = structlog.get_logger(__name__)
+
+# A healthy `SELECT 1` or `PING` takes about a millisecond, so 2 s means hung; it is also under the
+# container health check's 3 s timeout (docker-compose.yml), so the probe gets the report.
+CHECK_TIMEOUT_SECONDS = 2
+
+FailureKind = Literal["timeout", "refused", "error"]
+
+
+async def _select_one(engine: AsyncEngine) -> None:
+    async with engine.connect() as conn:
+        await conn.execute(text("SELECT 1"))
+
+
+async def _ping(store: Redis) -> None:
+    await store.ping()
+
+
+@dataclass(frozen=True)
+class Dependency:
+    name: str
+    # Required: the app does not start without it, and health answers 503 when it is down.
+    required: bool
+    check: Callable[[Any], Awaitable[None]]
+
+
+# The table of 3.14: the database is required; the kept store, the broker and the cache store are
+# optional (the app starts and serves degraded without them).
+DEPENDENCIES = (
+    Dependency("database", required=True, check=_select_one),
+    Dependency("kept", required=False, check=_ping),
+    Dependency("broker", required=False, check=_ping),
+    Dependency("cache", required=False, check=_ping),
+)
+
+
+class Check(ResponseModel):
+    status: Literal["up", "down"]
+    response_time_ms: float
+    error: FailureKind | None
+
+
+class HealthReport(ResponseModel):
+    """Standard 07's shape: `{status, timestamp, environment, checks}`."""
+
+    status: Literal["ok", "degraded", "down", "draining"]
+    timestamp: datetime
+    environment: str
+    checks: dict[str, Check]
+
+
+def _kind(error: Exception) -> FailureKind:
+    """Read from the exception's class, never its text."""
+    if isinstance(error, TimeoutError | RedisTimeoutError | PoolTimeoutError):
+        return "timeout"
+    # A wrong password is a refusal by the store itself, after the connection was made.
+    if isinstance(error, AuthenticationError):
+        return "error"
+    # asyncpg raises plain `OSError`s before a connection exists (`core/errors.py`).
+    if isinstance(error, OSError | RedisConnectionError):
+        return "refused"
+    return "error"
+
+
+async def _run(dependency: Dependency, client: object) -> Check:
+    started = time.perf_counter()
+    try:
+        async with asyncio.timeout(CHECK_TIMEOUT_SECONDS):
+            await dependency.check(client)
+    # asyncio's own timeout is a `TimeoutError`, an `OSError`.
+    except (OSError, DBAPIError, PoolTimeoutError, RedisError) as error:
+        kind: FailureKind | None = _kind(error)
+    else:
+        kind = None
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    return Check(status="up" if kind is None else "down", response_time_ms=elapsed_ms, error=kind)
+
+
+async def check_all(clients: Mapping[str, object]) -> dict[str, Check]:
+    """Every dependency at once, so a hung one costs one limit, not one each."""
+    results = await asyncio.gather(*(_run(item, clients[item.name]) for item in DEPENDENCIES))
+    return {item.name: result for item, result in zip(DEPENDENCIES, results, strict=True)}
+
+
+class RequiredDependencyDownError(RuntimeError):
+    """A required dependency did not answer at start: every request would fail (standard 07)."""
+
+
+async def check_at_start(clients: Mapping[str, object]) -> None:
+    """A required dependency that is down stops the start; an optional one is an error line."""
+    checks = await check_all(clients)
+    down = [item for item in DEPENDENCIES if checks[item.name].error is not None]
+    for item in down:
+        log.error(
+            "dependency_unreachable",
+            dependency=item.name,
+            required=item.required,
+            error=checks[item.name].error,
+        )
+    if required := [item.name for item in down if item.required]:
+        raise RequiredDependencyDownError(f"did not answer at start: {', '.join(required)}")
+
+
+router = APIRouter(tags=["system"])
+
+
+@router.get(
+    "/api/health",
+    summary="The app's health: 503 when the database is down or the app is draining",
+    responses={HTTPStatus.SERVICE_UNAVAILABLE: {"model": HealthReport}},
+)
+async def read_health(
+    request: Request, response: Response, engine: database.Engine
+) -> HealthReport:
+    state = request.app.state
+    now = datetime.now(UTC)
+    if state.draining:
+        # 3.14: the load balancer stops sending requests to a copy that is stopping.
+        response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
+        return HealthReport(
+            status="draining", timestamp=now, environment=state.environment, checks={}
+        )
+    clients = {
+        "database": engine,
+        "kept": state.store,
+        "broker": state.broker,
+        "cache": state.cache,
+    }
+    checks = await check_all(clients)
+    for name, check in checks.items():
+        if check.error is not None:
+            log.warning(
+                "health_check_failed",
+                dependency=name,
+                error=check.error,
+                response_time_ms=check.response_time_ms,
+            )
+    required_down = any(checks[item.name].error for item in DEPENDENCIES if item.required)
+    if required_down:
+        response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
+        status: Literal["ok", "degraded", "down"] = "down"
+    elif any(check.error for check in checks.values()):
+        status = "degraded"
+    else:
+        status = "ok"
+    return HealthReport(status=status, timestamp=now, environment=state.environment, checks=checks)

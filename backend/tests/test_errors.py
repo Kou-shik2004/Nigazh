@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 from uuid import UUID
@@ -445,10 +446,23 @@ async def test_a_database_error_nobody_can_translate_stays_a_bug(statement: str)
     assert_error(response, 500, "INTERNAL_SERVER_ERROR")
 
 
+@asynccontextmanager
+async def database_at(app: FastAPI, port: int, **settings: Any) -> AsyncIterator[None]:
+    """The database gone after start: it is required at start (01-10), so the routes are given
+    an engine on a dead or hung port instead (`fastapi/testing.md`, dependency overrides)."""
+    core = make_settings(database_host="127.0.0.1", database_port=port, **settings).core
+    engine = database.build_engine(core)
+    app.dependency_overrides[database.get_engine] = lambda: engine
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
 async def test_a_dead_database_answers_back_soon(closed_port: int) -> None:
-    app = build(with_sql("SELECT 1"), database_host="127.0.0.1", database_port=closed_port)
+    app = build(with_sql("SELECT 1"))
     with capture_logs() as logs:
-        async with serving(app) as http:
+        async with serving(app) as http, database_at(app, closed_port):
             response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
@@ -463,13 +477,11 @@ async def test_a_dead_database_answers_back_soon(closed_port: int) -> None:
 
 
 async def test_a_hung_database_answers_back_soon(hung_port: int) -> None:
-    app = build(
-        with_sql("SELECT 1"),
-        database_host="127.0.0.1",
-        database_port=hung_port,
-        database_connect_timeout_seconds=0.3,
-    )
-    async with serving(app) as http:
+    app = build(with_sql("SELECT 1"))
+    async with (
+        serving(app) as http,
+        database_at(app, hung_port, database_connect_timeout_seconds=0.3),
+    ):
         response = await http.post("/api/v1/sql")
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
@@ -575,11 +587,8 @@ async def test_a_bug_is_a_fixed_500_logged_once_and_sent_to_sentry_once(
 async def test_an_operational_error_is_a_warning_and_never_reaches_sentry(
     capsys: pytest.CaptureFixture[str], closed_port: int
 ) -> None:
-    app, recording = sentry_on(
-        {"log_format": "json", "database_host": "127.0.0.1", "database_port": closed_port},
-        with_sql("SELECT 1"),
-    )
-    async with serving(app) as http:
+    app, recording = sentry_on({"log_format": "json"}, with_sql("SELECT 1"))
+    async with serving(app) as http, database_at(app, closed_port):
         capsys.readouterr()
         response = await http.post("/api/v1/sql")
     sentry_sdk.flush()
@@ -614,7 +623,8 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     document = build().openapi()
 
     operations = [operation for path in document["paths"].values() for operation in path.values()]
-    assert len(operations) == 3
+    # The three test routes and the health route (01-10).
+    assert len(operations) == 4
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

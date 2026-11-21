@@ -110,7 +110,11 @@ async def non_json_below_api_routes(app: FastAPI) -> list[str]:
 
 
 def test_every_route_documents_the_400_and_never_422() -> None:
-    assert undocumented_400s(real_app()) == []
+    app = real_app()
+
+    # The health route (01-10) is documented: the check has something to walk.
+    assert ("GET", "/api/health") in [(method, path) for method, path, _ in operations(app)]
+    assert undocumented_400s(app) == []
 
 
 def test_every_route_has_a_tag_and_a_unique_operation_id() -> None:
@@ -182,7 +186,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
     app = main.create_app(make_settings(), [things_router("/things")])
 
     assert [operation["operationId"] for _, _, operation in operations(app)] == [
-        "things-list_things"
+        "things-list_things",
+        "system-read_health",
     ]
 
 

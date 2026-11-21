@@ -1,15 +1,17 @@
 """The app factory and its lifespan: the one place every client is built from the settings."""
 
 import asyncio
+import signal
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from types import FrameType
 
 import structlog
 from anyio import to_thread
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
 
-from src.core import config, database, errors, middleware, stores
+from src.core import config, database, errors, health, middleware, stores
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -63,13 +65,38 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
         )
         for name, client in clients.items():
             stores.log_ready(name, client)
-        await stores.check_all(clients)
-        log.info(
-            "app_started", environment=core.environment.value, release=core.release, port=core.port
-        )
+        app.state.environment = core.environment.value
+        app.state.draining = False
+        # 3.14: Uvicorn installs its SIGTERM handler with `signal.signal` before the lifespan
+        # starts (0.54, `Server.capture_signals`). Ours sets the draining flag, so health answers
+        # 503, then hands the signal on, so Uvicorn's graceful shutdown still runs.
+        uvicorn_handler = signal.getsignal(signal.SIGTERM)
+
+        def on_sigterm(signum: int, frame: FrameType | None) -> None:
+            app.state.draining = True
+            if callable(uvicorn_handler):
+                uvicorn_handler(signum, frame)
+
         try:
+            # The same list the health route checks (3.14, D39): the database stops the start.
+            await health.check_at_start(
+                {
+                    "database": app.state.engine,
+                    "kept": app.state.store,
+                    "broker": app.state.broker,
+                    "cache": app.state.cache,
+                }
+            )
+            signal.signal(signal.SIGTERM, on_sigterm)
+            log.info(
+                "app_started",
+                environment=core.environment.value,
+                release=core.release,
+                port=core.port,
+            )
             yield
         finally:
+            signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).
             for client in reversed(clients.values()):
                 await client.aclose()
@@ -93,6 +120,7 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
     # the catch-all last.
     for router in routers:
         app.include_router(router, prefix=API_V1)
+    app.include_router(health.router)
     app.include_router(errors.catch_all)
     # Low-level 3, Middleware order (D12), outermost first: security headers, host check, IP limits,
     # request context, access log, body limit, 500 safety net. Each `add_middleware` wraps the ones

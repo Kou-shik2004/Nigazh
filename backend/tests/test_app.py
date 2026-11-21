@@ -30,6 +30,10 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             started = list(logs)
         stopped = logs[len(started) :]
 
+    # 01-10: the start-up check's query, at debug like every statement (its timing varies).
+    [query] = [line for line in started if line["event"] == "sql"]
+    assert (query["statement"], query["log_level"]) == ("SELECT 1", "debug")
+    started = [line for line in started if line["event"] != "sql"]
     assert started == [
         {"event": "thread_pool_ready", "size": 17, "log_level": "info"},
         # 01-04: the engine's line (its values are tested in test_database.py).

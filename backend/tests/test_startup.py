@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -89,6 +90,65 @@ def test_valid_settings_serve_and_sigterm_stops_cleanly(environment: str, exit_c
     # One access line per request, ours (01-07): Uvicorn's own access log is off.
     assert "request_finished" in output
     assert '"GET /no-such-path HTTP/1.1"' not in output
+
+
+def serve(env: dict[str, str]) -> tuple[subprocess.Popen[str], int]:
+    """`python -m src` on a free port, with only these settings."""
+    port = free_port()
+    process = subprocess.Popen(
+        [sys.executable, "-m", "src"],
+        cwd=BACKEND,
+        env={k: v for k, v in os.environ.items() if not k.startswith("CONCERT_")}
+        | env
+        | {"CONCERT_CORE_PORT": str(port)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    return process, port
+
+
+def test_a_dead_database_at_start_stops_the_process_with_a_clear_line() -> None:
+    process, _ = serve(VALID | {"CONCERT_CORE_DATABASE_PORT": str(free_port())})
+    output, _ = process.communicate(timeout=20)
+
+    # Uvicorn's exit code for a failed start (uvicorn/main.py, STARTUP_FAILURE).
+    assert process.returncode == 3
+    assert "dependency_unreachable" in output
+    assert '"dependency": "database"' in output
+    assert "app_started" not in output
+
+
+def test_an_open_request_finishes_after_sigterm() -> None:
+    # A store that accepts and never answers: the health check waits for it, so the request is
+    # still open when SIGTERM arrives.
+    with socket.socket() as hung:
+        hung.bind(("127.0.0.1", 0))
+        hung.listen(16)
+        hung_url = f"redis://127.0.0.1:{hung.getsockname()[1]}/0"
+        process, port = serve(VALID | {"CONCERT_CORE_CACHE_URL": hung_url})
+        try:
+            deadline = time.monotonic() + 15
+            while True:
+                try:
+                    httpx.get(f"http://127.0.0.1:{port}/no-such-path")
+                    break
+                except httpx.TransportError:
+                    assert time.monotonic() < deadline, "the server never answered"
+                    time.sleep(0.1)
+            with ThreadPoolExecutor(1) as pool:
+                pending = pool.submit(httpx.get, f"http://127.0.0.1:{port}/api/health", timeout=10)
+                time.sleep(0.3)
+                process.send_signal(signal.SIGTERM)
+                response = pending.result()
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+            output, _ = process.communicate(timeout=15)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "degraded"
+    assert "app_stopped" in output
 
 
 def test_production_check_failure_stops_the_process() -> None:

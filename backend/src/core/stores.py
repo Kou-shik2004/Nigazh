@@ -1,10 +1,9 @@
 """The three in-memory store clients, built once in the lifespan (3.11, 3.14; low-level 6).
 
 The keys, scripts and what each area keeps are the areas' own (B4 on); this module only makes the
-clients and checks them once at start.
+clients. They are checked at start and by the health route (`core/health.py`).
 """
 
-import asyncio
 from typing import Literal
 
 import structlog
@@ -12,7 +11,6 @@ from pydantic import RedisDsn, SecretStr
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
-from redis.exceptions import RedisError
 
 from src.core import config
 
@@ -56,17 +54,3 @@ def log_ready(name: StoreName, client: Redis) -> None:
         connect_timeout_seconds=kwargs["socket_connect_timeout"],
         command_timeout_seconds=kwargs["socket_timeout"],
     )
-
-
-async def check(name: StoreName, client: Redis) -> None:
-    """Every store is optional at start (3.14): one that cannot be reached is an error line, and the
-    app starts degraded. The health route reports it (01-10)."""
-    try:
-        await client.ping()
-    except RedisError as error:
-        log.error("store_unreachable", store=name, error=type(error).__name__)
-
-
-async def check_all(clients: dict[StoreName, Redis]) -> None:
-    # Together, so three hung stores cost one timeout at start, not three.
-    await asyncio.gather(*(check(name, client) for name, client in clients.items()))

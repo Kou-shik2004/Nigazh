@@ -100,6 +100,19 @@ services:
         condition: service_healthy
       cache-store:
         condition: service_healthy
+    # The health route through an allowed host (01-08): a 503 (the database down, or draining) is
+    # unhealthy; a 200 `degraded` (a store down) is not, so a copy that can serve is never pulled (3.14).
+    # 3 s is above the route's own 2 s limit per check (core/health.py).
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
     # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11).
     stop_grace_period: 40s
 

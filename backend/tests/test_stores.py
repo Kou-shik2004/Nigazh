@@ -89,7 +89,7 @@ async def test_the_start_up_lines_read_back_each_client() -> None:
             "command_timeout_seconds": 0.9,
         },
     ]
-    assert [line for line in logs if line["event"] == "store_unreachable"] == []
+    assert [line for line in logs if line["event"] == "dependency_unreachable"] == []
 
 
 @pytest.mark.parametrize(
@@ -109,9 +109,10 @@ async def test_each_password_reaches_its_clients(setting: str, refused: list[str
             with pytest.raises(AuthenticationError):
                 await client.get("x")
 
-    unreachable = [line for line in logs if line["event"] == "store_unreachable"]
-    assert sorted(line["store"] for line in unreachable) == sorted(refused)
-    assert {line["error"] for line in unreachable} == {"AuthenticationError"}
+    unreachable = [line for line in logs if line["event"] == "dependency_unreachable"]
+    assert sorted(line["dependency"] for line in unreachable) == sorted(refused)
+    # The store answered, with a refusal of the password: an error, not a refused connection.
+    assert {line["error"] for line in unreachable} == {"error"}
 
 
 async def test_a_dead_store_at_start_is_one_error_and_the_app_still_serves(
@@ -123,13 +124,14 @@ async def test_a_dead_store_at_start_is_one_error_and_the_app_still_serves(
         async with serving(app) as client:
             assert (await client.get("/no-such-path")).status_code == 404
 
-    unreachable = [line for line in logs if line["event"] == "store_unreachable"]
+    unreachable = [line for line in logs if line["event"] == "dependency_unreachable"]
     assert unreachable == [
         {
-            "event": "store_unreachable",
+            "event": "dependency_unreachable",
             "log_level": "error",
-            "store": "kept",
-            "error": "ConnectionError",
+            "dependency": "kept",
+            "required": False,
+            "error": "refused",
         }
     ]
 
@@ -150,9 +152,9 @@ async def test_a_hung_store_costs_one_timeout_at_start_and_per_command(hung_port
                 await app.state.cache.get("x")
             command = time.monotonic() - began
 
-    [unreachable] = [line for line in logs if line["event"] == "store_unreachable"]
-    assert unreachable["store"] == "cache"
-    assert unreachable["error"] == "TimeoutError"
+    [unreachable] = [line for line in logs if line["event"] == "dependency_unreachable"]
+    assert unreachable["dependency"] == "cache"
+    assert unreachable["error"] == "timeout"
     # redis-py's default three retries would take at least 1.2 s here; with none it is one 0.3 s
     # wait.
     assert start_up < 0.9
@@ -189,7 +191,7 @@ async def test_three_hung_stores_cost_one_timeout_at_start(hung_port: int) -> No
         async with LifespanManager(app):
             start_up = time.monotonic() - started
 
-    unreachable = [line["store"] for line in logs if line["event"] == "store_unreachable"]
+    unreachable = [line["dependency"] for line in logs if line["event"] == "dependency_unreachable"]
     assert sorted(unreachable) == ["broker", "cache", "kept"]
     # Checked together: one by one would take at least 0.9 s.
     assert start_up < 0.8
