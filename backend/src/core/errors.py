@@ -312,8 +312,9 @@ async def _connection_failed(_request: Request, error: Exception) -> JSONRespons
     `TimeoutError`) before a connection exists, so SQLAlchemy has no driver error to wrap; a
     refusal by the server itself (a wrong password) arrives as `DBAPIError`. Catching `OSError` and
     no wider is the fix CannObserv/notifier #147 measured on SQLAlchemy 2.0 and 2.1. No other client
-    here lets an `OSError` out (redis-py and httpx wrap theirs, checked 21 Nov), so it means the
-    database. A later client must be checked the same way.
+    here lets an `OSError` out (redis-py and httpx wrap theirs, checked 21 Nov; Clerk's SDK sends
+    through httpx, and a dead Clerk raises `httpx.ConnectError`, 02-01), so it means the database.
+    A later client must be checked the same way.
     """
     return render(_unavailable(type(error).__name__))
 

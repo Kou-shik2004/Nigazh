@@ -1,5 +1,6 @@
 """The production check refuses known bad values in production only (low-level 6)."""
 
+import dataclasses
 from dataclasses import dataclass
 
 import pytest
@@ -9,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from src import main
 from src.core import config
 from tests.assertions import assert_error
-from tests.support import PRODUCTION_READY, make_settings, running
+from tests.support import PRODUCTION_READY, accounts_settings, make_settings, running
 
 GOOD_SECRET = "k" * 32
 # Every value production requires, so each test below checks only its own rule.
@@ -35,7 +36,9 @@ class WithSecret(config.Settings):
 
 def with_secret(secret: str, environment: str = "production") -> WithSecret:
     base = make_settings(**(PRODUCTION | {"environment": environment}))
-    return WithSecret(core=base.core, fake=FakeSettings(signing_key=SecretStr(secret)))
+    return WithSecret(
+        core=base.core, accounts=base.accounts, fake=FakeSettings(signing_key=SecretStr(secret))
+    )
 
 
 def refusal(settings: config.Settings) -> list[str]:
@@ -79,6 +82,14 @@ def test_production_refuses_a_weak_secret(secret: str, reason: str) -> None:
     assert lines == [f"CONCERT_FAKE_SIGNING_KEY: the secret {reason}"]
 
 
+def test_production_names_a_weak_clerk_secret_key() -> None:
+    # The accounts area's secret is covered by the same rule, with no code of its own.
+    weak = accounts_settings(clerk_secret_key="sk_test_short")  # noqa: S106
+    lines = refusal(dataclasses.replace(make_settings(**PRODUCTION), accounts=weak))
+
+    assert lines == ["CONCERT_ACCOUNTS_CLERK_SECRET_KEY: the secret is shorter than 32 characters"]
+
+
 def test_production_accepts_a_32_character_secret() -> None:
     main.create_app(with_secret(GOOD_SECRET))
 
@@ -92,7 +103,9 @@ def test_other_environments_skip_the_check(environment: str) -> None:
 def test_every_failure_is_named_at_once() -> None:
     settings = with_secret("short")
     settings = WithSecret(
-        core=make_settings(**PRODUCTION, docs_enabled=True).core, fake=settings.fake
+        core=make_settings(**PRODUCTION, docs_enabled=True).core,
+        accounts=settings.accounts,
+        fake=settings.fake,
     )
 
     assert sorted(refusal(settings)) == [

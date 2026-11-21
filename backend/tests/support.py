@@ -19,6 +19,7 @@ from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
 
 from src import main
+from src.accounts import models as accounts_models
 from src.core import config
 
 
@@ -89,22 +90,39 @@ def core_values(**core: Any) -> dict[str, Any]:
     } | core
 
 
+def accounts_values(**accounts: Any) -> dict[str, Any]:
+    """The accounts settings: a made-up Clerk key; `respx` or a fixture answers every Clerk call."""
+    return {"clerk_secret_key": "sk_test_" + "k" * 40} | accounts
+
+
+def accounts_settings(**accounts: Any) -> accounts_models.AccountsSettings:
+    return accounts_models.AccountsSettings.model_validate(accounts_values(**accounts))
+
+
 def make_settings(**core: Any) -> config.Settings:
-    """Test settings built from arguments only, so the machine's environment never leaks in."""
-    return config.Settings(core=config.CoreSettings.model_validate(core_values(**core)))
+    """Test settings built from arguments only, so the machine's environment never leaks in.
+
+    Another area's own values: `dataclasses.replace(make_settings(), accounts=...)`.
+    """
+    return config.Settings(
+        core=config.CoreSettings.model_validate(core_values(**core)),
+        accounts=accounts_settings(),
+    )
+
+
+def _env_text(value: Any) -> str:
+    if isinstance(value, SecretStr):
+        return value.get_secret_value()
+    if isinstance(value, list):
+        return json.dumps(value)
+    return str(value)
 
 
 def settings_env(**core: Any) -> dict[str, str]:
     """The same settings as the environment variables a real process reads (`python -m src`)."""
-    env = {}
-    for name, value in core_values(**core).items():
-        if isinstance(value, SecretStr):
-            text = value.get_secret_value()
-        elif isinstance(value, list):
-            text = json.dumps(value)
-        else:
-            text = str(value)
-        env[f"CONCERT_CORE_{name.upper()}"] = text
+    env = {f"CONCERT_CORE_{name.upper()}": _env_text(v) for name, v in core_values(**core).items()}
+    for name, value in accounts_values().items():
+        env[f"CONCERT_ACCOUNTS_{name.upper()}"] = _env_text(value)
     return env
 
 

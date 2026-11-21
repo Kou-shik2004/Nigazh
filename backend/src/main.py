@@ -2,15 +2,17 @@
 
 import asyncio
 import signal
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from types import FrameType
 
+import httpx
 import structlog
 from anyio import to_thread
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
 
+from src.accounts import client as clerk_client
 from src.core import config, database, errors, health, middleware, stores
 from src.core import logging as core_logging
 
@@ -31,15 +33,9 @@ def operation_id(route: APIRoute) -> str:
     return f"{route.tags[0]}-{route.name}"
 
 
-def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> FastAPI:
-    """`routers` are the API's, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
-
-    They are passed in rather than added later because the catch-all must stay the last route.
-    """
-    config.check_production(settings)
+def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    """Opens every client from the settings and closes them in the reverse order (3.14)."""
     core = settings.core
-    core_logging.configure_logging(core, service="api")
-    core_logging.init_sentry(core)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -65,6 +61,9 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
         )
         for name, client in clients.items():
             stores.log_ready(name, client)
+        clerk_http = httpx.AsyncClient()
+        app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
+        clerk_client.log_ready(app.state.clerk)
         app.state.environment = core.environment.value
         app.state.draining = False
         # 3.14: Uvicorn installs its SIGTERM handler with `signal.signal` before the lifespan
@@ -98,6 +97,7 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
         finally:
             signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).
+            await clerk_http.aclose()
             for client in reversed(clients.values()):
                 await client.aclose()
             await app.state.engine.dispose()
@@ -105,9 +105,22 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
             limiter.total_tokens = threads_before
             log.info("app_stopped")
 
+    return lifespan
+
+
+def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> FastAPI:
+    """`routers` are the API's, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
+
+    They are passed in rather than added later because the catch-all must stay the last route.
+    """
+    config.check_production(settings)
+    core = settings.core
+    core_logging.configure_logging(core, service="api")
+    core_logging.init_sentry(core)
+
     docs = core.docs_enabled
     app = FastAPI(
-        lifespan=lifespan,
+        lifespan=_lifespan(settings),
         docs_url="/api/docs" if docs else None,
         openapi_url="/api/openapi.json" if docs else None,
         redoc_url=None,

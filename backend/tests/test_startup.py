@@ -160,6 +160,15 @@ def test_production_check_failure_stops_the_process() -> None:
     assert "CONCERT_CORE_DOCS_ENABLED" in result.stderr
 
 
+def test_bad_settings_of_two_areas_are_named_at_once() -> None:
+    env = {k: v for k, v in VALID.items() if k != "CONCERT_ACCOUNTS_CLERK_SECRET_KEY"}
+    result = start(env | {"CONCERT_CORE_PORT": "eighty"})
+
+    assert result.returncode == 1
+    assert "Setting CONCERT_CORE_PORT" in result.stderr
+    assert "Setting CONCERT_ACCOUNTS_CLERK_SECRET_KEY: Field required" in result.stderr
+
+
 @pytest.mark.parametrize(
     ("env", "named", "not_shown"),
     [
@@ -169,6 +178,17 @@ def test_production_check_failure_stops_the_process() -> None:
         (
             {k: v for k, v in VALID.items() if k != "CONCERT_CORE_DATABASE_PASSWORD"},
             "CONCERT_CORE_DATABASE_PASSWORD",
+            None,
+        ),
+        # Each area is read: the Clerk secret key is required (3.22, P102).
+        (
+            {k: v for k, v in VALID.items() if k != "CONCERT_ACCOUNTS_CLERK_SECRET_KEY"},
+            "CONCERT_ACCOUNTS_CLERK_SECRET_KEY: Field required",
+            None,
+        ),
+        (
+            VALID | {"CONCERT_ACCOUNTS_CLERK_TIMEOUT_MS": "0"},
+            "CONCERT_ACCOUNTS_CLERK_TIMEOUT_MS",
             None,
         ),
         # Malformed values: the bad value itself is never printed (it could be a secret).

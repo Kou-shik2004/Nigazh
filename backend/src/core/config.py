@@ -8,6 +8,8 @@ from pydantic import Field, FilePath, RedisDsn, SecretStr, ValidationError, mode
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.accounts import models as accounts_models
+
 
 class Environment(StrEnum):
     DEVELOPMENT = "development"
@@ -128,6 +130,7 @@ class Settings:
     """Every area's settings; each area adds its own class here."""
 
     core: CoreSettings
+    accounts: accounts_models.AccountsSettings
 
 
 class SettingsError(Exception):
@@ -217,12 +220,24 @@ def _describe(error: ValidationError, prefix: str) -> list[str]:
 
 
 def load_settings() -> Settings:
-    """Read every settings class from the environment, or raise naming every bad variable."""
+    """Read every settings class from the environment, or raise naming every bad variable.
+
+    Every class is read before raising, so one start names every bad variable of every area.
+    """
+    lines: list[str] = []
+    core = _read(CoreSettings, lines)
+    accounts = _read(accounts_models.AccountsSettings, lines)
+    if core is None or accounts is None:
+        raise SettingsError(lines)
+    return Settings(core=core, accounts=accounts)
+
+
+def _read[T: BaseSettings](area: type[T], lines: list[str]) -> T | None:
     try:
-        core = CoreSettings()
+        return area()
     except ValidationError as error:
-        raise SettingsError(_describe(error, "CONCERT_CORE_")) from error
-    return Settings(core=core)
+        lines += _describe(error, area.model_config.get("env_prefix", ""))
+        return None
 
 
 def load_migration_settings() -> MigrationSettings:

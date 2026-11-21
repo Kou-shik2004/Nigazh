@@ -58,13 +58,37 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0001", True, 1)
+    assert await schema_state(empty_database) == ("0002", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0001", True, 1)
+    assert await schema_state(empty_database) == ("0002", True, 1)
+
+
+async def account_objects(database: str) -> tuple[bool, list[str]]:
+    conn = await connect_as_migrator(database)
+    try:
+        has_table = await conn.fetchval("SELECT to_regclass('account') IS NOT NULL")
+        types = await conn.fetch(
+            "SELECT typname FROM pg_type WHERE typname IN ('account_role', 'account_status') "
+            "ORDER BY typname"
+        )
+        return has_table, [row["typname"] for row in types]
+    finally:
+        await conn.close()
+
+
+async def test_0002_down_removes_the_account_table_and_its_types(empty_database: str) -> None:
+    await migrate("upgrade", "head", database=empty_database)
+    assert await account_objects(empty_database) == (True, ["account_role", "account_status"])
+
+    await migrate("downgrade", "0001", database=empty_database)
+    assert await account_objects(empty_database) == (False, [])
+
+    await migrate("upgrade", "0002", database=empty_database)
+    assert await account_objects(empty_database) == (True, ["account_role", "account_status"])
 
 
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
@@ -74,9 +98,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0001", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0001", "log_level": "info"},
-        {"event": "migrated", "from_version": "0001", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0002", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0002", "log_level": "info"},
+        {"event": "migrated", "from_version": "0002", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -106,7 +130,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0001"
+    assert migrated["to_version"] == "0002"
     assert migrated["service"] == "migrate"
 
 

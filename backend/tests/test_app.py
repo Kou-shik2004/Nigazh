@@ -68,6 +68,13 @@ async def test_start_up_and_shutdown_are_logged() -> None:
                 ("cache", SERVICES.cache_host, SERVICES.cache_port),
             ]
         ),
+        # 02-01: the Clerk client (its values are tested in test_clerk_client.py).
+        {
+            "event": "clerk_ready",
+            "server_url": "https://api.clerk.com/v1",
+            "timeout_ms": 5000,
+            "log_level": "info",
+        },
         {
             "event": "app_started",
             "environment": "test",
