@@ -1,0 +1,239 @@
+"""Migrations: up, down, up; the three users' privileges; the shared trigger (01-04)."""
+
+import json
+import os
+import subprocess
+import sys
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+
+import asyncpg
+import pytest
+from structlog.testing import capture_logs
+
+from tests.support import (
+    BACKEND,
+    MIGRATOR,
+    SERVICES,
+    TEST_CA,
+    WORKER,
+    connect_as,
+    connect_as_master,
+    connect_as_migrator,
+    migrate,
+)
+
+EMPTY = f"concert_migrations_{WORKER}"
+
+
+@pytest.fixture
+async def empty_database() -> AsyncIterator[str]:
+    """A database with no migration applied, owned by the migration user like the real one."""
+    master = await connect_as_master()
+    try:
+        await master.execute(f'DROP DATABASE IF EXISTS "{EMPTY}" WITH (FORCE)')
+        await master.execute(f'CREATE DATABASE "{EMPTY}" OWNER {MIGRATOR}')
+        yield EMPTY
+        await master.execute(f'DROP DATABASE "{EMPTY}" WITH (FORCE)')
+    finally:
+        await master.close()
+
+
+async def schema_state(database: str) -> tuple[str | None, bool, int]:
+    """The recorded version, whether the trigger function exists, and the default privileges."""
+    conn = await connect_as_migrator(database)
+    try:
+        has_version_table = await conn.fetchval("SELECT to_regclass('alembic_version') IS NOT NULL")
+        version = None
+        if has_version_table:
+            version = await conn.fetchval("SELECT version_num FROM alembic_version")
+        has_function = await conn.fetchval("SELECT to_regproc('set_updated_at') IS NOT NULL")
+        default_privileges = await conn.fetchval("SELECT count(*) FROM pg_default_acl")
+        return version, has_function, default_privileges
+    finally:
+        await conn.close()
+
+
+async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
+    # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
+    await migrate("upgrade", "head", database=empty_database)
+    assert await schema_state(empty_database) == ("0001", True, 1)
+
+    await migrate("downgrade", "base", database=empty_database)
+    assert await schema_state(empty_database) == (None, False, 0)
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await schema_state(empty_database) == ("0001", True, 1)
+
+
+async def test_each_run_logs_the_versions(empty_database: str) -> None:
+    with capture_logs() as logs:
+        await migrate("upgrade", "head", database=empty_database)
+        await migrate("upgrade", "head", database=empty_database)
+        await migrate("downgrade", "base", database=empty_database)
+
+    assert logs == [
+        {"event": "migrated", "from_version": None, "to_version": "0001", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0001", "log_level": "info"},
+        {"event": "migrated", "from_version": "0001", "to_version": None, "log_level": "info"},
+    ]
+
+
+def alembic_command(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=BACKEND,
+        env={k: v for k, v in os.environ.items() if not k.startswith("CONCERT_")} | env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def command_env(database: str) -> dict[str, str]:
+    return {
+        "CONCERT_CORE_ENVIRONMENT": "test",
+        "CONCERT_CORE_RELEASE": "abc123",
+        "CONCERT_CORE_LOG_FORMAT": "json",
+        "CONCERT_CORE_DATABASE_HOST": SERVICES.postgres_host,
+        "CONCERT_CORE_DATABASE_PORT": str(SERVICES.postgres_port),
+        "CONCERT_CORE_DATABASE_NAME": database,
+        "CONCERT_CORE_DATABASE_USER": "concert_app",
+        "CONCERT_CORE_DATABASE_PASSWORD": SERVICES.app_password.get_secret_value(),
+        "CONCERT_CORE_DATABASE_SSL_MODE": "disable",
+        "CONCERT_MIGRATION_DATABASE_USER": MIGRATOR,
+        "CONCERT_MIGRATION_DATABASE_PASSWORD": SERVICES.migrator_password.get_secret_value(),
+    }
+
+
+def test_the_alembic_command_reads_its_settings_from_the_environment(empty_database: str) -> None:
+    result = alembic_command(command_env(empty_database))
+
+    assert result.returncode == 0, result.stderr
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    [migrated] = [line for line in lines if line["event"] == "migrated"]
+    assert migrated["from_version"] is None
+    assert migrated["to_version"] == "0001"
+    assert migrated["service"] == "migrate"
+
+
+def test_the_alembic_command_stops_on_a_missing_setting(empty_database: str) -> None:
+    env = command_env(empty_database)
+    del env["CONCERT_MIGRATION_DATABASE_PASSWORD"]
+
+    result = alembic_command(env)
+
+    assert result.returncode == 1
+    assert "Setting CONCERT_MIGRATION_DATABASE_PASSWORD: Field required" in result.stderr
+
+
+def test_the_alembic_command_runs_the_production_check(empty_database: str) -> None:
+    env = command_env(empty_database) | {
+        "CONCERT_CORE_ENVIRONMENT": "production",
+        "CONCERT_CORE_USE_SENTRY": "true",
+        "CONCERT_CORE_SENTRY_DSN": "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
+        "CONCERT_CORE_DATABASE_PASSWORD": "k" * 32,
+        "CONCERT_CORE_DATABASE_SSL_MODE": "verify-full",
+        "CONCERT_CORE_DATABASE_SSL_ROOT_CERT": str(TEST_CA),
+        "CONCERT_MIGRATION_DATABASE_PASSWORD": "changethis-" + "k" * 30,
+    }
+
+    result = alembic_command(env)
+
+    assert result.returncode == 1
+    assert "CONCERT_MIGRATION_DATABASE_PASSWORD: the secret is a placeholder" in result.stderr
+
+
+@pytest.fixture
+async def migrator_table() -> AsyncIterator[None]:
+    """A table the migration user makes after the first migration, as every later one."""
+    migrator = await connect_as_migrator()
+    try:
+        await migrator.execute(
+            """
+            CREATE TABLE privilege_probe (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                name text NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        await migrator.execute(
+            "CREATE TRIGGER privilege_probe_set_updated_at BEFORE UPDATE ON privilege_probe "
+            "FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
+        )
+        yield
+        await migrator.execute("DROP TABLE privilege_probe")
+    finally:
+        await migrator.close()
+
+
+@pytest.mark.usefixtures("migrator_table")
+async def test_the_app_user_reads_and_writes_rows() -> None:
+    app = await connect_as("concert_app", SERVICES.app_password)
+    try:
+        await app.execute("INSERT INTO privilege_probe (name) VALUES ('a')")
+        await app.execute("UPDATE privilege_probe SET name = 'b'")
+        assert await app.fetchval("SELECT name FROM privilege_probe") == "b"
+        await app.execute("DELETE FROM privilege_probe")
+        assert await app.fetchval("SELECT count(*) FROM privilege_probe") == 0
+    finally:
+        await app.close()
+
+
+@pytest.mark.usefixtures("migrator_table")
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "CREATE TABLE app_made (id int)",
+        "ALTER TABLE privilege_probe ADD COLUMN extra int",
+        "DROP TABLE privilege_probe",
+        "TRUNCATE privilege_probe",
+    ],
+)
+async def test_the_app_user_cannot_change_the_schema(statement: str) -> None:
+    app = await connect_as("concert_app", SERVICES.app_password)
+    try:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await app.execute(statement)
+    finally:
+        await app.close()
+
+
+@pytest.mark.usefixtures("migrator_table")
+async def test_the_read_only_user_reads_but_never_writes() -> None:
+    readonly = await connect_as("concert_readonly", SERVICES.readonly_password)
+    try:
+        assert await readonly.fetchval("SELECT count(*) FROM privilege_probe") == 0
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await readonly.execute("INSERT INTO privilege_probe (name) VALUES ('a')")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await readonly.execute("CREATE TABLE readonly_made (id int)")
+    finally:
+        await readonly.close()
+
+
+@pytest.mark.usefixtures("migrator_table")
+async def test_the_trigger_sets_updated_at_and_keeps_created_at() -> None:
+    past = datetime(2000, 1, 1, tzinfo=UTC)
+    migrator = await connect_as_migrator()
+    try:
+        row_id = await migrator.fetchval(
+            "INSERT INTO privilege_probe (name, created_at, updated_at) "
+            "VALUES ('a', $1, $1) RETURNING id",
+            past,
+        )
+        await migrator.execute("UPDATE privilege_probe SET name = 'b' WHERE id = $1", row_id)
+        row = await migrator.fetchrow(
+            "SELECT created_at, updated_at, now() AS now FROM privilege_probe WHERE id = $1",
+            row_id,
+        )
+    finally:
+        await migrator.close()
+
+    assert row is not None
+    assert row["created_at"] == past
+    # Postgres's now(), not Python's clock (testing.md): the update ran in an earlier transaction.
+    assert past < row["updated_at"] <= row["now"]

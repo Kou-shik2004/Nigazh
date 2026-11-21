@@ -11,11 +11,19 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.support import DATABASE, SERVICES
+
 BACKEND = Path(__file__).resolve().parent.parent
 
 VALID = {
     "CONCERT_CORE_ENVIRONMENT": "test",
     "CONCERT_CORE_RELEASE": "abc123",
+    "CONCERT_CORE_DATABASE_HOST": SERVICES.postgres_host,
+    "CONCERT_CORE_DATABASE_PORT": str(SERVICES.postgres_port),
+    "CONCERT_CORE_DATABASE_NAME": DATABASE,
+    "CONCERT_CORE_DATABASE_USER": "concert_app",
+    "CONCERT_CORE_DATABASE_PASSWORD": SERVICES.app_password.get_secret_value(),
+    "CONCERT_CORE_DATABASE_SSL_MODE": "disable",
 }
 
 
@@ -104,6 +112,11 @@ def test_production_check_failure_stops_the_process() -> None:
         # Missing required settings.
         ({"CONCERT_CORE_RELEASE": "abc123"}, "CONCERT_CORE_ENVIRONMENT", None),
         ({"CONCERT_CORE_ENVIRONMENT": "test"}, "CONCERT_CORE_RELEASE", None),
+        (
+            {k: v for k, v in VALID.items() if k != "CONCERT_CORE_DATABASE_PASSWORD"},
+            "CONCERT_CORE_DATABASE_PASSWORD",
+            None,
+        ),
         # Malformed values: the bad value itself is never printed (it could be a secret).
         (
             VALID | {"CONCERT_CORE_ENVIRONMENT": "prod-ish-value"},

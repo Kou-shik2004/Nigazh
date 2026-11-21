@@ -22,10 +22,15 @@ services:
       POSTGRES_USER: concert
       POSTGRES_DB: concert
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # The three users' passwords, read by the init script (low-level 1, D38). The app's and the migration user's
+      # come from the app's own settings, so each value is written once in .env.
+      MIGRATOR_PASSWORD: ${CONCERT_MIGRATION_DATABASE_PASSWORD:?set CONCERT_MIGRATION_DATABASE_PASSWORD in .env}
+      APP_PASSWORD: ${CONCERT_CORE_DATABASE_PASSWORD:?set CONCERT_CORE_DATABASE_PASSWORD in .env}
+      READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD:?set POSTGRES_READONLY_PASSWORD in .env}
     volumes:
       # Named by major version: a major upgrade needs a fresh data directory.
       - postgres-18:/var/lib/postgresql
-      # Creates the separate test database, so a test run never wipes development data.
+      # Creates the three users once, when the volume is new (recreate it with `docker compose down -v`).
       - ./compose/postgres/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:5432:5432"
@@ -83,8 +88,9 @@ services:
       target: dev
     env_file: .env
     volumes:
-      # Code changes reload without a rebuild.
+      # Code changes reload without a rebuild; `task migrate` sees new migration files the same way.
       - ./backend/src:/app/backend/src
+      - ./backend/migrations:/app/backend/migrations
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -98,7 +104,8 @@ services:
     stop_grace_period: 40s
 
   # `docker compose --profile test run --rm tests`: the quality gates inside the dev image, against
-  # the real services (low-level 8). Tests build their own settings, so no .env is read.
+  # the real services (low-level 8). Tests build their own settings from these TEST_ variables only:
+  # each test worker makes its own database and uses its own store database numbers.
   tests:
     profiles: [test]
     build:
@@ -107,6 +114,12 @@ services:
     volumes:
       - ./backend:/app/backend
       - ./.env.example:/app/.env.example:ro
+    environment:
+      TEST_POSTGRES_HOST: postgres
+      TEST_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TEST_MIGRATOR_PASSWORD: ${CONCERT_MIGRATION_DATABASE_PASSWORD:?set CONCERT_MIGRATION_DATABASE_PASSWORD in .env}
+      TEST_APP_PASSWORD: ${CONCERT_CORE_DATABASE_PASSWORD:?set CONCERT_CORE_DATABASE_PASSWORD in .env}
+      TEST_READONLY_PASSWORD: ${POSTGRES_READONLY_PASSWORD:?set POSTGRES_READONLY_PASSWORD in .env}
     command: ["sh", "-c", "ruff check . && ruff format --check . && mypy . && pytest"]
     depends_on:
       postgres:

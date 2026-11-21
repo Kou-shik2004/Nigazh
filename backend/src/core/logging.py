@@ -16,7 +16,8 @@ from structlog.typing import EventDict, Processor, WrappedLogger
 
 from src.core import config
 
-Service = Literal["api", "worker", "scheduler"]
+# `migrate` is the one-off migration run (migrations/env.py).
+Service = Literal["api", "worker", "scheduler", "migrate"]
 
 log = structlog.get_logger(__name__)
 

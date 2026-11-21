@@ -29,8 +29,9 @@ def names_of(model: type[BaseModel], prefix: str) -> set[str]:
 
 def names_in_settings() -> set[str]:
     names: set[str] = set()
-    for item in fields(config.Settings):
-        area = item.type
+    # Every class in Settings, and the migration user's, which only `alembic` reads.
+    areas = [item.type for item in fields(config.Settings)] + [config.MigrationSettings]
+    for area in areas:
         assert isinstance(area, type) and issubclass(area, BaseSettings)
         names |= names_of(area, area.model_config["env_prefix"])
     return names
@@ -52,4 +53,6 @@ def test_the_comparison_reads_the_known_core_names() -> None:
         "CONCERT_CORE_PORT",
         "CONCERT_CORE_DOCS_ENABLED",
         "CONCERT_CORE_THREAD_POOL_SIZE",
+        "CONCERT_CORE_DATABASE_PASSWORD",
+        "CONCERT_MIGRATION_DATABASE_PASSWORD",
     } <= names_in_settings()

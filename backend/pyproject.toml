@@ -5,11 +5,15 @@ description = "Concert booking API: FastAPI app, Celery jobs"
 requires-python = ">=3.15"
 # Minimums only; uv.lock pins the exact versions.
 dependencies = [
+    "alembic>=1.18",
     "anyio>=4.16.0",
+    "asyncpg>=0.31",
     "fastapi>=0.162.6",
     "pydantic>=2.14.3",
     "pydantic-settings>=2.16.3",
+    "redis>=7",
     "sentry-sdk>=2.75.0",
+    "sqlalchemy[asyncio]>=2.1",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -21,6 +25,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-xdist>=3.8",
     "ruff>=0.17.5",
     "time-machine>=3.6.0",
 ]
@@ -74,7 +79,11 @@ max-complexity = 10
 strict = true
 plugins = ["pydantic.mypy"]
 explicit_package_bases = true
-exclude = ["alembic/versions"]
+
+[[tool.mypy.overrides]]
+# asyncpg ships no type hints; its connections are typed Any where we use them directly.
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -82,4 +91,5 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-addopts = "--strict-markers"
+# Each xdist worker has its own database and store database numbers (low-level 8).
+addopts = "--strict-markers -n auto"

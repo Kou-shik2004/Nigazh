@@ -1,5 +1,5 @@
 # The daily commands (stack/infra.md, Scripts). `task --list` shows them.
-# Each wraps the real docker compose command; migrations, seed and load join with their tickets.
+# Each wraps the real docker compose command; seed and load join with their tickets.
 version: "3"
 
 tasks:
@@ -15,6 +15,12 @@ tasks:
     desc: Stop the development stack (data volumes are kept)
     cmds:
       - docker compose down
+
+  migrate:
+    desc: Apply every new migration to the development database (asks first, standard 05)
+    prompt: Apply the migrations to the development database?
+    cmds:
+      - docker compose run --rm api alembic upgrade head
 
   logs:
     desc: Follow the app's log lines

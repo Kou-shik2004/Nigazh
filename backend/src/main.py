@@ -8,7 +8,7 @@ import structlog
 from anyio import to_thread
 from fastapi import FastAPI
 
-from src.core import config
+from src.core import config, database
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -33,12 +33,17 @@ def create_app(settings: config.Settings) -> FastAPI:
         debug_before = loop.get_debug()
         # Coverage 04: in development, log every callback that holds the event loop over 100 ms.
         loop.set_debug(core.environment is config.Environment.DEVELOPMENT)
+        # Built here, not at import, so tests point it at their own database (low-level 6).
+        app.state.engine = database.build_engine(core)
+        database.log_ready(app.state.engine)
         log.info(
             "app_started", environment=core.environment.value, release=core.release, port=core.port
         )
         try:
             yield
         finally:
+            # Closed in the reverse order of opening (3.14).
+            await app.state.engine.dispose()
             loop.set_debug(debug_before)
             limiter.total_tokens = threads_before
             log.info("app_stopped")

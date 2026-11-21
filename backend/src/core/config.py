@@ -4,7 +4,7 @@ from dataclasses import dataclass, fields
 from enum import StrEnum
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, ValidationError, model_validator
+from pydantic import Field, FilePath, SecretStr, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -37,6 +37,37 @@ class CoreSettings(BaseSettings):
     use_sentry: bool = False
     sentry_dsn: SecretStr | None = None
 
+    # The database, reached as the app's own user (low-level 1, D38).
+    database_host: str
+    database_port: int = 5432
+    database_name: str
+    database_user: str
+    database_password: SecretStr
+    # verify-full with the RDS bundle is the production value (low-level 5); the local server has no
+    # TLS.
+    database_ssl_mode: Literal["disable", "verify-full"] = "verify-full"
+    database_ssl_root_cert: FilePath | None = None
+    # Starting values until the load test sets them (D29): SQLAlchemy's own pool size and overflow.
+    database_pool_size: int = Field(default=5, ge=1)
+    database_max_overflow: int = Field(default=10, ge=0)
+    # SQLAlchemy waits 30 s for a free connection by default; a request should get SERVICE_BUSY long
+    # before.
+    database_pool_timeout_seconds: float = Field(default=5, gt=0)
+    # A connection older than this is replaced at its next checkout (standard 05); SQLAlchemy's
+    # documented example.
+    database_pool_recycle_seconds: int = Field(default=3600, ge=1)
+    database_pool_pre_ping: bool = True
+    # asyncpg waits 60 s by default; a database that has not answered in 5 s is treated as down
+    # (3.13).
+    database_connect_timeout_seconds: float = Field(default=5, gt=0)
+    # Server-side limits on every connection (low-level 1). 0 would switch them off, so 1 ms is the
+    # floor. 5 s is 100 times a normal 50 ms query and well under the 30 s request limit (D11).
+    database_statement_timeout_ms: int = Field(default=5000, ge=1)
+    # A transaction never waits on an outside call (standard 05), so 10 s idle inside one is a bug.
+    database_idle_in_transaction_timeout_ms: int = Field(default=10000, ge=1)
+    # Ten times a normal query (low-level 7); the load test sets the real value.
+    database_slow_query_ms: int = Field(default=500, ge=1)
+
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:
         if self.use_sentry and self.sentry_dsn is None:
@@ -45,6 +76,25 @@ class CoreSettings(BaseSettings):
                 "CONCERT_CORE_SENTRY_DSN: required when CONCERT_CORE_USE_SENTRY is true",
             )
         return self
+
+    @model_validator(mode="after")
+    def _verify_full_needs_its_bundle(self) -> Self:
+        if self.database_ssl_mode == "verify-full" and self.database_ssl_root_cert is None:
+            raise PydanticCustomError(
+                "database_ssl_root_cert_missing",
+                "CONCERT_CORE_DATABASE_SSL_ROOT_CERT: required when "
+                "CONCERT_CORE_DATABASE_SSL_MODE is verify-full",
+            )
+        return self
+
+
+class MigrationSettings(BaseSettings):
+    """The migration user, read only by `migrations/env.py`: the app never holds it (D38)."""
+
+    model_config = SettingsConfigDict(env_prefix="CONCERT_MIGRATION_", env_ignore_empty=True)
+
+    database_user: str
+    database_password: SecretStr
 
 
 @dataclass(frozen=True)
@@ -86,18 +136,33 @@ def _secret_problem(value: str) -> str | None:
     return None
 
 
-def check_production(settings: Settings) -> None:
-    """Refuse to start in production on a known bad value, naming each setting (low-level 6)."""
-    if settings.core.environment is not Environment.PRODUCTION:
-        return
+def _weak_secrets(areas: list[BaseSettings]) -> list[str]:
     lines: list[str] = []
-    for item in fields(settings):
-        area: BaseSettings = getattr(settings, item.name)
+    for area in areas:
         for name, value in area:
             if not isinstance(value, SecretStr):
                 continue
             if problem := _secret_problem(value.get_secret_value()):
                 lines.append(f"{_env_name(area, name)}: the secret {problem}")
+    return lines
+
+
+def check_production(settings: Settings, *others: BaseSettings) -> None:
+    """Refuse to start in production on a known bad value, naming each setting (low-level 6).
+
+    `others` are settings a process reads besides `Settings` (the migration user's).
+    """
+    if settings.core.environment is not Environment.PRODUCTION:
+        return
+    areas: list[BaseSettings] = [getattr(settings, item.name) for item in fields(settings)]
+    lines = _weak_secrets([*areas, *others])
+    if settings.core.database_user == "postgres":
+        lines.append(
+            "CONCERT_CORE_DATABASE_USER: the default user postgres is refused; "
+            "use the app's own user"
+        )
+    if settings.core.database_ssl_mode != "verify-full":
+        lines.append("CONCERT_CORE_DATABASE_SSL_MODE: must be verify-full in production")
     if settings.core.docs_enabled:
         lines.append("CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production")
     if not settings.core.use_sentry:
@@ -126,3 +191,10 @@ def load_settings() -> Settings:
     except ValidationError as error:
         raise SettingsError(_describe(error, "CONCERT_CORE_")) from error
     return Settings(core=core)
+
+
+def load_migration_settings() -> MigrationSettings:
+    try:
+        return MigrationSettings()
+    except ValidationError as error:
+        raise SettingsError(_describe(error, "CONCERT_MIGRATION_")) from error

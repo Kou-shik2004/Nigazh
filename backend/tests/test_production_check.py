@@ -3,20 +3,20 @@
 from dataclasses import dataclass
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src import main
 from src.core import config
-from tests.support import make_settings, running
+from tests.support import PRODUCTION_DATABASE, make_settings, running
 
 GOOD_SECRET = "k" * 32
-# Production needs Sentry on; these tests turn it on so each checks only its own rule.
+# Every value production requires, so each test below checks only its own rule.
 PRODUCTION = {
     "environment": "production",
     "use_sentry": True,
     "sentry_dsn": "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
-}
+} | PRODUCTION_DATABASE
 
 
 class FakeSettings(BaseSettings):
@@ -99,3 +99,53 @@ def test_every_failure_is_named_at_once() -> None:
         "CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production",
         "CONCERT_FAKE_SIGNING_KEY: the secret is shorter than 32 characters",
     ]
+
+
+def test_production_refuses_the_default_database_user() -> None:
+    lines = refusal(make_settings(**PRODUCTION, database_user="postgres"))
+
+    assert lines == [
+        "CONCERT_CORE_DATABASE_USER: the default user postgres is refused; use the app's own user"
+    ]
+
+
+def test_production_refuses_a_database_without_tls() -> None:
+    lines = refusal(make_settings(**PRODUCTION | {"database_ssl_mode": "disable"}))
+
+    assert lines == ["CONCERT_CORE_DATABASE_SSL_MODE: must be verify-full in production"]
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_verify_full_needs_the_certificate_bundle(environment: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        make_settings(environment=environment, database_ssl_mode="verify-full")
+
+    assert "CONCERT_CORE_DATABASE_SSL_ROOT_CERT: required when" in str(caught.value)
+
+
+def test_verify_full_refuses_a_missing_file() -> None:
+    with pytest.raises(ValidationError):
+        make_settings(database_ssl_mode="verify-full", database_ssl_root_cert="/no/such/bundle.pem")
+
+
+@pytest.mark.parametrize(
+    ("password", "reason"),
+    [("short", "is shorter than 32 characters"), ("changethis-" + "k" * 30, "is a placeholder")],
+)
+def test_production_refuses_a_weak_migration_password(password: str, reason: str) -> None:
+    migration = config.MigrationSettings(
+        database_user="concert_migrator", database_password=SecretStr(password)
+    )
+
+    with pytest.raises(config.ProductionCheckError) as caught:
+        config.check_production(make_settings(**PRODUCTION), migration)
+
+    assert caught.value.lines == [f"CONCERT_MIGRATION_DATABASE_PASSWORD: the secret {reason}"]
+
+
+def test_production_accepts_a_strong_migration_password() -> None:
+    migration = config.MigrationSettings(
+        database_user="concert_migrator", database_password=SecretStr(GOOD_SECRET)
+    )
+
+    config.check_production(make_settings(**PRODUCTION), migration)

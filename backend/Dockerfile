@@ -37,6 +37,8 @@ ENV PATH=/opt/venv/bin:$PATH \
 FROM app-base AS dev
 COPY --from=dev-deps /opt/venv /opt/venv
 COPY src ./src
+COPY alembic.ini ./
+COPY migrations ./migrations
 # The mounted folder may belong to another user (Linux), so the tools keep their caches in /tmp.
 ENV RUFF_CACHE_DIR=/tmp/ruff-cache \
     MYPY_CACHE_DIR=/tmp/mypy-cache \
@@ -47,6 +49,9 @@ CMD ["python", "-m", "src"]
 FROM app-base AS runtime
 COPY --from=build /opt/venv /opt/venv
 COPY src ./src
+# Migrations ship in the same image as the code, so a deploy carries the schema it expects (standard 05).
+COPY alembic.ini ./
+COPY migrations ./migrations
 # The release on every signal is the commit SHA (standard 09); an image without it is refused.
 ARG COMMIT_SHA
 RUN test -n "${COMMIT_SHA}" || { echo "build with --build-arg COMMIT_SHA=<sha>" >&2; exit 1; }

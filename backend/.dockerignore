@@ -1,4 +1,5 @@
-# Only src/, pyproject.toml and uv.lock are needed in the build (standard 12, Container images).
+# Only src/, the migrations, pyproject.toml and uv.lock are needed in the build (standard 12,
+# Container images).
 .env
 .env.*
 .git

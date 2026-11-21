@@ -7,7 +7,7 @@ from asgi_lifespan import LifespanManager
 from structlog.testing import capture_logs
 
 from src import main
-from tests.support import make_settings, running
+from tests.support import DATABASE, SERVICES, make_settings, running
 
 
 async def test_thread_pool_size_reaches_anyio() -> None:
@@ -32,6 +32,20 @@ async def test_start_up_and_shutdown_are_logged() -> None:
 
     assert started == [
         {"event": "thread_pool_ready", "size": 17, "log_level": "info"},
+        # 01-04: the engine's line (its values are tested in test_database.py).
+        {
+            "event": "database_ready",
+            "host": SERVICES.postgres_host,
+            "port": SERVICES.postgres_port,
+            "database": DATABASE,
+            "user": "concert_app",
+            "pool_size": 5,
+            "max_overflow": 10,
+            "pool_timeout_seconds": 5,
+            "pool_recycle_seconds": 3600,
+            "pool_pre_ping": True,
+            "log_level": "info",
+        },
         {
             "event": "app_started",
             "environment": "test",

@@ -13,12 +13,14 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── core/            what every area uses: settings, logging, (later) database, stores, errors, middleware
+│   ├── core/            what every area uses: settings, logging, database, (later) stores, errors, middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
+├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
+├── alembic.ini          where the migrations are; the connection comes from our settings
 ├── tests/
 ├── Dockerfile           the image: build, dev and runtime stages
 └── .dockerignore
-compose/postgres/init/   SQL run once when the database volume is created (the test database)
+compose/postgres/init/   run once when the database volume is new: the three database users
 docker-compose.yml       the development stack, and the `test` profile CI uses
 Taskfile.yml             the daily commands (`task --list`)
 .env.example             every setting with a value that runs locally and in CI
@@ -70,6 +72,17 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `CONCERT_CORE_USE_SENTRY` | `false` | Error tracking on; then the DSN is required |
 | `CONCERT_CORE_SENTRY_DSN` | none | The Sentry project's DSN (a secret: never logged) |
+| `CONCERT_CORE_DATABASE_HOST`, `_PORT`, `_NAME` | required, `5432`, required | Where the database is |
+| `CONCERT_CORE_DATABASE_USER`, `_PASSWORD` | required | The app's own database user (`concert_app`), never `postgres` in production |
+| `CONCERT_CORE_DATABASE_SSL_MODE` | `verify-full` | `disable` or `verify-full`; production requires `verify-full` |
+| `CONCERT_CORE_DATABASE_SSL_ROOT_CERT` | none | The CA bundle file (RDS's); required with `verify-full` |
+| `CONCERT_CORE_DATABASE_POOL_SIZE`, `_MAX_OVERFLOW` | `5`, `10` | The connection pool (values from the load test) |
+| `CONCERT_CORE_DATABASE_POOL_TIMEOUT_SECONDS` | `5` | Wait for a free connection before giving up |
+| `CONCERT_CORE_DATABASE_POOL_RECYCLE_SECONDS`, `_POOL_PRE_PING` | `3600`, `true` | Replace old connections; check each before use |
+| `CONCERT_CORE_DATABASE_CONNECT_TIMEOUT_SECONDS` | `5` | A database that has not answered by then is "unavailable" |
+| `CONCERT_CORE_DATABASE_STATEMENT_TIMEOUT_MS`, `_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `5000`, `10000` | Sent to the server on every connection |
+| `CONCERT_CORE_DATABASE_SLOW_QUERY_MS` | `500` | A slower query is logged as a `slow_query` warning |
+| `CONCERT_MIGRATION_DATABASE_USER`, `_PASSWORD` | required | The migration user (`concert_migrator`); read only by `alembic` |
 
 ## The server
 
@@ -106,7 +119,7 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 |---|---|---|
 | `build` | The production dependencies in `/opt/venv`, from `uv.lock` only | `runtime` |
 | `dev` | All dependencies, the dev tools too | Compose (`api`, `tests`) |
-| `runtime` (default) | The venv and `src/`, nothing else | Staging and production |
+| `runtime` (default) | The venv, `src/` and the migrations, nothing else | Staging and production |
 
 - Base `python:3.15.2-slim-trixie` and `ghcr.io/astral-sh/uv:0.13.9`, both pinned. The image builds for ARM
   (production) and x86 (staging on the LOQ) from the same Dockerfile.
@@ -123,6 +136,17 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
   stop: more than Uvicorn's 35 s graceful shutdown.
 - The `test` profile's `tests` service runs the four quality gates in the dev image, with `backend/` mounted and the
   services running; `task check` starts it.
+- Postgres has three users besides the master, made by `compose/postgres/init/01-roles.sh` when the volume is new:
+  `concert_migrator` (owns the database, runs the migrations), `concert_app` (reads and writes rows, never the schema)
+  and `concert_readonly`. Their passwords come from `.env` (`CONCERT_MIGRATION_DATABASE_PASSWORD`,
+  `CONCERT_CORE_DATABASE_PASSWORD`, `POSTGRES_READONLY_PASSWORD`). After changing the script, recreate the volume:
+  `docker compose down -v`.
+
+## Migrations
+
+Alembic with hand-written SQL, each file with an upgrade and a downgrade; the rules are in
+`backend/migrations/README.md`. `task migrate` asks first, then applies every new migration as `concert_migrator` and
+logs `migrated` with both versions, or `migrations_up_to_date`. The app never runs migrations itself.
 
 ## Quality gates
 
@@ -132,14 +156,17 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy .
-uv run pytest
+TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST_READONLY_PASSWORD=... uv run pytest
 ```
+
+(the four passwords are the `.env` values the `tests` service passes in)
 
 - **Ruff:** the style groups `E F W I UP B SIM ASYNC RUF`; the error, complexity, security, globals, magic-number and
   suppression groups of standard 12 (`BLE001 S110 C901 PLR0912 PLR0915 S PLW0603 PLR2004 PGH004 RUF100`); `TID251`
   bans `pickle`, `marshal`, `yaml.load`, `jose` and `async_asgi_testclient`, each with its replacement. Line length 100.
 - **mypy:** `strict`, with the pydantic plugin.
-- **pytest:** `pytest-asyncio` in auto mode on one session event loop. Tests run the real app through its lifespan
-  (`asgi-lifespan`'s `LifespanManager`) with `httpx.AsyncClient`, and start `python -m src` as a real process to test
-  start-up.
+- **pytest:** `pytest-asyncio` in auto mode on one session event loop, `pytest-xdist` with one worker per CPU. Each
+  worker makes its own database (`concert_test_<worker>`) and migrates it; every test starts with its tables emptied.
+  Tests run the real app through its lifespan (`asgi-lifespan`'s `LifespanManager`) with `httpx.AsyncClient`, against
+  real Postgres, and start `python -m src` as a real process to test start-up.
 - **Supply chain:** uv takes no release younger than 7 days (`exclude-newer`); `uv.lock` pins every version.

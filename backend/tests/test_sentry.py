@@ -8,7 +8,17 @@ import sentry_sdk
 
 from src import main
 from src.core import config
-from tests.support import make_settings
+from tests.support import PRODUCTION_DATABASE, make_settings
+
+# The database settings every start needs, as environment variables (their values are not checked
+# here).
+REQUIRED_DATABASE = {
+    "CONCERT_CORE_DATABASE_HOST": "localhost",
+    "CONCERT_CORE_DATABASE_NAME": "concert",
+    "CONCERT_CORE_DATABASE_USER": "concert_app",
+    "CONCERT_CORE_DATABASE_PASSWORD": "p",
+    "CONCERT_CORE_DATABASE_SSL_MODE": "disable",
+}
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42"
 
@@ -63,6 +73,8 @@ def test_on_without_a_dsn_is_refused(monkeypatch: pytest.MonkeyPatch, dsn: str |
         monkeypatch.delenv(name)
     monkeypatch.setenv("CONCERT_CORE_ENVIRONMENT", "test")
     monkeypatch.setenv("CONCERT_CORE_RELEASE", "r")
+    for name, value in REQUIRED_DATABASE.items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("CONCERT_CORE_USE_SENTRY", "true")
     if dsn is not None:
         monkeypatch.setenv("CONCERT_CORE_SENTRY_DSN", dsn)
@@ -77,12 +89,16 @@ def test_on_without_a_dsn_is_refused(monkeypatch: pytest.MonkeyPatch, dsn: str |
 
 def test_production_refuses_sentry_off() -> None:
     with pytest.raises(config.ProductionCheckError) as caught:
-        main.create_app(make_settings(environment="production"))
+        main.create_app(make_settings(environment="production", **PRODUCTION_DATABASE))
 
     assert caught.value.lines == ["CONCERT_CORE_USE_SENTRY: Sentry must be on in production"]
 
 
 def test_production_starts_with_sentry_on() -> None:
-    main.create_app(make_settings(environment="production", use_sentry=True, sentry_dsn=DSN))
+    main.create_app(
+        make_settings(
+            environment="production", use_sentry=True, sentry_dsn=DSN, **PRODUCTION_DATABASE
+        )
+    )
 
     assert sentry_sdk.get_client().options["environment"] == "production"

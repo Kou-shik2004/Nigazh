@@ -1,0 +1,246 @@
+"""The database engine: every setting reaches it; SQL is logged as low-level 7 says (01-04)."""
+
+import asyncio
+import ssl
+import time
+from collections.abc import AsyncIterator, MutableMapping
+from typing import Any
+
+import pytest
+from asgi_lifespan import LifespanManager
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from structlog.testing import capture_logs
+
+from src import main
+from src.core import database
+from tests.support import (
+    DATABASE,
+    SERVICES,
+    TEST_CA,
+    WORKER,
+    connect_as_master,
+    connect_as_migrator,
+    empty_tables,
+    make_settings,
+    running,
+)
+
+
+async def test_the_lifespan_builds_the_engine_from_the_settings() -> None:
+    settings = make_settings(
+        database_pool_size=7,
+        database_max_overflow=3,
+        database_pool_timeout_seconds=2,
+        database_pool_recycle_seconds=60,
+        database_pool_pre_ping=False,
+    )
+    # Built before capturing: create_app sets up structlog, which would replace the capture.
+    app = main.create_app(settings)
+    with capture_logs() as logs:
+        async with LifespanManager(app), app.state.engine.connect() as conn:
+            assert (await conn.execute(text("SELECT current_user"))).scalar() == "concert_app"
+
+    [ready] = [line for line in logs if line["event"] == "database_ready"]
+    assert ready == {
+        "event": "database_ready",
+        "log_level": "info",
+        "host": SERVICES.postgres_host,
+        "port": SERVICES.postgres_port,
+        "database": DATABASE,
+        "user": "concert_app",
+        "pool_size": 7,
+        "max_overflow": 3,
+        "pool_timeout_seconds": 2,
+        "pool_recycle_seconds": 60,
+        "pool_pre_ping": False,
+    }
+
+
+async def test_shutdown_closes_every_connection() -> None:
+    async with running(make_settings()) as (app, _), app.state.engine.connect() as conn:
+        await conn.execute(text("SELECT 1"))
+
+    master = await connect_as_master()
+    try:
+        left = await master.fetchval(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND usename = 'concert_app'",
+            DATABASE,
+        )
+    finally:
+        await master.close()
+    assert left == 0
+
+
+async def test_server_timeouts_reach_every_connection() -> None:
+    settings = make_settings(
+        database_statement_timeout_ms=1234, database_idle_in_transaction_timeout_ms=4321
+    )
+    async with running(settings) as (app, _), app.state.engine.connect() as conn:
+        statement = (await conn.execute(text("SHOW statement_timeout"))).scalar()
+        idle = (await conn.execute(text("SHOW idle_in_transaction_session_timeout"))).scalar()
+
+    assert statement == "1234ms"
+    assert idle == "4321ms"
+
+
+async def test_a_statement_past_the_timeout_is_stopped_by_the_server() -> None:
+    engine = database.build_engine(make_settings(database_statement_timeout_ms=100).core)
+    try:
+        async with engine.connect() as conn:
+            with pytest.raises(DBAPIError) as caught:
+                await conn.execute(text("SELECT pg_sleep(0.5)"))
+    finally:
+        await engine.dispose()
+
+    assert caught.value.orig is not None
+    assert getattr(caught.value.orig, "sqlstate", None) == "57014"
+
+
+@pytest.fixture
+async def odd_password_user() -> AsyncIterator[tuple[str, str]]:
+    """A user whose password breaks naive URL building: a space, `@`, `:` and `/` (low-level 6)."""
+    name, password = f"concert_odd_{WORKER}", "a b@c:d/e"
+    master = await connect_as_master()
+    try:
+        await master.execute(f"DROP ROLE IF EXISTS {name}")
+        await master.execute(f"CREATE ROLE {name} LOGIN PASSWORD '{password}'")
+        yield name, password
+        await master.execute(f"DROP ROLE {name}")
+    finally:
+        await master.close()
+
+
+async def test_a_password_with_url_characters_connects(odd_password_user: tuple[str, str]) -> None:
+    user, password = odd_password_user
+    engine = database.build_engine(
+        make_settings(database_user=user, database_password=password).core
+    )
+    try:
+        async with engine.connect() as conn:
+            assert (await conn.execute(text("SELECT current_user"))).scalar() == user
+    finally:
+        await engine.dispose()
+
+
+async def test_a_dead_database_is_unavailable(closed_port: int) -> None:
+    engine = database.build_engine(
+        make_settings(database_host="127.0.0.1", database_port=closed_port).core
+    )
+    try:
+        with pytest.raises(database.DatabaseUnavailableError):
+            async with engine.connect():
+                pass
+    finally:
+        await engine.dispose()
+
+
+async def test_a_hung_database_is_unavailable_within_the_connect_timeout(hung_port: int) -> None:
+    engine = database.build_engine(
+        make_settings(
+            database_host="127.0.0.1",
+            database_port=hung_port,
+            database_connect_timeout_seconds=0.3,
+        ).core
+    )
+    started = time.monotonic()
+    try:
+        with pytest.raises(database.DatabaseUnavailableError):
+            async with engine.connect():
+                pass
+    finally:
+        await engine.dispose()
+
+    # Stopped by the 0.3 s setting, not asyncpg's own 60 s.
+    assert time.monotonic() - started < 2
+
+
+def test_tls_disabled_sends_no_context() -> None:
+    assert database.ssl_context(make_settings(database_ssl_mode="disable").core) is False
+
+
+def test_verify_full_checks_the_certificate_and_the_host_name() -> None:
+    context = database.ssl_context(
+        make_settings(database_ssl_mode="verify-full", database_ssl_root_cert=TEST_CA).core
+    )
+
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode is ssl.CERT_REQUIRED
+    assert context.check_hostname is True
+    # Only the given bundle is trusted (the RDS one in production).
+    [ca] = context.get_ca_certs()
+    assert ca["subject"] == ((("commonName", "concert test CA"),),)
+
+
+async def run_with_sql_logs(environment: str, *statements: str) -> list[MutableMapping[str, Any]]:
+    settings = make_settings(environment=environment, database_slow_query_ms=50)
+    async with running(settings) as (app, _):
+        with capture_logs() as logs:
+            async with app.state.engine.connect() as conn:
+                for statement in statements:
+                    await conn.execute(text(statement), {"value": "secret-ish"})
+    return [line for line in logs if line["event"] in {"sql", "slow_query"}]
+
+
+async def test_development_logs_each_statement_with_its_parameters() -> None:
+    [line] = await run_with_sql_logs("development", "SELECT CAST(:value AS text)")
+
+    assert line["event"] == "sql"
+    assert line["log_level"] == "debug"
+    assert line["statement"] == "SELECT CAST($1 AS text)"
+    assert line["parameters"] == ("secret-ish",)
+    assert isinstance(line["duration_ms"], float)
+
+
+async def test_other_environments_log_statements_without_parameters() -> None:
+    [line] = await run_with_sql_logs("test", "SELECT CAST(:value AS text)")
+
+    assert line["event"] == "sql"
+    assert "parameters" not in line
+
+
+async def test_a_long_statement_is_cut_to_500_characters() -> None:
+    padding = " " * 600
+    [line] = await run_with_sql_logs("test", f"SELECT CAST(:value AS text){padding}")
+
+    statement = line["statement"]
+    assert isinstance(statement, str)
+    assert len(statement) == 500
+
+
+@pytest.mark.parametrize("environment", ["development", "test"])
+async def test_a_slow_query_is_a_warning_without_parameters(environment: str) -> None:
+    lines = await run_with_sql_logs(environment, "SELECT pg_sleep(0.1), CAST(:value AS text)")
+
+    [slow] = [line for line in lines if line["event"] == "slow_query"]
+    assert slow["log_level"] == "warning"
+    assert slow["statement"] == "SELECT pg_sleep(0.1), CAST($1 AS text)"
+    assert "parameters" not in slow
+    assert isinstance(slow["duration_ms"], float)
+    assert slow["duration_ms"] >= 100
+
+
+async def test_a_fast_query_is_no_warning() -> None:
+    lines = await run_with_sql_logs("test", "SELECT CAST(:value AS text)")
+
+    assert [line["event"] for line in lines] == ["sql"]
+
+
+async def test_the_clean_start_empties_every_table_but_the_migration_version() -> None:
+    migrator = await connect_as_migrator()
+    try:
+        await migrator.execute("CREATE TABLE clean_start_marker (id int PRIMARY KEY)")
+        await migrator.execute("INSERT INTO clean_start_marker VALUES (1), (2)")
+
+        await empty_tables(migrator)
+
+        assert await migrator.fetchval("SELECT count(*) FROM clean_start_marker") == 0
+        assert await migrator.fetchval("SELECT version_num FROM alembic_version") == "0001"
+    finally:
+        await migrator.execute("DROP TABLE IF EXISTS clean_start_marker")
+        await migrator.close()
+
+
+async def test_closed_port_fixture_refuses(closed_port: int) -> None:
+    with pytest.raises(ConnectionRefusedError):
+        await asyncio.open_connection("127.0.0.1", closed_port)
