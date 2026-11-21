@@ -14,11 +14,22 @@ from src.core.pages import PageQuery
 # The largest Venue (requirements, rough numbers A3; low-level 1): the load test's size and the
 # whole seat map in one read.
 MAX_SEATS_PER_SHOW = 15_000
+# Shared by the form and the edit, so the two cannot drift apart. Name and performer: far above any
+# real one; the description is a few paragraphs; 20 is far above any venue's rule of tickets per
+# person (FR10); at most 20 Blocks, a Venue's sections.
+TEXT_MAX_LENGTH = 200
+DESCRIPTION_MAX_LENGTH = 5000
+TICKET_LIMIT_MAX = 20
+MAX_BLOCKS = 20
 
 
 class ErrorCode(StrEnum):
     VENUE_NOT_FOUND = "VENUE_NOT_FOUND"
     ORGANIZER_NOT_APPROVED = "ORGANIZER_NOT_APPROVED"
+    # The edit's `If-Match` is not the Show's current version (low-level 2).
+    SHOW_CHANGED = "SHOW_CHANGED"
+    # Not the caller's and not there are the same answer (3.23).
+    SHOW_NOT_FOUND = "SHOW_NOT_FOUND"
 
 
 class ShowStatus(StrEnum):
@@ -38,6 +49,13 @@ class VenuesQuery(PageQuery):
     sort_by: VenueSort = VenueSort.NAME
     # An exact match; the longest city name is far under 100 characters.
     city: str | None = Field(default=None, max_length=100)
+
+
+class ShowsQuery(PageQuery):
+    """`GET /organizer/shows` (3.17): pages of 20 (max 50, the inherited numbers), newest start
+    first; the status is the only filter."""
+
+    status: ShowStatus | None = None
 
 
 class Venue(ResponseModel):
@@ -73,19 +91,37 @@ class ShowRequest(RequestModel):
     the version and every date the server sets are never the body's (C3)."""
 
     venue_id: UUID
-    name: str = Field(min_length=1, max_length=200)
-    performer: str = Field(min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=5000)
+    name: str = Field(min_length=1, max_length=TEXT_MAX_LENGTH)
+    performer: str = Field(min_length=1, max_length=TEXT_MAX_LENGTH)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LENGTH)
     starts_at: RequestTime
     booking_opens_at: RequestTime
     # Low-level 2: it closes at the start unless the Organizer says earlier.
     booking_closes_at: RequestTime | None = None
     refund_deadline: RequestTime
-    # FR10: 4 unless the Organizer sets it; 20 is far above any venue's rule of tickets per person.
-    ticket_limit: int = Field(default=4, ge=1, le=20)
+    # FR10: 4 unless the Organizer sets it.
+    ticket_limit: int = Field(default=4, ge=1, le=TICKET_LIMIT_MAX)
     queue_enabled: bool = False
-    # At most 20 Blocks: a Venue's sections; the 15,000-Seat total is checked in the service.
-    blocks: list[BlockRequest] = Field(min_length=1, max_length=20)
+    # The 15,000-Seat total is checked in the service.
+    blocks: list[BlockRequest] = Field(min_length=1, max_length=MAX_BLOCKS)
+
+
+class ShowPatch(RequestModel):
+    """`PATCH /organizer/shows/{showId}`: every field of the form, each optional. A field that is
+    not sent is left as it is; `null` clears it, which only `description` allows (the service
+    checks, so a refusal names the field and says why; low-level 2, standard 03)."""
+
+    venue_id: UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX_LENGTH)
+    performer: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX_LENGTH)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LENGTH)
+    starts_at: RequestTime | None = None
+    booking_opens_at: RequestTime | None = None
+    booking_closes_at: RequestTime | None = None
+    refund_deadline: RequestTime | None = None
+    ticket_limit: int | None = Field(default=None, ge=1, le=TICKET_LIMIT_MAX)
+    queue_enabled: bool | None = None
+    blocks: list[BlockRequest] | None = Field(default=None, min_length=1, max_length=MAX_BLOCKS)
 
 
 class Block(ResponseModel):
@@ -120,3 +156,15 @@ class OrganizerShow(ResponseModel):
     created_at: datetime
     updated_at: datetime
     blocks: list[Block]
+
+
+class ShowCard(ResponseModel):
+    """One line of the Organizer's list: enough to find the Show, not the whole form."""
+
+    id: UUID
+    name: str
+    performer: str
+    venue: Venue
+    starts_at: datetime
+    booking_opens_at: datetime
+    status: ShowStatus

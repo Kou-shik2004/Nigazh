@@ -81,6 +81,8 @@ def test_each_role_has_exactly_its_permissions() -> None:
             "organizer_profile:apply",
             "organizer_profile:read_own",
             "show:create",
+            "show:edit_own",
+            "show:read_own",
             "venue:read",
         ],
         "admin": [

@@ -2,9 +2,11 @@
 business event)."""
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 import structlog
+from pydantic.alias_generators import to_camel
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
@@ -36,6 +38,12 @@ async def get_venue(engine: AsyncEngine, venue_id: UUID) -> shows_models.Venue:
     return venue
 
 
+def check_future_start(starts_at: datetime, *, now: datetime) -> list[errors.FieldError]:
+    if starts_at <= now:
+        return [errors.FieldError(field="startsAt", error="must be in the future")]
+    return []
+
+
 def check_form(
     *,
     starts_at: datetime,
@@ -43,13 +51,10 @@ def check_form(
     booking_closes_at: datetime,
     refund_deadline: datetime,
     blocks: list[shows_models.BlockRequest],
-    now: datetime,
 ) -> list[errors.FieldError]:
     """The rules over several fields (low-level 2), each broken one named by hand, as lessons say:
     a rule over two fields in a validator would name the model, not the field."""
     found = []
-    if starts_at <= now:
-        found.append(errors.FieldError(field="startsAt", error="must be in the future"))
     if booking_opens_at > booking_closes_at:
         found.append(
             errors.FieldError(field="bookingOpensAt", error="must not be after bookingClosesAt")
@@ -85,13 +90,12 @@ async def create_show(
         )
     # Booking closes at the start unless the Organizer says earlier (low-level 2).
     closes_at = request.booking_closes_at or request.starts_at
-    found = check_form(
+    found = check_future_start(request.starts_at, now=datetime.now(UTC)) + check_form(
         starts_at=request.starts_at,
         booking_opens_at=request.booking_opens_at,
         booking_closes_at=closes_at,
         refund_deadline=request.refund_deadline,
         blocks=request.blocks,
-        now=datetime.now(UTC),
     )
     if found:
         raise errors.BadRequestError(
@@ -105,4 +109,150 @@ async def create_show(
         await shows_repository.insert_seats(conn, show_id=show_id)
     # After the commit (low-level 7): a rolled-back Show never logs the event.
     log.info("show_created", show_id=str(show_id), organizer_id=str(organizer.id))
+    return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
+
+
+async def list_own_shows(
+    engine: AsyncEngine, organizer: accounts_models.Account, query: shows_models.ShowsQuery
+) -> pages.NumberedPage[shows_models.ShowCard]:
+    async with engine.connect() as conn:
+        total = await shows_repository.count_owned(
+            conn, organizer_id=organizer.id, status=query.status
+        )
+        cards = await shows_repository.list_owned(
+            conn,
+            organizer_id=organizer.id,
+            status=query.status,
+            limit=query.page_size,
+            offset=query.offset,
+        )
+    return pages.NumberedPage.of(cards, total=total, query=query)
+
+
+async def get_own_show(
+    engine: AsyncEngine, organizer: accounts_models.Account, show_id: UUID
+) -> shows_models.OrganizerShow:
+    async with engine.connect() as conn:
+        row = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
+        if row is None:
+            raise errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
+        blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+    return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
+
+
+# After booking opens only these may change (low-level 2, FR10): the text and the start.
+EDITABLE_AFTER_OPENING = {"name", "performer", "description", "starts_at"}
+
+
+def _bad_request(found: list[errors.FieldError]) -> errors.BadRequestError:
+    return errors.BadRequestError(
+        errors.ErrorCode.VALIDATION_FAILED, "Some fields are not valid", errors=found
+    )
+
+
+def check_edit(
+    current: dict[str, Any], patch: shows_models.ShowPatch, *, now: datetime
+) -> list[errors.FieldError]:
+    """The rules of an edit (low-level 2): what may change now, and the form's rules over the
+    result of the merge, with the stored values filling in what the edit did not send."""
+    given = patch.model_fields_set
+    found: list[errors.FieldError] = []
+    if current["booking_open"]:
+        for name in shows_models.ShowPatch.model_fields:
+            if name in given and name not in EDITABLE_AFTER_OPENING:
+                found.append(
+                    errors.FieldError(
+                        field=to_camel(name), error="cannot be changed after booking opens"
+                    )
+                )
+        # Booking close and the refund deadline are fixed by now and must stay before the start,
+        # so a Show is postponed, never brought forward (low-level 2).
+        if "starts_at" in given and patch.starts_at < current["starts_at"]:
+            found.append(
+                errors.FieldError(
+                    field="startsAt", error="must not be earlier than the current start"
+                )
+            )
+
+    def merged(name: str) -> Any:
+        return getattr(patch, name) if name in given else current[name]
+
+    # Only a start that moves must be in the future: a Show that has been played can still have
+    # its text corrected.
+    starts_at = merged("starts_at")
+    if starts_at != current["starts_at"]:
+        found += check_future_start(starts_at, now=now)
+    found += check_form(
+        starts_at=starts_at,
+        booking_opens_at=merged("booking_opens_at"),
+        booking_closes_at=merged("booking_closes_at"),
+        refund_deadline=merged("refund_deadline"),
+        blocks=patch.blocks or [],
+    )
+    return found
+
+
+async def update_show(
+    engine: AsyncEngine,
+    organizer: accounts_models.Account,
+    show_id: UUID,
+    version: int,
+    patch: shows_models.ShowPatch,
+) -> shows_models.OrganizerShow:
+    """Merge the edit into the Show the Organizer read at `version` (low-level 2, 1)."""
+    given = patch.model_fields_set
+    # Only the description can be cleared; `bookingClosesAt` is stored (its default was fixed at
+    # create), and the rest are required.
+    found = [
+        errors.FieldError(field=to_camel(name), error="cannot be cleared")
+        for name in shows_models.ShowPatch.model_fields
+        if name in given and name != "description" and getattr(patch, name) is None
+    ]
+    if found:
+        raise _bad_request(found)
+    async with engine.begin() as conn:
+        current = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
+        if current is None:
+            raise errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
+        stale = errors.PreconditionFailedError(
+            shows_models.ErrorCode.SHOW_CHANGED, "This show changed. Reload it and edit again."
+        )
+        if current["version"] != version:
+            raise stale
+        found = check_edit(current, patch, now=datetime.now(UTC))
+        if found:
+            raise _bad_request(found)
+        moved = "starts_at" in given and patch.starts_at != current["starts_at"]
+        changes = {
+            name: getattr(patch, name)
+            for name in shows_repository.UPDATABLE_COLUMNS
+            if name in given
+        }
+        # Optimistic locking (standard 05, "a version column"): two edits of one form are rare and
+        # the loser can reload. The version in the `WHERE` decides a race that began after the
+        # read above, so the loser's update finds no row.
+        row = await shows_repository.update_show(
+            conn,
+            show_id=show_id,
+            organizer_id=organizer.id,
+            version=version,
+            changes=changes,
+            schedule_changed=moved,
+        )
+        if row is None:
+            raise stale
+        if patch.blocks is not None:
+            # Booking has not opened, so no Seat is held or sold: the Seats are made again with
+            # their new Blocks, in this transaction (low-level 2).
+            await shows_repository.delete_layout(conn, show_id=show_id)
+            blocks = await shows_repository.insert_blocks(
+                conn, show_id=show_id, blocks=patch.blocks
+            )
+            await shows_repository.insert_seats(conn, show_id=show_id)
+        else:
+            blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+    # After the commit (low-level 7): an edit that rolled back never logs its events.
+    log.info("show_updated", show_id=str(show_id), organizer_id=str(organizer.id))
+    if moved:
+        log.info("show_schedule_changed", show_id=str(show_id), organizer_id=str(organizer.id))
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})

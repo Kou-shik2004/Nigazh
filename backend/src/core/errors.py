@@ -33,6 +33,9 @@ class ErrorCode(StrEnum):
     VALIDATION_FAILED = "VALIDATION_FAILED"
     HOST_NOT_ALLOWED = "HOST_NOT_ALLOWED"
     NOT_FOUND = "NOT_FOUND"
+    # An edit sent no `If-Match` (standard 03, Concurrent edits). The stale one, 412, has each
+    # resource's own code (`SHOW_CHANGED`).
+    PRECONDITION_REQUIRED = "PRECONDITION_REQUIRED"
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
     SERVICE_BUSY = "SERVICE_BUSY"
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
@@ -133,6 +136,18 @@ class NotFoundError(AppError):
 
 class ConflictError(AppError):
     status = HTTPStatus.CONFLICT
+
+
+class PreconditionFailedError(AppError):
+    """The version the client edited is not the current one: reload and edit again."""
+
+    status = HTTPStatus.PRECONDITION_FAILED
+
+
+class PreconditionRequiredError(AppError):
+    """An edit without `If-Match`: the client must say which version it edited."""
+
+    status = HTTPStatus.PRECONDITION_REQUIRED
 
 
 class ServiceUnavailableError(AppError):

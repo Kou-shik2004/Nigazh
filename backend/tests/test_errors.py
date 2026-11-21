@@ -645,8 +645,9 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     operations = [operation for path in document["paths"].values() for operation in path.values()]
     # The three test routes, `GET /me` (02-02), the two Venue routes (03-01), the two profile
     # routes (03-02), the Admin's three routes over them (03-03), `GET /admin/actions` (03-04)
-    # `POST /organizer/shows` (03-05) and the health route (01-10).
-    assert len(operations) == 14
+    # `POST /organizer/shows` (03-05), the Organizer's list, read and edit of a Show (03-06) and
+    # the health route (01-10).
+    assert len(operations) == 17
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

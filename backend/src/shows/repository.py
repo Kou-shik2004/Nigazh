@@ -5,7 +5,7 @@ import json
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import TextClause, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.shows import models as shows_models
@@ -116,3 +116,145 @@ async def insert_blocks(
 
 async def insert_seats(conn: AsyncConnection, *, show_id: UUID) -> None:
     await conn.execute(INSERT_SEATS, {"show_id": show_id})
+
+
+# The Organizer's own Shows (03-06). The owner filter is in every statement (3.23). Newest start
+# first with the ID breaking ties, both descending, so the owner index is read backward with no
+# sort. Two statements per query, not `status IS NULL OR status = ...`: that form cannot use an
+# index once Postgres keeps a generic plan (the Venues' reason).
+CARD_COLUMNS = (
+    "s.id, s.name, s.performer, s.starts_at, s.booking_opens_at, s.status, "
+    "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city"
+)
+LIST_OWNED = text(
+    f"SELECT {CARD_COLUMNS} FROM show s JOIN venue v ON v.id = s.venue_id "  # noqa: S608
+    "WHERE s.organizer_id = :organizer_id "
+    "ORDER BY s.starts_at DESC, s.id DESC LIMIT :limit OFFSET :offset"
+)
+LIST_OWNED_BY_STATUS = text(
+    f"SELECT {CARD_COLUMNS} FROM show s JOIN venue v ON v.id = s.venue_id "  # noqa: S608
+    "WHERE s.organizer_id = :organizer_id AND s.status = :status "
+    "ORDER BY s.starts_at DESC, s.id DESC LIMIT :limit OFFSET :offset"
+)
+COUNT_OWNED = text("SELECT count(*) FROM show WHERE organizer_id = :organizer_id")
+COUNT_OWNED_BY_STATUS = text(
+    "SELECT count(*) FROM show WHERE organizer_id = :organizer_id AND status = :status"
+)
+# The one definition of "a Show of this Organizer": `booking_open` is read from Postgres's own
+# clock in the same read, so the edit rules and the tests (which write past times into the table)
+# agree on what "booking has opened" means.
+GET_OWNED = text(
+    f"SELECT {SHOW_COLUMNS}, booking_opens_at <= now() AS booking_open "  # noqa: S608
+    "FROM show WHERE id = :show_id AND organizer_id = :organizer_id"
+)
+LIST_BLOCKS = text(
+    f"SELECT {BLOCK_COLUMNS} FROM show_block WHERE show_id = :show_id ORDER BY position"  # noqa: S608
+)
+
+
+async def count_owned(
+    conn: AsyncConnection, *, organizer_id: UUID, status: shows_models.ShowStatus | None
+) -> int:
+    if status is None:
+        result = await conn.execute(COUNT_OWNED, {"organizer_id": organizer_id})
+    else:
+        result = await conn.execute(
+            COUNT_OWNED_BY_STATUS, {"organizer_id": organizer_id, "status": status.value}
+        )
+    total: int = result.scalar_one()
+    return total
+
+
+async def list_owned(
+    conn: AsyncConnection,
+    *,
+    organizer_id: UUID,
+    status: shows_models.ShowStatus | None,
+    limit: int,
+    offset: int,
+) -> list[shows_models.ShowCard]:
+    params: dict[str, object] = {"organizer_id": organizer_id, "limit": limit, "offset": offset}
+    if status is None:
+        result = await conn.execute(LIST_OWNED, params)
+    else:
+        result = await conn.execute(LIST_OWNED_BY_STATUS, params | {"status": status.value})
+    cards = []
+    for row in result:
+        values = dict(row._mapping)
+        venue = {
+            "id": values.pop("venue_id"),
+            "name": values.pop("venue_name"),
+            "city": values.pop("venue_city"),
+        }
+        cards.append(shows_models.ShowCard.model_validate(values | {"venue": venue}))
+    return cards
+
+
+async def get_owned(
+    conn: AsyncConnection, *, show_id: UUID, organizer_id: UUID
+) -> dict[str, Any] | None:
+    """The Show's columns and `booking_open`, or None when it is missing or another Organizer's."""
+    row = (
+        await conn.execute(GET_OWNED, {"show_id": show_id, "organizer_id": organizer_id})
+    ).one_or_none()
+    return dict(row._mapping) if row else None
+
+
+async def list_blocks(conn: AsyncConnection, *, show_id: UUID) -> list[shows_models.Block]:
+    result = await conn.execute(LIST_BLOCKS, {"show_id": show_id})
+    return [shows_models.Block.model_validate(dict(row._mapping)) for row in result]
+
+
+# The columns an edit may set, by the form's field names: the only text that reaches the `SET`
+# list, fixed here and never taken from the client. A value is always a bound parameter.
+UPDATABLE_COLUMNS = (
+    "venue_id",
+    "name",
+    "performer",
+    "description",
+    "starts_at",
+    "booking_opens_at",
+    "booking_closes_at",
+    "refund_deadline",
+    "ticket_limit",
+    "queue_enabled",
+)
+DELETE_SEATS = text("DELETE FROM show_seat WHERE show_id = :show_id")
+DELETE_BLOCKS = text("DELETE FROM show_block WHERE show_id = :show_id")
+
+
+def update_statement(*, columns: list[str], schedule_changed: bool) -> TextClause:
+    """One conditional update (low-level 1, "Organizer edits a Show"): the owner and the version the
+    client edited are in the `WHERE`, and the version goes up. Zero rows means another edit won."""
+    sets = [f"{column} = :{column}" for column in UPDATABLE_COLUMNS if column in columns]
+    sets.append("version = version + 1")
+    if schedule_changed:
+        # Set in the same update that moves the start: the start of the refund window (low-level 1).
+        sets.append("schedule_changed_at = now()")
+    return text(
+        f"UPDATE show SET {', '.join(sets)} "  # noqa: S608
+        "WHERE id = :show_id AND organizer_id = :organizer_id AND version = :version "
+        f"RETURNING {SHOW_COLUMNS}"
+    )
+
+
+async def update_show(
+    conn: AsyncConnection,
+    *,
+    show_id: UUID,
+    organizer_id: UUID,
+    version: int,
+    changes: dict[str, Any],
+    schedule_changed: bool,
+) -> dict[str, Any] | None:
+    """The updated row, or None when the version was no longer the Show's."""
+    statement = update_statement(columns=list(changes), schedule_changed=schedule_changed)
+    params = changes | {"show_id": show_id, "organizer_id": organizer_id, "version": version}
+    row = (await conn.execute(statement, params)).one_or_none()
+    return dict(row._mapping) if row else None
+
+
+async def delete_layout(conn: AsyncConnection, *, show_id: UUID) -> None:
+    """The Seats first: each Seat points to its Block (`ON DELETE RESTRICT`)."""
+    await conn.execute(DELETE_SEATS, {"show_id": show_id})
+    await conn.execute(DELETE_BLOCKS, {"show_id": show_id})

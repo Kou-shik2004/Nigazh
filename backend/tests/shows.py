@@ -2,6 +2,7 @@
 and the readers that see what the app wrote (03-05 on)."""
 
 import json
+from datetime import datetime
 from typing import Any
 
 from tests.auth import signed_in
@@ -68,6 +69,34 @@ def show_body(venue_id: str, **changes: Any) -> dict[str, Any]:
         "refundDeadline": REFUND_DEADLINE,
         "blocks": TWO_BLOCKS,
     } | changes
+
+
+async def add_show(
+    organizer_id: Any,
+    venue_id: str,
+    *,
+    name: str = "Arijit Singh Live",
+    starts_at: str = STARTS_AT,
+    status: str = "published",
+    show_id: str | None = None,
+) -> str:
+    """A `show` row with no Blocks or Seats, as the app user writes it (the list and read tests
+    need only the row). Booking opens 30 days before the start; it closes at the start."""
+    (row,) = await query(
+        "INSERT INTO show (id, organizer_id, venue_id, name, performer, starts_at, "
+        "booking_opens_at, booking_closes_at, refund_deadline, status, cancelled_at) "
+        "VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3::uuid, $4, 'Arijit Singh', "
+        "$5::timestamptz, $5::timestamptz - interval '30 days', $5::timestamptz, "
+        "$5::timestamptz - interval '5 days', $6::show_status, "
+        "CASE WHEN $6::show_status = 'cancelled' THEN now() END) RETURNING id::text",
+        show_id,
+        organizer_id,
+        venue_id,
+        name,
+        datetime.fromisoformat(starts_at),
+        status,
+    )
+    return str(row["id"])
 
 
 async def query(sql: str, *args: Any) -> list[dict[str, Any]]:

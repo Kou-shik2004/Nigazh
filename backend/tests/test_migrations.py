@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0008", True, 1)
+    assert await schema_state(empty_database) == ("0009", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0008", True, 1)
+    assert await schema_state(empty_database) == ("0009", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -290,6 +290,29 @@ async def test_0008_up_down_up_makes_and_drops_the_show_tables_and_types(
     assert await show_objects(empty_database) == present
 
 
+async def show_indexes(database: str) -> list[str]:
+    conn = await connect_as_migrator(database)
+    try:
+        rows = await conn.fetch(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'show' AND indexname <> 'show_pkey'"
+        )
+    finally:
+        await conn.close()
+    return [row["indexname"] for row in rows]
+
+
+async def test_0009_up_down_up_makes_and_drops_the_organizer_index(empty_database: str) -> None:
+    expected = ["show_organizer_id_starts_at_id_idx"]
+    await migrate("upgrade", "head", database=empty_database)
+    assert await show_indexes(empty_database) == expected
+
+    await migrate("downgrade", "0008", database=empty_database)
+    assert await show_indexes(empty_database) == []
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await show_indexes(empty_database) == expected
+
+
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
     with capture_logs() as logs:
         await migrate("upgrade", "head", database=empty_database)
@@ -297,9 +320,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0008", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0008", "log_level": "info"},
-        {"event": "migrated", "from_version": "0008", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0009", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0009", "log_level": "info"},
+        {"event": "migrated", "from_version": "0009", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -329,7 +352,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0008"
+    assert migrated["to_version"] == "0009"
     assert migrated["service"] == "migrate"
 
 

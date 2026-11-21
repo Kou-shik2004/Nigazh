@@ -1,10 +1,11 @@
 """The Venue routes (low-level 2, Browse; every role may read them, 3.23) and the Organizer's
 Show routes (one `APIRouter` per role group, low-level 4)."""
 
+import re
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
@@ -21,6 +22,42 @@ ShowCreator = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_CREATE)),
 ]
+
+ShowReader = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_READ_OWN)),
+]
+
+ShowEditor = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_EDIT_OWN)),
+]
+
+# The one `ETag` this API sends is `"<version>"` (a strong tag), so it is the one form read back:
+# a plain integer in quotes, with no leading zero. `version` is a 4-byte integer, so nine digits
+# can never overflow it.
+IF_MATCH = re.compile(r'"([1-9][0-9]{0,8})"')
+
+
+def expected_version(if_match: Annotated[str | None, Header()] = None) -> int:
+    """The version the client edited, from `If-Match` (standard 03, Concurrent edits). Missing is
+    428; anything that is not one of our tags is a field error, `*` and weak tags included: they
+    would let an edit through without naming the version it read."""
+    if if_match is None:
+        raise errors.PreconditionRequiredError(
+            errors.ErrorCode.PRECONDITION_REQUIRED, "Send the version you read in If-Match"
+        )
+    found = IF_MATCH.fullmatch(if_match)
+    if found is None:
+        raise errors.BadRequestError(
+            errors.ErrorCode.VALIDATION_FAILED,
+            "Some fields are not valid",
+            errors=[
+                errors.FieldError(field="If-Match", error='must be one quoted version, like "3"')
+            ],
+        )
+    return int(found.group(1))
+
 
 router = APIRouter(tags=["venues"], responses=accounts_router.AUTH_RESPONSES)
 organizer_router = APIRouter(
@@ -67,5 +104,52 @@ async def create_show(
     # The new Show's own address, from the path this request came in on, so no prefix is repeated;
     # the version is the first `ETag`, so the next edit needs no read first (standard 03).
     response.headers["Location"] = f"{request.url.path}/{show.id}"
+    response.headers["ETag"] = f'"{show.version}"'
+    return show
+
+
+@organizer_router.get("/shows", summary="The Organizer's own Shows, a numbered page, newest first")
+async def list_own_shows(
+    organizer: ShowReader,
+    query: Annotated[shows_models.ShowsQuery, Query()],
+    engine: database.Engine,
+) -> pages.NumberedPage[shows_models.ShowCard]:
+    return await shows_service.list_own_shows(engine, organizer, query)
+
+
+@organizer_router.get(
+    "/shows/{showId}",
+    summary="One of the Organizer's own Shows, with its ETag",
+    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
+)
+async def read_own_show(
+    organizer: ShowReader,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    response: Response,
+    engine: database.Engine,
+) -> shows_models.OrganizerShow:
+    show = await shows_service.get_own_show(engine, organizer, show_id)
+    response.headers["ETag"] = f'"{show.version}"'
+    return show
+
+
+@organizer_router.patch(
+    "/shows/{showId}",
+    summary="Edit one of the Organizer's own Shows: a merge, checked against its ETag",
+    responses={
+        404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
+        412: {"model": errors.ErrorBody, "description": "SHOW_CHANGED"},
+        428: {"model": errors.ErrorBody, "description": "PRECONDITION_REQUIRED"},
+    },
+)
+async def update_own_show(
+    organizer: ShowEditor,
+    version: Annotated[int, Depends(expected_version)],
+    show_id: Annotated[UUID, Path(alias="showId")],
+    body: shows_models.ShowPatch,
+    response: Response,
+    engine: database.Engine,
+) -> shows_models.OrganizerShow:
+    show = await shows_service.update_show(engine, organizer, show_id, version, body)
     response.headers["ETag"] = f'"{show.version}"'
     return show

@@ -79,6 +79,9 @@ class Permission(StrEnum):
     ADMIN_ACTION_READ = "admin_action:read"
     # An approved Organizer saves a Show (3.23; the approval itself is a service rule).
     SHOW_CREATE = "show:create"
+    # An Organizer reads and edits only their own Shows (the owner filter is in the query, 3.23).
+    SHOW_READ_OWN = "show:read_own"
+    SHOW_EDIT_OWN = "show:edit_own"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -93,6 +96,8 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.ORGANIZER_PROFILE_APPLY,
             Permission.ORGANIZER_PROFILE_READ_OWN,
             Permission.SHOW_CREATE,
+            Permission.SHOW_READ_OWN,
+            Permission.SHOW_EDIT_OWN,
         }
     ),
     Role.ADMIN: frozenset(
