@@ -4,7 +4,8 @@ A production-grade ticket booking system: Seat Reservations, a virtual queue, a 
 emailed QR tickets. The backend is FastAPI with Celery jobs, Postgres and two Redis stores; the frontend is React with
 Vite. How the repository is laid out: `docs/project-structure.md`.
 
-The backend skeleton is built so far: settings, logging and the development stack.
+Built so far: the backend's core (settings, logs, database, stores, errors, middleware, health, CI) and sign-in
+(Clerk's token check, the account table, `GET /api/v1/me`, the permission map).
 
 ## What you need
 
@@ -35,8 +36,31 @@ Every port is published on `127.0.0.1` only, so nothing is reachable from the ne
 |---|---|---|
 | API | http://127.0.0.1:8000 | API docs at http://127.0.0.1:8000/api/docs (development only) |
 | Postgres 18 | `127.0.0.1:5432` | User `concert`, database `concert` (tests use `concert_test`), password `POSTGRES_PASSWORD` in `.env`; TablePlus or `psql` |
-| Kept store (Redis 8) | `127.0.0.1:6379` | Password `KEPT_STORE_PASSWORD` in `.env`; Redis Insight |
-| Cache store (Redis 8) | `127.0.0.1:6380` | Password `CACHE_STORE_PASSWORD` in `.env`; Redis Insight |
+| Kept store (Redis 8) | `127.0.0.1:6379` | Password `CONCERT_CORE_STORE_PASSWORD` in `.env`; Redis Insight |
+| Cache store (Redis 8) | `127.0.0.1:6380` | Password `CONCERT_CORE_CACHE_PASSWORD` in `.env`; Redis Insight |
+
+## Sign-in (Clerk)
+
+Sign-in, sign-up, Google sign-in and email verification run on [Clerk](https://clerk.com); the API checks Clerk's
+session token with Clerk's public key, with no call to Clerk per request, and keeps its own `account` table for roles
+and suspension, read on every request. The development instance is set up like this (Clerk dashboard):
+
+| Where | Setting |
+|---|---|
+| User & authentication | Email address with password, and Google; email verified at sign-up; account linking on |
+| Attack protection | Breached-password check on; lockout after failed tries on; Device Trust (new-device codes) off |
+| Account portal / user profile | "Delete account" on |
+| Domains, allowed origins, redirect URLs | Only the site's own domains and `http://localhost:5173` (local) |
+
+Its keys go only into the ignored `.env`; `.env.example` names them:
+
+- `CONCERT_ACCOUNTS_CLERK_SECRET_KEY`: API keys, Secret key (backend only).
+- `CONCERT_ACCOUNTS_CLERK_JWT_KEY`: API keys, JWKS Public Key (PEM), on one line.
+- `CONCERT_ACCOUNTS_CLERK_ISSUER`: API keys, Frontend API URL (every token's `iss`).
+- `CONCERT_ACCOUNTS_AUTHORIZED_PARTIES`: the origins tokens may be made for, as a JSON list.
+
+The Admin account is made in the dashboard and given its role by the seed command; its password rule is in
+`docs/runbooks/admin-account.md`.
 
 ## Without Docker
 

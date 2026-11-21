@@ -92,6 +92,13 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_CLIENT_IP_SOURCE` | `cloudfront` | `cloudfront` (`CloudFront-Viewer-Address`) or `connection`; production requires `cloudfront` |
 | `CONCERT_CORE_ALLOWED_HOSTS` | required | The `Host` names answered, a JSON list (`["localhost","127.0.0.1"]`); `*` allows any, refused in production |
 | `CONCERT_CORE_HSTS_MAX_AGE_SECONDS` | `300` | `Strict-Transport-Security`'s `max-age`: short at first, a year at launch |
+| `CONCERT_ACCOUNTS_CLERK_SECRET_KEY` | required | Clerk's secret key, backend only; the production check's secret rule covers it |
+| `CONCERT_ACCOUNTS_CLERK_API_URL` | `https://api.clerk.com/v1` | Clerk's Backend API (tests point it at the hung and dead fixtures) |
+| `CONCERT_ACCOUNTS_CLERK_TIMEOUT_MS` | `5000` | Each call to Clerk's API; retries are off |
+| `CONCERT_ACCOUNTS_CLERK_JWT_KEY` | required | Clerk's public key (PEM, one line); checked to be an RSA public key at start |
+| `CONCERT_ACCOUNTS_CLERK_ISSUER` | required | The instance's Frontend API URL, compared with every token's `iss` |
+| `CONCERT_ACCOUNTS_AUTHORIZED_PARTIES` | required | The origins a token may be made for (`azp`), a JSON list of at least one |
+| `CONCERT_ACCOUNTS_CLOCK_SKEW_SECONDS` | `5` | The clock difference allowed between Clerk and this server |
 | `CONCERT_MIGRATION_DATABASE_USER`, `_PASSWORD` | required | The migration user (`concert_migrator`); read only by `alembic` |
 
 ## The server
@@ -101,8 +108,10 @@ code reads the environment itself, so tests build the app with their own setting
 graceful shutdown 35 s (under the container's 40 s stop grace), Uvicorn's access log and log config off. In development
 it also reloads on code changes.
 
-The lifespan in `main.py` is the one place clients are built. It sets AnyIO's thread pool size and, in development,
-turns on asyncio's debug mode, which logs any callback that holds the event loop for more than 100 ms.
+The lifespan in `main.py` (`_lifespan`) is the one place clients are built: the database engine, the three store
+clients, Clerk's API client (on the lifespan's own `httpx.AsyncClient`) and the token check. Each logs one start-up
+line with its values read back from the client. It also sets AnyIO's thread pool size and, in development, turns on
+asyncio's debug mode, which logs any callback that holds the event loop for more than 100 ms.
 
 ### Start-up, health and shutdown (3.14)
 
@@ -191,8 +200,8 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
 
 ## Routes
 
-- API routes live under `/api/v1`: each area's router is passed to `create_app(settings, routers)`, which mounts it
-  there. System routes stay outside the prefix (`/api/health`, `/api/docs`, the webhooks), so a `v2` never moves them.
+- API routes live under `/api/v1`: each area's router is listed in `API_ROUTERS` (`main.py`); `create_app(settings,
+  routers)` mounts those, then the routers a test passes in. System routes stay outside the prefix (`/api/health`, `/api/docs`, the webhooks), so a `v2` never moves them.
 - The last route is the API catch-all, `/api/{path:path}` (`core/errors.py`): an unknown path below `/api` gets the
   JSON 404, and a path another route has with a different method gets 405 with `Allow` (sorted). Routers are passed
   into `create_app`, not included afterwards, because a route added after the catch-all is never reached.
@@ -204,10 +213,29 @@ turns on asyncio's debug mode, which logs any callback that holds the event loop
   log line) uses FastAPI's `iter_route_contexts` (`middleware.route_template`).
 - `tests/test_whole_app.py` checks every route from the app's own list: the 400 `ErrorBody` documented and never 422,
   a tag and a unique operation ID, each static route reached by its own path (no parameter route or catch-all before
-  it), and a JSON 404 below every API route. Each check also has a test with a route built to break it.
+  it), a JSON 404 below every API route, `require_permission` on every route but the public list (health, the docs,
+  the catch-all), Bearer security on every `/api/v1` operation, and no GET that changes a table or the kept store.
+  Each check also has a test with a route built to break it.
 - `bruno/` is the API collection: `cd bruno && npx @usebruno/cli run --env development` runs it against `task up`.
   Staging's and production's base URLs, and later the sign-in token, come from `bruno/.env` (copy
   `bruno/.env.example`).
+
+## Sign-in and permissions
+
+- `src/accounts/router.py` holds the auth step every route group uses (3.22). `verified_claims` checks Clerk's session
+  token with Clerk's `verify_token` and the public key (RS256 only, expiry, not-before, issued-at, the allowed party,
+  the leeway; no call to Clerk), refuses machine-prefixed tokens first (the SDK would send them to a network check),
+  and compares the issuer, which the SDK skips. Any failure is 401 `UNAUTHORIZED`.
+- `current_account` reads the `account` row by `clerk_user_id`; on a first sign-in it reads the user from Clerk once and
+  inserts the row (`ON CONFLICT DO NOTHING`, so two first requests make one row). Clerk down, hung, 429 or 5xx is 503
+  `SIGN_IN_UNAVAILABLE`. A `suspended` or `deleted` account is 403 `ACCOUNT_SUSPENDED`. The account ID and role are
+  bound to every later log line.
+- The role and status come only from our row, never from the token's claims.
+- `PERMISSIONS` (`accounts/models.py`) maps each role to its permissions; a route declares
+  `Depends(require_permission(Permission.X))` and never compares role names. A refusal is 403 `FORBIDDEN` and a
+  `permission_refused` warning.
+- Tests sign real tokens with a key made per run (`tests/tokens.py`); `tests/auth.py` has `signed_in(role)`,
+  `assert_refused` (BFLA) and `assert_hidden_from_other` (BOLA) for each later route.
 
 ## Middleware
 
@@ -232,8 +260,9 @@ There is no CORS middleware: the site and the API share one origin (D18).
 Every error leaves in one JSON shape (`src/core/errors.py`, standard 03): `code`, `message`, `status`, `override`,
 `errors` (one entry per bad field, named by its JSON name), and `action` only when the client must do something.
 
-- An area raises a typed error (`BadRequestError`, `NotFoundError`, `ConflictError`, `ServiceUnavailableError`) with
-  its own code; it never picks a status itself.
+- An area raises a typed error (`BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`,
+  `ConflictError`, `ServiceUnavailableError`) with its own code; it never picks a status itself. `UnauthorizedError`
+  always carries `WWW-Authenticate: Bearer`.
 - Handlers turn FastAPI's validation error into 400 `VALIDATION_FAILED`, Starlette's 404 and 405 into `NOT_FOUND` and
   `METHOD_NOT_ALLOWED` (with `Allow`), a constraint error into `<TABLE>_ALREADY_EXISTS`, `<REFERENCED>_NOT_FOUND`,
   `<TABLE>_REQUIRED` or `<TABLE>_INVALID` (read from the driver's names, never the message), a busy database into 503
