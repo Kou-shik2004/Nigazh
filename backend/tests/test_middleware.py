@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 import pytest
 import sentry_sdk
+from asgi_lifespan import LifespanManager
 from fastapi import APIRouter, FastAPI, Path, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
@@ -113,6 +114,7 @@ def test_our_middleware_run_in_the_decided_order() -> None:
     assert classes == [
         middleware.SecurityHeadersMiddleware,
         middleware.HostCheckMiddleware,
+        middleware.IpLimitsMiddleware,
         middleware.RequestContextMiddleware,
         middleware.AccessLogMiddleware,
         middleware.BodyLimitMiddleware,
@@ -344,8 +346,10 @@ async def test_a_stream_that_fails_after_it_started_is_logged_once_and_not_rewri
     # Called directly: httpx's in-process client insists on a finished answer, while a real server
     # closes the connection, which is the point (D23).
     app = build()
-    with capture_logs() as logs:
-        messages = await call(app, http_scope("/api/v1/stream", [(b"host", b"test")]))
+    # Through the lifespan: the IP limits read the limiter it makes.
+    async with LifespanManager(app):
+        with capture_logs() as logs:
+            messages = await call(app, http_scope("/api/v1/stream", [(b"host", b"test")]))
 
     starts = [m for m in messages if m["type"] == "http.response.start"]
     bodies = [m.get("body", b"") for m in messages if m["type"] == "http.response.body"]

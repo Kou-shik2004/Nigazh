@@ -14,8 +14,9 @@ from fastapi.routing import APIRoute
 
 from src.accounts import client as clerk_client
 from src.accounts import router as accounts_router
+from src.accounts import service as accounts_service
 from src.admin import router as admin_router
-from src.core import config, database, errors, health, middleware, stores
+from src.core import config, database, errors, health, middleware, ratelimit, stores
 from src.core import logging as core_logging
 from src.organizers import router as organizers_router
 from src.shows import router as shows_router
@@ -65,6 +66,9 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         )
         for name, client in clients.items():
             stores.log_ready(name, client)
+        # No line of its own: the limiter counts through the kept store's client, whose line above
+        # reads back the timeouts it works under.
+        app.state.limiter = ratelimit.Limiter(app.state.store)
         clerk_http = httpx.AsyncClient()
         app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.state.clerk)
@@ -168,7 +172,15 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
     app.add_middleware(middleware.BodyLimitMiddleware)
     app.add_middleware(middleware.AccessLogMiddleware)
     app.add_middleware(middleware.RequestContextMiddleware, client_ip_source=core.client_ip_source)
-    # B4: the IP limits go here, outside everything that logs or traces.
+    # The IP limits: outside everything that logs or traces (Koushik, round 5), inside the host
+    # check.
+    app.add_middleware(
+        middleware.IpLimitsMiddleware,
+        client_ip_source=core.client_ip_source,
+        ip_limit_per_minute=core.ip_limit_per_minute,
+        no_cookie_limit_per_minute=core.no_cookie_limit_per_minute,
+        device_cookies=accounts_service.DeviceCookies(settings.accounts),
+    )
     app.add_middleware(middleware.HostCheckMiddleware, allowed_hosts=core.allowed_hosts)
     app.add_middleware(
         middleware.SecurityHeadersMiddleware, hsts_max_age_seconds=core.hsts_max_age_seconds

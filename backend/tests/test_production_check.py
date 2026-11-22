@@ -90,6 +90,20 @@ def test_production_names_a_weak_clerk_secret_key() -> None:
     assert lines == ["CONCERT_ACCOUNTS_CLERK_SECRET_KEY: the secret is shorter than 32 characters"]
 
 
+def test_production_names_a_weak_device_cookie_key_by_its_id() -> None:
+    # The keys are a map of secrets: the rule looks inside it, and a rotation's old key counts too.
+    weak = accounts_settings(
+        device_cookie_keys={"1": "d" * 40, "2": "short", "3": "changethis-" + "x" * 30},
+        device_cookie_signing_key_id="1",
+    )
+    lines = refusal(dataclasses.replace(make_settings(**PRODUCTION), accounts=weak))
+
+    assert lines == [
+        "CONCERT_ACCOUNTS_DEVICE_COOKIE_KEYS (key id 2): the secret is shorter than 32 characters",
+        "CONCERT_ACCOUNTS_DEVICE_COOKIE_KEYS (key id 3): the secret is a placeholder",
+    ]
+
+
 def test_production_accepts_a_32_character_secret() -> None:
     main.create_app(with_secret(GOOD_SECRET))
 

@@ -96,6 +96,14 @@ class CoreSettings(BaseSettings):
     # HSTS starts short (3.24): a mistake stays in browsers this long. A year at launch.
     hsts_max_age_seconds: int = Field(default=300, ge=0)
 
+    # The IP limits (3.9, the limits table's last two rows): Claude's starting values until the load
+    # test (D35) and real traffic set them. The ceiling is about 50 very active Buyers on one IPv4
+    # address or IPv6 /64, far above what a shared mobile address sends.
+    ip_limit_per_minute: int = Field(default=3000, ge=1)
+    # A real browser has the device cookie after its first answer; only a client that drops it
+    # (to get a fresh budget) lands here, so clearing cookies makes its budget smaller, not new.
+    no_cookie_limit_per_minute: int = Field(default=30, ge=1)
+
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:
         if self.use_sentry and self.sentry_dsn is None:
@@ -169,10 +177,20 @@ def _weak_secrets(areas: list[BaseSettings]) -> list[str]:
     lines: list[str] = []
     for area in areas:
         for name, value in area:
-            if not isinstance(value, SecretStr):
-                continue
-            if problem := _secret_problem(value.get_secret_value()):
-                lines.append(f"{_env_name(area, name)}: the secret {problem}")
+            # A map of secrets (the device cookie keys) is checked key by key, by its id.
+            found = (
+                {
+                    f"{_env_name(area, name)} (key id {key_id})": item
+                    for key_id, item in value.items()
+                }
+                if isinstance(value, dict)
+                else {_env_name(area, name): value}
+            )
+            for label, secret in found.items():
+                if isinstance(secret, SecretStr) and (
+                    problem := _secret_problem(secret.get_secret_value())
+                ):
+                    lines.append(f"{label}: the secret {problem}")
     return lines
 
 

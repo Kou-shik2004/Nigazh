@@ -1,5 +1,11 @@
-"""The caller's account: read on every request, made on a first sign-in (3.22)."""
+"""The caller's account: read on every request, made on a first sign-in (3.22); and the device
+cookie the browser carries (3.9, 3.24)."""
 
+import base64
+import hashlib
+import hmac
+import secrets
+import time
 from uuid import UUID
 
 import structlog
@@ -94,3 +100,76 @@ async def make_admin(
             return account, accounts_models.AdminChange.WOULD_MAKE
         await accounts_repository.make_admin(conn, account_id=account.id)
     return account, accounts_models.AdminChange.MADE
+
+
+DEVICE_COOKIE_NAME = "__Host-device"
+# Key id, device, issued at and signature.
+DEVICE_COOKIE_PARTS = 4
+
+
+class DeviceCookies:
+    """The signed device cookie of 3.9: `<key id>.<device UUID>.<issued at>.<signature>`.
+
+    The signature is HMAC-SHA256 over the first three parts, base64url without padding. The id and
+    time are signed, so a value cannot be moved to another device or made younger. Built once from
+    the settings, like a client (low-level 6).
+    """
+
+    def __init__(self, settings: accounts_models.AccountsSettings) -> None:
+        self.signing_key_id = settings.device_cookie_signing_key_id
+        self.keys = {
+            key_id: key.get_secret_value().encode()
+            for key_id, key in settings.device_cookie_keys.items()
+        }
+        self.life_seconds = settings.device_cookie_life_seconds
+
+    def _signature(self, key_id: str, device: str, issued: str) -> str:
+        body = f"{key_id}.{device}.{issued}".encode()
+        digest = hmac.new(self.keys[key_id], body, hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+    def value_for(self, device_id: UUID, issued_at: int) -> str:
+        key_id = self.signing_key_id
+        signature = self._signature(key_id, str(device_id), str(issued_at))
+        return f"{key_id}.{device_id}.{issued_at}.{signature}"
+
+    def issue(self) -> tuple[UUID, str]:
+        """A new device: its id comes from `secrets` (low-level 10 H5, C10), as a version 4 UUID."""
+        device_id = UUID(bytes=secrets.token_bytes(16), version=4)
+        return device_id, self.value_for(device_id, int(time.time()))
+
+    def read(self, value: str | None) -> UUID | None:
+        """The device a value names, or None when it is not ours, not valid or too old.
+
+        A missing, forged, tampered, malformed or expired cookie is the same answer: there is
+        none (3.9). The signature is checked first, with `hmac.compare_digest` on bytes (it raises
+        on a `str` that is not ASCII); the id is parsed after it, because it goes into store
+        keys (low-level 10 H8).
+        """
+        parts = (value or "").split(".")
+        if len(parts) != DEVICE_COOKIE_PARTS:
+            return None
+        key_id, device, issued, signature = parts
+        if key_id not in self.keys:
+            return None
+        expected = self._signature(key_id, device, issued)
+        if not hmac.compare_digest(signature.encode(), expected.encode()):
+            return None
+        try:
+            device_id = UUID(device)
+        except ValueError:
+            return None
+        # `isdigit` alone accepts other scripts' digits.
+        if not (issued.isascii() and issued.isdigit()):
+            return None
+        age = int(time.time()) - int(issued)
+        if age < 0 or age > self.life_seconds:
+            return None
+        return device_id
+
+    def set_cookie(self, value: str) -> str:
+        """The `Set-Cookie` header of D19. `__Host-` needs `Secure` and `Path=/` and no `Domain`."""
+        return (
+            f"{DEVICE_COOKIE_NAME}={value}; Max-Age={self.life_seconds}; Path=/; Secure; HttpOnly; "
+            "SameSite=Lax"
+        )

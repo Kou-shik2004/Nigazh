@@ -6,8 +6,10 @@ check is shown to fail.
 """
 
 import re
+import time
 from collections import Counter
 from typing import Annotated, Any
+from uuid import UUID
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, Request
@@ -21,10 +23,12 @@ from starlette.routing import Match
 from src import main
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database
+from src.accounts import service as accounts_service
+from src.core import database, middleware
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.support import (
     WORKER,
+    accounts_settings,
     connect_as_migrator,
     make_settings,
     serving,
@@ -170,7 +174,9 @@ def operations_without_bearer(app: FastAPI) -> list[str]:
 async def stored_state() -> tuple[list[Any], list[Any]]:
     """Every row of every table, and every key of this worker's kept-store database.
 
-    Not the cache store: a GET that fills a cache copy (B5, 3.16) changes no state.
+    Not the cache store: a GET that fills a cache copy (B5, 3.16) changes no state. Not the
+    `ratelimit:` keys either: every request, a GET too, is counted (3.9), and a count is not state a
+    forged GET could use, which is what D19's "no CSRF token" rests on.
     """
     conn = await connect_as_migrator()
     try:
@@ -189,7 +195,10 @@ async def stored_state() -> tuple[list[Any], list[Any]]:
         await conn.close()
     store = store_client("kept")
     try:
-        keys = sorted([(key, await store.dump(key)) for key in await store.keys("*")])
+        counts = set(await store.keys("ratelimit:*"))
+        keys = sorted(
+            [(key, await store.dump(key)) for key in await store.keys("*") if key not in counts]
+        )
     finally:
         await store.aclose()
     return rows, keys
@@ -216,6 +225,34 @@ async def gets_that_change_state(app: FastAPI) -> list[str]:
                 if await stored_state() != before:
                     problems.append(f"GET {path}")
                     break
+    return problems
+
+
+async def routes_the_ip_limits_miss(app: FastAPI) -> list[str]:
+    """Every route is counted by the IP limits except the allow-list (3.9; low-level 8).
+
+    The ceiling is one and each route is called from its own address, so a second call is refused
+    exactly when the route is counted. Every route, the docs and the catch-all included, in every
+    method it takes; a route on the allow-list must never be refused.
+    """
+    cookie = accounts_service.DeviceCookies(accounts_settings())
+    headers_of = {"Cookie": f"__Host-device={cookie.value_for(UUID(int=1), int(time.time()))}"}
+    calls = sorted(
+        {
+            (method, route.path or "")
+            for route in iter_route_contexts(app.router.routes)
+            for method in route.methods or set()
+        }
+    )
+    problems = []
+    async with serving(app) as http:
+        for index, (method, path) in enumerate(calls):
+            address = f"10.{index // 200}.{index % 200}.1:4711"
+            headers = headers_of | {"CloudFront-Viewer-Address": address}
+            answers = [await http.request(method, filled(path), headers=headers) for _ in range(2)]
+            counted = answers[1].status_code == 429
+            if counted == (path in middleware.LIMIT_EXEMPT_PATHS):
+                problems.append(f"{method} {path}: {'not ' if not counted else ''}counted")
     return problems
 
 
@@ -250,6 +287,25 @@ def test_every_api_operation_shows_bearer_security() -> None:
     }
     assert ("GET", "/api/v1/me") in [(m, p) for m, p, _ in operations(real_app())]
     assert operations_without_bearer(real_app()) == []
+
+
+async def test_every_route_is_counted_by_the_ip_limits_except_health_and_the_webhooks() -> None:
+    app = main.create_app(
+        make_settings(**SETTINGS, ip_limit_per_minute=1, client_ip_source="cloudfront")
+    )
+
+    # The docs and the catch-all are routes too, so the walk reaches unknown paths.
+    assert "/api/{path:path}" in {route.path for route in iter_route_contexts(app.router.routes)}
+    assert await routes_the_ip_limits_miss(app) == []
+
+
+def test_the_routes_the_ip_limits_leave_out_are_the_ones_the_design_names() -> None:
+    # 3.9 (Koushik, 19 Nov): the health route and the two webhooks, nothing else.
+    assert {
+        "/api/health",
+        "/api/webhooks/payment-gateway",
+        "/api/webhooks/auth-provider",
+    } == middleware.LIMIT_EXEMPT_PATHS
 
 
 async def test_no_get_route_changes_state() -> None:

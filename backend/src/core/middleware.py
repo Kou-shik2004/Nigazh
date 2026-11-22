@@ -19,7 +19,8 @@ from starlette.exceptions import HTTPException
 from starlette.routing import Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from src.core import config, errors
+from src.accounts import service as accounts_service
+from src.core import config, errors, ratelimit
 
 log = structlog.get_logger(__name__)
 # Its own logger, kept out of Sentry (`core/logging.py`): a 5xx access line repeats a failure that
@@ -49,6 +50,12 @@ SECURITY_HEADERS = {
 HEALTH_PATH = "/api/health"
 # Low-level 7: the user agent on the access line is cut to this many characters.
 MAX_USER_AGENT = 200
+# 3.9, "Not counted by the IP limits" (Koushik, 19 Nov): the health probe and the two webhooks carry
+# no device cookie, and in a busy sale Razorpay sends hundreds of events a minute from a few
+# addresses. The webhooks' gate is their signature check; Nginx's loose limit caps a flood.
+LIMIT_EXEMPT_PATHS = frozenset(
+    {HEALTH_PATH, "/api/webhooks/payment-gateway", "/api/webhooks/auth-provider"}
+)
 
 
 def _client_ip(scope: Scope, headers: Headers, source: config.ClientIpSource) -> str | None:
@@ -70,6 +77,70 @@ def _client_ip(scope: Scope, headers: Headers, source: config.ClientIpSource) ->
         return str(ipaddress.ip_address(viewer.rpartition(":")[0]))
     except ValueError:
         return connection
+
+
+class IpLimitsMiddleware:
+    """The per-IP ceiling and the no-device-cookie budget, and the device cookie itself (3.9).
+
+    Outside the request context (low-level 3, D12: Koushik's rule that a flood fills no log and no
+    trace), so a refusal has no request ID and writes no line. It also sets a new signed cookie on
+    the answer to any request that has no valid one, a refusal included, so a browser behind a busy
+    shared address can leave the small budget. For the route dependencies it leaves the verified
+    device (None when there was none: the budget already covers a request with no cookie) and
+    whether the store could not be reached (so they skip their own checks at once).
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        client_ip_source: config.ClientIpSource,
+        ip_limit_per_minute: int,
+        no_cookie_limit_per_minute: int,
+        device_cookies: accounts_service.DeviceCookies,
+    ) -> None:
+        self.app = app
+        self.client_ip_source = client_ip_source
+        self.ip_limit_per_minute = ip_limit_per_minute
+        self.no_cookie_limit_per_minute = no_cookie_limit_per_minute
+        self.device_cookies = device_cookies
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] in LIMIT_EXEMPT_PATHS:
+            await self.app(scope, receive, send)
+            return
+        device_id = self.device_cookies.read(
+            Request(scope).cookies.get(accounts_service.DEVICE_COOKIE_NAME)
+        )
+        address = ratelimit.ip_key(_client_ip(scope, Headers(scope=scope), self.client_ip_source))
+        rules = [ratelimit.Rule("all", "ip", address, self.ip_limit_per_minute)]
+        if device_id is None:
+            rules.append(
+                ratelimit.Rule("all", "no_cookie", address, self.no_cookie_limit_per_minute)
+            )
+        limiter: ratelimit.Limiter = scope["app"].state.limiter
+        decision = await limiter.check(rules)
+        state = scope.setdefault("state", {})
+        state["device_id"] = device_id
+        state["limiter_down"] = decision.store_down
+
+        async def send_with_cookie(message: Message) -> None:
+            if message["type"] == "http.response.start" and device_id is None:
+                _, value = self.device_cookies.issue()
+                MutableHeaders(scope=message).append(
+                    "Set-Cookie", self.device_cookies.set_cookie(value)
+                )
+            await send(message)
+
+        if decision.refused:
+            await errors.error_response(
+                429,
+                errors.ErrorCode.RATE_LIMITED,
+                "Too many requests",
+                headers={"Retry-After": str(decision.retry_after_seconds)},
+            )(scope, receive, send_with_cookie)
+            return
+        await self.app(scope, receive, send_with_cookie)
 
 
 class RequestContextMiddleware:

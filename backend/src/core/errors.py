@@ -37,6 +37,8 @@ class ErrorCode(StrEnum):
     # resource's own code (`SHOW_CHANGED`).
     PRECONDITION_REQUIRED = "PRECONDITION_REQUIRED"
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
+    # A client is over a limit (3.9): the IP limits answer it before routing, `check_limit` after.
+    RATE_LIMITED = "RATE_LIMITED"
     SERVICE_BUSY = "SERVICE_BUSY"
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
@@ -194,9 +196,12 @@ async def _validation_error(_request: Request, error: Exception) -> JSONResponse
 HTTP_CODES = {HTTPStatus.REQUEST_ENTITY_TOO_LARGE: ErrorCode.PAYLOAD_TOO_LARGE}
 
 
-def error_response(status: int, code: str, message: str) -> JSONResponse:
-    """For middleware that answers before any handler runs (the host check)."""
-    return _respond(ErrorBody(code=code, message=message, status=status, override=False, errors=[]))
+def error_response(
+    status: int, code: str, message: str, headers: Mapping[str, str] | None = None
+) -> JSONResponse:
+    """For middleware that answers before any handler runs (the host check, the IP limits)."""
+    body = ErrorBody(code=code, message=message, status=status, override=False, errors=[])
+    return _respond(body, headers)
 
 
 def http_error_response(status_code: int, headers: Mapping[str, str] | None = None) -> JSONResponse:
@@ -399,6 +404,8 @@ def _openapi_with_400(app: FastAPI) -> dict[str, Any]:
 # Every route documents the 400 it can answer, in the shared shape.
 RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorBody, "description": "Validation failed"},
+    # Every route can be refused by the IP limits (3.9); `Retry-After` says how long to wait.
+    429: {"model": ErrorBody, "description": "Too many requests: RATE_LIMITED"},
 }
 
 

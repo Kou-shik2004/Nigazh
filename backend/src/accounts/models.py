@@ -1,5 +1,6 @@
 """The accounts area's settings, models and errors (low-level 4: few, big files)."""
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
@@ -8,11 +9,14 @@ from uuid import UUID
 
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import ResponseModel
 from src.organizers.models import ProfileStatus
+
+DEVICE_COOKIE_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
 class AccountsSettings(BaseSettings):
@@ -34,6 +38,35 @@ class AccountsSettings(BaseSettings):
     authorized_parties: list[str] = Field(min_length=1)
     # "A few seconds of clock difference" (3.22; clerk-sdk-python #188); Clerk's SDK defaults to 5.
     clock_skew_seconds: int = Field(default=5, ge=0)
+    # The device cookie (3.9; 3.24 D19, D20): signed with the key named by the signing id, and read
+    # with any key listed, so a rotation overlaps: add the new id, switch the signing id, remove
+    # the old id once its cookies have expired (`docs/runbooks/rotate-device-cookie-key.md`). The
+    # production check's secret rule covers every key.
+    device_cookie_signing_key_id: str
+    device_cookie_keys: dict[str, SecretStr] = Field(min_length=1)
+    # 3.9: a device id changes at most once a month, too rarely for a bot to use it as a fresh
+    # budget, and a rotated-out key is needed for verifying for this long only.
+    device_cookie_life_seconds: int = Field(default=30 * 24 * 60 * 60, ge=1)
+
+    @field_validator("device_cookie_keys")
+    @classmethod
+    def _cookie_safe_key_ids(cls, keys: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        # The id is written in the cookie, whose parts are separated by `.`.
+        for key_id in keys:
+            if not DEVICE_COOKIE_KEY_ID.fullmatch(key_id):
+                raise ValueError(f"key id {key_id!r} must be 1 to 32 letters, digits, - or _")
+        return keys
+
+    @model_validator(mode="after")
+    def _the_signing_key_is_one_of_the_keys(self) -> Self:
+        if self.device_cookie_signing_key_id not in self.device_cookie_keys:
+            raise PydanticCustomError(
+                "device_cookie_signing_key_missing",
+                "CONCERT_ACCOUNTS_DEVICE_COOKIE_SIGNING_KEY_ID: signing key id "
+                f"{self.device_cookie_signing_key_id} is not one of the keys in "
+                "CONCERT_ACCOUNTS_DEVICE_COOKIE_KEYS",
+            )
+        return self
 
     @field_validator("clerk_jwt_key")
     @classmethod

@@ -87,6 +87,11 @@ def core_values(**core: Any) -> dict[str, Any]:
         "cache_url": f"redis://{SERVICES.cache_host}:{SERVICES.cache_port}/{STORE_DB}",
         "cache_password": SERVICES.cache_password,
         "client_ip_source": "connection",
+        # Out of the way: a test about something else must not meet the limiter (a refused request
+        # changes nothing, so a walk over many routes would pass without calling them). The tests
+        # of the limits set their own values.
+        "ip_limit_per_minute": 1_000_000,
+        "no_cookie_limit_per_minute": 1_000_000,
         # httpx's base URL, and the address the process tests call.
         "allowed_hosts": ["test", "127.0.0.1"],
     } | core
@@ -100,6 +105,9 @@ def accounts_values(**accounts: Any) -> dict[str, Any]:
         "clerk_jwt_key": tokens.PUBLIC_PEM,
         "clerk_issuer": tokens.ISSUER,
         "authorized_parties": [tokens.PARTY],
+        # Readable stand-ins, not key-shaped text (a history scan keeps a hit for good).
+        "device_cookie_signing_key_id": "1",
+        "device_cookie_keys": {"1": "d" * 40},
     } | accounts
 
 
@@ -121,7 +129,7 @@ def make_settings(**core: Any) -> config.Settings:
 def _env_text(value: Any) -> str:
     if isinstance(value, SecretStr):
         return value.get_secret_value()
-    if isinstance(value, list):
+    if isinstance(value, list | dict):
         return json.dumps(value)
     return str(value)
 

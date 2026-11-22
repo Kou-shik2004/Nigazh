@@ -13,7 +13,7 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── core/            what every area uses: settings, logging, database, stores, errors, base models, middleware
+│   ├── core/            what every area uses: settings, logging, database, stores, rate limiter, errors, base models, middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
 ├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
 ├── alembic.ini          where the migrations are; the connection comes from our settings
@@ -279,7 +279,11 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
    `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
    `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (unused features off). No `Server`.
 2. **Host check:** a `Host` not in `CONCERT_CORE_ALLOWED_HOSTS` gets 400 `HOST_NOT_ALLOWED`, before anything logs.
-3. (B4: the IP limits.)
+3. **IP limits** (3.9): the per-IP ceiling and the budget for requests with no valid device cookie, counted in the kept store before
+   anything logs or traces, so a refusal (429 `RATE_LIMITED`, `Retry-After`) has no request ID and writes no line. The health route and the
+   two webhooks are not counted. It also sets the signed `__Host-device` cookie on any answer to a request that has no valid one, and
+   leaves the verified device and a store-down flag in `scope["state"]` for the route dependencies. `core/ratelimit.py` holds the one
+   counting function (`limits` on the kept store's connection pool); the cookie is `accounts/service.py` (`DeviceCookies`).
 4. **Request context** and 5. **access line** (Logs and error tracking, above).
 6. **Body limit:** 64 KB, 6 MB on the two Poster `PUT` paths (`/api/v1/{organizer,admin}/shows/{id}/poster`, the
    same as Nginx); 413 `PAYLOAD_TOO_LARGE`, for a

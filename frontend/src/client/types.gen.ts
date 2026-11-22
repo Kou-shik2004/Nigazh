@@ -866,6 +866,10 @@ export type AccountsReadMeErrors = {
      */
     403: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -903,6 +907,10 @@ export type OrganizersReadProfileErrors = {
      */
     403: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -939,6 +947,10 @@ export type OrganizersApplyErrors = {
      * Suspended, or the role may not do this
      */
     403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -987,6 +999,10 @@ export type AdminOrganizersListProfilesErrors = {
      * Suspended, or the role may not do this
      */
     403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -1038,6 +1054,10 @@ export type AdminOrganizersApproveErrors = {
      */
     409: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1087,6 +1107,10 @@ export type AdminOrganizersRejectErrors = {
      * ORGANIZER_PROFILE_ALREADY_DECIDED
      */
     409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -1150,6 +1174,10 @@ export type AdminListActionsErrors = {
      */
     403: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1201,6 +1229,10 @@ export type VenuesListVenuesErrors = {
      */
     403: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1246,6 +1278,10 @@ export type VenuesReadVenueErrors = {
      * VENUE_NOT_FOUND
      */
     404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -1309,6 +1345,10 @@ export type ShowsBrowseShowsErrors = {
      */
     403: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1355,6 +1395,10 @@ export type ShowsReadShowErrors = {
      */
     404: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1400,6 +1444,10 @@ export type ShowsReadSeatMapErrors = {
      * SHOW_NOT_FOUND
      */
     404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -1451,6 +1499,10 @@ export type OrganizerShowsListOwnShowsErrors = {
      */
     403: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1487,6 +1539,10 @@ export type OrganizerShowsCreateShowErrors = {
      * ORGANIZER_NOT_APPROVED
      */
     403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -1533,6 +1589,10 @@ export type OrganizerShowsReadOwnShowErrors = {
      * SHOW_NOT_FOUND
      */
     404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Sign-in is unavailable
      */
@@ -1594,6 +1654,10 @@ export type OrganizerShowsUpdateOwnShowErrors = {
      */
     428: ErrorBody;
     /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
      * Sign-in is unavailable
      */
     503: ErrorBody;
@@ -1622,6 +1686,10 @@ export type SystemReadHealthErrors = {
      * Validation failed
      */
     400: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
     /**
      * Service Unavailable
      */
