@@ -1,0 +1,18 @@
+/*
+ * Empties the namespaces of Tailwind's default theme that DESIGN.md also defines, so a class outside the design
+ * ("bg-red-500", "text-xl", "rounded-xl", "shadow-lg") produces no CSS at all, and a typo shows on the page. The
+ * values come from tokens.css, which is imported after this file and is generated from DESIGN.md.
+ * Not reset: `--spacing` (the 4 px base the scale is built on), `--animate-*` and `--ease-*`.
+ */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --blur-*: initial;
+  --container-*: initial;
+}

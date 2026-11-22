@@ -41,11 +41,17 @@ frontend/
 ├── .node-version        the Node release of CI and the dev image
 ├── DESIGN.md            the look (Poster wall): colour, type, spacing and shape tokens in YAML, plus the rules in prose
 ├── scripts/             design-lint.mjs: runs the DESIGN.md lint and fails on warnings (contrast) as well as errors
+├── components.json      shadcn configuration (Base UI, Phosphor icons)
 ├── public/              favicon.svg, favicon.ico, apple-touch-icon.png, og-image.png (linked from index.html in 04-09)
 ├── src/
 │   ├── main.tsx         the entry (one line); start.tsx checks the settings, then draws the app
 │   ├── env.ts           the VITE_ settings schema; the only reader of import.meta.env
 │   ├── strings.ts       every text the person sees
+│   ├── router.tsx       the router; adds the component page only in development builds
+│   ├── routes/          TanStack file routes (root layout and pages); routeTree.gen.ts is generated and committed
+│   ├── components/      the app shell and ui/ (shadcn on Base UI, owned code with the design-system variants)
+│   ├── dev/             the component page /dev/components: every component in every state, development builds only
+│   ├── styles/          app.css (Tailwind, type utilities), tokens.css (generated from DESIGN.md), fonts.css, theme.css
 │   └── test/            the browser test setup (MSW worker and its hooks)
 ├── vite.config.ts       React Compiler, the `/api` proxy, the settings check before dev and build
 ├── vitest.config.ts     two projects: `unit` (node) and `browser` (Chromium)

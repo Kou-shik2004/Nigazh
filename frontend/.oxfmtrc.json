@@ -5,5 +5,11 @@
   "printWidth": 100,
   "trailingComma": "all",
   "sortImports": true,
-  "ignorePatterns": ["dist", ".vitest", "package-lock.json"]
+  "ignorePatterns": [
+    "dist",
+    ".vitest",
+    "package-lock.json",
+    "src/routeTree.gen.ts",
+    "src/styles/tokens.css"
+  ]
 }

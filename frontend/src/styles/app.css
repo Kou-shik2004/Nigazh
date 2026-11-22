@@ -1,0 +1,144 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import './fonts.css';
+@import './theme.css';
+/* Generated from DESIGN.md by `npm run design:tokens`; never edited by hand (design:lint compares it). */
+@import './tokens.css';
+
+/*
+ * What DESIGN.md says in prose and its token export leaves out. `npm run design:lint` checks every value here
+ * against DESIGN.md.
+ */
+@theme {
+  /* Layout: the grid changes at 900 px, so `lg:` starts there (Tailwind's own is 1024 px). The page is at most
+     1240 px wide. */
+  --breakpoint-lg: 900px;
+  --container-page: 1240px;
+
+  /* Motion: 120 ms for hover and press, one easing (Motion). */
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * Pinned states for the component page: `data-preview="hover active"` on an element shows that state with no pointer,
+ * so a screenshot of the page can show it and a broken style cannot pass unseen. The `hover` variant keeps its own rule
+ * (`@media (hover: hover)`); the pin is a second selector next to it. Idea from the shadcn skill's design-system-page
+ * helper (MIT), written for this project. The focus pin is in the `:focus-visible` rule below.
+ */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-preview~='hover'] {
+    @slot;
+  }
+}
+@custom-variant active (&:active, &[data-preview~='active']);
+
+/* The metric-matched fallback faces of fonts.css, then the generic family of the same kind. */
+:root {
+  --fallback-headline: 'Sofia Sans Extra Condensed Fallback', sans-serif;
+  --fallback-text: 'Hanken Grotesk Fallback', sans-serif;
+  --fallback-mono: 'JetBrains Mono Fallback', monospace;
+}
+
+/*
+ * The ten type styles of DESIGN.md. A text element takes one `type-*` class: family, size and weight are the
+ * exported tokens, and the line height is DESIGN.md's `lineHeight` (the export does not carry it).
+ */
+@utility type-display {
+  font-family: var(--font-display), var(--fallback-headline);
+  font-size: var(--text-display);
+  font-weight: var(--font-weight-display);
+  line-height: 0.88;
+}
+@utility type-display-sm {
+  font-family: var(--font-display-sm), var(--fallback-headline);
+  font-size: var(--text-display-sm);
+  font-weight: var(--font-weight-display-sm);
+  line-height: 0.88;
+}
+@utility type-headline-lg {
+  font-family: var(--font-headline-lg), var(--fallback-headline);
+  font-size: var(--text-headline-lg);
+  font-weight: var(--font-weight-headline-lg);
+  line-height: 0.9;
+}
+@utility type-headline-md {
+  font-family: var(--font-headline-md), var(--fallback-headline);
+  font-size: var(--text-headline-md);
+  font-weight: var(--font-weight-headline-md);
+  line-height: 0.95;
+}
+@utility type-headline-sm {
+  font-family: var(--font-headline-sm), var(--fallback-headline);
+  font-size: var(--text-headline-sm);
+  font-weight: var(--font-weight-headline-sm);
+  line-height: 1;
+}
+@utility type-body-md {
+  font-family: var(--font-body-md), var(--fallback-text);
+  font-size: var(--text-body-md);
+  font-weight: var(--font-weight-body-md);
+  line-height: 1.45;
+}
+@utility type-body-sm {
+  font-family: var(--font-body-sm), var(--fallback-text);
+  font-size: var(--text-body-sm);
+  font-weight: var(--font-weight-body-sm);
+  line-height: 1.45;
+}
+@utility type-label-lg {
+  font-family: var(--font-label-lg), var(--fallback-text);
+  font-size: var(--text-label-lg);
+  font-weight: var(--font-weight-label-lg);
+  line-height: 1.4;
+}
+@utility type-label-md {
+  font-family: var(--font-label-md), var(--fallback-mono);
+  font-size: var(--text-label-md);
+  font-weight: var(--font-weight-label-md);
+  line-height: 1.4;
+}
+@utility type-label-sm {
+  font-family: var(--font-label-sm), var(--fallback-mono);
+  font-size: var(--text-label-sm);
+  font-weight: var(--font-weight-label-sm);
+  line-height: 1.5;
+}
+
+@layer base {
+  /* Dark only (DESIGN.md, Overview): native controls and scrollbars are dark too. */
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply type-body-md bg-background text-foreground;
+  }
+  /* The outline colour is the ring colour on every element, always. Otherwise it starts as the element's text colour
+     and `transition-colors` (which includes `outline-color`) fades the ring in from it: a pink ring on a pink button. */
+  * {
+    outline-color: var(--color-ring);
+  }
+  /* A visible focus ring on every control: 2 px `ring`, 2 px gap (Do's and Don'ts). */
+  :focus-visible,
+  [data-preview~='focus'] {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Under `prefers-reduced-motion: reduce` every transition and animation is off (Motion). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { start } from '@/start'
 
 function putRootInPage() {
+  // The app reads the browser's address; the test page's own address is not a route of the app.
+  window.history.replaceState(null, '', '/')
   const root = document.createElement('div')
   document.body.replaceChildren(root)
   return root

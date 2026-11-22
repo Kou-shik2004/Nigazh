@@ -311,6 +311,23 @@ The three states differ by shape and fill, never by colour alone (WCAG 1.4.1):
 
 The legend under the map shows all three. The Stage is a solid `primary` bar labelled "Stage".
 
+### Interaction states
+
+Written down in 04-03, after the first build showed the design was silent on them. No new colour: each state is a
+treatment of the colours above.
+
+| State    | Look                                                                                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hover    | Only on devices that can hover. A `primary` or `destructive` button is drawn at 85% of its fill (label contrast 4.95:1 and 5.31:1, measured on the page). A `secondary` button takes `surface-raised`. A link is underlined. |
+| Focus    | The ring: 2 px `ring`, 2 px gap, on every control.                                                                                                                                                                           |
+| Pressed  | The control moves down 1 px.                                                                                                                                                                                                 |
+| Disabled | 50% opacity, out of the tab order. A control disabled for a reason stays in the tab order and says the reason in text beside it.                                                                                             |
+| Loading  | Full opacity, so the label can be read; stays in the tab order, marked busy; a spinner before the label.                                                                                                                     |
+
+Three values the rules above do not cover, kept on purpose: button and field padding is 18 px, the one value off the
+spacing scale (the `components` list says so); the date tab is set in the condensed face, not the mono face, because it
+is a headline on the Poster; a tooltip fades in over 120 ms, the same as a hover.
+
 ### Motion
 
 - Motion answers an action: a hover, a press, a sheet opening. Nothing animates by itself, and sections do not fade

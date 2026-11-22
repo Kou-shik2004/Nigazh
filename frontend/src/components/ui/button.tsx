@@ -1,0 +1,52 @@
+import { Button as ButtonPrimitive } from '@base-ui/react/button'
+import { cva, type VariantProps } from 'class-variance-authority'
+import { cn } from 'cn'
+
+// DESIGN.md, button-primary / button-secondary / button-destructive: a 44 px pill with a mono label; `link` is the
+// `link` component (14 px text style, no pill). Each variant names its own type style, because `cn` does not know our
+// `type-*` classes and cannot drop one that another sets.
+// The focus ring is the global `:focus-visible` rule in app.css.
+// - Disabled: `disabled` alone is a native disabled button (50%, out of the tab order).
+// - Disabled with a reason: add `focusableWhenDisabled`, so the button stays in the tab order and a tooltip can say why.
+// - Loading: `disabled focusableWhenDisabled aria-busy` and a <Spinner /> before the label. It keeps full opacity: the
+//   label is a status the person must read, and focus stays on the button when a submit starts.
+const buttonVariants = cva(
+  'inline-flex shrink-0 items-center justify-center gap-sm select-none transition-colors active:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:opacity-50 aria-busy:data-disabled:opacity-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
+  {
+    variants: {
+      variant: {
+        primary:
+          'rounded-full type-label-md whitespace-nowrap bg-primary text-primary-foreground hover:bg-primary/85',
+        secondary:
+          'rounded-full type-label-md whitespace-nowrap border border-border-input bg-surface text-foreground hover:bg-surface-raised',
+        destructive:
+          'rounded-full type-label-md whitespace-nowrap bg-destructive text-destructive-foreground hover:bg-destructive/85',
+        link: 'rounded-sm type-label-lg text-primary underline-offset-4 hover:underline',
+      },
+      size: {
+        default: 'h-11 px-4.5',
+        icon: 'size-11',
+        // For a link-looking button inside a line of text: the text sets its size.
+        inline: 'h-auto px-0',
+      },
+    },
+    defaultVariants: { variant: 'primary', size: 'default' },
+  },
+)
+
+function Button({
+  className,
+  variant,
+  size,
+  ...props
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  return (
+    <ButtonPrimitive
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  )
+}
+
+export { Button }

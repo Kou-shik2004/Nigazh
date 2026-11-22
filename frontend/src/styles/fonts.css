@@ -1,0 +1,94 @@
+/*
+ * The three families of DESIGN.md (Typography), self-hosted from Fontsource's variable files: no font server, so the
+ * CSP needs no font host (frontend design 7). Fontsource's own CSS lists every script (Cyrillic, Greek, ...) under a
+ * different family name; these rules name the families as DESIGN.md does and keep the Latin subset only.
+ * `font-display: swap` shows text at once in a fallback; the fallback faces below (a metric-matched local font, one
+ * per family) make the swap move nothing.
+ *
+ * None of the three fonts has the rupee sign (U+20B9): it is in no file of any subset, and Fontsource's own `latin-ext`
+ * range names it without a glyph behind it. The browser draws `₹` from the next font of the stack.
+ */
+
+/* Sofia Sans Extra Condensed: headlines, weight 800 */
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 1 1000;
+  src: url('@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Hanken Grotesk: text, weights 400 and 600 */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* JetBrains Mono: small facts, weight 500 */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * One metric-matched fallback per family (frontend design 9, fonts row). While a font file is on its way the page is
+ * drawn in a local font that is scaled (`size-adjust`) and lined up (`ascent-override`, `descent-override`) to take
+ * the same room as the real font, so nothing moves when the real font arrives. Pure CSS, no runtime code.
+ * - `size-adjust`: the width of a sample of Show copy in the real font at the weight DESIGN.md uses, divided by the
+ *   width of the same text in the local font (Chromium, 22 Nov 2026): Sofia at 800 is 0.6777 of Arial; Hanken at 400
+ *   and 600 is 1.0044 and 1.0113, used as 1.0079; JetBrains Mono at 500 is 0.9998 of Courier New.
+ * - The overrides are the font's own ascent and descent (@capsizecss/metrics: Sofia 900 and 300, Hanken 1000 and 303,
+ *   JetBrains Mono 1020 and 300, per 1000 units) divided by `size-adjust`. No font here has a line gap.
+ * - `unicode-range` leaves out U+20B9: no real font has the rupee sign, so it comes from the plain system font at its
+ *   normal size and not from this scaled copy.
+ * - The local fonts are metric-compatible pairs: Arial and Liberation Sans, Courier New and Liberation Mono.
+ * Redo the numbers when a font or its weight changes (the test in fonts.browser.test.tsx fails when they are off).
+ */
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed Fallback';
+  src: local('Arial'), local('Liberation Sans');
+  font-weight: 1 1000;
+  size-adjust: 67.77%;
+  ascent-override: 132.8%;
+  descent-override: 44.27%;
+  line-gap-override: 0%;
+  unicode-range: U+0-20B8, U+20BA-10FFFF;
+}
+@font-face {
+  font-family: 'Hanken Grotesk Fallback';
+  src: local('Arial'), local('Liberation Sans');
+  font-weight: 100 900;
+  size-adjust: 100.79%;
+  ascent-override: 99.22%;
+  descent-override: 30.06%;
+  line-gap-override: 0%;
+  unicode-range: U+0-20B8, U+20BA-10FFFF;
+}
+@font-face {
+  font-family: 'JetBrains Mono Fallback';
+  src: local('Courier New'), local('Liberation Mono');
+  font-weight: 100 800;
+  size-adjust: 99.98%;
+  ascent-override: 102.02%;
+  descent-override: 30.01%;
+  line-gap-override: 0%;
+  unicode-range: U+0-20B8, U+20BA-10FFFF;
+}

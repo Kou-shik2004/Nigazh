@@ -10,7 +10,10 @@
     // these rules say it (react.md, Lint and format).
     { "name": "react-hooks-js", "specifier": "eslint-plugin-react-hooks" },
     // ESLint's own `no-restricted-syntax`, which Oxlint does not have natively. It bans `import.meta.env`.
-    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" }
+    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" },
+    // The design system as lint (frontend design 9, F60): no restyled components, raw colours, arbitrary values or
+    // inline styles. It finds the components and the theme through components.json and src/styles/app.css.
+    "@shadcn/lint"
   ],
   "rules": {
     "react/rules-of-hooks": "error",
@@ -105,14 +108,23 @@
       { "object": "process", "property": "env", "message": "Read settings through src/env.ts." }
     ],
 
-    // `import.meta.env` is read only in src/env.ts (frontend design 7, E9; the override below lifts it there).
+    // `import.meta.env` is read only in src/env.ts (frontend design 7, E9; the override below lifts it there). The
+    // one thing allowed elsewhere is `import.meta.env.DEV`, Vite's build flag and not a setting: it must sit next to
+    // what it removes from a production build (src/router.tsx).
     "eslint-js/no-restricted-syntax": [
       "error",
       {
-        "selector": "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='env']",
+        "selector": "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='env']:not(MemberExpression[property.name='DEV'] > MemberExpression)",
         "message": "Read settings through src/env.ts, the only reader of import.meta.env (frontend design 7, E9)."
       }
     ],
+
+    // The design system (frontend design 9, F60). `no-restyle`: a page changes a component only through its variants
+    // and sizes, and a class for layout (margin, width, flex placement).
+    "shadcn/no-restyle": ["error", { "allow": ["layout"] }],
+    "shadcn/no-raw-colors": "error",
+    "shadcn/no-arbitrary-values": "error",
+    "shadcn/no-inline-styles": "error",
 
     // Banned imports (react.md, Lint and format). `fireEvent` sends an event no person could send; use `userEvent`
     // (F77). `axios`: every call goes through the generated client (react.md, Anti-patterns).
@@ -186,5 +198,5 @@
       "rules": { "max-lines-per-function": "off" }
     }
   ],
-  "ignorePatterns": ["dist", ".vitest"]
+  "ignorePatterns": ["dist", ".vitest", "src/routeTree.gen.ts"]
 }
