@@ -91,12 +91,6 @@ def get_clerk(request: Request) -> Clerk:
     return clerk
 
 
-def search_or_browse(request: Request) -> ratelimit.Group:
-    """`GET /shows`: typed text counts in Search, no text (or only spaces) in Browse (3.9)."""
-    text = request.query_params.get("text", "")
-    return ratelimit.Group.SEARCH if text.strip() else ratelimit.Group.BROWSE
-
-
 @dataclass(frozen=True)
 class CheckLimit:
     """The route-group limit (3.9, low-level 3): counts the account on the token's Clerk user ID,
@@ -136,6 +130,10 @@ class CheckLimit:
 
 def check_limit(group: ratelimit.Group | Callable[[Request], ratelimit.Group]) -> CheckLimit:
     return CheckLimit(group)
+
+
+# Declared once: the routers whose routes all count in Browse (3.9) share it.
+BROWSE = Depends(check_limit(ratelimit.Group.BROWSE))
 
 
 async def current_account(
@@ -187,7 +185,7 @@ AUTH_RESPONSES: dict[int | str, dict[str, object]] = {
 router = APIRouter(
     tags=["accounts"],
     responses=AUTH_RESPONSES,
-    dependencies=[Depends(check_limit(ratelimit.Group.BROWSE))],
+    dependencies=[BROWSE],
 )
 
 

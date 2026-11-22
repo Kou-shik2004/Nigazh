@@ -25,6 +25,7 @@ from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.accounts import service as accounts_service
 from src.core import database, middleware
+from src.shows import router as shows_router
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.support import (
     WORKER,
@@ -179,7 +180,7 @@ def route_limit_groups(app: FastAPI) -> dict[str, str]:
         dependant = getattr(route, "dependant", None)
         calls = [] if dependant is None else _calls_of(dependant, accounts_router.CheckLimit)
         for call in calls:
-            by_text = call.group is accounts_router.search_or_browse
+            by_text = call.group is shows_router.search_or_browse
             name = "by text" if by_text else call.group.value
             groups[f"{','.join(sorted(route.methods or []))} {route.path}"] = name
     return groups

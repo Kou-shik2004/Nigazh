@@ -26,6 +26,14 @@ MAX_BLOCKS = 20
 # name here may run to 200, but nobody types 100 characters to find a Show, so 100 stays.
 MIN_SEARCH_TEXT_LENGTH = 3
 MAX_SEARCH_TEXT_LENGTH = 100
+
+
+def is_search_text(text: str | None) -> bool:
+    """Whether a typed text is a search: 3 letters or digits at least (3.15). Anything shorter is no
+    text at all, so the list read is a plain browse; the limit group follows the same rule (3.9)."""
+    return text is not None and sum(c.isalnum() for c in text) >= MIN_SEARCH_TEXT_LENGTH
+
+
 # How alike a typed word and a name must be to match: the word-similarity score (0 to 1) of
 # `pg_trgm`'s `<%` operator. Worked out from known answers in a scratch run (03-08): "arjit" scores
 # 0.44 on "Arijit Singh" and must match; the best unrelated name scores 0.33 ("Diljit Dosanjh"),

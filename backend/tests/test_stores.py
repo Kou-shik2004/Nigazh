@@ -274,6 +274,39 @@ async def test_a_store_that_is_down_logs_no_server_line_and_the_start_goes_on(
     ]
 
 
+async def test_a_store_that_fails_its_hello_is_named_in_a_warning_and_the_others_are_logged(
+    closed_port: int,
+) -> None:
+    # It answered the start-up check a moment before: a failure here is only a missing log line
+    # (3.14: a store that is down leaves the app serving degraded), never a refused start.
+    gone = Redis(host="127.0.0.1", port=closed_port)
+    cache = store_client("cache")
+    try:
+        with capture_logs() as logs:
+            await stores.log_servers({"kept": gone, "cache": cache})
+    finally:
+        await gone.aclose()
+        await cache.aclose()
+
+    assert [line for line in logs if line["event"] == "store_server"] == [
+        {
+            "event": "store_server",
+            "log_level": "info",
+            "store": "cache",
+            "server": "redis",
+            "server_version": REDIS_VERSION,
+        }
+    ]
+    assert [line for line in logs if line["event"] == "store_server_unknown"] == [
+        {
+            "event": "store_server_unknown",
+            "log_level": "warning",
+            "store": "kept",
+            "error": "ConnectionError",
+        }
+    ]
+
+
 # "return 1" has this SHA-1 (Redis's own EVALSHA example); computed outside the app.
 RETURN_ONE_SHA = "e0e1f9fabfc9d4800c877a703b823ac0578ff8db"
 

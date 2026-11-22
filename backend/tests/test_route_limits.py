@@ -120,7 +120,7 @@ async def test_each_group_counts_on_its_own_key_with_its_own_value() -> None:
     }
 
 
-async def test_a_list_read_with_text_counts_in_search_and_without_it_in_browse() -> None:
+async def test_search_and_browse_reads_of_the_list_have_counters_apart() -> None:
     app = main.create_app(settings(browse_limit_per_minute=2, search_limit_per_minute=3))
     _, who = await signed_in()
     async with serving(app) as http:
@@ -129,15 +129,44 @@ async def test_a_list_read_with_text_counts_in_search_and_without_it_in_browse()
         plain = await statuses(http, SHOWS, who, count=1)
         spaces = await statuses(http, f"{SHOWS}?text=%20%20", who, count=1)
         empty = await statuses(http, f"{SHOWS}?text=", who, count=1)
-        short = await statuses(http, f"{SHOWS}?text=ro", who, count=1)
 
     assert searches == [200, 200, 200, 429]
     assert plain == [200]
     # Only spaces and an empty value are no text: the third browse read is over its limit of 2.
     assert spaces == [200]
     assert empty == [429]
-    # Two letters are still typed text: the service ignores them, the count does not.
-    assert short == [429]
+
+
+@pytest.mark.parametrize(
+    ("text", "group"),
+    [
+        ("rock", "search"),
+        ("abc", "search"),
+        # Letters and digits count, not marks: "a-b-c" has three, "ab" and "!!!" have fewer than 3.
+        ("a-b-c", "search"),
+        ("%20abc%20", "search"),
+        ("ab", "browse"),
+        ("a", "browse"),
+        ("%21%21%21", "browse"),
+        ("%20ab%20", "browse"),
+        ("%20%20", "browse"),
+        ("", "browse"),
+    ],
+)
+async def test_the_list_counts_in_search_when_the_service_reads_the_text_as_a_search(
+    text: str, group: str
+) -> None:
+    # 3.15: fewer than 3 letters or digits is no text at all (the service reads it as a plain
+    # browse), so it must not get the larger search budget.
+    app = main.create_app(settings())
+    row, who = await signed_in()
+    async with serving(app) as http:
+        answer = await get(http, f"{SHOWS}?text={text}", who)
+
+    assert answer.status_code == 200
+    assert list(await counter_keys("{LIMITER/*/account/*")) == [
+        f"ratelimit:{{LIMITER/{group}/account/{row['clerk_user_id']}/1000000/1/minute}}"
+    ]
 
 
 # Who shares a counter

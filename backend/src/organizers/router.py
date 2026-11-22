@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database, errors, pages, ratelimit
+from src.core import database, errors, pages
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
 
@@ -35,13 +35,11 @@ Approver = Annotated[
 ]
 
 # Every Organizer and Admin route counts in Browse (3.9, the lines under the limits table).
-BROWSE = Depends(accounts_router.check_limit(ratelimit.Group.BROWSE))
-
 organizer_router = APIRouter(
     prefix="/organizer",
     tags=["organizers"],
     responses=accounts_router.AUTH_RESPONSES,
-    dependencies=[BROWSE],
+    dependencies=[accounts_router.BROWSE],
 )
 
 
@@ -63,7 +61,7 @@ admin_router = APIRouter(
     prefix="/admin/organizer-profiles",
     tags=["admin-organizers"],
     responses=accounts_router.AUTH_RESPONSES,
-    dependencies=[BROWSE],
+    dependencies=[accounts_router.BROWSE],
 )
 
 DECISION_RESPONSES: dict[int | str, dict[str, object]] = {

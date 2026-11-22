@@ -14,7 +14,7 @@ from pydantic import RedisDsn, SecretStr
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
-from redis.exceptions import ResponseError
+from redis.exceptions import RedisError, ResponseError
 
 from src.core import config
 
@@ -82,9 +82,18 @@ def log_ready(name: StoreName, client: Redis) -> None:
 async def log_servers(clients: Mapping[StoreName, Redis]) -> None:
     """One line per store with the server it really is (3.11, D26): after Valkey replaces Redis in
     production, the first start shows it. The reads run together, so a slow store costs one wait."""
-    infos = await asyncio.gather(*(read_server(client) for client in clients.values()))
+    infos = await asyncio.gather(
+        *(read_server(client) for client in clients.values()), return_exceptions=True
+    )
     for name, info in zip(clients, infos, strict=True):
-        log.info("store_server", store=name, server=info.name, server_version=info.version)
+        # The store answered the start-up check a moment ago: if it fails now, a line is missing,
+        # and the app serves degraded as 3.14 says; it never refuses to start over a log line.
+        if isinstance(info, RedisError):
+            log.warning("store_server_unknown", store=name, error=type(info).__name__)
+        elif isinstance(info, BaseException):
+            raise info
+        else:
+            log.info("store_server", store=name, server=info.name, server_version=info.version)
 
 
 class StoreScriptError(RuntimeError):

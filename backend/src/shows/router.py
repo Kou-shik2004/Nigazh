@@ -71,15 +71,24 @@ def expected_version(if_match: Annotated[str | None, Header()] = None) -> int:
 
 # The group of each route (3.9): the Venues, the Show page and every Organizer route count in
 # Browse, `GET /shows` by its text, the full seat map read in its own group.
-BROWSE = Depends(accounts_router.check_limit(ratelimit.Group.BROWSE))
+def search_or_browse(request: Request) -> ratelimit.Group:
+    """`GET /shows`: a typed text the service reads as a search counts in Search, anything else
+    (no text, only spaces, fewer than 3 letters or digits) in Browse (3.9)."""
+    text = request.query_params.get("text", "").strip()
+    return ratelimit.Group.SEARCH if shows_models.is_search_text(text) else ratelimit.Group.BROWSE
 
-router = APIRouter(tags=["venues"], responses=accounts_router.AUTH_RESPONSES, dependencies=[BROWSE])
+
+router = APIRouter(
+    tags=["venues"],
+    responses=accounts_router.AUTH_RESPONSES,
+    dependencies=[accounts_router.BROWSE],
+)
 shows_router = APIRouter(tags=["shows"], responses=accounts_router.AUTH_RESPONSES)
 organizer_router = APIRouter(
     prefix="/organizer",
     tags=["organizer-shows"],
     responses=accounts_router.AUTH_RESPONSES,
-    dependencies=[BROWSE],
+    dependencies=[accounts_router.BROWSE],
 )
 
 
@@ -108,7 +117,7 @@ async def read_venue(
 @shows_router.get(
     "/shows",
     summary="Browse and search the Shows still ahead, a numbered page",
-    dependencies=[Depends(accounts_router.check_limit(accounts_router.search_or_browse))],
+    dependencies=[Depends(accounts_router.check_limit(search_or_browse))],
 )
 async def browse_shows(
     _caller: ShowViewer,
@@ -121,7 +130,7 @@ async def browse_shows(
 @shows_router.get(
     "/shows/{showId}",
     summary="One Show: its Venue, dates and Blocks",
-    dependencies=[BROWSE],
+    dependencies=[accounts_router.BROWSE],
     responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
 )
 async def read_show(

@@ -314,9 +314,7 @@ async def browse_shows(
         raise _bad_request([errors.FieldError(field="dateTo", error="must not be before dateFrom")])
     # `RequestModel` has trimmed it. Fewer than 3 letters or digits is no text at all, not an
     # error (3.15): it gives the index no letter pieces to look for, so "%%%" is as good as "zq".
-    text = query.text
-    if text is not None and sum(c.isalnum() for c in text) < shows_models.MIN_SEARCH_TEXT_LENGTH:
-        text = None
+    text = query.text if shows_models.is_search_text(query.text) else None
     filters = {
         "q": text,
         "city": query.city,
