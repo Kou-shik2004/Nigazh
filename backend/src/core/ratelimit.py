@@ -60,11 +60,13 @@ class Rule:
 
 @dataclass(frozen=True)
 class Decision:
-    """`store_down`: a check could not reach the store, so no limit applied (3.9)."""
+    """`store_down`: a check could not reach the store, so no limit applied (3.9). `rule`: the rule
+    that refused, so a caller can answer a global cap differently from a client's own limit."""
 
     refused: bool
     retry_after_seconds: int
     store_down: bool
+    rule: Rule | None = None
 
 
 ALLOWED = Decision(refused=False, retry_after_seconds=0, store_down=False)
@@ -110,6 +112,7 @@ class Limiter:
             refused=True,
             retry_after_seconds=max(1, math.ceil(window.reset_time - time.time())),
             store_down=False,
+            rule=rule,
         )
 
     async def check(self, rules: Sequence[Rule]) -> Decision:

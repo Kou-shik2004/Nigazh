@@ -94,7 +94,8 @@ def get_clerk(request: Request) -> Clerk:
 @dataclass(frozen=True)
 class CheckLimit:
     """The route-group limit (3.9, low-level 3): counts the account on the token's Clerk user ID,
-    then the device, each on its own counter for the route's group.
+    then the device, each on its own counter for the route's group, then the group's global cap if
+    it has one (a refused cap is a 503, a refused client limit a 429).
 
     It depends on the token check only, so a request with no valid session is answered 401 before
     it is counted, and it is declared in a route's or router's `dependencies`, which FastAPI solves
@@ -118,30 +119,26 @@ class CheckLimit:
         device = getattr(request.state, "device_id", None)
         if device is not None:
             rules.append(ratelimit.Rule(group.value, "device", str(device), per_minute))
-        # The global cap of a route bots abuse (3.9): one counter for all clients, counted last, so
-        # a request its own client's limit refused never spends the shared budget.
+        # The global cap of a route bots abuse (3.9): one counter for all clients, last in the list,
+        # so a request its own client's limit refused never spends the shared budget.
         cap: int | None = request.app.state.global_caps.get(group)
         cap_rule = (
             None
             if cap is None
             else ratelimit.Rule(group.value, "global", "all", cap, ratelimit.Window.SECOND)
         )
+        if cap_rule is not None:
+            rules.append(cap_rule)
         limiter: ratelimit.Limiter = request.app.state.limiter
         # The IP middleware could not reach the store: do not wait for it a second time.
         if getattr(request.state, "limiter_down", False):
-            limiter.skip([*rules, *([cap_rule] if cap_rule else [])])
+            limiter.skip(rules)
             return
         decision = await limiter.check(rules)
         if decision.refused:
+            if cap_rule is not None and decision.rule == cap_rule:
+                raise errors.ServiceBusyError(decision.retry_after_seconds)
             raise errors.TooManyRequestsError(decision.retry_after_seconds)
-        if cap_rule is None:
-            return
-        if decision.store_down:
-            limiter.skip([cap_rule])
-            return
-        capped = await limiter.check([cap_rule])
-        if capped.refused:
-            raise errors.ServiceBusyError(capped.retry_after_seconds)
 
 
 def check_limit(group: ratelimit.Group | Callable[[Request], ratelimit.Group]) -> CheckLimit:

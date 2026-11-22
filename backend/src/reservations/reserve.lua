@@ -5,6 +5,8 @@
 -- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms, ARGV[3] the Reservation length in ms,
 -- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`),
 -- ARGV[6..] the requested Seat indexes, in index order and in the order of KEYS[4..].
+-- The old Seats' lock keys are built here from ARGV[5], not passed in KEYS: this runs on the one kept
+-- store of 3.11. A clustered store would need them declared (or one hash tag per Show).
 -- Returns {1, Reservation ID, end time in ms, what happened: 'created', 'replaced' or 'unchanged'},
 -- or {0} when a Seat is held: nothing was written.
 local time = redis.call('TIME')
@@ -16,9 +18,12 @@ local seats_text = table.concat(ARGV, ',', 6)
 -- The same Seats asked again while the Reservation lasts: the same Reservation, nothing written, so
 -- a repeat never stretches the hold.
 local own_id = redis.call('HGET', KEYS[2], 'id')
+-- A Reservation that ended but is still in its lock grace is not live: asking again starts a new one.
+local own_live = false
 if own_id then
   local own_ends_ms = tonumber(redis.call('HGET', KEYS[2], 'ends_ms'))
-  if own_ends_ms > now_ms and redis.call('HGET', KEYS[2], 'seats') == seats_text then
+  own_live = own_ends_ms > now_ms
+  if own_live and redis.call('HGET', KEYS[2], 'seats') == seats_text then
     return {1, own_id, own_ends_ms, 'unchanged'}
   end
 end
@@ -60,4 +65,4 @@ redis.call('PEXPIRE', KEYS[1], 86400000)
 redis.call('HSET', KEYS[2], 'id', ARGV[1], 'ends_ms', ends_ms, 'seats', seats_text)
 redis.call('PEXPIRE', KEYS[2], ARGV[2])
 redis.call('SADD', KEYS[3], ARGV[4])
-return {1, ARGV[1], ends_ms, own_id and 'replaced' or 'created'}
+return {1, ARGV[1], ends_ms, own_live and 'replaced' or 'created'}

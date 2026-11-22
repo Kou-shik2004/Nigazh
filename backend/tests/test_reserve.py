@@ -200,15 +200,19 @@ async def test_a_replaced_seat_is_gone_from_the_sorted_set_when_nobody_else_hold
         await store.aclose()
 
 
-async def test_inside_the_grace_the_same_buyer_may_reserve_again_and_another_is_refused() -> None:
+async def test_inside_the_grace_the_same_buyer_may_reserve_again_and_another_is_refused(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     settings = dataclasses.replace(
-        make_settings(), reservations=reservations_settings(length_seconds=1, lock_grace_seconds=2)
+        make_settings(log_format="json"),
+        reservations=reservations_settings(length_seconds=1, lock_grace_seconds=2),
     )
     async with serving(main.create_app(settings)) as http:
         show_id = await open_show(http, venue_id)
         _, headers = await signed_in("buyer")
         _, other = await signed_in("buyer")
+        capsys.readouterr()
         first = await reserve(http, headers, show_id, [0])
         # The Reservation ended at 1 s; its lock lives until 3 s.
         await asyncio.sleep(1.3)
@@ -220,6 +224,14 @@ async def test_inside_the_grace_the_same_buyer_may_reserve_again_and_another_is_
     assert again.status_code == 200, again.text
     assert again.json()["id"] != first.json()["id"]
     assert again.json()["endsAt"] > first.json()["endsAt"]
+    # The first Reservation had ended, so nothing live was replaced: the second one is a new hold
+    # (the log line is a metric's source, B6), though the script still frees what the old one held.
+    events = [
+        line["event"]
+        for line in log_lines(capsys.readouterr().out)
+        if line["event"].startswith("reservation_")
+    ]
+    assert events == ["reservation_created", "reservation_created"]
 
 
 async def test_the_locks_end_by_themselves_and_the_seat_can_be_reserved_again() -> None:
