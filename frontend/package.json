@@ -9,7 +9,7 @@
     "format:check": "oxfmt --check",
     "format": "oxfmt",
     "typecheck": "tsc -b",
-    "knip": "VITE_ENVIRONMENT=development knip",
+    "knip": "VITE_ENVIRONMENT=development VITE_CLERK_PUBLISHABLE_KEY=pk_test_Y2xlcmsuZXhhbXBsZS5jb20k knip",
     "test": "TZ=UTC vitest run",
     "check": "npm run lint && npm run design:lint && npm run format:check && npm run typecheck && npm run knip && npm test",
     "generate-client": "npm ci --prefix codegen && npm run generate --prefix codegen",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
+    "@clerk/react": "6.18.8",
     "@fontsource-variable/hanken-grotesk": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource-variable/sofia-sans-extra-condensed": "5.3.0",

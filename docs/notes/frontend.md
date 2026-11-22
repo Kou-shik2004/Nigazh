@@ -115,3 +115,26 @@ that declares error responses its own error type and falls back to TanStack's `D
 declare none; its typescript plugin can rename those types but not switch them off. The thrown object is our `ApiError`, so
 the class `implements ErrorBody`: the compiler then fails if the API's error shape gains a field the class lacks, and a
 page that reads `error.action` through the generated type reads something that is there.
+
+## Clerk and the API client
+
+**Hey API runs the `auth` callback only for operations that declare a security scheme.** The exported OpenAPI document must
+carry the bearer scheme on each operation (FastAPI does, through `HTTPBearer`), or the generated calls have a `security`
+list of zero entries and no token is ever asked for. Check one generated call for `security: [{ scheme: 'bearer', type:
+'http' }]`.
+
+**A second try of a request needs a copy made before the first is sent.** A `Request` body is a stream that `fetch` uses up,
+and `request.clone()` after that throws. Copy it in a request interceptor (a `WeakMap` from the request to its copy) and send
+the copy again from the response interceptor, with `fetch` itself, not through the client: going through the client
+again would run the same interceptor and make a third try after a second 401.
+
+**A fake that answers at once hides whether concurrent calls share one.** The shared fresh-token promise is cleared when it
+settles, so a fake `getToken` that resolves in the same tick lets each 401 find it already finished and start its own.
+Make the fake wait (a promise the test releases once every request has failed); real Clerk calls are network round trips.
+
+**`<SignIn />` in React defaults to hash routing.** For a page at `/sign-in` give it `routing="path" path="/sign-in"`, or
+its steps live in the URL's `#`.
+
+**Clerk's own script cannot load in a test, and a real provider with a made-up key tries.** Replace `@clerk/react` at its edge
+(`vi.mock` with `vi.hoisted` for what the factory needs) in the few files that mount the provider; the code that talks to
+the API stays real, and the sign-in itself is covered by the browser tests against a real Clerk development instance.

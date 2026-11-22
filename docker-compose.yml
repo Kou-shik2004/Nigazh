@@ -153,6 +153,8 @@ services:
       target: dev
     environment:
       VITE_ENVIRONMENT: development
+      # The same public key as the dev sign-in page's (.env). Empty, Vite stops at start and names the setting.
+      VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
     volumes:
       - ./frontend/src:/app/frontend/src
     ports:

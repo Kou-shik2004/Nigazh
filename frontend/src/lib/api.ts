@@ -1,10 +1,12 @@
 import { client } from '@/client/client.gen'
 import { apiErrorFrom } from '@/lib/errors'
+import { queryClient } from '@/lib/query-client'
 
 // Hey API throws the parsed body of an error answer, or a `TypeError` when the request never got an answer. The error
 // interceptor sees both with the response, so it turns the first into an `ApiError` and leaves the second alone.
 client.interceptors.error.use((error, response) =>
-  response && !response.ok ? apiErrorFrom(response, error) : error,
+  // A thrown body is never an `Error`; one that is (a failed second try after a 401) has no answer of its own to show.
+  response && !response.ok && !(error instanceof Error) ? apiErrorFrom(response, error) : error,
 )
 
 // The server's clock minus the browser's, in milliseconds, from the `Date` header of the last answer (frontend design
@@ -16,10 +18,14 @@ export function serverClockOffset(): number {
   return clockOffset
 }
 
-client.interceptors.response.use((response) => {
+function readClock(response: Response): void {
   const server = Date.parse(response.headers.get('Date') ?? '')
   // No header, or one that is not a date (`NaN`): the last value stays.
   if (!Number.isNaN(server)) clockOffset = server - Date.now()
+}
+
+client.interceptors.response.use((response) => {
+  readClock(response)
   return response
 })
 
@@ -34,3 +40,105 @@ export function configureApi(): void {
     throwOnError: true,
   })
 }
+
+// Clerk, as far as this file uses it (frontend design 3, E3). `components/api-auth.tsx` hands over the real one; a test
+// hands over a fake. Narrow on purpose: Clerk's own types are not what this file depends on.
+export type ClerkConnection = {
+  getToken: (options?: { skipCache?: boolean }) => Promise<string | null>
+  // Ends the session and takes the page to `redirectUrl`.
+  signOut: (redirectUrl: string) => Promise<void>
+  addListener: (callback: (emission: { session?: unknown }) => void) => () => void
+}
+
+let clerk: ClerkConnection | null = null
+
+// Clerk keeps the token in memory for a minute and shares it between tabs; the app never stores it (frontend design 3,
+// E2). Hey API asks for it on every request of an operation that declares the bearer scheme, which is every `/api/v1`
+// operation. A `null` token sends no header at all.
+client.setConfig({ auth: async () => (await clerk?.getToken()) ?? undefined })
+
+// Returns the function that undoes it. Called once the real Clerk exists (`components/api-auth.tsx`).
+export function connectClerk(connection: ClerkConnection): () => void {
+  clerk = connection
+  // Clerk shares a sign-out with every tab, but only the tab that pressed the button runs our code. The listener runs the
+  // same clean-up in the others: when the session goes from signed in to none, and not for a page never signed in.
+  let wasSignedIn = false
+  const stopListening = connection.addListener(({ session }) => {
+    const signedIn = Boolean(session)
+    if (wasSignedIn && !signedIn) queryClient.clear()
+    wasSignedIn = signedIn
+  })
+  return () => {
+    stopListening()
+    if (clerk === connection) clerk = null
+  }
+}
+
+// A request's body can be read only once, and `fetch` reads it. So each request is copied before it is sent, and a
+// second try is made from the copy (a PUT with a JSON body is sent again whole).
+const copies = new WeakMap<Request, Request>()
+
+client.interceptors.request.use((request) => {
+  copies.set(request, request.clone())
+  return request
+})
+
+function copyOf(request: Request): Request {
+  const copy = copies.get(request)
+  if (!copy)
+    throw new Error(
+      'a request reached the response interceptor without passing the request interceptor',
+    )
+  return copy
+}
+
+// Requests that fail with a 401 at the same moment share one fresh token (frontend design 3, E3); the promise is cleared
+// when it settles, so the next 401 asks again.
+let freshToken: Promise<string | null> | null = null
+
+function shareFreshToken(connection: ClerkConnection): Promise<string | null> {
+  freshToken ??= connection.getToken({ skipCache: true }).finally(() => {
+    freshToken = null
+  })
+  return freshToken
+}
+
+// Ends the session once however many requests ask: Clerk signs out and takes the page to sign-in with the page that was
+// wanted, then the cache is emptied so the next person on this device sees nothing of this one.
+let ending: Promise<void> | null = null
+
+function endSession(connection: ClerkConnection): Promise<void> {
+  ending ??= (async () => {
+    const wanted = `${location.pathname}${location.search}${location.hash}`
+    try {
+      await connection.signOut(`/sign-in?redirect=${encodeURIComponent(wanted)}`)
+    } finally {
+      queryClient.clear()
+    }
+  })().finally(() => {
+    ending = null
+  })
+  return ending
+}
+
+client.interceptors.response.use(async (response, request) => {
+  const connection = clerk
+  if (response.status !== 401 || !connection) return response
+  // A request that went out with no token is not tried again: a fresh token cannot help a page that is signed out.
+  if (!request.headers.has('Authorization')) {
+    await endSession(connection)
+    return response
+  }
+  const token = await shareFreshToken(connection)
+  if (!token) {
+    await endSession(connection)
+    return response
+  }
+  const second = copyOf(request)
+  second.headers.set('Authorization', `Bearer ${token}`)
+  // Not through the client again, so a second 401 cannot start a third try.
+  const retried = await fetch(second)
+  readClock(retried)
+  if (retried.status === 401) await endSession(connection)
+  return retried
+})

@@ -3,9 +3,17 @@ import { z } from 'zod'
 // The app's public settings (frontend design 7, E9). Everything here ships to the browser, so a secret never
 // belongs in it. This file is the only reader of `import.meta.env` (lint), and it is also run by
 // `vite.config.ts` before `dev` and `build`, so a missing or wrong setting stops them with this message.
+const keyMessage = 'must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
+
 const schema = z.object({
   VITE_ENVIRONMENT: z.enum(['development', 'staging', 'production'], {
     error: 'must be one of development, staging, production',
+  }),
+  // Clerk's publishable key is public by design (dashboard, API keys). Its secret key looks alike and starts `sk_`: a
+  // secret in a VITE_ setting would ship to every browser, so only the `pk_` shape passes, and the message never prints
+  // the value (frontend design 7, E9).
+  VITE_CLERK_PUBLISHABLE_KEY: z.string({ error: keyMessage }).regex(/^pk_(test|live)_.+$/, {
+    error: keyMessage,
   }),
 })
 

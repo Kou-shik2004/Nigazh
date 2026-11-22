@@ -43,3 +43,7 @@ export function createQueryClient(): QueryClient {
     },
   })
 }
+
+// The one client of the app (react.md, Server state). `createQueryClient` stays a function for the tests, which each
+// need an empty cache of their own; the app makes this one, once.
+export const queryClient = createQueryClient()
