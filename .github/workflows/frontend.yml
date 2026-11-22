@@ -35,9 +35,11 @@ on:
         description: Make the visual baselines again and keep them as an artifact
         type: boolean
         default: false
-  # Weekly too, so a new advisory against an unchanged lock file still shows up (like security.yml).
+  # Every day, for two reasons: a new advisory against an unchanged lock file still shows up (like security.yml), and a
+  # push that touches only the backend skips the browser tests (`changes` below), so this run is what finds a backend
+  # change that broke them, within a day.
   schedule:
-    - cron: "47 4 * * 1"
+    - cron: "47 4 * * *"
 
 # Read-only unless a job asks for more (standard 12, Supply chain).
 permissions:
@@ -49,6 +51,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Do the browser tests need to run for this push? They take about six minutes, and a push that changed only backend/
+  # cannot change what the browser sees except through the generated client, which lives in frontend/ and is part of the
+  # same commit. So a push whose changed files are all under backend/ skips them (`checks` still runs: it holds the API
+  # contract gate). Everything else runs them: a pull request, the schedule, a manual run, and a push with nothing to
+  # compare (a new branch, a base that is not in the clone). The list below is the trigger list above without backend/**
+  # (ADR 0008).
+  changes:
+    name: do the browser tests need to run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.diff.outputs.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          browser=true
+          # `git cat-file` fails for every base there is nothing to compare with: the all-zero id of a new branch, an
+          # empty value, a commit that is not in the clone.
+          if [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if git diff --name-only "$BEFORE" "$GITHUB_SHA" \
+              | grep -qE '^(frontend/|compose/edge/|docker-compose|\.env\.example$|lefthook\.yml$|\.github/workflows/frontend\.yml$)'; then
+              browser=true
+            else
+              browser=false
+            fi
+          fi
+          echo "browser=$browser" >> "$GITHUB_OUTPUT"
+          echo "The browser tests run: $browser"
+
   checks:
     name: install, audit, API contract, lint, format, types, dead code, tests
     runs-on: ubuntu-24.04
@@ -218,9 +256,12 @@ jobs:
   # will serve it, in front of the real stack, with a real Buyer signed in through Clerk's development instance.
   e2e:
     name: browser tests (Playwright, the Nginx edge and the real stack)
-    needs: checks
-    # Dependabot's pull requests get no secrets, and these tests sign in to Clerk with one.
-    if: github.actor != 'dependabot[bot]'
+    # After `checks`, not beside it: these tests serve the staging build that `checks` made and keeps for the deploy, so
+    # the build that is tested is the build that is published.
+    needs: [checks, changes]
+    # Dependabot's pull requests get no secrets, and these tests sign in to Clerk with one. A push that changed only
+    # backend/ skips them (`changes`).
+    if: needs.changes.outputs.browser == 'true' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

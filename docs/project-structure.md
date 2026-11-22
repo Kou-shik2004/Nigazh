@@ -365,6 +365,12 @@ The same workflow also runs **ZAP's API scan** on every backend push: the Compos
 a rule set to `WARN` is reported but passes, with its reason on its line. After `checks` and `zap` pass on `main`, the
 `image` and `publish` jobs build and push the image (above).
 
+`.github/workflows/frontend.yml` runs on a push or pull request that touches the frontend, the backend, Compose, the Nginx
+edge, `.env.example`, `lefthook.yml` or the workflow, and every day. The `checks` job (lint, format, types, dead code, unit
+tests, the API contract and no-drift gates, the two builds) always runs. The `e2e` job (Playwright on the built frontend behind
+Nginx and the real stack) runs after it, except for a push that changed only `backend/`: a small `changes` job decides, and
+the daily run covers what that skips (`docs/adr/0008-browser-tests-skip-pushes-that-touch-only-the-backend.md`).
+
 `.github/workflows/security.yml` runs on every push and pull request and weekly, with no path filter:
 
 - **gitleaks** over the full history (a committed secret);
