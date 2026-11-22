@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
       // The dev server runs in the Compose `web` service (frontend design 10, E15), so it listens on every address
       // of the container; Compose publishes the port on 127.0.0.1 only.
       host: true,
-      port: 5174,
+      port: 5173,
       strictPort: true,
       // The same relative `/api/...` paths as production. `changeOrigin: false` spelled out: Vite turns it on for
       // the string shorthand, and then the API would see `Host: api:8000` and refuse it. It must see the

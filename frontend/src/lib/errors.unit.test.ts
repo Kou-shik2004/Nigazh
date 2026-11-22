@@ -80,6 +80,15 @@ describe('errorText', () => {
 
   // Not every plain error is the network's: a body that could not be read is a bug of ours, and "check your
   // connection" would send the person the wrong way.
+  // A route's error arrives from the router as `unknown`: whatever was thrown, a string or a plain object included.
+  it.each([
+    ['a string', 'boom'],
+    ['a plain object', { code: 'SOMETHING' }],
+    ['nothing', undefined],
+  ])('says the plain text when what was thrown is %s', (_name, thrown) => {
+    expect(errorText(thrown)).toBe('Something went wrong. Please try again.')
+  })
+
   it('does not blame the connection for an error that is not a failed request', () => {
     expect(errorText(new SyntaxError('Unexpected end of JSON input'))).toBe(
       'Something went wrong. Please try again.',

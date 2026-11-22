@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import {
   createRoute,
   createRouter,
@@ -5,6 +6,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router'
 
+import { RouteError } from '@/components/route-error'
 import { Route as rootRoute } from '@/routes/__root'
 import { routeTree } from '@/routeTree.gen'
 
@@ -24,9 +26,24 @@ const devChildren = import.meta.env.DEV
   : []
 const tree = routeTree.addChildren([...Object.values(routeTree.children ?? {}), ...devChildren])
 
-// The one place the router is made. Tests pass a memory history; the app uses the browser's (the default).
-export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree: tree, history })
+// The one place the router is made, once (frontend design 2): recreating it when a person signs in would reset its
+// caches, so who is signed in arrives later, through `AppRouter`. Tests pass a memory history; the app uses the browser's.
+export function createAppRouter({
+  queryClient,
+  history,
+}: {
+  queryClient: QueryClient
+  history?: RouterHistory
+}) {
+  return createRouter({
+    routeTree: tree,
+    history,
+    context: { queryClient, auth: { isSignedIn: false } },
+    defaultErrorComponent: RouteError,
+    defaultPreload: 'intent',
+    defaultPreloadStaleTime: 0,
+    scrollRestoration: true,
+  })
 }
 
 declare module '@tanstack/react-router' {

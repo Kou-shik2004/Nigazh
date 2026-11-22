@@ -6,6 +6,14 @@ export const strings = {
   footerHelp: 'Questions or a problem? Write to',
   // A placeholder that cannot receive mail (Koushik, 22 Nov): the launch checklist, Site basics, asks for a real address.
   contactEmail: 'help@rowlight.invalid',
+  // The loading screen while Clerk starts (frontend design 2): nothing is routed before it has answered.
+  loading: 'Loading',
+  // The name of each page in its tab title, `<Page> · <App name>` (frontend design 8, E11).
+  pages: {
+    home: 'Home',
+    signIn: 'Sign in',
+    error: 'Something went wrong',
+  },
   // An error answer that is not in the API's shape (a proxy's page): no code to map, so one plain text (frontend design 3, E3).
   unexpectedResponse: 'Something went wrong. Please try again.',
   // The request never got an answer (offline, a dropped connection).

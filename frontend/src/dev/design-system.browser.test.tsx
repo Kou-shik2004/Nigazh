@@ -5,13 +5,17 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it } from 'vitest'
 import { commands, userEvent as pointer } from 'vitest/browser'
 
+import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 import { must, style } from '@/test/helpers'
 
 // The look of the components as a person sees it: computed styles in a real browser. Every expected colour is a hex
 // value of frontend/DESIGN.md converted to rgb by hand; every size and font is the value DESIGN.md names.
 async function renderPage() {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: ['/dev/components'] }))
+  const router = createAppRouter({
+    queryClient: createQueryClient(),
+    history: createMemoryHistory({ initialEntries: ['/dev/components'] }),
+  })
   render(<RouterProvider router={router} />)
   await screen.findByRole('heading', { level: 1, name: 'Components' })
 }

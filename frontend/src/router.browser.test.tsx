@@ -1,14 +1,34 @@
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory } from '@tanstack/react-router'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AppRouter } from '@/components/app-router'
+import { configureApi } from '@/lib/api'
+import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
+import { meAnswer } from '@/test/answers'
+import { fakeClerk } from '@/test/fake-clerk'
 import { style } from '@/test/helpers'
+import { worker } from '@/test/worker'
+
+vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
+
+// `/` is behind the guard, so the shell is looked at as a signed-in person sees it.
+beforeEach(() => {
+  configureApi()
+  fakeClerk.reset()
+  fakeClerk.set({ isSignedIn: true })
+})
 
 async function renderAt(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
-  render(<RouterProvider router={router} />)
+  worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
+  const router = createAppRouter({
+    queryClient: createQueryClient(),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  })
+  render(<AppRouter router={router} />)
   await screen.findByRole('main')
 }
 

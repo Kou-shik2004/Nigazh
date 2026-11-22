@@ -69,8 +69,9 @@ function isErrorCode(code: string): code is ErrorCode {
 
 // The text to show for an error. A code with an entry gets our text; any other API code (one route's conflict) keeps
 // the API's own message, which standard 03 writes for people. A request that got no answer is a `TypeError` from
-// `fetch` and says the connection is the problem; any other plain error is a bug of ours and says so plainly.
-export function errorText(error: Error): string {
+// `fetch` and says the connection is the problem; any other error, or anything else that was thrown (the router hands
+// a route's error over as `unknown`), is a bug of ours and says so plainly.
+export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     return isErrorCode(error.code) ? strings.errorTexts[error.code] : error.message
   }

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 
+import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 
 const FAMILIES = ['Sofia Sans Extra Condensed', 'Hanken Grotesk', 'JetBrains Mono']
@@ -64,7 +65,10 @@ describe('the fonts', () => {
     await commands.holdFonts()
     render(
       <RouterProvider
-        router={createAppRouter(createMemoryHistory({ initialEntries: ['/dev/components'] }))}
+        router={createAppRouter({
+          queryClient: createQueryClient(),
+          history: createMemoryHistory({ initialEntries: ['/dev/components'] }),
+        })}
       />,
     )
     await screen.findByRole('heading', { level: 1, name: 'Components' })

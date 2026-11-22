@@ -138,3 +138,32 @@ its steps live in the URL's `#`.
 **Clerk's own script cannot load in a test, and a real provider with a made-up key tries.** Replace `@clerk/react` at its edge
 (`vi.mock` with `vi.hoisted` for what the factory needs) in the few files that mount the provider; the code that talks to
 the API stays real, and the sign-in itself is covered by the browser tests against a real Clerk development instance.
+
+## Router and guards
+
+**The router plugin warns about a test file in `src/routes/` on every run.** It reads each file there as a route and says
+"does not export a Route". Keep tests outside the folder (`src/guard.browser.test.tsx` next to `router.browser.test.tsx`), or
+prefix the name with `-`.
+
+**A page title set in a route's `head` is not there while the guard reads `/me`.** The router has no screen for a pending
+`beforeLoad`, so the tab shows the title of `index.html` until the first page sets its own; and while Clerk loads the app
+shows its loading screen with that same title. Both are `Rowlight`, so the tab never shows a leftover. A failed load goes to an
+error screen whose title comes from the root's `head`, which sees every match and its status.
+
+**An error in a guard's `beforeLoad` is shown by the nearest error component, inside the layout.** With a
+`defaultErrorComponent` on the router the screen replaces only the page, so the header and footer stay. An error component that
+renders the shell itself shows two headers.
+
+**The generated client throws a plain object until our interceptors are registered.** They live in `lib/api.ts`, which `start()`
+imports. A test that builds the router without importing it gets the raw JSON body as the error, `instanceof ApiError` is false,
+and the text falls back to the plain one. Call `configureApi()` in such a test.
+
+**`ensureQueryData` never refetches a value that is in the cache, whatever its `staleTime`.** The guard therefore reads `/me`
+once even with `staleTime: 0`; the stale time matters for a page that reads it with `useQuery`. Test the options on their own
+(`lib/me.browser.test.tsx`), not only through the guard.
+
+**A test user can be signed in with a sign-in token.** `POST /v1/sign_in_tokens` (Backend API, `user_id`, `expires_in_seconds`)
+gives a one-time token; opening `/sign-in?__clerk_ticket=<token>` signs the user in through Clerk's own `<SignIn>`, no password
+and no email. Delete the user afterwards, and its `account` row (first sign-in makes it).
+
+**`role="status"` on a `div` fails Oxlint** (`jsx-a11y/prefer-tag-over-role`): use `<output>` for a status region.

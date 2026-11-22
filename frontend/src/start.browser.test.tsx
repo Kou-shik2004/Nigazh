@@ -4,40 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { client } from '@/client/client.gen'
 import { accountsReadMe } from '@/client/sdk.gen'
+import { queryClient } from '@/lib/query-client'
 import { start } from '@/start'
+import { meAnswer } from '@/test/answers'
+import { fakeClerk } from '@/test/fake-clerk'
 import { worker } from '@/test/worker'
+
+vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
 
 const publishableKey = 'pk_test_example-not-a-real-key'
 
-// Clerk's own script cannot be loaded in a test, so its SDK is replaced at the edge: a provider that shows its children
-// and keeps the props it got, and a `useClerk` that gives back a signed-in session.
-const clerk = vi.hoisted(() => ({
-  providerProps: undefined as { publishableKey?: string; afterSignOutUrl?: string } | undefined,
-  instance: {
-    session: { getToken: () => Promise.resolve('session-token') },
-    signOut: () => Promise.resolve(),
-    addListener: () => () => undefined,
-  },
-}))
-
-vi.mock('@clerk/react', () => ({
-  ClerkProvider: (props: {
-    children: React.ReactNode
-    publishableKey?: string
-    afterSignOutUrl?: string
-  }) => {
-    clerk.providerProps = {
-      publishableKey: props.publishableKey,
-      afterSignOutUrl: props.afterSignOutUrl,
-    }
-    return props.children
-  },
-  useClerk: () => clerk.instance,
-}))
-
-function putRootInPage() {
+function putRootInPage(path = '/') {
   // The app reads the browser's address; the test page's own address is not a route of the app.
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', path)
   const root = document.createElement('div')
   document.body.replaceChildren(root)
   return root
@@ -45,7 +24,10 @@ function putRootInPage() {
 
 describe('start', () => {
   beforeEach(() => {
-    clerk.providerProps = undefined
+    fakeClerk.reset()
+    fakeClerk.set({ isSignedIn: true })
+    queryClient.clear()
+    worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
     vi.stubEnv('VITE_ENVIRONMENT', 'development')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', publishableKey)
   })
@@ -76,7 +58,7 @@ describe('start', () => {
     start(putRootInPage())
 
     await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
-    expect(clerk.providerProps?.publishableKey).toBe(publishableKey)
+    expect(fakeClerk.providerProps?.publishableKey).toBe(publishableKey)
   })
 
   // Clerk's own sign-out buttons (the account page, later) end on the sign-in page, as the 401 path does.
@@ -84,15 +66,37 @@ describe('start', () => {
     start(putRootInPage())
 
     await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
-    expect(clerk.providerProps?.afterSignOutUrl).toBe('/sign-in')
+    expect(fakeClerk.providerProps?.afterSignOutUrl).toBe('/sign-in')
+  })
+
+  // Clerk moves between its own steps, and to the page after sign-in, by calling these. Through the router, the page is
+  // not loaded again and the query cache stays.
+  it('lets Clerk move through the router, without loading the page again', async () => {
+    start(putRootInPage())
+    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    const loadedBefore = performance.timeOrigin
+    const { routerPush, routerReplace } = fakeClerk.providerProps as {
+      routerPush: (to: string) => void
+      routerReplace: (to: string) => void
+    }
+
+    act(() => routerPush('/sign-in/factor-one'))
+    expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
+    expect(window.location.pathname).toBe('/sign-in/factor-one')
+
+    act(() => routerReplace('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Rowlight' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/')
+    expect(performance.timeOrigin).toBe(loadedBefore)
   })
 
   it('connects the API client to Clerk, so a call carries the session token', async () => {
+    fakeClerk.session = { getToken: () => Promise.resolve('session-token') }
     const seen: Array<string | null> = []
     worker.use(
       http.get('/api/v1/me', ({ request }) => {
         seen.push(request.headers.get('Authorization'))
-        return HttpResponse.json({})
+        return HttpResponse.json(meAnswer)
       }),
     )
     start(putRootInPage())
@@ -100,7 +104,8 @@ describe('start', () => {
 
     await accountsReadMe()
 
-    expect(seen).toEqual(['Bearer session-token'])
+    // The guard's own read of /me and this call: both carry the token.
+    expect(seen).toEqual(['Bearer session-token', 'Bearer session-token'])
   })
 
   // `act` runs whatever React scheduled, so a render started before the check would be in the page afterwards.
@@ -128,7 +133,7 @@ describe('start', () => {
     })
 
     expect(root.childElementCount).toBe(0)
-    expect(clerk.providerProps).toBeUndefined()
+    expect(fakeClerk.providerProps).toBeUndefined()
   })
 
   it('stops when the page has no #root element', () => {

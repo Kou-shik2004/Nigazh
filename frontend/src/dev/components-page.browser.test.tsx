@@ -3,11 +3,15 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
+import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 import { must } from '@/test/helpers'
 
 async function renderPage() {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: ['/dev/components'] }))
+  const router = createAppRouter({
+    queryClient: createQueryClient(),
+    history: createMemoryHistory({ initialEntries: ['/dev/components'] }),
+  })
   render(<RouterProvider router={router} />)
   await screen.findByRole('heading', { level: 1, name: 'Components' })
 }
