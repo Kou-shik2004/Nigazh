@@ -2,9 +2,12 @@ import { Link } from '@tanstack/react-router'
 
 import { strings } from '@/strings'
 
+// What the app's name is set in, a link home.
+const brandClass = 'inline-flex min-h-11 items-center type-headline-md'
+
 // The frame of every page: skip link, header, main area, footer. The footer holds the contact email, so help is in
-// the same place on every page (WCAG 3.2.6).
-export function AppShell({ children }: { children: React.ReactNode }) {
+// the same place on every page (WCAG 3.2.6). The name in the header is given, because a link needs the router.
+function AppFrame({ brand, children }: { brand: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -15,9 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <header className="border-b border-border">
         <div className="mx-auto flex w-full max-w-page items-center px-lg py-xs lg:px-xl">
-          <Link to="/" className="inline-flex min-h-11 items-center type-headline-md">
-            {strings.appName}
-          </Link>
+          {brand}
         </div>
       </header>
       {/* `main` takes focus when the skip link is used; it is a landmark, not a control, so it draws no ring. */}
@@ -40,5 +41,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </p>
       </footer>
     </div>
+  )
+}
+
+// The frame inside the router.
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AppFrame
+      brand={
+        <Link to="/" className={brandClass}>
+          {strings.appName}
+        </Link>
+      }
+    >
+      {children}
+    </AppFrame>
+  )
+}
+
+// The frame outside the router, for what shows before the router can (Clerk's script failed to load). The same header
+// and footer, with a plain link: the whole page loads again from it.
+export function StandaloneShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AppFrame
+      brand={
+        <a href="/" className={brandClass}>
+          {strings.appName}
+        </a>
+      }
+    >
+      {children}
+    </AppFrame>
   )
 }

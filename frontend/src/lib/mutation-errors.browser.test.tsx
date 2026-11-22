@@ -1,3 +1,4 @@
+import { ClerkOfflineError } from '@clerk/react/errors'
 import { MutationObserver, type QueryClient, QueryObserver } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
@@ -8,7 +9,9 @@ import { accountsReadMeOptions, organizersApplyMutation } from '@/client/@tansta
 import { Toaster } from '@/components/ui/sonner'
 import { configureApi } from '@/lib/api'
 import { ApiError, type ErrorCode } from '@/lib/errors'
+import { clearFullPage, useFullPage } from '@/lib/page-state'
 import { createQueryClient } from '@/lib/query-client'
+import { apiError as apiErrorOf } from '@/test/api-error'
 import { worker } from '@/test/worker'
 
 function apiError(code: string, message = 'the text the API sent') {
@@ -47,11 +50,18 @@ beforeEach(() => {
 
 // Toasts live in Sonner's own store, which outlives a test; each one is also a tab stop (docs/notes/frontend.md).
 afterEach(async () => {
+  clearFullPage()
   toast.dismiss()
   await waitFor(() => {
     if (toastTexts().length > 0) throw new Error('a toast is still shown')
   })
 })
+
+// What the root layout reads to replace the page (`lib/page-state.ts`).
+function FullPageProbe() {
+  const failure = useFullPage()
+  return <p data-testid="full-page">{failure?.kind ?? 'none'}</p>
+}
 
 describe('the global handler for a failed change', () => {
   it('shows one toast with our text for the code of an unexpected error', async () => {
@@ -163,5 +173,56 @@ describe('the global handler for a failed change', () => {
 
     // The check is the compiler's: `tsc` fails on this line if the directive above is unused.
     expect(observer).toBeInstanceOf(MutationObserver)
+  })
+})
+
+// The site paused, sign-in down, the account suspended: the whole page says it, not a toast (frontend design 3, E3).
+describe('the global handler for a failure that replaces the page', () => {
+  it.each([
+    [
+      'the back soon 503',
+      apiErrorOf({ status: 503, code: 'SERVICE_UNAVAILABLE', retryAfter: 9 }),
+      'backSoon',
+    ],
+    [
+      'the sign-in 503',
+      apiErrorOf({ status: 503, code: 'SIGN_IN_UNAVAILABLE' }),
+      'signInUnavailable',
+    ],
+    ['a suspended account', apiErrorOf({ status: 403, code: 'ACCOUNT_SUSPENDED' }), 'suspended'],
+    ['Clerk not reachable', new ClerkOfflineError('offline'), 'signInUnavailable'],
+  ])('shows %s as a page and not as a toast', async (_name, error, kind) => {
+    render(<FullPageProbe />)
+
+    await fail(createQueryClient(), error)
+
+    await waitFor(() => expect(screen.getByTestId('full-page').textContent).toBe(kind))
+    await settleToasts()
+    expect(toastTexts()).toEqual([])
+  })
+
+  it('leaves a code the mutation shows in place to that page, with no page and no toast', async () => {
+    render(<FullPageProbe />)
+
+    await fail(createQueryClient(), apiErrorOf({ status: 503, code: 'SERVICE_UNAVAILABLE' }), {
+      handledCodes: ['SERVICE_UNAVAILABLE'],
+    })
+
+    await settleToasts()
+    expect(screen.getByTestId('full-page').textContent).toBe('none')
+    expect(toastTexts()).toEqual([])
+  })
+
+  it.each([
+    ['a conflict', apiErrorOf({ status: 409, code: 'SEAT_TAKEN', message: 'Seat taken' })],
+    ['a paused booking', apiErrorOf({ status: 503, code: 'BOOKING_PAUSED' })],
+    ['a refused 403', apiErrorOf({ status: 403, code: 'FORBIDDEN' })],
+  ])('keeps %s as a toast and does not replace the page', async (_name, error) => {
+    render(<FullPageProbe />)
+
+    await fail(createQueryClient(), error)
+
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(screen.getByTestId('full-page').textContent).toBe('none')
   })
 })

@@ -167,3 +167,53 @@ gives a one-time token; opening `/sign-in?__clerk_ticket=<token>` signs the user
 and no email. Delete the user afterwards, and its `account` row (first sign-in makes it).
 
 **`role="status"` on a `div` fails Oxlint** (`jsx-a11y/prefer-tag-over-role`): use `<output>` for a status region.
+
+## Error pages, crashes and Sentry
+
+**Clerk's `getToken()` throws when Clerk cannot be reached; it no longer returns `null`.** Since Clerk Core 3 it retries for
+about 15 seconds and then throws `ClerkOfflineError` (`@clerk/react/errors`, `ClerkOfflineError.is(error)`), so `null` always
+means "signed out". The API client's `auth` callback lets it through, and the error screen shows "sign-in is unavailable,
+trying again". `navigator.onLine` is not a good signal (some VPNs leave it `false`, clerk/javascript #10264).
+
+**When Clerk's script fails to load, `isLoaded` stays `false` for ever.** A page that waits for `isLoaded` shows its loading
+screen without end. Clerk's `<ClerkFailed>` (and `<ClerkLoading>`) tell the two apart; `AppRouter` shows the unavailable page
+for the first.
+
+**`Sentry.init` returns nothing and sends nothing when the DSN does not parse, and the test only sees an empty result.**
+Sentry's DSN parser takes `\w` only in the public key, so `https://public-example@host/1` (a hyphen) is "Invalid Sentry Dsn"
+and the transport is disabled; the log line is hidden unless `debug: true`. Use a key such as `publicexample`.
+
+**`Sentry.reactErrorHandler()` replaces React's own console logging.** A `createRoot` hook takes the place of the default one,
+so a developer would see nothing in the console. `startSentry` returns the three hooks only in production, where Sentry is
+on, and `{}` everywhere else.
+
+**Reporting a crash twice is not possible, so the router needs no `onCatch`.** `createRoot`'s `onCaughtError` already gets
+every error a React boundary catches, the router's included. Adding the router's `defaultOnCatch` as well changed nothing in
+a test, also with Sentry's `Dedupe` integration removed: Sentry marks an error object it has captured and ignores it the second
+time. The hooks alone are the smaller design.
+
+**A test of an uncaught render error must not run inside React's `act`.** Inside `act` React hands the error back to the test
+instead of calling `onUncaughtError`, so the hook under test never runs. Set `IS_REACT_ACT_ENVIRONMENT` to `false` for such a
+test (`Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false)`), mount with a plain `createRoot`, and wait for the report.
+
+**`userEvent.setup()` puts its own clipboard on the page.** A spy on `navigator.clipboard.writeText` made before `setup()` is
+replaced by it; make the spy after. To test a page with no clipboard, define `navigator.clipboard` as `undefined` after
+`setup()` and delete that own property afterwards.
+
+**A link that looks like a button must stay a link.** Base UI's `Button` rendered as an `<a>` (`render={<Link />}`) gets
+`role="button"`, so a screen reader announces a button that navigates. Give the `Link` `className={buttonVariants()}`.
+
+**An address that matches no route does not make a match with status `notFound`.** The match keeps status `success` and carries
+`_notFound: true` (typed in router-core's `Matches.d.ts`). A tab title chosen in the root's `head` has to look at both.
+
+**`vite:preloadError` must be cancelled only when the page is about to reload.** Once cancelled, Vite lets the failed import
+resolve to nothing and React then reports a `TypeError` about it instead of the real error. When storage is blocked there is no
+time to compare with, so the handler does not reload at all: a file that is really missing would reload for ever.
+
+**`is-network-error` is how a `TypeError` from `fetch` is told from a bug that is also a `TypeError`.** Chrome says "Failed to
+fetch", Firefox "NetworkError when attempting to fetch resource.", Safari "Load failed" (no stack) or "The Internet connection
+appears to be offline."; a bug says `x is not a function`. Treating every `TypeError` as offline sent bugs to the wrong screen
+and kept them out of Sentry.
+
+**An error page that waits for a read shows 3 seconds late in a test.** The app's query client tries a failed read twice more
+(after 1 s and 2 s). A test that is about the page sets `retry: false` on its own client; one that is about the retries keeps it.

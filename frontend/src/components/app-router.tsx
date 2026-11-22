@@ -1,8 +1,12 @@
-import { useAuth } from '@clerk/react'
+import { ClerkFailed, ClerkLoading, useAuth } from '@clerk/react'
 import { RouterProvider } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 
+import { StandaloneShell } from '@/components/app-shell'
+import { FullPageState } from '@/components/full-page-state'
 import { Spinner } from '@/components/ui/spinner'
+import { DEFAULT_RETRY_AFTER_SECONDS } from '@/lib/failure'
+import { reloadPage } from '@/lib/reload'
 import type { createAppRouter } from '@/router'
 import { strings } from '@/strings'
 
@@ -22,10 +26,27 @@ export function AppRouter({ router }: { router: ReturnType<typeof createAppRoute
   }, [isSignedIn, router])
 
   if (!isLoaded) {
+    // Clerk is either still loading, or its script failed to load (blocked, or Clerk is down): then nothing could ever
+    // be routed, so the page says so and tries again (3.13, DC9).
     return (
-      <output aria-label={strings.loading} className="flex min-h-dvh items-center justify-center">
-        <Spinner className="size-8" />
-      </output>
+      <>
+        <ClerkLoading>
+          <output
+            aria-label={strings.loading}
+            className="flex min-h-dvh items-center justify-center"
+          >
+            <Spinner className="size-8" />
+          </output>
+        </ClerkLoading>
+        <ClerkFailed>
+          <StandaloneShell>
+            <FullPageState
+              failure={{ kind: 'signInUnavailable', retryAfter: DEFAULT_RETRY_AFTER_SECONDS }}
+              onReload={reloadPage}
+            />
+          </StandaloneShell>
+        </ClerkFailed>
+      </>
     )
   }
   return <RouterProvider router={router} context={{ auth: { isSignedIn: Boolean(isSignedIn) } }} />

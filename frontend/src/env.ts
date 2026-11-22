@@ -5,17 +5,41 @@ import { z } from 'zod'
 // `vite.config.ts` before `dev` and `build`, so a missing or wrong setting stops them with this message.
 const keyMessage = 'must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
 
-const schema = z.object({
-  VITE_ENVIRONMENT: z.enum(['development', 'staging', 'production'], {
-    error: 'must be one of development, staging, production',
-  }),
-  // Clerk's publishable key is public by design (dashboard, API keys). Its secret key looks alike and starts `sk_`: a
-  // secret in a VITE_ setting would ship to every browser, so only the `pk_` shape passes, and the message never prints
-  // the value (frontend design 7, E9).
-  VITE_CLERK_PUBLISHABLE_KEY: z.string({ error: keyMessage }).regex(/^pk_(test|live)_.+$/, {
-    error: keyMessage,
-  }),
-})
+const dsnMessage = 'must be a Sentry DSN (an https address)'
+const releaseMessage = 'must be the commit SHA (7 to 40 hex characters)'
+
+const schema = z
+  .object({
+    VITE_ENVIRONMENT: z.enum(['development', 'staging', 'production'], {
+      error: 'must be one of development, staging, production',
+    }),
+    // Clerk's publishable key is public by design (dashboard, API keys). Its secret key looks alike and starts `sk_`: a
+    // secret in a VITE_ setting would ship to every browser, so only the `pk_` shape passes, and the message never prints
+    // the value (frontend design 7, E9).
+    VITE_CLERK_PUBLISHABLE_KEY: z.string({ error: keyMessage }).regex(/^pk_(test|live)_.+$/, {
+      error: keyMessage,
+    }),
+    // Where crashes go and which build they came from (E8). Only a production build sends anything (E15), so only
+    // production needs them (below). The DSN is public by design: it ships in the page.
+    VITE_SENTRY_DSN: z.url({ protocol: /^https$/, error: dsnMessage }).optional(),
+    // The commit the build is made from, so a crash names the code that ran (E8).
+    VITE_RELEASE: z
+      .string({ error: releaseMessage })
+      .regex(/^[0-9a-f]{7,40}$/, { error: releaseMessage })
+      .optional(),
+  })
+  .superRefine((env, context) => {
+    if (env.VITE_ENVIRONMENT !== 'production') return
+    for (const name of ['VITE_SENTRY_DSN', 'VITE_RELEASE'] as const) {
+      if (env[name] === undefined) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'is required in a production build',
+        })
+      }
+    }
+  })
 
 export type Env = z.infer<typeof schema>
 

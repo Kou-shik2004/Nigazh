@@ -49,4 +49,6 @@ function Button({
   )
 }
 
-export { Button }
+// `buttonVariants` is also for a link that looks like a button: a link goes somewhere, so it must stay a link for a screen
+// reader (a `Button` rendered as an `<a>` is announced as a button).
+export { Button, buttonVariants }

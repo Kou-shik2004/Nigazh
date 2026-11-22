@@ -2,9 +2,12 @@ import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, HeadContent, Outlet } from '@tanstack/react-router'
 
 import { AppShell } from '@/components/app-shell'
+import { FullPageState } from '@/components/full-page-state'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { pageHead } from '@/lib/page-head'
+import { useFullPage } from '@/lib/page-state'
+import { reloadPage } from '@/lib/reload'
 import { strings } from '@/strings'
 
 // What every route can read (frontend design 2): the one query client, and who is signed in. `auth` is put in by
@@ -19,19 +22,27 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // deepest route's title wins. When a route failed to load and none above it names itself (a guard, which is not a page),
   // the error's name is the title, so the tab never keeps the page before it. The router runs `head` after the load, with
   // every match and its status.
-  head: ({ matches }) =>
-    matches.some((match) => match.status === 'error')
+  head: ({ matches }) => {
+    // An address that matches no route marks its match `_notFound` (the match keeps status `success`); a route that
+    // throws `notFound()` has status `notFound`. Both show the 404 page.
+    if (matches.some((match) => match.status === 'notFound' || match._notFound)) {
+      return pageHead(strings.pages.notFound)
+    }
+    return matches.some((match) => match.status === 'error')
       ? pageHead(strings.pages.error)
-      : { meta: [{ title: strings.appName }] },
+      : { meta: [{ title: strings.appName }] }
+  },
   component: RootLayout,
 })
 
 function RootLayout() {
+  // A failure from a mutation replaces the page, whichever page it is (`lib/page-state.ts`).
+  const fullPage = useFullPage()
   return (
     <TooltipProvider>
       <HeadContent />
       <AppShell>
-        <Outlet />
+        {fullPage ? <FullPageState failure={fullPage} onReload={reloadPage} /> : <Outlet />}
       </AppShell>
       <Toaster />
     </TooltipProvider>

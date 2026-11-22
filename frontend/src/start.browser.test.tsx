@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { act, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,12 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { client } from '@/client/client.gen'
 import { accountsReadMe } from '@/client/sdk.gen'
 import { queryClient } from '@/lib/query-client'
+import { reloadPage } from '@/lib/reload'
 import { start } from '@/start'
 import { meAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { worker } from '@/test/worker'
 
 vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
+// A real reload would end the test page.
+vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn<() => void>() }))
 
 const publishableKey = 'pk_test_example-not-a-real-key'
 
@@ -31,9 +35,10 @@ describe('start', () => {
     vi.stubEnv('VITE_ENVIRONMENT', 'development')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', publishableKey)
   })
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllEnvs()
     document.body.replaceChildren()
+    await Sentry.close()
   })
 
   it('renders the app when the settings are valid', async () => {
@@ -138,5 +143,121 @@ describe('start', () => {
 
   it('stops when the page has no #root element', () => {
     expect(() => start(null)).toThrow('index.html has no #root element')
+  })
+
+  describe('crash reports', () => {
+    const release = '0123456789abcdef0123456789abcdef01234567'
+
+    it('starts Sentry with the release in a production build', async () => {
+      vi.stubEnv('VITE_ENVIRONMENT', 'production')
+      vi.stubEnv('VITE_SENTRY_DSN', 'https://publicexample@sentry.invalid/1')
+      vi.stubEnv('VITE_RELEASE', release)
+      start(putRootInPage())
+
+      await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+
+      expect(Sentry.getClient()?.getOptions()).toMatchObject({ release, environment: 'production' })
+    })
+
+    // The hooks of `createRoot` are what report a page that crashed. The page is made to fail by a /me that answers 500, and
+    // the report is read where it leaves the browser: at the address in the DSN.
+    it('reports a page that crashes, through the hooks it gives React', async () => {
+      vi.stubEnv('VITE_ENVIRONMENT', 'production')
+      vi.stubEnv('VITE_SENTRY_DSN', 'https://publicexample@sentry.invalid/1')
+      vi.stubEnv('VITE_RELEASE', release)
+      const reports: string[] = []
+      worker.use(
+        http.post('https://sentry.invalid/api/1/envelope/', async ({ request }) => {
+          reports.push(await request.text())
+          return HttpResponse.json({})
+        }),
+        http.get('/api/v1/me', () =>
+          HttpResponse.json(
+            {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'a crash for the report',
+              status: 500,
+              override: false,
+              errors: [],
+            },
+            { status: 500 },
+          ),
+        ),
+      )
+      // The app's reads are tried three times, 1 s and 2 s apart; this test is about the report, not the retries.
+      const before = queryClient.getDefaultOptions()
+      queryClient.setDefaultOptions({ queries: { ...before.queries, retry: false } })
+      start(putRootInPage())
+
+      await vi.waitFor(
+        () => expect(reports.some((body) => body.includes('a crash for the report'))).toBe(true),
+        {
+          timeout: 8000,
+        },
+      )
+
+      expect(reports.filter((body) => body.includes('a crash for the report'))).toHaveLength(1)
+      expect(reports.join('')).toContain(release)
+      queryClient.setDefaultOptions(before)
+    })
+
+    it.each(['development', 'staging'])('does not start Sentry in %s', async (environment) => {
+      vi.stubEnv('VITE_ENVIRONMENT', environment)
+      start(putRootInPage())
+
+      await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+
+      expect(Sentry.getClient()).toBeUndefined()
+    })
+  })
+
+  describe('a stale chunk after a deploy', () => {
+    function preloadError() {
+      const event = new Event('vite:preloadError', { cancelable: true })
+      window.dispatchEvent(event)
+      return event
+    }
+
+    beforeEach(() => {
+      sessionStorage.clear()
+      vi.mocked(reloadPage).mockClear()
+    })
+
+    it('reloads once while the router is going to another page', async () => {
+      start(putRootInPage('/sign-in'))
+      await screen.findByText('The Clerk sign-in form')
+      // The guard waits for /me, so the router stays "loading" until the test lets the answer through.
+      let openGate: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        openGate = resolve
+      })
+      let asked = false
+      worker.use(
+        http.get('/api/v1/me', async () => {
+          asked = true
+          await gate
+          return HttpResponse.json(meAnswer)
+        }),
+      )
+      const { routerPush } = fakeClerk.providerProps as { routerPush: (to: string) => void }
+      act(() => routerPush('/'))
+      await vi.waitFor(() => expect(asked).toBe(true))
+
+      const event = preloadError()
+
+      expect(reloadPage).toHaveBeenCalledOnce()
+      expect(event.defaultPrevented).toBe(true)
+      openGate()
+    })
+
+    it('does nothing while the router is idle (a hover on a link)', async () => {
+      start(putRootInPage())
+      await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+
+      const event = preloadError()
+
+      expect(reloadPage).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(false)
+    })
   })
 })

@@ -1,5 +1,5 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -257,9 +257,15 @@ describe('the screen of a failed guard', () => {
   it('says what went wrong in our words and keeps the header and the footer', async () => {
     await renderFailedGuard()
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Something went wrong on our side. Please try again.',
+    // 04-08 replaced the bare message with the real error page: the alert now holds a heading, this same message and the
+    // Try again button. The message itself is unchanged.
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByRole('heading', { level: 1 }).textContent).toBe(
+      'Something went wrong on our side',
     )
+    expect(
+      within(alert).getByText('Something went wrong on our side. Please try again.'),
+    ).toBeTruthy()
     expect(screen.getByRole('banner')).toBeTruthy()
     expect(screen.getByRole('contentinfo')).toBeTruthy()
   }, 15_000)

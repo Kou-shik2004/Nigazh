@@ -78,6 +78,25 @@ describe('errorText', () => {
     )
   })
 
+  // The three wordings a browser gives a request that got no answer (Chrome, Firefox, Safari 16).
+  it.each([
+    'Failed to fetch',
+    'NetworkError when attempting to fetch resource.',
+    'The Internet connection appears to be offline.',
+  ])('says the connection is the problem for the browser message %j', (message) => {
+    expect(errorText(new TypeError(message))).toBe(
+      'We could not reach the server. Check your connection and try again.',
+    )
+  })
+
+  // A `TypeError` is also what a bug of ours throws (`undefined is not a function`); "check your connection" would send
+  // the person the wrong way, so only a network wording counts.
+  it('calls a TypeError that is not a network failure a bug of ours', () => {
+    expect(errorText(new TypeError('x is not a function'))).toBe(
+      'Something went wrong. Please try again.',
+    )
+  })
+
   // Not every plain error is the network's: a body that could not be read is a bug of ours, and "check your
   // connection" would send the person the wrong way.
   // A route's error arrives from the router as `unknown`: whatever was thrown, a string or a plain object included.

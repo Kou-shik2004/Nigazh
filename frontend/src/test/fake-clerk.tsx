@@ -14,12 +14,20 @@ const listeners = new Set<(emission: Emission) => void>()
 type Session = { getToken: (options?: { skipCache?: boolean }) => Promise<string | null> }
 
 // One object per change, kept here: `useSyncExternalStore` renders again for ever if its snapshot is a new object each time.
-let snapshot = { isLoaded: true, isSignedIn: false }
+let snapshot = {
+  isLoaded: true,
+  isSignedIn: false,
+  status: 'ready' as 'loading' | 'ready' | 'error',
+}
 
 export const fakeClerk = {
   // What `useAuth` reports. Changing it re-renders every component that reads it, as Clerk does.
   set(next: Partial<typeof snapshot>) {
-    snapshot = { ...snapshot, ...next }
+    // As in Clerk, `isLoaded` is false while its script loads and when it failed to; `status` says which.
+    const status =
+      next.status ??
+      (next.isLoaded === undefined ? snapshot.status : next.isLoaded ? 'ready' : 'loading')
+    snapshot = { ...snapshot, ...next, status }
     watchers.forEach((notify) => notify())
   },
   // The instance `useClerk` gives back.
@@ -37,7 +45,7 @@ export const fakeClerk = {
   providerProps: undefined as Record<string, unknown> | undefined,
   signInProps: undefined as Record<string, unknown> | undefined,
   reset() {
-    snapshot = { isLoaded: true, isSignedIn: false }
+    snapshot = { isLoaded: true, isSignedIn: false, status: 'ready' }
     fakeClerk.session = null
     fakeClerk.signOut = () => Promise.resolve()
     fakeClerk.providerProps = undefined
@@ -57,7 +65,18 @@ function useAuth() {
   )
 }
 
+// Clerk's own control components: they show their children while its script is still loading, or when it failed to load.
+function ClerkLoading({ children }: { children: ReactNode }) {
+  return useAuth().status === 'loading' ? children : null
+}
+
+function ClerkFailed({ children }: { children: ReactNode }) {
+  return useAuth().status === 'error' ? children : null
+}
+
 export const fakeClerkModule = {
+  ClerkLoading,
+  ClerkFailed,
   ClerkProvider: (props: { children: ReactNode } & Record<string, unknown>) => {
     const { children, ...rest } = props
     fakeClerk.providerProps = rest

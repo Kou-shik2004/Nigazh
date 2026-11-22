@@ -6,7 +6,9 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router'
 
+import { NotFoundScreen } from '@/components/failure-screen'
 import { RouteError } from '@/components/route-error'
+import { clearFullPage } from '@/lib/page-state'
 import { Route as rootRoute } from '@/routes/__root'
 import { routeTree } from '@/routeTree.gen'
 
@@ -35,15 +37,21 @@ export function createAppRouter({
   queryClient: QueryClient
   history?: RouterHistory
 }) {
-  return createRouter({
+  const router = createRouter({
     routeTree: tree,
     history,
     context: { queryClient, auth: { isSignedIn: false } },
     defaultErrorComponent: RouteError,
+    // An address that is no page. An unknown `/api/...` path never gets here: the API answers it with JSON (D2) and the
+    // CDN rewrites only page paths (design 10).
+    defaultNotFoundComponent: NotFoundScreen,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
   })
+  // A full-page failure from a mutation (`lib/page-state.ts`) ends when the person goes to another page.
+  router.subscribe('onBeforeNavigate', clearFullPage)
+  return router
 }
 
 declare module '@tanstack/react-router' {

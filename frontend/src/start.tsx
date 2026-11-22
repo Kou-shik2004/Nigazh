@@ -6,20 +6,27 @@ import { ApiAuth } from '@/components/api-auth'
 import { AppRouter } from '@/components/app-router'
 import { readEnv } from '@/env'
 import { configureApi } from '@/lib/api'
+import { reloadOnStaleChunk } from '@/lib/chunk-reload'
 import { queryClient } from '@/lib/query-client'
+import { reloadPage } from '@/lib/reload'
+import { startSentry } from '@/lib/sentry'
 import { createAppRouter } from '@/router'
 
 // The first thing the app does (frontend design 1, Map 1): a missing or wrong setting stops it here, before
 // anything is drawn.
 export function start(container: HTMLElement | null) {
   const env = readEnv()
+  // Map 1: the settings, then crash reports, so a crash in anything below is caught. Only a production build sends any.
+  const rootOptions = startSentry(env)
   if (!container) {
     throw new Error('index.html has no #root element')
   }
   configureApi()
   // Once, here: a router made again would lose its caches (frontend design 2).
   const router = createAppRouter({ queryClient })
-  createRoot(container).render(
+  // A tab left open across a deploy asks for a file that is gone; one reload loads the new build (frontend design 7, E8).
+  reloadOnStaleChunk({ isNavigating: () => router.state.isLoading, reload: reloadPage })
+  createRoot(container, rootOptions).render(
     <StrictMode>
       {/* The sign-in page is where a person lands after any sign-out, the 401 path's own included. Clerk moves between
           its own steps and to the page after sign-in through the router, so none of it reloads the page. */}

@@ -1,6 +1,8 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 
 import { ApiError, type ErrorCode, errorText } from '@/lib/errors'
+import { fullPageFailureOf } from '@/lib/failure'
+import { showFullPage } from '@/lib/page-state'
 import { toastError } from '@/lib/toast'
 
 // Every error is an `ApiError`, or the plain `TypeError` of a request that got no answer (frontend design 3, E3). A
@@ -28,7 +30,12 @@ export function createQueryClient(): QueryClient {
         const handled =
           error instanceof ApiError &&
           mutation.meta?.handledCodes?.some((code) => code === error.code)
-        if (!handled) toastError(errorText(error))
+        if (handled) return
+        // The site is paused, sign-in is down or the account is suspended: no toast tells that, the whole page does
+        // (E3; a suspended account is never signed out).
+        const fullPage = fullPageFailureOf(error)
+        if (fullPage) showFullPage(fullPage)
+        else toastError(errorText(error))
       },
     }),
     defaultOptions: {
