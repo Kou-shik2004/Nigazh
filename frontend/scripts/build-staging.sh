@@ -6,8 +6,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-publishable_key=$(grep '^CLERK_PUBLISHABLE_KEY=' ../.env | cut -d= -f2-)
-rm -rf dist/staging dist/staging.manifest.json
+# `dist/staging` is the folder the `edge` container has mounted: it is emptied by Vite and never deleted, or the mount would
+# point at a folder that is gone. A missing key stops here with a message, not silently (`grep` finds nothing).
+publishable_key=$(grep '^CLERK_PUBLISHABLE_KEY=' ../.env | cut -d= -f2- || true)
+if [ -z "$publishable_key" ]; then
+  echo "CLERK_PUBLISHABLE_KEY is not set in .env (the Clerk development key, pk_test_...)" >&2
+  exit 1
+fi
+rm -f dist/staging.manifest.json
 VITE_ENVIRONMENT=staging VITE_CLERK_PUBLISHABLE_KEY="$publishable_key" VITE_SITE_URL=https://staging.rowlight.invalid npx vite build
 mv dist/staging/.vite/manifest.json dist/staging.manifest.json
 rmdir dist/staging/.vite
