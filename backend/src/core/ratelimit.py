@@ -12,6 +12,7 @@ import math
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
 import structlog
 from limits import RateLimitItemPerMinute
@@ -20,11 +21,22 @@ from limits.aio.strategies import SlidingWindowCounterRateLimiter
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from src.core import config
+
 log = structlog.get_logger(__name__)
 
 # The key prefix of low-level 9. After it `limits` writes
 # `{LIMITER/<group>/<kind>/<value>/<amount>/1/minute}` (checked on the real store, 05-02).
 KEY_PREFIX = "ratelimit"
+
+
+class Group(StrEnum):
+    """The route groups of 3.9's limits table. A later route names one of these, or adds a value
+    here with its setting (reserve, payment and queue join come with B4's later tickets and B8)."""
+
+    BROWSE = "browse"
+    SEARCH = "search"
+    SEAT_MAP = "seat_map"
 
 
 @dataclass(frozen=True)
@@ -97,17 +109,31 @@ class Limiter:
         for index, rule in enumerate(rules):
             decision = await self.hit(rule)
             if decision.store_down:
-                for skipped in rules[index + 1 :]:
-                    log.warning(
-                        "limit_check_skipped",
-                        group=skipped.group,
-                        kind=skipped.kind,
-                        error="store_down_earlier_in_this_request",
-                    )
+                self.skip(rules[index + 1 :])
                 return decision
             if decision.refused:
                 return decision
         return ALLOWED
+
+    def skip(self, rules: Sequence[Rule]) -> None:
+        """Make no check for these rules because the store could not be reached earlier in this
+        request, and say so once for each (3.9: a warning per skipped check)."""
+        for rule in rules:
+            log.warning(
+                "limit_check_skipped",
+                group=rule.group,
+                kind=rule.kind,
+                error="store_down_earlier_in_this_request",
+            )
+
+
+def group_limits(core: config.CoreSettings) -> dict[Group, int]:
+    """The requests a minute each group allows, read once at start-up from the settings."""
+    return {
+        Group.BROWSE: core.browse_limit_per_minute,
+        Group.SEARCH: core.search_limit_per_minute,
+        Group.SEAT_MAP: core.seat_map_limit_per_minute,
+    }
 
 
 def ip_key(address: str | None) -> str:

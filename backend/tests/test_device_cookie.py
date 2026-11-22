@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import re
+import time
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -171,7 +172,12 @@ def test_a_value_holds_no_unix_timestamp_for_a_scanner_to_flag() -> None:
     # `__Host-device=1.<uuid>.1795365877.<sig>`: ten digits look like a leaked Unix time. The
     # time is the cookie's own and equals the `Date` header, so nothing is disclosed, and the
     # gate stays on: the time is not written in decimal.
-    _, value = cookies().issue()
+    # ZAP's pattern is `\b[0-9]{8,10}\b` and it skips numbers more than 10 years from now (default
+    # level), so only a ten-digit number between dots can fail the scan. A fixed device keeps the
+    # test the same every run: a random UUID can hold ten digits in a row (`2b8959383870`), which
+    # ZAP does not read as a number because a letter touches them: by calculation a few cookies
+    # in 100, and it failed this test in a full run (05-03).
+    value = cookies().value_for(DEVICE, int(time.time()))
 
-    assert re.search(r"\d{10}", value) is None
-    assert cookies().read(value) is not None
+    assert re.search(r"\b[0-9]{10}\b", value) is None
+    assert cookies().read(value) == DEVICE

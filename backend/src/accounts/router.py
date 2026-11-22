@@ -6,6 +6,7 @@ and the issuer compared here because the SDK skips it. Then our `account` row sa
 may do: the role and status never come from the token (low-level 10 C2).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -19,7 +20,7 @@ from pydantic import ValidationError
 
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
-from src.core import database, errors
+from src.core import database, errors, ratelimit
 from src.organizers import service as organizers_service
 
 log = structlog.get_logger(__name__)
@@ -90,6 +91,53 @@ def get_clerk(request: Request) -> Clerk:
     return clerk
 
 
+def search_or_browse(request: Request) -> ratelimit.Group:
+    """`GET /shows`: typed text counts in Search, no text (or only spaces) in Browse (3.9)."""
+    text = request.query_params.get("text", "")
+    return ratelimit.Group.SEARCH if text.strip() else ratelimit.Group.BROWSE
+
+
+@dataclass(frozen=True)
+class CheckLimit:
+    """The route-group limit (3.9, low-level 3): counts the account on the token's Clerk user ID,
+    then the device, each on its own counter for the route's group.
+
+    It depends on the token check only, so a request with no valid session is answered 401 before
+    it is counted, and it is declared in a route's or router's `dependencies`, which FastAPI solves
+    before the parameters: `current_account` reads the row after the count, so a refused request
+    costs no database read. A suspended account is counted here and refused 403 there. Frozen, so
+    FastAPI can cache it per request like any dependency. The whole-app test finds it by class.
+    """
+
+    group: ratelimit.Group | Callable[[Request], ratelimit.Group]
+
+    async def __call__(
+        self,
+        request: Request,
+        claims: Annotated[accounts_models.SessionClaims, Depends(verified_claims)],
+    ) -> None:
+        group = self.group if isinstance(self.group, ratelimit.Group) else self.group(request)
+        per_minute: int = request.app.state.group_limits[group]
+        rules = [ratelimit.Rule(group.value, "account", claims.sub, per_minute)]
+        # The IP middleware left the verified device, if the request had one. With none, the
+        # no-cookie budget already covers it: a counter on a fresh id would be a fresh budget.
+        device = getattr(request.state, "device_id", None)
+        if device is not None:
+            rules.append(ratelimit.Rule(group.value, "device", str(device), per_minute))
+        limiter: ratelimit.Limiter = request.app.state.limiter
+        # The IP middleware could not reach the store: do not wait for it a second time.
+        if getattr(request.state, "limiter_down", False):
+            limiter.skip(rules)
+            return
+        decision = await limiter.check(rules)
+        if decision.refused:
+            raise errors.TooManyRequestsError(decision.retry_after_seconds)
+
+
+def check_limit(group: ratelimit.Group | Callable[[Request], ratelimit.Group]) -> CheckLimit:
+    return CheckLimit(group)
+
+
 async def current_account(
     claims: Annotated[accounts_models.SessionClaims, Depends(verified_claims)],
     engine: database.Engine,
@@ -136,7 +184,11 @@ AUTH_RESPONSES: dict[int | str, dict[str, object]] = {
     503: {"model": errors.ErrorBody, "description": "Sign-in is unavailable"},
 }
 
-router = APIRouter(tags=["accounts"], responses=AUTH_RESPONSES)
+router = APIRouter(
+    tags=["accounts"],
+    responses=AUTH_RESPONSES,
+    dependencies=[Depends(check_limit(ratelimit.Group.BROWSE))],
+)
 
 
 @router.get("/me", summary="The signed-in caller's own account")

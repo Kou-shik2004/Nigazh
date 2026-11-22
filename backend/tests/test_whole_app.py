@@ -162,6 +162,43 @@ def routes_without_permission(app: FastAPI) -> list[str]:
     return problems
 
 
+def _calls_of(dependant: Dependant, kind: type) -> list[Any]:
+    """Every dependency of this class under a route, router-level ones included."""
+    found = []
+    for sub in dependant.dependencies:
+        if isinstance(sub.call, kind):
+            found.append(sub.call)
+        found += _calls_of(sub, kind)
+    return found
+
+
+def route_limit_groups(app: FastAPI) -> dict[str, str]:
+    """The group each route counts in, by `METHOD path`; a route with no group is left out."""
+    groups = {}
+    for route in iter_route_contexts(app.router.routes):
+        dependant = getattr(route, "dependant", None)
+        calls = [] if dependant is None else _calls_of(dependant, accounts_router.CheckLimit)
+        for call in calls:
+            by_text = call.group is accounts_router.search_or_browse
+            name = "by text" if by_text else call.group.value
+            groups[f"{','.join(sorted(route.methods or []))} {route.path}"] = name
+    return groups
+
+
+def routes_without_a_limit(app: FastAPI) -> list[str]:
+    """Every route is in one limit group (3.9), unless it is public or exempt from the limits."""
+    problems = []
+    for route in iter_route_contexts(app.router.routes):
+        path = route.path or ""
+        if path in PUBLIC | middleware.LIMIT_EXEMPT_PATHS:
+            continue
+        dependant = getattr(route, "dependant", None)
+        calls = [] if dependant is None else _calls_of(dependant, accounts_router.CheckLimit)
+        if len(calls) != 1:
+            problems.append(f"{','.join(sorted(route.methods or []))} {path}: {len(calls)} groups")
+    return problems
+
+
 def operations_without_bearer(app: FastAPI) -> list[str]:
     """Every API operation shows Bearer security in the docs (low-level 2, API docs)."""
     return [
@@ -306,6 +343,37 @@ def test_the_routes_the_ip_limits_leave_out_are_the_ones_the_design_names() -> N
         "/api/webhooks/payment-gateway",
         "/api/webhooks/auth-provider",
     } == middleware.LIMIT_EXEMPT_PATHS
+
+
+def test_every_route_is_in_one_limit_group_unless_it_is_public() -> None:
+    app = real_app()
+
+    # `GET /me` is checked, so the walk reaches the API's routes.
+    assert "GET /api/v1/me" in route_limit_groups(app)
+    assert routes_without_a_limit(app) == []
+
+
+def test_each_route_counts_in_the_group_the_design_names() -> None:
+    # 3.9: browse, search and the full seat map read; the Organizer and Admin routes in Browse,
+    # `GET /shows` by its text.
+    assert route_limit_groups(real_app()) == {
+        "GET /api/v1/me": "browse",
+        "GET /api/v1/organizer/profile": "browse",
+        "PUT /api/v1/organizer/profile": "browse",
+        "GET /api/v1/admin/organizer-profiles": "browse",
+        "POST /api/v1/admin/organizer-profiles/{profileId}/approval": "browse",
+        "POST /api/v1/admin/organizer-profiles/{profileId}/rejection": "browse",
+        "GET /api/v1/admin/actions": "browse",
+        "GET /api/v1/venues": "browse",
+        "GET /api/v1/venues/{venueId}": "browse",
+        "GET /api/v1/shows": "by text",
+        "GET /api/v1/shows/{showId}": "browse",
+        "GET /api/v1/shows/{showId}/seat-map": "seat_map",
+        "POST /api/v1/organizer/shows": "browse",
+        "GET /api/v1/organizer/shows": "browse",
+        "GET /api/v1/organizer/shows/{showId}": "browse",
+        "PATCH /api/v1/organizer/shows/{showId}": "browse",
+    }
 
 
 async def test_no_get_route_changes_state() -> None:
@@ -462,6 +530,21 @@ def test_the_permission_walk_catches_a_route_without_one() -> None:
     app = main.create_app(make_settings(), [bad])
 
     assert routes_without_permission(app) == ["GET /api/v1/things", "GET /api/v1/signed-in-only"]
+
+
+def test_the_limit_walk_catches_a_route_with_a_permission_and_no_group() -> None:
+    bad = APIRouter(tags=["things"])
+    reader = Depends(
+        accounts_router.require_permission(accounts_models.Permission.ACCOUNT_READ_OWN)
+    )
+
+    @bad.get("/things")
+    async def list_things(_account: Annotated[accounts_models.Account, reader]) -> None:
+        pass
+
+    app = main.create_app(make_settings(), [bad])
+
+    assert routes_without_a_limit(app) == ["GET /api/v1/things: 0 groups"]
 
 
 def test_the_bearer_check_catches_an_operation_with_no_token() -> None:

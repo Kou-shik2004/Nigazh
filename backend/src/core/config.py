@@ -103,6 +103,16 @@ class CoreSettings(BaseSettings):
     # A real browser has the device cookie after its first answer; only a client that drops it
     # (to get a fresh budget) lands here, so clearing cookies makes its budget smaller, not new.
     no_cookie_limit_per_minute: int = Field(default=30, ge=1)
+    # The route-group limits (3.9, the limits table), each per account and per device. Claude's
+    # starting values until the load test (D35) and real traffic set them.
+    # A person reads each page; one click a second is fast for a human, slow for a scraper.
+    browse_limit_per_minute: int = Field(default=60, ge=1)
+    # Its own counter: results update after each 300 ms pause in typing, so one search sends 3 to 6
+    # requests; 120 is about 20 searches a minute, still slow for a scraper.
+    search_limit_per_minute: int = Field(default=120, ge=1)
+    # Re-read on every connect and reconnect; a phone on a weak network reconnects a few times a
+    # minute.
+    seat_map_limit_per_minute: int = Field(default=20, ge=1)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:

@@ -69,6 +69,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         # No line of its own: the limiter counts through the kept store's client, whose line above
         # reads back the timeouts it works under.
         app.state.limiter = ratelimit.Limiter(app.state.store)
+        app.state.group_limits = ratelimit.group_limits(core)
         clerk_http = httpx.AsyncClient()
         app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.state.clerk)

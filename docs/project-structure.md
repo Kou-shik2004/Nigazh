@@ -284,6 +284,8 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
    two webhooks are not counted. It also sets the signed `__Host-device` cookie on any answer to a request that has no valid one, and
    leaves the verified device and a store-down flag in `scope["state"]` for the route dependencies. `core/ratelimit.py` holds the one
    counting function (`limits` on the kept store's connection pool); the cookie is `accounts/service.py` (`DeviceCookies`).
+   The account and device limits are not here: `check_limit` (`accounts/router.py`, `CheckLimit`) runs as a route dependency right after the
+   token check and before the account row is read, one group per route (browse, search, seat map; 3.9).
 4. **Request context** and 5. **access line** (Logs and error tracking, above).
 6. **Body limit:** 64 KB, 6 MB on the two Poster `PUT` paths (`/api/v1/{organizer,admin}/shows/{id}/poster`, the
    same as Nginx); 413 `PAYLOAD_TOO_LARGE`, for a

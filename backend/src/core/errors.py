@@ -152,6 +152,20 @@ class PreconditionRequiredError(AppError):
     status = HTTPStatus.PRECONDITION_REQUIRED
 
 
+class TooManyRequestsError(AppError):
+    """A route-group limit refused the request. `Retry-After` is the seconds until the next one
+    passes; the IP limits' middleware sends the same body through `error_response`."""
+
+    status = HTTPStatus.TOO_MANY_REQUESTS
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__(
+            ErrorCode.RATE_LIMITED,
+            "Too many requests",
+            headers={"Retry-After": str(retry_after_seconds)},
+        )
+
+
 class ServiceUnavailableError(AppError):
     status = HTTPStatus.SERVICE_UNAVAILABLE
 

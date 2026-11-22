@@ -92,6 +92,9 @@ def core_values(**core: Any) -> dict[str, Any]:
         # of the limits set their own values.
         "ip_limit_per_minute": 1_000_000,
         "no_cookie_limit_per_minute": 1_000_000,
+        "browse_limit_per_minute": 1_000_000,
+        "search_limit_per_minute": 1_000_000,
+        "seat_map_limit_per_minute": 1_000_000,
         # httpx's base URL, and the address the process tests call.
         "allowed_hosts": ["test", "127.0.0.1"],
     } | core

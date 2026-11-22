@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database, errors, pages
+from src.core import database, errors, pages, ratelimit
 from src.shows import models as shows_models
 from src.shows import service as shows_service
 
@@ -69,10 +69,17 @@ def expected_version(if_match: Annotated[str | None, Header()] = None) -> int:
     return int(found.group(1))
 
 
-router = APIRouter(tags=["venues"], responses=accounts_router.AUTH_RESPONSES)
+# The group of each route (3.9): the Venues, the Show page and every Organizer route count in
+# Browse, `GET /shows` by its text, the full seat map read in its own group.
+BROWSE = Depends(accounts_router.check_limit(ratelimit.Group.BROWSE))
+
+router = APIRouter(tags=["venues"], responses=accounts_router.AUTH_RESPONSES, dependencies=[BROWSE])
 shows_router = APIRouter(tags=["shows"], responses=accounts_router.AUTH_RESPONSES)
 organizer_router = APIRouter(
-    prefix="/organizer", tags=["organizer-shows"], responses=accounts_router.AUTH_RESPONSES
+    prefix="/organizer",
+    tags=["organizer-shows"],
+    responses=accounts_router.AUTH_RESPONSES,
+    dependencies=[BROWSE],
 )
 
 
@@ -98,7 +105,11 @@ async def read_venue(
     return await shows_service.get_venue(engine, venue_id)
 
 
-@shows_router.get("/shows", summary="Browse and search the Shows still ahead, a numbered page")
+@shows_router.get(
+    "/shows",
+    summary="Browse and search the Shows still ahead, a numbered page",
+    dependencies=[Depends(accounts_router.check_limit(accounts_router.search_or_browse))],
+)
 async def browse_shows(
     _caller: ShowViewer,
     query: Annotated[shows_models.BrowseQuery, Query()],
@@ -110,6 +121,7 @@ async def browse_shows(
 @shows_router.get(
     "/shows/{showId}",
     summary="One Show: its Venue, dates and Blocks",
+    dependencies=[BROWSE],
     responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
 )
 async def read_show(
@@ -123,6 +135,7 @@ async def read_show(
 @shows_router.get(
     "/shows/{showId}/seat-map",
     summary="The booked Seats of one Show, as indexes",
+    dependencies=[Depends(accounts_router.check_limit(ratelimit.Group.SEAT_MAP))],
     responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
 )
 async def read_seat_map(
