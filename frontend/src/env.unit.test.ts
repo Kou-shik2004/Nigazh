@@ -8,9 +8,10 @@ const environmentLine = '  VITE_ENVIRONMENT: must be one of development, staging
 const keyLine =
   '  VITE_CLERK_PUBLISHABLE_KEY: must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
 
-// A key in Clerk's own format: `pk_test_` and the instance's host, base64 encoded.
-const testKey = 'pk_test_Y2xlcmsuZXhhbXBsZS5jb20k'
-const liveKey = 'pk_live_Y2xlcmsuZXhhbXBsZS5jb20k'
+// Made-up keys that only have the shape of Clerk's (`pk_`, the mode, something). They are written so a secret scanner
+// does not take them for real ones: gitleaks reads the whole history, and one hit would stay red for good.
+const testKey = 'pk_test_example-not-a-real-key'
+const liveKey = 'pk_live_example-not-a-real-key'
 const valid = { VITE_ENVIRONMENT: 'staging', VITE_CLERK_PUBLISHABLE_KEY: testKey }
 
 describe('parseEnv', () => {
@@ -42,8 +43,8 @@ describe('parseEnv', () => {
     ['is missing', undefined],
     ['is empty', ''],
     ['has nothing after the prefix', 'pk_test_'],
-    ['has another prefix', 'pk_staging_Y2xlcmsuZXhhbXBsZS5jb20k'],
-    ['has the wrong case', 'PK_TEST_Y2xlcmsuZXhhbXBsZS5jb20k'],
+    ['has another prefix', 'pk_staging_example-not-a-real-key'],
+    ['has the wrong case', 'PK_TEST_example-not-a-real-key'],
     ['is not a string', 7],
   ])('refuses a Clerk key that %s, and names it', (_name, value) => {
     expect(() => parseEnv({ ...valid, VITE_CLERK_PUBLISHABLE_KEY: value })).toThrow(
@@ -54,7 +55,7 @@ describe('parseEnv', () => {
   // The two keys look alike in Clerk's dashboard. A secret key in a VITE_ setting would ship to every browser, so it is
   // refused, and the message must not print it (it would reach the terminal and the CI log).
   it('refuses a Clerk secret key and does not print it', () => {
-    const secret = 'sk_test_ThisIsTheSecretValue1234567890'
+    const secret = 'sk_test_' + 'ThisIsTheSecretValue'.repeat(2)
 
     let message = ''
     try {

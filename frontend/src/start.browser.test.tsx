@@ -7,7 +7,7 @@ import { accountsReadMe } from '@/client/sdk.gen'
 import { start } from '@/start'
 import { worker } from '@/test/worker'
 
-const publishableKey = 'pk_test_Y2xlcmsuZXhhbXBsZS5jb20k'
+const publishableKey = 'pk_test_example-not-a-real-key'
 
 // Clerk's own script cannot be loaded in a test, so its SDK is replaced at the edge: a provider that shows its children
 // and keeps the props it got, and a `useClerk` that gives back a signed-in session.
@@ -118,7 +118,7 @@ describe('start', () => {
   })
 
   it('stops, naming the setting, when the Clerk key is the secret one', async () => {
-    vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'sk_test_NotForTheBrowser1234567890')
+    vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'sk_test_' + 'NotForTheBrowser'.repeat(2))
     const root = putRootInPage()
 
     await act(async () => {

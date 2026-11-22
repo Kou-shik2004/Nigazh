@@ -1,0 +1,10 @@
+# Made-up values, not keys: a placeholder public key and an invented secret string in the frontend's tests and its knip
+# script. They were committed in 065914c in a form the scanner took for keys, and the "full history" job reads that commit
+# for good. The files now hold forms it does not flag; these lines only let the old commit pass.
+# Each line is: commit, file, rule, line.
+065914c0cdf6f312dfa407cbfbebf0fc288700e0:frontend/package.json:generic-api-key:12
+065914c0cdf6f312dfa407cbfbebf0fc288700e0:frontend/src/env.unit.test.ts:generic-api-key:12
+065914c0cdf6f312dfa407cbfbebf0fc288700e0:frontend/src/env.unit.test.ts:generic-api-key:13
+065914c0cdf6f312dfa407cbfbebf0fc288700e0:frontend/src/env.unit.test.ts:stripe-access-token:57
+065914c0cdf6f312dfa407cbfbebf0fc288700e0:frontend/src/start.browser.test.tsx:generic-api-key:10
+065914c0cdf6f312dfa407cbfbebf0fc288700e0:frontend/src/start.browser.test.tsx:stripe-access-token:121
