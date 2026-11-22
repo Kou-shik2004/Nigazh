@@ -34,6 +34,7 @@ describe('start', () => {
     worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
     vi.stubEnv('VITE_ENVIRONMENT', 'development')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', publishableKey)
+    vi.stubEnv('VITE_SITE_URL', 'https://rowlight.example')
   })
   afterEach(async () => {
     vi.unstubAllEnvs()

@@ -18,5 +18,6 @@ USER 1000:1000
 RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci
 
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts index.html ./
+COPY public ./public
 COPY src ./src
 CMD ["npm", "run", "dev"]

@@ -217,3 +217,24 @@ and kept them out of Sentry.
 
 **An error page that waits for a read shows 3 seconds late in a test.** The app's query client tries a failed read twice more
 (after 1 s and 2 s). A test that is about the page sets `retry: false` on its own client; one that is about the retries keeps it.
+
+## Site basics (04-09)
+
+**`%VITE_SITE_URL%` in `index.html` is left as that text when the setting does not exist.** Vite does not fail on an unknown
+name (its docs: "it will be ignored and not replaced"). The settings check (`env.ts`) is what stops a build without the
+address, and a test reads the built page and fails on any `%VITE_` left. That test calls Vite's own `build()` with
+`configFile: false`, `write: false`, a temporary folder holding a copy of `index.html` and an empty entry, and
+`vi.stubEnv` for the setting; it runs in node in well under a second, so no real build is needed to see what a crawler gets.
+
+**A Zod 4 `.refine()` still runs after `.url()` has failed.** With `new URL(value)` inside the refine, a value that is not an
+address threw `Invalid URL` instead of giving the setting's message. Guard with `URL.canParse(value)` first.
+
+**The dev image had no `public/` folder.** The Dockerfile copied `index.html`, the configs and `src/` only, so the `web`
+service answered `/robots.txt`, `/og-image.png` and the favicons with the app's own page. It copies `public/` now.
+
+**A link preview needs the Open Graph image to be allowed in `robots.txt` too.** Facebook's crawler obeys `robots.txt` for the
+image (a Stack Overflow answer: an `og:image` in a folder disallowed by `robots.txt` fails with "could not be processed as an
+image"). With the design's file (`Allow: /sign-in`, `Disallow: /`) the image is blocked; see the 04-09 Decisions.
+
+**Clerk's sign-in card says "Sign in to BMS".** The development instance's application name is still the old working name;
+it is set in Clerk's dashboard (Configure, Application name), not in code. Change it to Rowlight before anyone sees the card.

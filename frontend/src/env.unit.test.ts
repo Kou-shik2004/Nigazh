@@ -7,12 +7,20 @@ const header =
 const environmentLine = '  VITE_ENVIRONMENT: must be one of development, staging, production'
 const keyLine =
   '  VITE_CLERK_PUBLISHABLE_KEY: must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
+const siteLine =
+  '  VITE_SITE_URL: must be the address of the site, such as https://example.com (no path, no slash at the end)'
 
 // Made-up keys that only have the shape of Clerk's (`pk_`, the mode, something). They are written so a secret scanner
 // does not take them for real ones: gitleaks reads the whole history, and one hit would stay red for good.
 const testKey = 'pk_test_example-not-a-real-key'
 const liveKey = 'pk_live_example-not-a-real-key'
-const valid = { VITE_ENVIRONMENT: 'staging', VITE_CLERK_PUBLISHABLE_KEY: testKey }
+// The address the site is reached at: Open Graph needs full addresses, and a crawler runs no JavaScript (E11).
+const siteUrl = 'https://rowlight.example'
+const valid = {
+  VITE_ENVIRONMENT: 'staging',
+  VITE_CLERK_PUBLISHABLE_KEY: testKey,
+  VITE_SITE_URL: siteUrl,
+}
 
 // A Sentry DSN is a public address (it ships in the page), but a made-up one keeps secret scanners quiet. A production
 // build must have the DSN and the release (the commit it was built from), so a crash arrives named and readable (E8).
@@ -25,12 +33,16 @@ const production = {
   VITE_RELEASE: release,
 }
 
+// What a production build needs besides (the Sentry settings, below), for the tests that run it.
+const forProduction = { VITE_SENTRY_DSN: dsn, VITE_RELEASE: release }
+
 describe('parseEnv', () => {
   // Production needs the two Sentry settings too (below), so it is checked with them.
   it.each(['development', 'staging'])('accepts the environment %s', (value) => {
     expect(parseEnv({ ...valid, VITE_ENVIRONMENT: value })).toEqual({
       VITE_ENVIRONMENT: value,
       VITE_CLERK_PUBLISHABLE_KEY: testKey,
+      VITE_SITE_URL: siteUrl,
     })
   })
 
@@ -42,6 +54,7 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...valid, VITE_CLERK_PUBLISHABLE_KEY: key })).toEqual({
       VITE_ENVIRONMENT: 'staging',
       VITE_CLERK_PUBLISHABLE_KEY: key,
+      VITE_SITE_URL: siteUrl,
     })
   })
 
@@ -85,7 +98,7 @@ describe('parseEnv', () => {
   })
 
   it('names every wrong setting in one message', () => {
-    expect(() => parseEnv({})).toThrow(header + environmentLine + '\n' + keyLine)
+    expect(() => parseEnv({})).toThrow(header + environmentLine + '\n' + keyLine + '\n' + siteLine)
   })
 
   // Vite hands over every VITE_ variable; a setting a later ticket adds must not break an older checkout.
@@ -93,7 +106,46 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...valid, VITE_OTHER: 'x' })).toEqual({
       VITE_ENVIRONMENT: 'staging',
       VITE_CLERK_PUBLISHABLE_KEY: testKey,
+      VITE_SITE_URL: siteUrl,
     })
+  })
+})
+
+describe('parseEnv, the site address', () => {
+  it.each([
+    ['https', 'https://rowlight.example', 'staging'],
+    ['https with a port', 'https://rowlight.example:8443', 'production'],
+    ['http on a development machine', 'http://localhost:5173', 'development'],
+  ])('accepts %s', (_name, value, environment) => {
+    const env = { ...valid, VITE_ENVIRONMENT: environment, VITE_SITE_URL: value, ...forProduction }
+
+    expect(parseEnv(env).VITE_SITE_URL).toBe(value)
+  })
+
+  it.each([
+    ['is missing', undefined],
+    ['is empty', ''],
+    ['is not an address', 'rowlight.example'],
+    ['is not a string', 5],
+    ['ends with a slash', 'https://rowlight.example/'],
+    ['has a path', 'https://rowlight.example/app'],
+    ['has a query', 'https://rowlight.example?a=1'],
+    ['is not http or https', 'ftp://rowlight.example'],
+  ])('refuses an address that %s, and names it', (_name, value) => {
+    expect(() => parseEnv({ ...valid, VITE_SITE_URL: value })).toThrow(header + siteLine)
+  })
+
+  // Staging and production are reached over https, so an http address there is a mistake; `http` is for a developer's
+  // own machine.
+  it.each(['staging', 'production'])('refuses http in %s', (environment) => {
+    expect(() =>
+      parseEnv({
+        ...valid,
+        VITE_ENVIRONMENT: environment,
+        VITE_SITE_URL: 'http://rowlight.example',
+        ...forProduction,
+      }),
+    ).toThrow(header + '  VITE_SITE_URL: must start with https:// in staging and production')
   })
 })
 
@@ -174,12 +226,14 @@ describe('readEnv', () => {
   it('reads the settings Vite puts on import.meta.env', () => {
     vi.stubEnv('VITE_ENVIRONMENT', 'production')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', liveKey)
+    vi.stubEnv('VITE_SITE_URL', siteUrl)
     vi.stubEnv('VITE_SENTRY_DSN', dsn)
     vi.stubEnv('VITE_RELEASE', release)
 
     expect(readEnv()).toEqual({
       VITE_ENVIRONMENT: 'production',
       VITE_CLERK_PUBLISHABLE_KEY: liveKey,
+      VITE_SITE_URL: siteUrl,
       VITE_SENTRY_DSN: dsn,
       VITE_RELEASE: release,
     })
@@ -188,6 +242,7 @@ describe('readEnv', () => {
   it('refuses a missing setting with the same message', () => {
     vi.stubEnv('VITE_ENVIRONMENT', '')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', testKey)
+    vi.stubEnv('VITE_SITE_URL', siteUrl)
 
     expect(() => readEnv()).toThrow(header + environmentLine)
   })

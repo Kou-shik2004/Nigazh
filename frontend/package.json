@@ -9,7 +9,7 @@
     "format:check": "oxfmt --check",
     "format": "oxfmt",
     "typecheck": "tsc -b",
-    "knip": "VITE_ENVIRONMENT=development VITE_CLERK_PUBLISHABLE_KEY=pk_test_placeholder-for-knip knip",
+    "knip": "VITE_ENVIRONMENT=development VITE_CLERK_PUBLISHABLE_KEY=pk_test_placeholder-for-knip VITE_SITE_URL=http://localhost:5173 knip",
     "test": "TZ=UTC vitest run",
     "check": "npm run lint && npm run design:lint && npm run format:check && npm run typecheck && npm run knip && npm test",
     "generate-client": "npm ci --prefix codegen && npm run generate --prefix codegen",

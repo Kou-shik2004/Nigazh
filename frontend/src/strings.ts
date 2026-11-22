@@ -4,16 +4,157 @@ export const strings = {
   skipToMain: 'Skip to main content',
   // Help is in the same place on every page (WCAG 3.2.6, frontend design 8, E10).
   footerHelp: 'Questions or a problem? Write to',
+  // The name of the footer's two links to the privacy notice and the terms, for a screen reader's list of landmarks.
+  footerNoticesLabel: 'Privacy and terms',
   // A placeholder that cannot receive mail (Koushik, 22 Nov): the launch checklist, Site basics, asks for a real address.
   contactEmail: 'help@rowlight.invalid',
+  // What the app is, in one sentence: the sign-in page shows it, and `index.html` has the same words for link previews
+  // (E11; a test keeps the two equal).
+  site: {
+    description:
+      'Pick a Show, choose your Seats on a live seat map, pay, and get your tickets by email.',
+  },
+  // Under the sign-in form; the two links are the notice and the terms.
+  signInNotices: { before: 'By continuing you accept the', between: 'and have read the' },
   // The loading screen while Clerk starts (frontend design 2): nothing is routed before it has answered.
   loading: 'Loading',
   // The name of each page in its tab title, `<Page> · <App name>` (frontend design 8, E11).
   pages: {
     home: 'Home',
     signIn: 'Sign in',
+    privacy: 'Privacy notice',
+    terms: 'Terms of use',
     error: 'Something went wrong',
     notFound: 'Page not found',
+  },
+  // The privacy notice and the terms (frontend design 8, E11): plain words that say what this app really does. Every
+  // `Name: text` item is shown as it is written here.
+  legal: {
+    contact: { heading: 'Contact', text: 'Questions, or a request about your data? Write to' },
+    privacy: {
+      intro: 'This notice says what Rowlight keeps about you, why, and who helps us do it.',
+      sections: [
+        {
+          heading: 'What we collect and why',
+          items: [
+            {
+              name: 'Name and email',
+              text: 'to sign you in, to send your tickets and to write to you about your Bookings.',
+            },
+            {
+              name: 'Bookings and Tickets',
+              text: 'to hold your Seats, give you your tickets and pay your refunds.',
+            },
+            {
+              name: 'Payment references',
+              text: 'the ID and the status of a payment, to match it to your Booking and to refund it. Your card details go to Razorpay. We never see or store them.',
+            },
+            {
+              name: 'Organizer details',
+              text: 'what you send when you apply to be an Organizer, so the Admin can decide on it.',
+            },
+            {
+              name: 'Who booked a Show',
+              text: 'the Organizer of a Show sees the name, email, Seats and Booking code of each person who booked it.',
+            },
+            {
+              name: 'Device ID and IP address',
+              text: 'to stop bots and to keep the queue fair.',
+            },
+            {
+              name: 'Crash reports',
+              text: 'the error, the address of the page and the type of browser, so we can fix bugs. We do not add your name or email.',
+            },
+          ],
+        },
+        {
+          heading: 'Who handles your data',
+          items: [
+            { name: 'Clerk', text: 'sign-in and your account.' },
+            { name: 'Razorpay', text: 'payments.' },
+            { name: 'Brevo', text: 'the emails we send you.' },
+            { name: 'Sentry', text: 'crash reports.' },
+            { name: 'Grafana', text: 'how fast and how well the site works.' },
+            { name: 'Cloudflare Turnstile', text: 'the check that tells people from bots.' },
+            {
+              name: 'Amazon Web Services (AWS)',
+              text: 'where the site runs and where its data is kept.',
+            },
+          ],
+        },
+        {
+          heading: 'Cookies and browser storage',
+          items: [
+            { name: 'Clerk sign-in cookies', text: 'keep you signed in, for up to 7 days.' },
+            {
+              name: '__Host-device',
+              text: 'our own cookie with a random device ID, for the limits that stop bots.',
+            },
+            {
+              name: 'Session ID in your browser tab',
+              text: 'Grafana keeps a random ID in session storage, with no account or email in it. It ends when you close the tab.',
+            },
+          ],
+          paragraphs: [
+            'These are all needed for the site to work. We use no advertising or tracking cookies, so there is no cookie banner.',
+          ],
+        },
+        {
+          heading: 'Withdrawing your consent',
+          paragraphs: [
+            'To withdraw your consent, delete your account: open the Account page and choose Delete account. Within a day we erase your name, email and sign-in ID. Bookings, Tickets and payment records stay, without your name.',
+          ],
+        },
+        {
+          heading: 'Your other rights',
+          paragraphs: [
+            'You can ask to see the data we hold about you, to correct it or to erase it. Write to the email below. If we do not solve it, you can complain to the Data Protection Board of India.',
+          ],
+        },
+      ],
+    },
+    terms: {
+      intro: 'These are the rules for using Rowlight.',
+      sections: [
+        {
+          heading: 'What Rowlight is',
+          paragraphs: [
+            'Rowlight is a demonstration site made as a portfolio project. Its Shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
+            'The site is provided as it is, with no promise that it is always available.',
+          ],
+        },
+        {
+          heading: 'Your account',
+          paragraphs: [
+            'You sign in with an email and password or with Google. Keep your sign-in to yourself, and use one account for one person. We can suspend an account that breaks these terms.',
+          ],
+        },
+        {
+          heading: 'Booking and paying',
+          paragraphs: [
+            'Seats are held for you for a short time while you pay. When the time runs out, they go back on sale. A Booking is made when your payment is confirmed, and your tickets are sent to your email.',
+          ],
+        },
+        {
+          heading: 'Cancelling and refunds',
+          paragraphs: [
+            "If a Show is cancelled, you get a full refund. If its date or time changes, you can ask for a refund for a limited time. You can cancel a whole Booking before the Organizer's refund deadline.",
+          ],
+        },
+        {
+          heading: 'Fair use',
+          paragraphs: [
+            'Do not use bots or scripts to book Seats, and do not try to get around the queue or the limits.',
+          ],
+        },
+        {
+          heading: 'Organizers',
+          paragraphs: [
+            'An Organizer is responsible for the details of their Shows. The Admin can cancel any Show.',
+          ],
+        },
+      ],
+    },
   },
   // The pages that say why a page cannot be shown (frontend design 7, E8; design 2, the full-page states). Plain words
   // that say what happened and what to do (frontend design 9, Copy).

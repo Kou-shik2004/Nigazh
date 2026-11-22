@@ -5,6 +5,8 @@ import { z } from 'zod'
 // `vite.config.ts` before `dev` and `build`, so a missing or wrong setting stops them with this message.
 const keyMessage = 'must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
 
+const siteMessage =
+  'must be the address of the site, such as https://example.com (no path, no slash at the end)'
 const dsnMessage = 'must be a Sentry DSN (an https address)'
 const releaseMessage = 'must be the commit SHA (7 to 40 hex characters)'
 
@@ -19,6 +21,13 @@ const schema = z
     VITE_CLERK_PUBLISHABLE_KEY: z.string({ error: keyMessage }).regex(/^pk_(test|live)_.+$/, {
       error: keyMessage,
     }),
+    // The address the site is reached at. Link previews (Open Graph) need full addresses and crawlers run no
+    // JavaScript, so `index.html` gets it from here at build time (E11). The origin only: the tags add their own paths.
+    VITE_SITE_URL: z
+      .url({ protocol: /^https?$/, error: siteMessage })
+      .refine((value) => URL.canParse(value) && value === new URL(value).origin, {
+        error: siteMessage,
+      }),
     // Where crashes go and which build they came from (E8). Only a production build sends anything (E15), so only
     // production needs them (below). The DSN is public by design: it ships in the page.
     VITE_SENTRY_DSN: z.url({ protocol: /^https$/, error: dsnMessage }).optional(),
@@ -29,6 +38,15 @@ const schema = z
       .optional(),
   })
   .superRefine((env, context) => {
+    // Staging and production are reached over https, so an http address there is a mistake; `http` is for a developer's
+    // own machine.
+    if (env.VITE_ENVIRONMENT !== 'development' && !env.VITE_SITE_URL.startsWith('https://')) {
+      context.addIssue({
+        code: 'custom',
+        path: ['VITE_SITE_URL'],
+        message: 'must start with https:// in staging and production',
+      })
+    }
     if (env.VITE_ENVIRONMENT !== 'production') return
     for (const name of ['VITE_SENTRY_DSN', 'VITE_RELEASE'] as const) {
       if (env[name] === undefined) {

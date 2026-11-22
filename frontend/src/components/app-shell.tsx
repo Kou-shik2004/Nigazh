@@ -5,9 +5,30 @@ import { strings } from '@/strings'
 // What the app's name is set in, a link home.
 const brandClass = 'inline-flex min-h-11 items-center type-headline-md'
 
+// A link to one of the two public notices. The frame is given one, because a link inside the router needs the router
+// and the page outside it does not have one.
+type NoticeLink = (props: {
+  to: '/privacy' | '/terms'
+  className: string
+  children: React.ReactNode
+}) => React.ReactNode
+
+// What the notice links are set in; a pill-sized hit area (24 px at the least, WCAG 2.5.8).
+const noticeClass =
+  'inline-flex min-h-11 items-center type-label-lg text-primary underline underline-offset-4'
+
 // The frame of every page: skip link, header, main area, footer. The footer holds the contact email, so help is in
-// the same place on every page (WCAG 3.2.6). The name in the header is given, because a link needs the router.
-function AppFrame({ brand, children }: { brand: React.ReactNode; children: React.ReactNode }) {
+// the same place on every page (WCAG 3.2.6), and the links to the privacy notice and the terms (E11). The name in the
+// header and the notice links are given, because a link needs the router.
+function AppFrame({
+  brand,
+  noticeLink: Notice,
+  children,
+}: {
+  brand: React.ReactNode
+  noticeLink: NoticeLink
+  children: React.ReactNode
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -30,15 +51,25 @@ function AppFrame({ brand, children }: { brand: React.ReactNode; children: React
         {children}
       </main>
       <footer className="border-t border-border">
-        <p className="mx-auto w-full max-w-page px-lg py-md type-body-sm text-muted-foreground lg:px-xl">
-          {strings.footerHelp}
-          <a
-            href={`mailto:${strings.contactEmail}`}
-            className="block py-sm type-label-lg text-primary underline underline-offset-4"
-          >
-            {strings.contactEmail}
-          </a>
-        </p>
+        <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-lg py-md lg:px-xl">
+          <p className="type-body-sm text-muted-foreground">
+            {strings.footerHelp}
+            <a
+              href={`mailto:${strings.contactEmail}`}
+              className="block py-sm type-label-lg text-primary underline underline-offset-4"
+            >
+              {strings.contactEmail}
+            </a>
+          </p>
+          <nav aria-label={strings.footerNoticesLabel} className="flex flex-wrap gap-x-xl">
+            <Notice to="/privacy" className={noticeClass}>
+              {strings.pages.privacy}
+            </Notice>
+            <Notice to="/terms" className={noticeClass}>
+              {strings.pages.terms}
+            </Notice>
+          </nav>
+        </div>
       </footer>
     </div>
   )
@@ -53,6 +84,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {strings.appName}
         </Link>
       }
+      noticeLink={({ to, className, children }) => (
+        <Link to={to} className={className}>
+          {children}
+        </Link>
+      )}
     >
       {children}
     </AppFrame>
@@ -69,6 +105,11 @@ export function StandaloneShell({ children }: { children: React.ReactNode }) {
           {strings.appName}
         </a>
       }
+      noticeLink={({ to, className, children }) => (
+        <a href={to} className={className}>
+          {children}
+        </a>
+      )}
     >
       {children}
     </AppFrame>

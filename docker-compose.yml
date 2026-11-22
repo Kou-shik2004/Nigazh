@@ -130,6 +130,8 @@ services:
       VITE_ENVIRONMENT: development
       # Clerk's publishable key (.env, public). Empty, Vite stops at start and names the setting.
       VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      # The address the site is opened at: Open Graph tags need full addresses (E11).
+      VITE_SITE_URL: http://localhost:5173
     volumes:
       - ./frontend/src:/app/frontend/src
     ports:

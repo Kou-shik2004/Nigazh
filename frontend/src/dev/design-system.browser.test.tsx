@@ -300,7 +300,9 @@ describe('the page', () => {
   it('sets the footer email as a 14 px link and the wordmark as a 44 px target', async () => {
     await renderPage()
 
-    const email = within(screen.getByRole('contentinfo')).getByRole('link')
+    const email = within(screen.getByRole('contentinfo')).getByRole('link', {
+      name: 'help@rowlight.invalid',
+    })
     const wordmark = within(screen.getByRole('banner')).getByRole('link')
 
     expect(style(email, 'font-family', 'font-size', 'font-weight')).toEqual({
@@ -335,8 +337,8 @@ describe('focus', () => {
 
     // Counted from the page: skip link, wordmark, 4 idle buttons, 4 loading buttons (they keep focus; the pinned
     // pictures and the native disabled ones are not tab stops), the disabled-with-reason button, the icon button,
-    // 2 buttons in the empty states, 2 toast buttons, the footer email.
-    expect(stops.length).toBe(17)
+    // 2 buttons in the empty states, 2 toast buttons, the footer email, and the footer's two links to the notices.
+    expect(stops.length).toBe(19)
     expect(new Set(stops.map((stop) => JSON.stringify(stop)))).toEqual(
       new Set([
         JSON.stringify({
