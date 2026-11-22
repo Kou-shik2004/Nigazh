@@ -91,3 +91,8 @@ Zod schemas wait for the first form. Turn off knip's `exports`, `types` and `fil
 
 **A drift check made of `git diff --exit-code` misses a new generated file.** An untracked file is not a difference. Use
 `git status --porcelain` over the generated paths and fail when it prints anything.
+
+**A commit that stages only generated files fails the pre-commit hook.** `oxfmt` exits 2 ("Expected at least one target file")
+and `oxlint` exits 1 ("No files found to lint") when every file they are given is in their ignore patterns, and the hook
+hands them the staged files as they are. Put the same paths in the hook command's `exclude:`; the command is then skipped
+("no files for inspection") and the commit goes through.

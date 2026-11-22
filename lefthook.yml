@@ -6,11 +6,19 @@ pre-commit:
     frontend-format:
       root: frontend/
       glob: "*.{ts,tsx,json,jsonc}"
+      # The files oxfmt and oxlint ignore (generated, or a lock file) are left out here too: a commit that stages
+      # only these would hand them an empty list, and both fail on that ("No files found").
+      exclude:
+        - "frontend/src/client/**"
+        - "frontend/openapi.json"
+        - "frontend/codegen/package-lock.json"
       run: npx oxfmt {staged_files}
       stage_fixed: true
     frontend-lint:
       root: frontend/
       glob: "*.{ts,tsx}"
+      exclude:
+        - "frontend/src/client/**"
       run: npx oxlint --type-aware --report-unused-disable-directives-severity=error --max-warnings 0 {staged_files}
 
 # The full set of gates before anything leaves the machine.
