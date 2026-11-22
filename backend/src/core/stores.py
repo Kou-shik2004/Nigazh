@@ -7,16 +7,20 @@ clients. They are checked at start and by the health route (`core/health.py`).
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
 import structlog
+from fastapi import Depends, Request
 from pydantic import RedisDsn, SecretStr
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
-from redis.exceptions import RedisError, ResponseError
+from redis.exceptions import ConnectionError as StoreConnectionError
+from redis.exceptions import OutOfMemoryError, RedisError, ResponseError
+from redis.exceptions import TimeoutError as StoreTimeoutError
 
 from src.core import config
+from src.reservations import repository as reservations_repository
 
 log = structlog.get_logger(__name__)
 
@@ -101,9 +105,23 @@ class StoreScriptError(RuntimeError):
     front of a Buyer (3.11, factor 10)."""
 
 
-# Every store script of the app, by name, loaded by each copy at start. The areas that own a script
-# add it here; the first one is the reserve script (05-04).
-SCRIPTS: dict[str, str] = {}
+# What the kept store raises when it is down (refused or lost connection), hung (a command passed
+# its timeout) or full (`OOM`, its `noeviction` policy): booking pauses (3.11, low-level 5). Any
+# other `ResponseError` is a bug in a script or a command, and stays an error.
+STORE_UNAVAILABLE = (StoreConnectionError, StoreTimeoutError, OutOfMemoryError)
+
+
+def get_kept_store(request: Request) -> Redis:
+    store: Redis = request.app.state.store
+    return store
+
+
+# Handed to routes with `Depends`, so a test swaps it with `app.dependency_overrides`.
+KeptStore = Annotated[Redis, Depends(get_kept_store)]
+
+# Every store script of the app, by name, loaded by each copy at start. An area that owns a script
+# adds it here.
+SCRIPTS: dict[str, str] = {"reserve": reservations_repository.RESERVE_SCRIPT}
 
 
 async def load_scripts(client: Redis, scripts: Mapping[str, str]) -> None:

@@ -75,7 +75,14 @@ def test_each_role_has_exactly_its_permissions() -> None:
         role.value: sorted(permission.value for permission in permissions)
         for role, permissions in accounts_models.PERMISSIONS.items()
     } == {
-        "buyer": ["account:read_own", "organizer_profile:apply", "show:read", "venue:read"],
+        # 05-04 adds `reservation:write` to the Buyer alone: only a Buyer holds Seats (3.23).
+        "buyer": [
+            "account:read_own",
+            "organizer_profile:apply",
+            "reservation:write",
+            "show:read",
+            "venue:read",
+        ],
         "organizer": [
             "account:read_own",
             "organizer_profile:apply",

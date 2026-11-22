@@ -9,6 +9,7 @@ from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.accounts import models as accounts_models
+from src.reservations import models as reservations_models
 
 
 class Environment(StrEnum):
@@ -113,6 +114,12 @@ class CoreSettings(BaseSettings):
     # Re-read on every connect and reconnect; a phone on a weak network reconnects a few times a
     # minute.
     seat_map_limit_per_minute: int = Field(default=20, ge=1)
+    # One request per move to the payment page; selecting Seats happens only in the browser. 10
+    # leaves room for "Seat just taken" and trying again.
+    reserve_limit_per_minute: int = Field(default=10, ge=1)
+    # Twice the 10 to 50 writes a second sized in A3: above it a wave of accounts, each under its
+    # own limit, is cut here (3.9, global caps only on the routes bots abuse).
+    reserve_global_limit_per_second: int = Field(default=100, ge=1)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:
@@ -149,6 +156,7 @@ class Settings:
 
     core: CoreSettings
     accounts: accounts_models.AccountsSettings
+    reservations: reservations_models.ReservationSettings
 
 
 class SettingsError(Exception):
@@ -255,9 +263,10 @@ def load_settings() -> Settings:
     lines: list[str] = []
     core = _read(CoreSettings, lines)
     accounts = _read(accounts_models.AccountsSettings, lines)
-    if core is None or accounts is None:
+    reservations = _read(reservations_models.ReservationSettings, lines)
+    if core is None or accounts is None or reservations is None:
         raise SettingsError(lines)
-    return Settings(core=core, accounts=accounts)
+    return Settings(core=core, accounts=accounts, reservations=reservations)
 
 
 def _read[T: BaseSettings](area: type[T], lines: list[str]) -> T | None:

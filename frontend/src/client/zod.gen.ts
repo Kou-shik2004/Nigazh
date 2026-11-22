@@ -179,6 +179,41 @@ export const zOrganizerProfile = z.object({
 });
 
 /**
+ * ReserveRequest
+ *
+ * The Seats to hold, by index (low-level 2, 9).
+ */
+export const zReserveRequest = z.object({
+    seats: z.array(z.int().gte(0).lt(15000)).min(1).max(20)
+});
+
+/**
+ * ReservedSeat
+ *
+ * A held Seat: where it is, and its price as the Organizer set it (GST already inside).
+ */
+export const zReservedSeat = z.object({
+    index: z.int(),
+    blockName: z.string(),
+    rowLabel: z.string(),
+    seatNumber: z.int(),
+    price: z.string()
+});
+
+/**
+ * Reservation
+ *
+ * The Buyer's Reservation (low-level 2): the Seats in index order, their ticket prices added
+ * up, and the moment it ends.
+ */
+export const zReservation = z.object({
+    id: z.uuid(),
+    seats: z.array(zReservedSeat),
+    total: z.string(),
+    endsAt: z.iso.datetime()
+});
+
+/**
  * Role
  */
 export const zRole = z.enum([
@@ -586,6 +621,17 @@ export const zOrganizerShowsUpdateOwnShowPath = z.object({
  * Successful Response
  */
 export const zOrganizerShowsUpdateOwnShowResponse = zOrganizerShow;
+
+export const zReservationsReserveSeatsBody = zReserveRequest;
+
+export const zReservationsReserveSeatsPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zReservationsReserveSeatsResponse = zReservation;
 
 /**
  * Successful Response

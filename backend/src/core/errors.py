@@ -39,6 +39,8 @@ class ErrorCode(StrEnum):
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
     # A client is over a limit (3.9): the IP limits answer it before routing, `check_limit` after.
     RATE_LIMITED = "RATE_LIMITED"
+    # The kept store is down or full, so Seats cannot be held (3.11, low-level 5); browsing works.
+    BOOKING_PAUSED = "BOOKING_PAUSED"
     SERVICE_BUSY = "SERVICE_BUSY"
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
@@ -168,6 +170,31 @@ class TooManyRequestsError(AppError):
 
 class ServiceUnavailableError(AppError):
     status = HTTPStatus.SERVICE_UNAVAILABLE
+
+
+class ServiceBusyError(ServiceUnavailableError):
+    """A busy moment that passes in seconds: a database with no free connection, or a route's
+    global cap (3.9). `Retry-After` says how long to wait."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__(
+            ErrorCode.SERVICE_BUSY,
+            "We are very busy right now. Please try again in a moment.",
+            headers={"Retry-After": str(retry_after_seconds)},
+        )
+
+
+class BookingPausedError(ServiceUnavailableError):
+    """Reserving, starting a payment and joining the queue need the kept store (3.11). The page says
+    booking is paused, not "back soon", because browsing still works (3.13)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            ErrorCode.BOOKING_PAUSED,
+            "Booking is paused for a moment. Please try again shortly.",
+            # A store restart or a memory recovery is a matter of seconds, like a busy database.
+            headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        )
 
 
 def _respond(body: ErrorBody, headers: Mapping[str, str] | None = None) -> JSONResponse:
@@ -326,11 +353,7 @@ def _unavailable(reason: str) -> ServiceUnavailableError:
 
 def _busy(**fields: str) -> ServiceUnavailableError:
     log.warning("database_busy", **fields)
-    return ServiceUnavailableError(
-        ErrorCode.SERVICE_BUSY,
-        "We are very busy right now. Please try again in a moment.",
-        headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
-    )
+    return ServiceBusyError(BUSY_RETRY_AFTER_SECONDS)
 
 
 async def _database_error(_request: Request, error: Exception) -> JSONResponse:

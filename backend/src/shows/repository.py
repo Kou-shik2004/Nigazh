@@ -292,6 +292,36 @@ async def booked_seats(conn: AsyncConnection, *, show_id: UUID) -> list[int] | N
     return list(row.booked_seats) if row else None
 
 
+# What a Buyer's reserve needs to know about the Show (05-04).
+GET_FOR_RESERVE = text(
+    "SELECT status, booking_opens_at, booking_closes_at, ticket_limit, queue_enabled "
+    "FROM show WHERE id = :show_id"
+)
+
+
+async def get_for_reserve(conn: AsyncConnection, *, show_id: UUID) -> dict[str, Any] | None:
+    row = (await conn.execute(GET_FOR_RESERVE, {"show_id": show_id})).one_or_none()
+    return dict(row._mapping) if row else None
+
+
+# The Seats a Buyer asks to reserve (05-04), by index, with their place and their Block's price. One
+# query for the whole list; a missing index is a missing row.
+SEATS_BY_INDEX = text(
+    "SELECT ss.seat_index AS index, ss.status, ss.row_label, ss.seat_number, "
+    "sb.name AS block_name, sb.price "
+    "FROM show_seat ss JOIN show_block sb ON sb.id = ss.show_block_id "
+    "WHERE ss.show_id = :show_id AND ss.seat_index = ANY(CAST(:indexes AS integer[])) "
+    "ORDER BY ss.seat_index"
+)
+
+
+async def seats_by_index(
+    conn: AsyncConnection, *, show_id: UUID, indexes: list[int]
+) -> list[dict[str, Any]]:
+    result = await conn.execute(SEATS_BY_INDEX, {"show_id": show_id, "indexes": indexes})
+    return [dict(row._mapping) for row in result]
+
+
 # Browse and search (03-08; 3.15). The text is only ever a bound value (`:q`), never part of the SQL
 # text and never in a `LIKE`. Both sides are lower-cased and accent-free, and each expression below
 # is written exactly as its index is (migration 0011), or Postgres cannot use the index.

@@ -22,6 +22,7 @@ from sqlalchemy import text
 from src import main
 from src.accounts import models as accounts_models
 from src.core import config, database
+from src.reservations import models as reservations_models
 from tests import tokens
 
 
@@ -95,6 +96,8 @@ def core_values(**core: Any) -> dict[str, Any]:
         "browse_limit_per_minute": 1_000_000,
         "search_limit_per_minute": 1_000_000,
         "seat_map_limit_per_minute": 1_000_000,
+        "reserve_limit_per_minute": 1_000_000,
+        "reserve_global_limit_per_second": 1_000_000,
         # httpx's base URL, and the address the process tests call.
         "allowed_hosts": ["test", "127.0.0.1"],
     } | core
@@ -118,6 +121,13 @@ def accounts_settings(**accounts: Any) -> accounts_models.AccountsSettings:
     return accounts_models.AccountsSettings.model_validate(accounts_values(**accounts))
 
 
+def reservations_settings(**reservations: Any) -> reservations_models.ReservationSettings:
+    """Seconds, and not the defaults (300 and 30): a value the code never read fails."""
+    return reservations_models.ReservationSettings.model_validate(
+        {"length_seconds": 7, "lock_grace_seconds": 2} | reservations
+    )
+
+
 def make_settings(**core: Any) -> config.Settings:
     """Test settings built from arguments only, so the machine's environment never leaks in.
 
@@ -126,6 +136,7 @@ def make_settings(**core: Any) -> config.Settings:
     return config.Settings(
         core=config.CoreSettings.model_validate(core_values(**core)),
         accounts=accounts_settings(),
+        reservations=reservations_settings(),
     )
 
 

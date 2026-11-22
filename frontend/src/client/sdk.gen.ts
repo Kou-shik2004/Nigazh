@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadSeatMapData, ShowsReadSeatMapErrors, ShowsReadSeatMapResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses } from './types.gen';
+import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadSeatMapData, ShowsReadSeatMapErrors, ShowsReadSeatMapResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -167,6 +167,19 @@ export const organizerShowsReadOwnShow = <ThrowOnError extends boolean = false>(
 export const organizerShowsUpdateOwnShow = <ThrowOnError extends boolean = false>(options: Options<OrganizerShowsUpdateOwnShowData, ThrowOnError>): RequestResult<OrganizerShowsUpdateOwnShowResponses, OrganizerShowsUpdateOwnShowErrors, ThrowOnError> => (options.client ?? client).patch<OrganizerShowsUpdateOwnShowResponses, OrganizerShowsUpdateOwnShowErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/organizer/shows/{showId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Hold Seats for the Buyer, by index: all or none; a repeat or a new set replaces
+ */
+export const reservationsReserveSeats = <ThrowOnError extends boolean = false>(options: Options<ReservationsReserveSeatsData, ThrowOnError>): RequestResult<ReservationsReserveSeatsResponses, ReservationsReserveSeatsErrors, ThrowOnError> => (options.client ?? client).put<ReservationsReserveSeatsResponses, ReservationsReserveSeatsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/shows/{showId}/reservation',
     ...options,
     headers: {
         'Content-Type': 'application/json',

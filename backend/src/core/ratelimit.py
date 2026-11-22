@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 import structlog
-from limits import RateLimitItemPerMinute
+from limits import RateLimitItemPerMinute, RateLimitItemPerSecond
 from limits.aio.storage import RedisStorage
 from limits.aio.strategies import SlidingWindowCounterRateLimiter
 from redis.asyncio import Redis
@@ -37,16 +37,25 @@ class Group(StrEnum):
     BROWSE = "browse"
     SEARCH = "search"
     SEAT_MAP = "seat_map"
+    RESERVE = "reserve"
+
+
+class Window(StrEnum):
+    """How long a counter counts: per-client limits count a minute, global caps a second (3.9)."""
+
+    SECOND = "second"
+    MINUTE = "minute"
 
 
 @dataclass(frozen=True)
 class Rule:
-    """One counter: who (`kind`, `value`) in which `group`, and how many requests a minute."""
+    """One counter: who (`kind`, `value`) in which `group`, and how many requests in its window."""
 
     group: str
     kind: str
     value: str
-    per_minute: int
+    limit: int
+    window: Window = Window.MINUTE
 
 
 @dataclass(frozen=True)
@@ -81,7 +90,11 @@ class Limiter:
         warning: the limiter fails open (3.9). They are all `RedisError`s (checked on a closed
         port, a hung server and a wrong password).
         """
-        item = RateLimitItemPerMinute(rule.per_minute)
+        item = (
+            RateLimitItemPerSecond(rule.limit)
+            if rule.window is Window.SECOND
+            else RateLimitItemPerMinute(rule.limit)
+        )
         identifiers = (rule.group, rule.kind, rule.value)
         try:
             if await self.strategy.hit(item, *identifiers):
@@ -133,7 +146,15 @@ def group_limits(core: config.CoreSettings) -> dict[Group, int]:
         Group.BROWSE: core.browse_limit_per_minute,
         Group.SEARCH: core.search_limit_per_minute,
         Group.SEAT_MAP: core.seat_map_limit_per_minute,
+        Group.RESERVE: core.reserve_limit_per_minute,
     }
+
+
+def global_caps(core: config.CoreSettings) -> dict[Group, int]:
+    """The requests a second all clients together may send to a group's route, read once at
+    start-up. Only the routes bots abuse have one (3.9): reserve here, payment and queue join
+    when they are built."""
+    return {Group.RESERVE: core.reserve_global_limit_per_second}
 
 
 def ip_key(address: str | None) -> str:

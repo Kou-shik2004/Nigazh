@@ -19,6 +19,7 @@ from src.admin import router as admin_router
 from src.core import config, database, errors, health, middleware, ratelimit, stores
 from src.core import logging as core_logging
 from src.organizers import router as organizers_router
+from src.reservations import router as reservations_router
 from src.shows import router as shows_router
 
 log = structlog.get_logger(__name__)
@@ -70,6 +71,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         # reads back the timeouts it works under.
         app.state.limiter = ratelimit.Limiter(app.state.store)
         app.state.group_limits = ratelimit.group_limits(core)
+        app.state.global_caps = ratelimit.global_caps(core)
+        app.state.reservation_settings = settings.reservations
         clerk_http = httpx.AsyncClient()
         app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.state.clerk)
@@ -134,6 +137,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     shows_router.router,
     shows_router.shows_router,
     shows_router.organizer_router,
+    reservations_router.router,
 )
 
 

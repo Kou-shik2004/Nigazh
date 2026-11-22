@@ -589,6 +589,71 @@ export type ProfileSort = 'appliedAt';
 export type ProfileStatus = 'pending' | 'approved' | 'rejected';
 
 /**
+ * Reservation
+ *
+ * The Buyer's Reservation (low-level 2): the Seats in index order, their ticket prices added
+ * up, and the moment it ends.
+ */
+export type Reservation = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Seats
+     */
+    seats: Array<ReservedSeat>;
+    /**
+     * Total
+     */
+    total: string;
+    /**
+     * Endsat
+     */
+    endsAt: string;
+};
+
+/**
+ * ReserveRequest
+ *
+ * The Seats to hold, by index (low-level 2, 9).
+ */
+export type ReserveRequest = {
+    /**
+     * Seats
+     */
+    seats: Array<number>;
+};
+
+/**
+ * ReservedSeat
+ *
+ * A held Seat: where it is, and its price as the Organizer set it (GST already inside).
+ */
+export type ReservedSeat = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Blockname
+     */
+    blockName: string;
+    /**
+     * Rowlabel
+     */
+    rowLabel: string;
+    /**
+     * Seatnumber
+     */
+    seatNumber: number;
+    /**
+     * Price
+     */
+    price: string;
+};
+
+/**
  * Role
  */
 export type Role = 'buyer' | 'organizer' | 'admin';
@@ -1673,6 +1738,60 @@ export type OrganizerShowsUpdateOwnShowResponses = {
 };
 
 export type OrganizerShowsUpdateOwnShowResponse = OrganizerShowsUpdateOwnShowResponses[keyof OrganizerShowsUpdateOwnShowResponses];
+
+export type ReservationsReserveSeatsData = {
+    body: ReserveRequest;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/reservation';
+};
+
+export type ReservationsReserveSeatsErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * FORBIDDEN, ACCOUNT_SUSPENDED or QUEUE_PASS_REQUIRED
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SEAT_TAKEN, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * BOOKING_PAUSED (the kept store is down or full) or SERVICE_BUSY
+     */
+    503: ErrorBody;
+};
+
+export type ReservationsReserveSeatsError = ReservationsReserveSeatsErrors[keyof ReservationsReserveSeatsErrors];
+
+export type ReservationsReserveSeatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Reservation;
+};
+
+export type ReservationsReserveSeatsResponse = ReservationsReserveSeatsResponses[keyof ReservationsReserveSeatsResponses];
 
 export type SystemReadHealthData = {
     body?: never;

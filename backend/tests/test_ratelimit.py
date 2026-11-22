@@ -19,7 +19,7 @@ def kept_client(**core: object) -> Redis:
 
 
 def rule(value: str = "203.0.113.5", per_minute: int = 3) -> ratelimit.Rule:
-    return ratelimit.Rule(group="all", kind="ip", value=value, per_minute=per_minute)
+    return ratelimit.Rule(group="all", kind="ip", value=value, limit=per_minute)
 
 
 async def test_the_request_after_the_limit_is_refused_and_the_one_before_it_passes() -> None:
@@ -62,10 +62,10 @@ async def test_each_group_kind_and_value_has_its_own_counter() -> None:
 
         other_value = await limiter.check([rule(value="203.0.113.6", per_minute=1)])
         other_kind = await limiter.check(
-            [ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", per_minute=1)]
+            [ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", limit=1)]
         )
         other_group = await limiter.check(
-            [ratelimit.Rule(group="browse", kind="ip", value="203.0.113.5", per_minute=1)]
+            [ratelimit.Rule(group="browse", kind="ip", value="203.0.113.5", limit=1)]
         )
     finally:
         await client.aclose()
@@ -77,7 +77,7 @@ async def test_the_key_in_the_store_names_the_prefix_group_kind_and_value() -> N
     client = kept_client()
     try:
         await ratelimit.Limiter(client).check(
-            [ratelimit.Rule(group="browse", kind="account", value="user_abc", per_minute=60)]
+            [ratelimit.Rule(group="browse", kind="account", value="user_abc", limit=60)]
         )
         keys = [key.decode() async for key in client.scan_iter("ratelimit:*")]
     finally:
@@ -91,8 +91,8 @@ async def test_a_check_stops_at_the_first_refusal_and_the_rest_are_not_counted()
     client = kept_client()
     try:
         limiter = ratelimit.Limiter(client)
-        first = ratelimit.Rule(group="all", kind="ip", value="203.0.113.5", per_minute=1)
-        second = ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", per_minute=5)
+        first = ratelimit.Rule(group="all", kind="ip", value="203.0.113.5", limit=1)
+        second = ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", limit=5)
         await limiter.check([first])
 
         refused = await limiter.check([first, second])
@@ -110,7 +110,7 @@ async def test_a_closed_store_lets_the_request_through_with_a_warning_per_check(
     client = kept_client(store_url=f"redis://127.0.0.1:{closed_port}/0")
     try:
         limiter = ratelimit.Limiter(client)
-        second = ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", per_minute=1)
+        second = ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", limit=1)
         with capture_logs() as logs:
             decision = await limiter.check([rule(), second])
     finally:
@@ -147,7 +147,7 @@ async def test_a_hung_store_costs_one_timeout_for_all_the_checks_of_a_request(
     )
     try:
         limiter = ratelimit.Limiter(client)
-        second = ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", per_minute=1)
+        second = ratelimit.Rule(group="all", kind="no_cookie", value="203.0.113.5", limit=1)
         started = time.monotonic()
         decision = await limiter.check([rule(), second])
         elapsed = time.monotonic() - started

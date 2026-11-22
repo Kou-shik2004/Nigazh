@@ -37,7 +37,10 @@ class WithSecret(config.Settings):
 def with_secret(secret: str, environment: str = "production") -> WithSecret:
     base = make_settings(**(PRODUCTION | {"environment": environment}))
     return WithSecret(
-        core=base.core, accounts=base.accounts, fake=FakeSettings(signing_key=SecretStr(secret))
+        core=base.core,
+        accounts=base.accounts,
+        reservations=base.reservations,
+        fake=FakeSettings(signing_key=SecretStr(secret)),
     )
 
 
@@ -119,6 +122,7 @@ def test_every_failure_is_named_at_once() -> None:
     settings = WithSecret(
         core=make_settings(**PRODUCTION, docs_enabled=True).core,
         accounts=settings.accounts,
+        reservations=settings.reservations,
         fake=settings.fake,
     )
 

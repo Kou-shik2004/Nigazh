@@ -118,14 +118,30 @@ class CheckLimit:
         device = getattr(request.state, "device_id", None)
         if device is not None:
             rules.append(ratelimit.Rule(group.value, "device", str(device), per_minute))
+        # The global cap of a route bots abuse (3.9): one counter for all clients, counted last, so
+        # a request its own client's limit refused never spends the shared budget.
+        cap: int | None = request.app.state.global_caps.get(group)
+        cap_rule = (
+            None
+            if cap is None
+            else ratelimit.Rule(group.value, "global", "all", cap, ratelimit.Window.SECOND)
+        )
         limiter: ratelimit.Limiter = request.app.state.limiter
         # The IP middleware could not reach the store: do not wait for it a second time.
         if getattr(request.state, "limiter_down", False):
-            limiter.skip(rules)
+            limiter.skip([*rules, *([cap_rule] if cap_rule else [])])
             return
         decision = await limiter.check(rules)
         if decision.refused:
             raise errors.TooManyRequestsError(decision.retry_after_seconds)
+        if cap_rule is None:
+            return
+        if decision.store_down:
+            limiter.skip([cap_rule])
+            return
+        capped = await limiter.check([cap_rule])
+        if capped.refused:
+            raise errors.ServiceBusyError(capped.retry_after_seconds)
 
 
 def check_limit(group: ratelimit.Group | Callable[[Request], ratelimit.Group]) -> CheckLimit:

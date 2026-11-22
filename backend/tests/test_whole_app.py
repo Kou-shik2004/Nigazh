@@ -356,7 +356,7 @@ def test_every_route_is_in_one_limit_group_unless_it_is_public() -> None:
 
 def test_each_route_counts_in_the_group_the_design_names() -> None:
     # 3.9: browse, search and the full seat map read; the Organizer and Admin routes in Browse,
-    # `GET /shows` by its text.
+    # `GET /shows` by its text; reserving Seats (05-04) in its own group.
     assert route_limit_groups(real_app()) == {
         "GET /api/v1/me": "browse",
         "GET /api/v1/organizer/profile": "browse",
@@ -374,6 +374,7 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "GET /api/v1/organizer/shows": "browse",
         "GET /api/v1/organizer/shows/{showId}": "browse",
         "PATCH /api/v1/organizer/shows/{showId}": "browse",
+        "PUT /api/v1/shows/{showId}/reservation": "reserve",
     }
 
 
@@ -467,6 +468,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "organizer-shows-list_own_shows",
         "organizer-shows-read_own_show",
         "organizer-shows-update_own_show",
+        "reservations-reserve_seats",
         "things-list_things",
         "system-read_health",
     ]

@@ -1784,6 +1784,124 @@
         }
       }
     },
+    "/api/v1/shows/{showId}/reservation": {
+      "put": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Hold Seats for the Buyer, by index: all or none; a repeat or a new set replaces",
+        "operationId": "reservations-reserve_seats",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reservation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN, ACCOUNT_SUSPENDED or QUEUE_PASS_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "BOOKING_PAUSED (the kept store is down or full) or SERVICE_BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SEAT_TAKEN, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2768,6 +2886,96 @@
           "rejected"
         ],
         "title": "ProfileStatus"
+      },
+      "Reservation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/ReservedSeat"
+            },
+            "type": "array",
+            "title": "Seats"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endsat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seats",
+          "total",
+          "endsAt"
+        ],
+        "title": "Reservation",
+        "description": "The Buyer's Reservation (low-level 2): the Seats in index order, their ticket prices added\nup, and the moment it ends."
+      },
+      "ReserveRequest": {
+        "properties": {
+          "seats": {
+            "items": {
+              "type": "integer",
+              "exclusiveMaximum": 15000.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Seats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seats"
+        ],
+        "title": "ReserveRequest",
+        "description": "The Seats to hold, by index (low-level 2, 9)."
+      },
+      "ReservedSeat": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "blockName": {
+            "type": "string",
+            "title": "Blockname"
+          },
+          "rowLabel": {
+            "type": "string",
+            "title": "Rowlabel"
+          },
+          "seatNumber": {
+            "type": "integer",
+            "title": "Seatnumber"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "blockName",
+          "rowLabel",
+          "seatNumber",
+          "price"
+        ],
+        "title": "ReservedSeat",
+        "description": "A held Seat: where it is, and its price as the Organizer set it (GST already inside)."
       },
       "Role": {
         "type": "string",

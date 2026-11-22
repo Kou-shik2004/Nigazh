@@ -646,8 +646,9 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     # The three test routes, `GET /me` (02-02), the two Venue routes (03-01), the two profile
     # routes (03-02), the Admin's three routes over them (03-03), `GET /admin/actions` (03-04)
     # `POST /organizer/shows` (03-05), the Organizer's list, read and edit of a Show (03-06) and
-    # the Show page and the seat map (03-07), the Buyer's list (03-08) and the health route (01-10).
-    assert len(operations) == 20
+    # the Show page and the seat map (03-07), the Buyer's list (03-08), the health route (01-10) and
+    # the reserve route (05-04).
+    assert len(operations) == 21
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

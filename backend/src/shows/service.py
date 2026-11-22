@@ -20,7 +20,7 @@ from src.shows import repository as shows_repository
 log = structlog.get_logger(__name__)
 
 
-def _show_not_found() -> errors.NotFoundError:
+def show_not_found() -> errors.NotFoundError:
     """Not the caller's and not there are one answer (3.23)."""
     return errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
 
@@ -141,7 +141,7 @@ async def get_own_show(
     async with engine.connect() as conn:
         row = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
         if row is None:
-            raise _show_not_found()
+            raise show_not_found()
         blocks = await shows_repository.list_blocks(conn, show_id=show_id)
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
 
@@ -239,7 +239,7 @@ async def update_show(
     async with engine.begin() as conn:
         current = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
         if current is None:
-            raise _show_not_found()
+            raise show_not_found()
         stale = errors.PreconditionFailedError(
             shows_models.ErrorCode.SHOW_CHANGED, "This show changed. Reload it and edit again."
         )
@@ -292,7 +292,7 @@ async def get_show(engine: AsyncEngine, show_id: UUID) -> shows_models.ShowDetai
     async with engine.connect() as conn:
         row = await shows_repository.get_with_venue(conn, show_id=show_id)
         if row is None:
-            raise _show_not_found()
+            raise show_not_found()
         blocks = await shows_repository.list_blocks(conn, show_id=show_id)
     return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
 
@@ -301,7 +301,7 @@ async def get_seat_map(engine: AsyncEngine, show_id: UUID) -> shows_models.SeatM
     async with engine.connect() as conn:
         booked = await shows_repository.booked_seats(conn, show_id=show_id)
     if booked is None:
-        raise _show_not_found()
+        raise show_not_found()
     return shows_models.SeatMap(booked_seats=booked)
 
 

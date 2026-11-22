@@ -117,6 +117,8 @@ class Permission(StrEnum):
     # An Organizer reads and edits only their own Shows (the owner filter is in the query, 3.23).
     SHOW_READ_OWN = "show:read_own"
     SHOW_EDIT_OWN = "show:edit_own"
+    # Only a Buyer holds Seats (3.23); a suspended account is refused before this is asked.
+    RESERVATION_WRITE = "reservation:write"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -127,6 +129,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.VENUE_READ,
             Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_APPLY,
+            Permission.RESERVATION_WRITE,
         }
     ),
     Role.ORGANIZER: frozenset(
