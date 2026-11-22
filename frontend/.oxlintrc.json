@@ -193,6 +193,12 @@
       "rules": { "eslint-js/no-restricted-syntax": "off" }
     },
     {
+      // The build reads the Sentry upload settings (SENTRY_AUTH_TOKEN, SENTRY_ORG, ...) from the process environment.
+      // They are CI secrets and ids, never VITE_ settings, so they must not go through env.ts, which ships to the browser.
+      "files": ["vite.config.ts"],
+      "rules": { "no-restricted-properties": "off" }
+    },
+    {
       // A `describe` block holds every test of a file, so it is longer than any function the cap is meant for.
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": { "max-lines-per-function": "off" }

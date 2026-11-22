@@ -1,4 +1,5 @@
 import babel from '@rolldown/plugin-babel'
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
@@ -8,15 +9,45 @@ import { parseEnv } from './src/env.ts'
 
 export default defineConfig(({ mode }) => {
   // dev and build stop here, with a message naming every missing or wrong setting (frontend design 7, E9).
-  parseEnv(loadEnv(mode, import.meta.dirname, 'VITE_'))
+  const env = parseEnv(loadEnv(mode, import.meta.dirname, 'VITE_'))
+  // Only a production build that has the token makes source maps and uploads them (E8). A build without it (a laptop,
+  // a Dependabot pull request, which gets no secrets) makes none, so there is nothing to leak. CI requires the token
+  // on every push, so a main build can never ship without its maps in Sentry.
+  const uploadMaps = env.VITE_ENVIRONMENT === 'production' && Boolean(process.env.SENTRY_AUTH_TOKEN)
+  // One folder per build, so CI keeps the staging and the production build of one commit side by side (E14).
+  const outDir = `dist/${env.VITE_ENVIRONMENT}`
 
   return {
+    build: {
+      outDir,
+      // `hidden` writes the maps without a `sourceMappingURL` comment in the code. They are deleted after the upload
+      // (below), and `scripts/check-build.sh` fails the job if any is left.
+      sourcemap: uploadMaps ? 'hidden' : false,
+      // Vite writes it to `<outDir>/.vite/manifest.json` and refuses a path outside `outDir`. It names every source file,
+      // so CI moves it out of the folder to publish (`.github/workflows/frontend.yml`) and `scripts/check-build.sh` fails
+      // if it is still there. It feeds the size budget (`.size-limit.mjs`) and the deploy (layer D).
+      manifest: true,
+    },
     plugins: [
       tailwindcss(),
       // Before the React plugin (TanStack's docs): it writes src/routeTree.gen.ts and splits each route's code.
       tanstackRouter({ target: 'react', autoCodeSplitting: true }),
       react(),
       babel({ presets: [reactCompilerPreset()] }),
+      // Last in the list, as Sentry's docs say.
+      ...(uploadMaps
+        ? [
+            sentryVitePlugin({
+              org: process.env.SENTRY_ORG,
+              project: process.env.SENTRY_PROJECT,
+              url: process.env.SENTRY_URL,
+              authToken: process.env.SENTRY_AUTH_TOKEN,
+              telemetry: false,
+              release: { name: env.VITE_RELEASE },
+              sourcemaps: { filesToDeleteAfterUpload: [`${outDir}/**/*.map`] },
+            }),
+          ]
+        : []),
     ],
     resolve: { alias: { '@': `${import.meta.dirname}/src` } },
     server: {

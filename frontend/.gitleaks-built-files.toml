@@ -1,0 +1,11 @@
+# Used only by the "gitleaks on the built files" step (.github/workflows/frontend.yml). It is the default rule set plus
+# one exception: Clerk's publishable key (pk_test_ or pk_live_) is public by design (frontend design 7, E9) and Vite
+# writes it into the bundle with the other VITE_ settings, where `generic-api-key` reads it as a secret. The exception
+# matches that shape only, so a secret key (sk_) or any other key in a built file still fails the step.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Clerk publishable key, public by design"
+targetRules = ["generic-api-key"]
+regexes = ['''^pk_(test|live)_[A-Za-z0-9+/=_-]+$''']
