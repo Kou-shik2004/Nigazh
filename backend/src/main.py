@@ -84,7 +84,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
 
         try:
             # The same list the health route checks (3.14, D39): the database stops the start.
-            await health.check_at_start(
+            checks = await health.check_at_start(
                 {
                     "database": app.state.engine,
                     "kept": app.state.store,
@@ -92,6 +92,12 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
                     "cache": app.state.cache,
                 }
             )
+            # Only a store that answered can name its server or check a script (3.14: a store
+            # that is down leaves the app serving degraded).
+            answered = {name: client for name, client in clients.items() if not checks[name].error}
+            await stores.log_servers(answered)
+            if "kept" in answered:
+                await stores.load_scripts(app.state.store, stores.SCRIPTS)
             signal.signal(signal.SIGTERM, on_sigterm)
             log.info(
                 "app_started",

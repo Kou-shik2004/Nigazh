@@ -4,6 +4,9 @@ The keys, scripts and what each area keeps are the areas' own (B4 on); this modu
 clients. They are checked at start and by the health route (`core/health.py`).
 """
 
+import asyncio
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Literal
 
 import structlog
@@ -11,12 +14,32 @@ from pydantic import RedisDsn, SecretStr
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
+from redis.exceptions import ResponseError
 
 from src.core import config
 
 log = structlog.get_logger(__name__)
 
 StoreName = Literal["kept", "broker", "cache"]
+
+
+@dataclass(frozen=True)
+class ServerInfo:
+    """What a store server says about itself: `redis` or `valkey`, and its version (3.11)."""
+
+    name: str
+    version: str
+
+
+async def read_server(client: Redis) -> ServerInfo:
+    """The server's own name and version, from `HELLO`.
+
+    redis-py's `hello()` raises on purpose, so the raw command is sent. redis-py 8 speaks RESP3, in
+    which the reply is a map; the keys and values arrive as bytes.
+    """
+    # redis-py gives `execute_command` no type hints.
+    reply = await client.execute_command("HELLO")  # type: ignore[no-untyped-call]
+    return ServerInfo(name=reply[b"server"].decode(), version=reply[b"version"].decode())
 
 
 def build_client(url: RedisDsn, password: SecretStr, core: config.CoreSettings) -> Redis:
@@ -54,3 +77,35 @@ def log_ready(name: StoreName, client: Redis) -> None:
         connect_timeout_seconds=kwargs["socket_connect_timeout"],
         command_timeout_seconds=kwargs["socket_timeout"],
     )
+
+
+async def log_servers(clients: Mapping[StoreName, Redis]) -> None:
+    """One line per store with the server it really is (3.11, D26): after Valkey replaces Redis in
+    production, the first start shows it. The reads run together, so a slow store costs one wait."""
+    infos = await asyncio.gather(*(read_server(client) for client in clients.values()))
+    for name, info in zip(clients, infos, strict=True):
+        log.info("store_server", store=name, server=info.name, server_version=info.version)
+
+
+class StoreScriptError(RuntimeError):
+    """The store server refused a script at start: a script Valkey cannot run fails there, not in
+    front of a Buyer (3.11, factor 10)."""
+
+
+# Every store script of the app, by name, loaded by each copy at start. The areas that own a script
+# add it here; the first one is the reserve script (05-04).
+SCRIPTS: dict[str, str] = {}
+
+
+async def load_scripts(client: Redis, scripts: Mapping[str, str]) -> None:
+    """`SCRIPT LOAD` for each script. A server that refuses one raises `StoreScriptError`, naming
+    the script and the server; a down store is not handled here, the start-up check reports it."""
+    for name, source in scripts.items():
+        try:
+            await client.script_load(source)
+        except ResponseError as error:
+            server = await read_server(client)
+            raise StoreScriptError(
+                f'the store server {server.name} {server.version} refused the script "{name}": '
+                f"{error}"
+            ) from error

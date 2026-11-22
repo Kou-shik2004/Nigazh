@@ -83,6 +83,17 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "clock_skew_ms": 5000,
             "log_level": "info",
         },
+        # 05-01: the server each store really is, after the start-up check (test_stores.py).
+        *(
+            {
+                "event": "store_server",
+                "store": store,
+                "server": "redis",
+                "server_version": "8.10.3",
+                "log_level": "info",
+            }
+            for store in ["kept", "broker", "cache"]
+        ),
         {
             "event": "app_started",
             "environment": "test",

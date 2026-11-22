@@ -134,8 +134,10 @@ class RequiredDependencyDownError(RuntimeError):
     """A required dependency did not answer at start: every request would fail (standard 07)."""
 
 
-async def check_at_start(clients: Mapping[str, object]) -> None:
-    """A required dependency that is down stops the start; an optional one is an error line."""
+async def check_at_start(clients: Mapping[str, object]) -> dict[str, Check]:
+    """A required dependency that is down stops the start; an optional one is an error line.
+
+    Returns every check, so the start can tell which stores answered."""
     checks = await check_all(clients)
     down = [item for item in DEPENDENCIES if checks[item.name].error is not None]
     for item in down:
@@ -147,6 +149,7 @@ async def check_at_start(clients: Mapping[str, object]) -> None:
         )
     if required := [item.name for item in down if item.required]:
         raise RequiredDependencyDownError(f"did not answer at start: {', '.join(required)}")
+    return checks
 
 
 router = APIRouter(tags=["system"])

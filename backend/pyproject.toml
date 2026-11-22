@@ -27,9 +27,11 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-xdist>=3.8",
+    "pyyaml>=6.0.3",
     "respx>=0.23.1",
     "ruff>=0.17.5",
     "time-machine>=3.6.0",
+    "types-pyyaml>=6.0.12.20261113",
 ]
 
 [tool.uv]
