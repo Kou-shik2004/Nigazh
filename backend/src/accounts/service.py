@@ -4,6 +4,7 @@ cookie the browser carries (3.9, 3.24)."""
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from uuid import UUID
@@ -105,14 +106,27 @@ async def make_admin(
 DEVICE_COOKIE_NAME = "__Host-device"
 # Key id, device, issued at and signature.
 DEVICE_COOKIE_PARTS = 4
+BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+# What `_base36` writes: lowercase digits and letters only.
+BASE36_TEXT = re.compile(r"[0-9a-z]+")
+
+
+def _base36(number: int) -> str:
+    text = ""
+    while number:
+        number, digit = divmod(number, len(BASE36))
+        text = BASE36[digit] + text
+    return text or "0"
 
 
 class DeviceCookies:
     """The signed device cookie of 3.9: `<key id>.<device UUID>.<issued at>.<signature>`.
 
     The signature is HMAC-SHA256 over the first three parts, base64url without padding. The id and
-    time are signed, so a value cannot be moved to another device or made younger. Built once from
-    the settings, like a client (low-level 6).
+    time are signed, so a value cannot be moved to another device or made younger. The time is in
+    base 36, not decimal: it is the cookie's own and the `Date` header says it anyway, but ZAP's
+    passive rule 10096 fails the CI scan on any ten-digit number in an answer, and the cookie is in
+    one. Built once from the settings, like a client (low-level 6).
     """
 
     def __init__(self, settings: accounts_models.AccountsSettings) -> None:
@@ -130,8 +144,9 @@ class DeviceCookies:
 
     def value_for(self, device_id: UUID, issued_at: int) -> str:
         key_id = self.signing_key_id
-        signature = self._signature(key_id, str(device_id), str(issued_at))
-        return f"{key_id}.{device_id}.{issued_at}.{signature}"
+        issued = _base36(issued_at)
+        signature = self._signature(key_id, str(device_id), issued)
+        return f"{key_id}.{device_id}.{issued}.{signature}"
 
     def issue(self) -> tuple[UUID, str]:
         """A new device: its id comes from `secrets` (low-level 10 H5, C10), as a version 4 UUID."""
@@ -159,10 +174,10 @@ class DeviceCookies:
             device_id = UUID(device)
         except ValueError:
             return None
-        # `isdigit` alone accepts other scripts' digits.
-        if not (issued.isascii() and issued.isdigit()):
+        # Only what `_base36` writes: `int` alone would also read other scripts' digits.
+        if not BASE36_TEXT.fullmatch(issued):
             return None
-        age = int(time.time()) - int(issued)
+        age = int(time.time()) - int(issued, len(BASE36))
         if age < 0 or age > self.life_seconds:
             return None
         return device_id

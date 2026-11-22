@@ -98,7 +98,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cp .env.example .env
+      # ZAP sends thousands of requests from one address, and with no cookie jar (it does not send a Secure cookie over
+      # http). The default 30-a-minute budget for requests with no device cookie would answer almost all of them 429 and
+      # the scan would test nothing while passing (05-02), so both IP limits are out of the way for this stack.
+      - run: |
+          cp .env.example .env
+          sed -i -e 's/^CONCERT_CORE_IP_LIMIT_PER_MINUTE=.*/CONCERT_CORE_IP_LIMIT_PER_MINUTE=1000000/' \
+            -e 's/^CONCERT_CORE_NO_COOKIE_LIMIT_PER_MINUTE=.*/CONCERT_CORE_NO_COOKIE_LIMIT_PER_MINUTE=1000000/' .env
+          grep -E '^CONCERT_CORE_(IP|NO_COOKIE)_LIMIT_PER_MINUTE=1000000$' .env | wc -l | grep -qx 2
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
