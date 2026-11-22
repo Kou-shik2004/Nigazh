@@ -21,25 +21,27 @@ export type AdminAction = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Adminid
      */
-    adminId: unknown;
-    kind: unknown;
-    targetType: unknown;
+    adminId: string;
+    kind: Action;
+    targetType: TargetType;
     /**
      * Targetid
      */
-    targetId: unknown;
+    targetId: string;
     /**
      * Changes
      */
-    changes: unknown;
+    changes: {
+        [key: string]: unknown;
+    };
     /**
      * Createdat
      */
-    createdAt: unknown;
+    createdAt: string;
 };
 
 /**
@@ -52,44 +54,44 @@ export type AdminProfile = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Organizationname
      */
-    organizationName: unknown;
+    organizationName: string;
     /**
      * Phone
      */
-    phone: unknown;
+    phone: string;
     /**
      * Website
      */
-    website: unknown;
+    website: string | null;
     /**
      * About
      */
-    about: unknown;
-    status: unknown;
+    about: string;
+    status: ProfileStatus;
     /**
      * Appliedat
      */
-    appliedAt: unknown;
+    appliedAt: string;
     /**
      * Createdat
      */
-    createdAt: unknown;
+    createdAt: string;
     /**
      * Updatedat
      */
-    updatedAt: unknown;
+    updatedAt: string;
     /**
      * Accountname
      */
-    accountName: unknown;
+    accountName: string | null;
     /**
      * Accountemail
      */
-    accountEmail: unknown;
+    accountEmail: string | null;
 };
 
 /**
@@ -101,23 +103,23 @@ export type Block = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Name
      */
-    name: unknown;
+    name: string;
     /**
      * Rowcount
      */
-    rowCount: unknown;
+    rowCount: number;
     /**
      * Seatsperrow
      */
-    seatsPerRow: unknown;
+    seatsPerRow: number;
     /**
      * Price
      */
-    price: unknown;
+    price: string;
 };
 
 /**
@@ -156,24 +158,24 @@ export type BrowseCard = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Name
      */
-    name: unknown;
+    name: string;
     /**
      * Performer
      */
-    performer: unknown;
-    venue: unknown;
+    performer: string;
+    venue: Venue;
     /**
      * Startsat
      */
-    startsAt: unknown;
+    startsAt: string;
     /**
      * Bookingopensat
      */
-    bookingOpensAt: unknown;
+    bookingOpensAt: string;
 };
 
 /**
@@ -183,15 +185,15 @@ export type Check = {
     /**
      * Status
      */
-    status: unknown;
+    status: 'up' | 'down';
     /**
      * Responsetimems
      */
-    responseTimeMs: unknown;
+    responseTimeMs: number;
     /**
      * Error
      */
-    error: unknown;
+    error: 'timeout' | 'refused' | 'error' | null;
 };
 
 /**
@@ -201,11 +203,11 @@ export type CursorPageAdminAction = {
     /**
      * Data
      */
-    data: unknown;
+    data: Array<AdminAction>;
     /**
      * Nextcursor
      */
-    nextCursor: unknown;
+    nextCursor: string | null;
 };
 
 /**
@@ -278,19 +280,21 @@ export type HealthReport = {
     /**
      * Status
      */
-    status: unknown;
+    status: 'ok' | 'degraded' | 'down' | 'draining';
     /**
      * Timestamp
      */
-    timestamp: unknown;
+    timestamp: string;
     /**
      * Environment
      */
-    environment: unknown;
+    environment: string;
     /**
      * Checks
      */
-    checks: unknown;
+    checks: {
+        [key: string]: Check;
+    };
 };
 
 /**
@@ -302,26 +306,26 @@ export type MeResponse = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Email
      */
-    email: unknown;
+    email: string | null;
     /**
      * Name
      */
-    name: unknown;
-    role: unknown;
-    status: unknown;
-    organizerProfileStatus: unknown;
+    name: string | null;
+    role: Role;
+    status: Status;
+    organizerProfileStatus: ProfileStatus | null;
     /**
      * Createdat
      */
-    createdAt: unknown;
+    createdAt: string;
     /**
      * Updatedat
      */
-    updatedAt: unknown;
+    updatedAt: string;
 };
 
 /**
@@ -331,23 +335,23 @@ export type NumberedPageAdminProfile = {
     /**
      * Data
      */
-    data: unknown;
+    data: Array<AdminProfile>;
     /**
      * Page
      */
-    page: unknown;
+    page: number;
     /**
      * Limit
      */
-    limit: unknown;
+    limit: number;
     /**
      * Total
      */
-    total: unknown;
+    total: number;
     /**
      * Totalpages
      */
-    totalPages: unknown;
+    totalPages: number;
 };
 
 /**
@@ -357,23 +361,23 @@ export type NumberedPageBrowseCard = {
     /**
      * Data
      */
-    data: unknown;
+    data: Array<BrowseCard>;
     /**
      * Page
      */
-    page: unknown;
+    page: number;
     /**
      * Limit
      */
-    limit: unknown;
+    limit: number;
     /**
      * Total
      */
-    total: unknown;
+    total: number;
     /**
      * Totalpages
      */
-    totalPages: unknown;
+    totalPages: number;
 };
 
 /**
@@ -383,23 +387,23 @@ export type NumberedPageShowCard = {
     /**
      * Data
      */
-    data: unknown;
+    data: Array<ShowCard>;
     /**
      * Page
      */
-    page: unknown;
+    page: number;
     /**
      * Limit
      */
-    limit: unknown;
+    limit: number;
     /**
      * Total
      */
-    total: unknown;
+    total: number;
     /**
      * Totalpages
      */
-    totalPages: unknown;
+    totalPages: number;
 };
 
 /**
@@ -409,23 +413,23 @@ export type NumberedPageVenue = {
     /**
      * Data
      */
-    data: unknown;
+    data: Array<Venue>;
     /**
      * Page
      */
-    page: unknown;
+    page: number;
     /**
      * Limit
      */
-    limit: unknown;
+    limit: number;
     /**
      * Total
      */
-    total: unknown;
+    total: number;
     /**
      * Totalpages
      */
-    totalPages: unknown;
+    totalPages: number;
 };
 
 /**
@@ -437,36 +441,36 @@ export type OrganizerProfile = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Organizationname
      */
-    organizationName: unknown;
+    organizationName: string;
     /**
      * Phone
      */
-    phone: unknown;
+    phone: string;
     /**
      * Website
      */
-    website: unknown;
+    website: string | null;
     /**
      * About
      */
-    about: unknown;
-    status: unknown;
+    about: string;
+    status: ProfileStatus;
     /**
      * Appliedat
      */
-    appliedAt: unknown;
+    appliedAt: string;
     /**
      * Createdat
      */
-    createdAt: unknown;
+    createdAt: string;
     /**
      * Updatedat
      */
-    updatedAt: unknown;
+    updatedAt: string;
 };
 
 /**
@@ -479,72 +483,72 @@ export type OrganizerShow = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Venueid
      */
-    venueId: unknown;
+    venueId: string;
     /**
      * Name
      */
-    name: unknown;
+    name: string;
     /**
      * Performer
      */
-    performer: unknown;
+    performer: string;
     /**
      * Description
      */
-    description: unknown;
+    description: string | null;
     /**
      * Startsat
      */
-    startsAt: unknown;
+    startsAt: string;
     /**
      * Bookingopensat
      */
-    bookingOpensAt: unknown;
+    bookingOpensAt: string;
     /**
      * Bookingclosesat
      */
-    bookingClosesAt: unknown;
+    bookingClosesAt: string;
     /**
      * Refunddeadline
      */
-    refundDeadline: unknown;
+    refundDeadline: string;
     /**
      * Ticketlimit
      */
-    ticketLimit: unknown;
+    ticketLimit: number;
     /**
      * Queueenabled
      */
-    queueEnabled: unknown;
-    status: unknown;
+    queueEnabled: boolean;
+    status: ShowStatus;
     /**
      * Version
      */
-    version: unknown;
+    version: number;
     /**
      * Schedulechangedat
      */
-    scheduleChangedAt: unknown;
+    scheduleChangedAt: string | null;
     /**
      * Cancelledat
      */
-    cancelledAt: unknown;
+    cancelledAt: string | null;
     /**
      * Createdat
      */
-    createdAt: unknown;
+    createdAt: string;
     /**
      * Updatedat
      */
-    updatedAt: unknown;
+    updatedAt: string;
     /**
      * Blocks
      */
-    blocks: unknown;
+    blocks: Array<Block>;
 };
 
 /**
@@ -598,7 +602,7 @@ export type SeatMap = {
     /**
      * Bookedseats
      */
-    bookedSeats: unknown;
+    bookedSeats: Array<number>;
 };
 
 /**
@@ -610,25 +614,25 @@ export type ShowCard = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Name
      */
-    name: unknown;
+    name: string;
     /**
      * Performer
      */
-    performer: unknown;
-    venue: unknown;
+    performer: string;
+    venue: Venue;
     /**
      * Startsat
      */
-    startsAt: unknown;
+    startsAt: string;
     /**
      * Bookingopensat
      */
-    bookingOpensAt: unknown;
-    status: unknown;
+    bookingOpensAt: string;
+    status: ShowStatus;
 };
 
 /**
@@ -642,49 +646,49 @@ export type ShowDetail = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Name
      */
-    name: unknown;
+    name: string;
     /**
      * Performer
      */
-    performer: unknown;
+    performer: string;
     /**
      * Description
      */
-    description: unknown;
-    venue: unknown;
+    description: string | null;
+    venue: Venue;
     /**
      * Startsat
      */
-    startsAt: unknown;
+    startsAt: string;
     /**
      * Bookingopensat
      */
-    bookingOpensAt: unknown;
+    bookingOpensAt: string;
     /**
      * Bookingclosesat
      */
-    bookingClosesAt: unknown;
+    bookingClosesAt: string;
     /**
      * Refunddeadline
      */
-    refundDeadline: unknown;
+    refundDeadline: string;
     /**
      * Ticketlimit
      */
-    ticketLimit: unknown;
+    ticketLimit: number;
     /**
      * Queueenabled
      */
-    queueEnabled: unknown;
-    status: unknown;
+    queueEnabled: boolean;
+    status: ShowStatus;
     /**
      * Blocks
      */
-    blocks: unknown;
+    blocks: Array<Block>;
 };
 
 /**
@@ -823,15 +827,15 @@ export type Venue = {
     /**
      * Id
      */
-    id: unknown;
+    id: string;
     /**
      * Name
      */
-    name: unknown;
+    name: string;
     /**
      * City
      */
-    city: unknown;
+    city: string;
 };
 
 /**

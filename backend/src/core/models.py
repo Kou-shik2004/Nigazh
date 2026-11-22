@@ -84,8 +84,12 @@ class ResponseModel(BaseModel):
         json_schema_serialization_defaults_required=True,
     )
 
+    # No return annotation, on purpose: with `-> Any` Pydantic's serialization schema (the one
+    # FastAPI puts in OpenAPI) is empty for every field, and the generated client types each one
+    # `unknown`. Without it the schema is the field's own type. The Pydantic maintainers' advice
+    # (pydantic #10227; the same fix in FastAPI #10661).
     @field_serializer("*", mode="wrap", when_used="json", check_fields=False)
-    def _times_in_utc(self, value: Any, handler: SerializerFunctionWrapHandler) -> Any:
+    def _times_in_utc(self, value: Any, handler: SerializerFunctionWrapHandler):  # type: ignore[no-untyped-def]
         # RFC 3339 in UTC with `Z` (standard 03, Field values); a naive time is taken as UTC.
         if isinstance(value, datetime):
             value = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

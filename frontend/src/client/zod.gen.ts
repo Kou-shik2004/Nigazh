@@ -11,51 +11,16 @@ import * as z from 'zod';
 export const zAction = z.enum(['organizer_approved', 'organizer_rejected']);
 
 /**
- * AdminAction
- *
- * One `admin_action` row as `GET /admin/actions` answers it. `kind` is the row's `action`.
- */
-export const zAdminAction = z.object({
-    id: z.unknown(),
-    adminId: z.unknown(),
-    kind: z.unknown(),
-    targetType: z.unknown(),
-    targetId: z.unknown(),
-    changes: z.unknown(),
-    createdAt: z.unknown()
-});
-
-/**
- * AdminProfile
- *
- * What the Admin sees: the profile and who sent it. The name and email are the account's copy
- * (3.22) and are null once the deletion job has erased them.
- */
-export const zAdminProfile = z.object({
-    id: z.unknown(),
-    organizationName: z.unknown(),
-    phone: z.unknown(),
-    website: z.unknown(),
-    about: z.unknown(),
-    status: z.unknown(),
-    appliedAt: z.unknown(),
-    createdAt: z.unknown(),
-    updatedAt: z.unknown(),
-    accountName: z.unknown(),
-    accountEmail: z.unknown()
-});
-
-/**
  * Block
  *
  * One `show_block` row as the API answers it. The price is a decimal string (low-level 2).
  */
 export const zBlock = z.object({
-    id: z.unknown(),
-    name: z.unknown(),
-    rowCount: z.unknown(),
-    seatsPerRow: z.unknown(),
-    price: z.unknown()
+    id: z.uuid(),
+    name: z.string(),
+    rowCount: z.int(),
+    seatsPerRow: z.int(),
+    price: z.string()
 });
 
 /**
@@ -76,35 +41,16 @@ export const zBlockRequest = z.object({
 });
 
 /**
- * BrowseCard
- *
- * One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
- * B9 adds the Poster link.
- */
-export const zBrowseCard = z.object({
-    id: z.unknown(),
-    name: z.unknown(),
-    performer: z.unknown(),
-    venue: z.unknown(),
-    startsAt: z.unknown(),
-    bookingOpensAt: z.unknown()
-});
-
-/**
  * Check
  */
 export const zCheck = z.object({
-    status: z.unknown(),
-    responseTimeMs: z.unknown(),
-    error: z.unknown()
-});
-
-/**
- * CursorPage[AdminAction]
- */
-export const zCursorPageAdminAction = z.object({
-    data: z.unknown(),
-    nextCursor: z.unknown()
+    status: z.enum(['up', 'down']),
+    responseTimeMs: z.number(),
+    error: z.enum([
+        'timeout',
+        'refused',
+        'error'
+    ]).nullable()
 });
 
 /**
@@ -144,114 +90,15 @@ export const zErrorBody = z.object({
  * Standard 07's shape: `{status, timestamp, environment, checks}`.
  */
 export const zHealthReport = z.object({
-    status: z.unknown(),
-    timestamp: z.unknown(),
-    environment: z.unknown(),
-    checks: z.unknown()
-});
-
-/**
- * MeResponse
- *
- * `GET /me` (low-level 2): the caller's own account; never the Clerk user ID.
- */
-export const zMeResponse = z.object({
-    id: z.unknown(),
-    email: z.unknown(),
-    name: z.unknown(),
-    role: z.unknown(),
-    status: z.unknown(),
-    organizerProfileStatus: z.unknown(),
-    createdAt: z.unknown(),
-    updatedAt: z.unknown()
-});
-
-/**
- * NumberedPage[AdminProfile]
- */
-export const zNumberedPageAdminProfile = z.object({
-    data: z.unknown(),
-    page: z.unknown(),
-    limit: z.unknown(),
-    total: z.unknown(),
-    totalPages: z.unknown()
-});
-
-/**
- * NumberedPage[BrowseCard]
- */
-export const zNumberedPageBrowseCard = z.object({
-    data: z.unknown(),
-    page: z.unknown(),
-    limit: z.unknown(),
-    total: z.unknown(),
-    totalPages: z.unknown()
-});
-
-/**
- * NumberedPage[ShowCard]
- */
-export const zNumberedPageShowCard = z.object({
-    data: z.unknown(),
-    page: z.unknown(),
-    limit: z.unknown(),
-    total: z.unknown(),
-    totalPages: z.unknown()
-});
-
-/**
- * NumberedPage[Venue]
- */
-export const zNumberedPageVenue = z.object({
-    data: z.unknown(),
-    page: z.unknown(),
-    limit: z.unknown(),
-    total: z.unknown(),
-    totalPages: z.unknown()
-});
-
-/**
- * OrganizerProfile
- *
- * One `organizer_profile` row as the API answers it; never the account's ID (3.23).
- */
-export const zOrganizerProfile = z.object({
-    id: z.unknown(),
-    organizationName: z.unknown(),
-    phone: z.unknown(),
-    website: z.unknown(),
-    about: z.unknown(),
-    status: z.unknown(),
-    appliedAt: z.unknown(),
-    createdAt: z.unknown(),
-    updatedAt: z.unknown()
-});
-
-/**
- * OrganizerShow
- *
- * A Show as its Organizer sees it: the whole form and its bookkeeping (3.23: never the
- * Organizer's own account ID).
- */
-export const zOrganizerShow = z.object({
-    id: z.unknown(),
-    venueId: z.unknown(),
-    name: z.unknown(),
-    performer: z.unknown(),
-    description: z.unknown(),
-    startsAt: z.unknown(),
-    bookingOpensAt: z.unknown(),
-    bookingClosesAt: z.unknown(),
-    refundDeadline: z.unknown(),
-    ticketLimit: z.unknown(),
-    queueEnabled: z.unknown(),
-    status: z.unknown(),
-    version: z.unknown(),
-    scheduleChangedAt: z.unknown(),
-    cancelledAt: z.unknown(),
-    createdAt: z.unknown(),
-    updatedAt: z.unknown(),
-    blocks: z.unknown()
+    status: z.enum([
+        'ok',
+        'degraded',
+        'down',
+        'draining'
+    ]),
+    timestamp: z.iso.datetime(),
+    environment: z.string(),
+    checks: z.record(z.string(), zCheck)
 });
 
 /**
@@ -284,6 +131,54 @@ export const zProfileStatus = z.enum([
 ]);
 
 /**
+ * AdminProfile
+ *
+ * What the Admin sees: the profile and who sent it. The name and email are the account's copy
+ * (3.22) and are null once the deletion job has erased them.
+ */
+export const zAdminProfile = z.object({
+    id: z.uuid(),
+    organizationName: z.string(),
+    phone: z.string(),
+    website: z.string().nullable(),
+    about: z.string(),
+    status: zProfileStatus,
+    appliedAt: z.iso.datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+    accountName: z.string().nullable(),
+    accountEmail: z.string().nullable()
+});
+
+/**
+ * NumberedPage[AdminProfile]
+ */
+export const zNumberedPageAdminProfile = z.object({
+    data: z.array(zAdminProfile),
+    page: z.int(),
+    limit: z.int(),
+    total: z.int(),
+    totalPages: z.int()
+});
+
+/**
+ * OrganizerProfile
+ *
+ * One `organizer_profile` row as the API answers it; never the account's ID (3.23).
+ */
+export const zOrganizerProfile = z.object({
+    id: z.uuid(),
+    organizationName: z.string(),
+    phone: z.string(),
+    website: z.string().nullable(),
+    about: z.string(),
+    status: zProfileStatus,
+    appliedAt: z.iso.datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime()
+});
+
+/**
  * Role
  */
 export const zRole = z.enum([
@@ -298,45 +193,7 @@ export const zRole = z.enum([
  * The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version.
  */
 export const zSeatMap = z.object({
-    bookedSeats: z.unknown()
-});
-
-/**
- * ShowCard
- *
- * One line of the Organizer's list: enough to find the Show, not the whole form.
- */
-export const zShowCard = z.object({
-    id: z.unknown(),
-    name: z.unknown(),
-    performer: z.unknown(),
-    venue: z.unknown(),
-    startsAt: z.unknown(),
-    bookingOpensAt: z.unknown(),
-    status: z.unknown()
-});
-
-/**
- * ShowDetail
- *
- * A Show as a Buyer sees it (low-level 2): what a page needs to show and to book. Its own
- * model, not the Organizer's: the owner, the version and the bookkeeping dates are not here
- * (property-level authorization, standard 04).
- */
-export const zShowDetail = z.object({
-    id: z.unknown(),
-    name: z.unknown(),
-    performer: z.unknown(),
-    description: z.unknown(),
-    venue: z.unknown(),
-    startsAt: z.unknown(),
-    bookingOpensAt: z.unknown(),
-    bookingClosesAt: z.unknown(),
-    refundDeadline: z.unknown(),
-    ticketLimit: z.unknown(),
-    queueEnabled: z.unknown(),
-    status: z.unknown(),
-    blocks: z.unknown()
+    bookedSeats: z.array(z.int())
 });
 
 /**
@@ -386,6 +243,33 @@ export const zShowRequest = z.object({
 export const zShowStatus = z.enum(['published', 'cancelled']);
 
 /**
+ * OrganizerShow
+ *
+ * A Show as its Organizer sees it: the whole form and its bookkeeping (3.23: never the
+ * Organizer's own account ID).
+ */
+export const zOrganizerShow = z.object({
+    id: z.uuid(),
+    venueId: z.uuid(),
+    name: z.string(),
+    performer: z.string(),
+    description: z.string().nullable(),
+    startsAt: z.iso.datetime(),
+    bookingOpensAt: z.iso.datetime(),
+    bookingClosesAt: z.iso.datetime(),
+    refundDeadline: z.iso.datetime(),
+    ticketLimit: z.int(),
+    queueEnabled: z.boolean(),
+    status: zShowStatus,
+    version: z.int(),
+    scheduleChangedAt: z.iso.datetime().nullable(),
+    cancelledAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+    blocks: z.array(zBlock)
+});
+
+/**
  * Status
  */
 export const zStatus = z.enum([
@@ -395,11 +279,50 @@ export const zStatus = z.enum([
 ]);
 
 /**
+ * MeResponse
+ *
+ * `GET /me` (low-level 2): the caller's own account; never the Clerk user ID.
+ */
+export const zMeResponse = z.object({
+    id: z.uuid(),
+    email: z.string().nullable(),
+    name: z.string().nullable(),
+    role: zRole,
+    status: zStatus,
+    organizerProfileStatus: zProfileStatus.nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime()
+});
+
+/**
  * TargetType
  *
  * What an action acted on: the table, in the singular.
  */
 export const zTargetType = z.enum(['organizer_profile']);
+
+/**
+ * AdminAction
+ *
+ * One `admin_action` row as `GET /admin/actions` answers it. `kind` is the row's `action`.
+ */
+export const zAdminAction = z.object({
+    id: z.uuid(),
+    adminId: z.uuid(),
+    kind: zAction,
+    targetType: zTargetType,
+    targetId: z.uuid(),
+    changes: z.record(z.string(), z.unknown()),
+    createdAt: z.iso.datetime()
+});
+
+/**
+ * CursorPage[AdminAction]
+ */
+export const zCursorPageAdminAction = z.object({
+    data: z.array(zAdminAction),
+    nextCursor: z.string().nullable()
+});
 
 /**
  * Venue
@@ -410,9 +333,95 @@ export const zTargetType = z.enum(['organizer_profile']);
  * table is not shown until the repository selects it.
  */
 export const zVenue = z.object({
-    id: z.unknown(),
-    name: z.unknown(),
-    city: z.unknown()
+    id: z.uuid(),
+    name: z.string(),
+    city: z.string()
+});
+
+/**
+ * BrowseCard
+ *
+ * One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
+ * B9 adds the Poster link.
+ */
+export const zBrowseCard = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    performer: z.string(),
+    venue: zVenue,
+    startsAt: z.iso.datetime(),
+    bookingOpensAt: z.iso.datetime()
+});
+
+/**
+ * NumberedPage[BrowseCard]
+ */
+export const zNumberedPageBrowseCard = z.object({
+    data: z.array(zBrowseCard),
+    page: z.int(),
+    limit: z.int(),
+    total: z.int(),
+    totalPages: z.int()
+});
+
+/**
+ * NumberedPage[Venue]
+ */
+export const zNumberedPageVenue = z.object({
+    data: z.array(zVenue),
+    page: z.int(),
+    limit: z.int(),
+    total: z.int(),
+    totalPages: z.int()
+});
+
+/**
+ * ShowCard
+ *
+ * One line of the Organizer's list: enough to find the Show, not the whole form.
+ */
+export const zShowCard = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    performer: z.string(),
+    venue: zVenue,
+    startsAt: z.iso.datetime(),
+    bookingOpensAt: z.iso.datetime(),
+    status: zShowStatus
+});
+
+/**
+ * NumberedPage[ShowCard]
+ */
+export const zNumberedPageShowCard = z.object({
+    data: z.array(zShowCard),
+    page: z.int(),
+    limit: z.int(),
+    total: z.int(),
+    totalPages: z.int()
+});
+
+/**
+ * ShowDetail
+ *
+ * A Show as a Buyer sees it (low-level 2): what a page needs to show and to book. Its own
+ * model, not the Organizer's: the owner, the version and the bookkeeping dates are not here
+ * (property-level authorization, standard 04).
+ */
+export const zShowDetail = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    performer: z.string(),
+    description: z.string().nullable(),
+    venue: zVenue,
+    startsAt: z.iso.datetime(),
+    bookingOpensAt: z.iso.datetime(),
+    bookingClosesAt: z.iso.datetime(),
+    refundDeadline: z.iso.datetime(),
+    ticketLimit: z.int(),
+    queueEnabled: z.boolean(),
+    status: zShowStatus,
+    blocks: z.array(zBlock)
 });
 
 /**

@@ -1680,20 +1680,34 @@
       "AdminAction": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "adminId": {
+            "type": "string",
+            "format": "uuid",
             "title": "Adminid"
           },
-          "kind": {},
-          "targetType": {},
+          "kind": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "targetType": {
+            "$ref": "#/components/schemas/TargetType"
+          },
           "targetId": {
+            "type": "string",
+            "format": "uuid",
             "title": "Targetid"
           },
           "changes": {
+            "additionalProperties": true,
+            "type": "object",
             "title": "Changes"
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Createdat"
           }
         },
@@ -1713,34 +1727,71 @@
       "AdminProfile": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "organizationName": {
+            "type": "string",
             "title": "Organizationname"
           },
           "phone": {
+            "type": "string",
             "title": "Phone"
           },
           "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Website"
           },
           "about": {
+            "type": "string",
             "title": "About"
           },
-          "status": {},
+          "status": {
+            "$ref": "#/components/schemas/ProfileStatus"
+          },
           "appliedAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Appliedat"
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Createdat"
           },
           "updatedAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Updatedat"
           },
           "accountName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Accountname"
           },
           "accountEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Accountemail"
           }
         },
@@ -1764,18 +1815,24 @@
       "Block": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "name": {
+            "type": "string",
             "title": "Name"
           },
           "rowCount": {
+            "type": "integer",
             "title": "Rowcount"
           },
           "seatsPerRow": {
+            "type": "integer",
             "title": "Seatsperrow"
           },
           "price": {
+            "type": "string",
             "title": "Price"
           }
         },
@@ -1838,19 +1895,29 @@
       "BrowseCard": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "name": {
+            "type": "string",
             "title": "Name"
           },
           "performer": {
+            "type": "string",
             "title": "Performer"
           },
-          "venue": {},
+          "venue": {
+            "$ref": "#/components/schemas/Venue"
+          },
           "startsAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Startsat"
           },
           "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Bookingopensat"
           }
         },
@@ -1869,12 +1936,31 @@
       "Check": {
         "properties": {
           "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
             "title": "Status"
           },
           "responseTimeMs": {
+            "type": "number",
             "title": "Responsetimems"
           },
           "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "timeout",
+                  "refused",
+                  "error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Error"
           }
         },
@@ -1889,9 +1975,21 @@
       "CursorPage_AdminAction_": {
         "properties": {
           "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAction"
+            },
+            "type": "array",
             "title": "Data"
           },
           "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Nextcursor"
           }
         },
@@ -1993,15 +2091,29 @@
       "HealthReport": {
         "properties": {
           "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "draining"
+            ],
             "title": "Status"
           },
           "timestamp": {
+            "type": "string",
+            "format": "date-time",
             "title": "Timestamp"
           },
           "environment": {
+            "type": "string",
             "title": "Environment"
           },
           "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "object",
             "title": "Checks"
           }
         },
@@ -2018,21 +2130,56 @@
       "MeResponse": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
-          "role": {},
-          "status": {},
-          "organizerProfileStatus": {},
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "organizerProfileStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Createdat"
           },
           "updatedAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Updatedat"
           }
         },
@@ -2053,18 +2200,26 @@
       "NumberedPage_AdminProfile_": {
         "properties": {
           "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminProfile"
+            },
+            "type": "array",
             "title": "Data"
           },
           "page": {
+            "type": "integer",
             "title": "Page"
           },
           "limit": {
+            "type": "integer",
             "title": "Limit"
           },
           "total": {
+            "type": "integer",
             "title": "Total"
           },
           "totalPages": {
+            "type": "integer",
             "title": "Totalpages"
           }
         },
@@ -2081,18 +2236,26 @@
       "NumberedPage_BrowseCard_": {
         "properties": {
           "data": {
+            "items": {
+              "$ref": "#/components/schemas/BrowseCard"
+            },
+            "type": "array",
             "title": "Data"
           },
           "page": {
+            "type": "integer",
             "title": "Page"
           },
           "limit": {
+            "type": "integer",
             "title": "Limit"
           },
           "total": {
+            "type": "integer",
             "title": "Total"
           },
           "totalPages": {
+            "type": "integer",
             "title": "Totalpages"
           }
         },
@@ -2109,18 +2272,26 @@
       "NumberedPage_ShowCard_": {
         "properties": {
           "data": {
+            "items": {
+              "$ref": "#/components/schemas/ShowCard"
+            },
+            "type": "array",
             "title": "Data"
           },
           "page": {
+            "type": "integer",
             "title": "Page"
           },
           "limit": {
+            "type": "integer",
             "title": "Limit"
           },
           "total": {
+            "type": "integer",
             "title": "Total"
           },
           "totalPages": {
+            "type": "integer",
             "title": "Totalpages"
           }
         },
@@ -2137,18 +2308,26 @@
       "NumberedPage_Venue_": {
         "properties": {
           "data": {
+            "items": {
+              "$ref": "#/components/schemas/Venue"
+            },
+            "type": "array",
             "title": "Data"
           },
           "page": {
+            "type": "integer",
             "title": "Page"
           },
           "limit": {
+            "type": "integer",
             "title": "Limit"
           },
           "total": {
+            "type": "integer",
             "title": "Total"
           },
           "totalPages": {
+            "type": "integer",
             "title": "Totalpages"
           }
         },
@@ -2165,28 +2344,49 @@
       "OrganizerProfile": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "organizationName": {
+            "type": "string",
             "title": "Organizationname"
           },
           "phone": {
+            "type": "string",
             "title": "Phone"
           },
           "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Website"
           },
           "about": {
+            "type": "string",
             "title": "About"
           },
-          "status": {},
+          "status": {
+            "$ref": "#/components/schemas/ProfileStatus"
+          },
           "appliedAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Appliedat"
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Createdat"
           },
           "updatedAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Updatedat"
           }
         },
@@ -2208,55 +2408,108 @@
       "OrganizerShow": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "venueId": {
+            "type": "string",
+            "format": "uuid",
             "title": "Venueid"
           },
           "name": {
+            "type": "string",
             "title": "Name"
           },
           "performer": {
+            "type": "string",
             "title": "Performer"
           },
           "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Description"
           },
           "startsAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Startsat"
           },
           "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Bookingopensat"
           },
           "bookingClosesAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Bookingclosesat"
           },
           "refundDeadline": {
+            "type": "string",
+            "format": "date-time",
             "title": "Refunddeadline"
           },
           "ticketLimit": {
+            "type": "integer",
             "title": "Ticketlimit"
           },
           "queueEnabled": {
+            "type": "boolean",
             "title": "Queueenabled"
           },
-          "status": {},
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          },
           "version": {
+            "type": "integer",
             "title": "Version"
           },
           "scheduleChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Schedulechangedat"
           },
           "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Cancelledat"
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Createdat"
           },
           "updatedAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Updatedat"
           },
           "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array",
             "title": "Blocks"
           }
         },
@@ -2358,6 +2611,10 @@
       "SeatMap": {
         "properties": {
           "bookedSeats": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
             "title": "Bookedseats"
           }
         },
@@ -2371,22 +2628,34 @@
       "ShowCard": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "name": {
+            "type": "string",
             "title": "Name"
           },
           "performer": {
+            "type": "string",
             "title": "Performer"
           },
-          "venue": {},
+          "venue": {
+            "$ref": "#/components/schemas/Venue"
+          },
           "startsAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Startsat"
           },
           "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Bookingopensat"
           },
-          "status": {}
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          }
         },
         "type": "object",
         "required": [
@@ -2404,38 +2673,68 @@
       "ShowDetail": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "name": {
+            "type": "string",
             "title": "Name"
           },
           "performer": {
+            "type": "string",
             "title": "Performer"
           },
           "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Description"
           },
-          "venue": {},
+          "venue": {
+            "$ref": "#/components/schemas/Venue"
+          },
           "startsAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Startsat"
           },
           "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Bookingopensat"
           },
           "bookingClosesAt": {
+            "type": "string",
+            "format": "date-time",
             "title": "Bookingclosesat"
           },
           "refundDeadline": {
+            "type": "string",
+            "format": "date-time",
             "title": "Refunddeadline"
           },
           "ticketLimit": {
+            "type": "integer",
             "title": "Ticketlimit"
           },
           "queueEnabled": {
+            "type": "boolean",
             "title": "Queueenabled"
           },
-          "status": {},
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          },
           "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array",
             "title": "Blocks"
           }
         },
@@ -2726,12 +3025,16 @@
       "Venue": {
         "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid",
             "title": "Id"
           },
           "name": {
+            "type": "string",
             "title": "Name"
           },
           "city": {
+            "type": "string",
             "title": "City"
           }
         },

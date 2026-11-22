@@ -1,0 +1,22 @@
+GET /api/v1/admin/actions added `subschema #1, subschema #2` to the `nextCursor` response property `anyOf` list for the response status `200`
+POST /api/v1/admin/organizer-profiles/{profileId}/approval added `subschema #1, subschema #2` to the `accountEmail` response property `anyOf` list for the response status `200`
+POST /api/v1/admin/organizer-profiles/{profileId}/approval added `subschema #1, subschema #2` to the `accountName` response property `anyOf` list for the response status `200`
+POST /api/v1/admin/organizer-profiles/{profileId}/approval added `subschema #1, subschema #2` to the `website` response property `anyOf` list for the response status `200`
+POST /api/v1/admin/organizer-profiles/{profileId}/rejection added `subschema #1, subschema #2` to the `accountEmail` response property `anyOf` list for the response status `200`
+POST /api/v1/admin/organizer-profiles/{profileId}/rejection added `subschema #1, subschema #2` to the `accountName` response property `anyOf` list for the response status `200`
+POST /api/v1/admin/organizer-profiles/{profileId}/rejection added `subschema #1, subschema #2` to the `website` response property `anyOf` list for the response status `200`
+GET /api/v1/me added `#/components/schemas/ProfileStatus, subschema #2` to the `organizerProfileStatus` response property `anyOf` list for the response status `200`
+GET /api/v1/me added `subschema #1, subschema #2` to the `email` response property `anyOf` list for the response status `200`
+GET /api/v1/me added `subschema #1, subschema #2` to the `name` response property `anyOf` list for the response status `200`
+GET /api/v1/organizer/profile added `subschema #1, subschema #2` to the `website` response property `anyOf` list for the response status `200`
+PUT /api/v1/organizer/profile added `subschema #1, subschema #2` to the `website` response property `anyOf` list for the response status `200`
+POST /api/v1/organizer/shows added `subschema #1, subschema #2` to the `cancelledAt` response property `anyOf` list for the response status `201`
+POST /api/v1/organizer/shows added `subschema #1, subschema #2` to the `description` response property `anyOf` list for the response status `201`
+POST /api/v1/organizer/shows added `subschema #1, subschema #2` to the `scheduleChangedAt` response property `anyOf` list for the response status `201`
+GET /api/v1/organizer/shows/{showId} added `subschema #1, subschema #2` to the `cancelledAt` response property `anyOf` list for the response status `200`
+GET /api/v1/organizer/shows/{showId} added `subschema #1, subschema #2` to the `description` response property `anyOf` list for the response status `200`
+GET /api/v1/organizer/shows/{showId} added `subschema #1, subschema #2` to the `scheduleChangedAt` response property `anyOf` list for the response status `200`
+PATCH /api/v1/organizer/shows/{showId} added `subschema #1, subschema #2` to the `cancelledAt` response property `anyOf` list for the response status `200`
+PATCH /api/v1/organizer/shows/{showId} added `subschema #1, subschema #2` to the `description` response property `anyOf` list for the response status `200`
+PATCH /api/v1/organizer/shows/{showId} added `subschema #1, subschema #2` to the `scheduleChangedAt` response property `anyOf` list for the response status `200`
+GET /api/v1/shows/{showId} added `subschema #1, subschema #2` to the `description` response property `anyOf` list for the response status `200`

@@ -48,6 +48,30 @@ def test_the_file_is_the_document_with_our_400_and_the_bearer_scheme(tmp_path: P
     assert "HTTPValidationError" not in document["components"]["schemas"]
 
 
+def test_every_field_of_every_schema_says_what_it_is(tmp_path: Path) -> None:
+    # The generated client types a field from its schema, and a field with no type becomes `unknown`
+    # (04-11 found the first page reading `unknown` for every response field). A serializer on a
+    # response model that annotates its return (`-> Any`) makes the serialization schema empty.
+    target = tmp_path / "openapi.json"
+    assert export(target).returncode == 0
+    schemas = json.loads(target.read_text())["components"]["schemas"]
+
+    typed_by = {"type", "$ref", "anyOf", "oneOf", "allOf", "enum", "const"}
+    untyped = [
+        f"{name}.{field}"
+        for name, schema in schemas.items()
+        for field, spec in schema.get("properties", {}).items()
+        if not typed_by & spec.keys()
+    ]
+
+    assert untyped == []
+    # A worked example, so "has a type" cannot pass on the wrong type: the Show list's fields.
+    card = schemas["BrowseCard"]["properties"]
+    assert card["name"]["type"] == "string"
+    assert card["startsAt"] == {"type": "string", "format": "date-time", "title": "Startsat"}
+    assert card["venue"] == {"$ref": "#/components/schemas/Venue"}
+
+
 def test_the_document_is_written_although_the_docs_routes_are_hidden(tmp_path: Path) -> None:
     hidden, shown = tmp_path / "hidden.json", tmp_path / "shown.json"
 
