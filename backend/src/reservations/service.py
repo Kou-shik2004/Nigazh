@@ -79,9 +79,7 @@ def _seat_taken() -> errors.ConflictError:
     )
 
 
-async def _store_step(
-    step: Awaitable[reservations_repository.Held | None],
-) -> reservations_repository.Held | None:
+async def _store_step[T](step: Awaitable[T]) -> T:
     """Run a store call; a store that is down, hung or full pauses booking (3.11)."""
     try:
         return await step
@@ -92,7 +90,7 @@ async def _store_step(
 
 
 def _answer(
-    held: reservations_repository.Held, seats: list[reservations_models.ReservedSeat]
+    held: reservations_repository.Live, seats: list[reservations_models.ReservedSeat]
 ) -> reservations_models.Reservation:
     return reservations_models.Reservation(
         id=held.id,
@@ -100,6 +98,15 @@ def _answer(
         total=sum((seat.price for seat in seats), Decimal(0)),
         ends_at=datetime.fromtimestamp(held.ends_ms / 1000, UTC),
     )
+
+
+async def _answer_from_store(
+    engine: AsyncEngine, show_id: UUID, live: reservations_repository.Live
+) -> reservations_models.Reservation:
+    """The answer for Seats the store chose or holds: their place and price come from Postgres."""
+    async with engine.connect() as conn:
+        rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=live.seats)
+    return _answer(live, [reservations_models.ReservedSeat.model_validate(row) for row in rows])
 
 
 def _log_outcome(held: reservations_repository.Held, show_id: UUID) -> None:
@@ -131,8 +138,8 @@ async def _reserve_by_index(
             account_id=buyer.id,
             reservation_id=uuid4(),
             seat_indexes=indexes,
-            length_ms=settings.length_seconds * 1000,
-            lock_ms=(settings.length_seconds + settings.lock_grace_seconds) * 1000,
+            length_ms=settings.length_ms,
+            lock_ms=settings.lock_ms,
         )
     )
     if held is None:
@@ -171,8 +178,8 @@ async def _reserve_best_available(
             block_id=block_id,
             block=block,
             count=count,
-            length_ms=settings.length_seconds * 1000,
-            lock_ms=(settings.length_seconds + settings.lock_grace_seconds) * 1000,
+            length_ms=settings.length_ms,
+            lock_ms=settings.lock_ms,
         )
     )
     if held is None:
@@ -182,6 +189,59 @@ async def _reserve_best_available(
             "Ask for fewer, or choose seats on the map.",
         )
     _log_outcome(held, show_id)
+    return await _answer_from_store(engine, show_id, held)
+
+
+async def read_reservation(
+    engine: AsyncEngine, store: Redis, buyer: accounts_models.Account, show_id: UUID
+) -> reservations_models.Reservation:
+    """The Buyer's own live Reservation for the Show, in the answer of the `PUT`. The store key
+    holds the account, so it can only ever be theirs: a Show with none and another Buyer's get the
+    same refusal."""
+    live = await _store_step(
+        reservations_repository.read(store, show_id=show_id, account_id=buyer.id)
+    )
+    if live is None:
+        raise errors.NotFoundError(
+            ErrorCode.RESERVATION_NOT_FOUND, "You have no reservation for this show"
+        )
+    return await _answer_from_store(engine, show_id, live)
+
+
+async def release_reservation(store: Redis, buyer: accounts_models.Account, show_id: UUID) -> None:
+    """Free the Buyer's Seats at once (3.2). Releasing nothing is not an error: a `DELETE` is
+    idempotent by effect (standard 03)."""
+    seats = await _store_step(
+        reservations_repository.release(store, show_id=show_id, account_id=buyer.id)
+    )
+    if seats is not None:
+        log.info("reservation_released", show_id=str(show_id), seat_count=len(seats))
+
+
+async def read_seat_map(
+    engine: AsyncEngine, store: Redis, show_id: UUID
+) -> reservations_models.SeatMap:
+    """The booked Seats (Postgres), the reserved Seats with their end times and the map's version
+    (the kept store, 3.2). With the store down the map still answers, as browsing does (3.13):
+    nothing can be reserved then, and the version is its starting value."""
     async with engine.connect() as conn:
-        rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=held.seats)
-    return _answer(held, [reservations_models.ReservedSeat.model_validate(row) for row in rows])
+        booked = await shows_repository.booked_seats(conn, show_id=show_id)
+    if booked is None:
+        raise shows_service.show_not_found()
+    reserved: list[tuple[int, int]] = []
+    version = 0
+    try:
+        reserved, version = await reservations_repository.reserved_seats(store, show_id=show_id)
+    except stores.STORE_UNAVAILABLE as error:
+        # A counted warning, like `booking_paused` (3.11): the counter is B6's metric.
+        log.warning("seat_map_store_unavailable", reason=type(error).__name__)
+    return reservations_models.SeatMap(
+        booked_seats=booked,
+        reserved_seats=[
+            reservations_models.ReservedSeatEnd(
+                index=index, ends_at=datetime.fromtimestamp(ends_ms / 1000, UTC)
+            )
+            for index, ends_ms in reserved
+        ],
+        version=version,
+    )

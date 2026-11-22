@@ -206,14 +206,14 @@ async def test_the_show_page_reads_the_show_and_its_blocks_with_one_statement_ea
 # The seat map
 
 
-async def test_an_empty_map_is_an_empty_list_under_the_one_key() -> None:
+async def test_an_empty_map_has_no_booked_and_no_reserved_seats_and_the_starting_version() -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     async with serving(main.create_app(make_settings())) as http:
         show_id = await created_show(http, venue_id)
         response = await get(http, f"{PATH}/{show_id}/seat-map")
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"bookedSeats": []}
+    assert response.json() == {"bookedSeats": [], "reservedSeats": [], "version": 0}
 
 
 async def test_the_booked_seats_are_their_indexes_ascending_and_nothing_else() -> None:
@@ -224,7 +224,7 @@ async def test_the_booked_seats_are_their_indexes_ascending_and_nothing_else() -
         await book(show_id, "seat_index IN (5, 0, 3)")
         response = await get(http, f"{PATH}/{show_id}/seat-map")
 
-    assert response.json() == {"bookedSeats": [0, 3, 5]}
+    assert response.json()["bookedSeats"] == [0, 3, 5]
 
 
 async def test_the_indexes_are_sorted_by_the_query_with_both_indexes_dropped() -> None:
@@ -254,7 +254,7 @@ async def test_the_indexes_are_sorted_by_the_query_with_both_indexes_dropped() -
         )
         await migrator.close()
 
-    assert response.json() == {"bookedSeats": [0, 3, 5]}
+    assert response.json()["bookedSeats"] == [0, 3, 5]
 
 
 async def test_the_booked_seats_of_one_show_never_appear_in_another() -> None:
@@ -267,8 +267,8 @@ async def test_the_booked_seats_of_one_show_never_appear_in_another() -> None:
         a = await get(http, f"{PATH}/{first}/seat-map")
         b = await get(http, f"{PATH}/{second}/seat-map")
 
-    assert a.json() == {"bookedSeats": [1, 2]}
-    assert b.json() == {"bookedSeats": [7]}
+    assert a.json()["bookedSeats"] == [1, 2]
+    assert b.json()["bookedSeats"] == [7]
 
 
 async def test_a_cancelled_shows_map_can_still_be_read() -> None:
@@ -278,7 +278,7 @@ async def test_a_cancelled_shows_map_can_still_be_read() -> None:
     async with serving(main.create_app(make_settings())) as http:
         response = await get(http, f"{PATH}/{show_id}/seat-map")
 
-    assert response.json() == {"bookedSeats": []}
+    assert response.json()["bookedSeats"] == []
 
 
 @pytest.mark.parametrize("role", ["buyer", "organizer", "admin"])
@@ -289,7 +289,7 @@ async def test_every_role_reads_the_seat_map(role: str) -> None:
         response = await get(http, f"{PATH}/{show_id}/seat-map", role)
 
     assert response.status_code == 200
-    assert set(response.json()) == {"bookedSeats"}
+    assert set(response.json()) == {"bookedSeats", "reservedSeats", "version"}
 
 
 async def test_a_show_of_15000_seats_with_7000_booked_answers_each_index_once_sorted() -> None:
@@ -301,7 +301,7 @@ async def test_a_show_of_15000_seats_with_7000_booked_answers_each_index_once_so
         response = await get(http, f"{PATH}/{show_id}/seat-map")
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"bookedSeats": list(range(0, 14000, 2))}
+    assert response.json()["bookedSeats"] == list(range(0, 14000, 2))
 
 
 # The partial index

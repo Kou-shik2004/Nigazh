@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadSeatMapData, ShowsReadSeatMapErrors, ShowsReadSeatMapResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses } from './types.gen';
+import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -122,15 +122,6 @@ export const showsReadShow = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * The booked Seats of one Show, as indexes
- */
-export const showsReadSeatMap = <ThrowOnError extends boolean = false>(options: Options<ShowsReadSeatMapData, ThrowOnError>): RequestResult<ShowsReadSeatMapResponses, ShowsReadSeatMapErrors, ThrowOnError> => (options.client ?? client).get<ShowsReadSeatMapResponses, ShowsReadSeatMapErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/shows/{showId}/seat-map',
-    ...options
-});
-
-/**
  * The Organizer's own Shows, a numbered page, newest first
  */
 export const organizerShowsListOwnShows = <ThrowOnError extends boolean = false>(options?: Options<OrganizerShowsListOwnShowsData, ThrowOnError>): RequestResult<OrganizerShowsListOwnShowsResponses, OrganizerShowsListOwnShowsErrors, ThrowOnError> => (options?.client ?? client).get<OrganizerShowsListOwnShowsResponses, OrganizerShowsListOwnShowsErrors, ThrowOnError>({
@@ -175,6 +166,24 @@ export const organizerShowsUpdateOwnShow = <ThrowOnError extends boolean = false
 });
 
 /**
+ * Release the Buyer's Reservation: its Seats are free at once (204 also with none)
+ */
+export const reservationsReleaseReservation = <ThrowOnError extends boolean = false>(options: Options<ReservationsReleaseReservationData, ThrowOnError>): RequestResult<ReservationsReleaseReservationResponses, ReservationsReleaseReservationErrors, ThrowOnError> => (options.client ?? client).delete<ReservationsReleaseReservationResponses, ReservationsReleaseReservationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/shows/{showId}/reservation',
+    ...options
+});
+
+/**
+ * The Buyer's own Reservation for the Show, while it lasts
+ */
+export const reservationsReadReservation = <ThrowOnError extends boolean = false>(options: Options<ReservationsReadReservationData, ThrowOnError>): RequestResult<ReservationsReadReservationResponses, ReservationsReadReservationErrors, ThrowOnError> => (options.client ?? client).get<ReservationsReadReservationResponses, ReservationsReadReservationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/shows/{showId}/reservation',
+    ...options
+});
+
+/**
  * Hold Seats for the Buyer, by index or best available: all or none
  */
 export const reservationsReserveSeats = <ThrowOnError extends boolean = false>(options: Options<ReservationsReserveSeatsData, ThrowOnError>): RequestResult<ReservationsReserveSeatsResponses, ReservationsReserveSeatsErrors, ThrowOnError> => (options.client ?? client).put<ReservationsReserveSeatsResponses, ReservationsReserveSeatsErrors, ThrowOnError>({
@@ -185,6 +194,15 @@ export const reservationsReserveSeats = <ThrowOnError extends boolean = false>(o
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * The Seats of one Show that are not free: booked, and reserved with their end times
+ */
+export const reservationsReadSeatMap = <ThrowOnError extends boolean = false>(options: Options<ReservationsReadSeatMapData, ThrowOnError>): RequestResult<ReservationsReadSeatMapResponses, ReservationsReadSeatMapErrors, ThrowOnError> => (options.client ?? client).get<ReservationsReadSeatMapResponses, ReservationsReadSeatMapErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/shows/{showId}/seat-map',
+    ...options
 });
 
 /**

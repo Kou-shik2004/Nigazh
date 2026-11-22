@@ -217,6 +217,16 @@ export const zReservation = z.object({
 });
 
 /**
+ * ReservedSeatEnd
+ *
+ * A reserved Seat on the seat map, and the moment its Reservation ends.
+ */
+export const zReservedSeatEnd = z.object({
+    index: z.int(),
+    endsAt: z.iso.datetime()
+});
+
+/**
  * Role
  */
 export const zRole = z.enum([
@@ -228,10 +238,14 @@ export const zRole = z.enum([
 /**
  * SeatMap
  *
- * The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version.
+ * The Seats that are not free, by index (low-level 2): the booked ones, the reserved ones with
+ * the moment each Reservation ends, and the map's version. The browser opens the live stream
+ * first, reads this, and applies only stream messages above `version` (low-level 9).
  */
 export const zSeatMap = z.object({
-    bookedSeats: z.array(z.int())
+    bookedSeats: z.array(z.int()),
+    reservedSeats: z.array(zReservedSeatEnd),
+    version: z.int()
 });
 
 /**
@@ -574,15 +588,6 @@ export const zShowsReadShowPath = z.object({
  */
 export const zShowsReadShowResponse = zShowDetail;
 
-export const zShowsReadSeatMapPath = z.object({
-    showId: z.uuid()
-});
-
-/**
- * Successful Response
- */
-export const zShowsReadSeatMapResponse = zSeatMap;
-
 export const zOrganizerShowsListOwnShowsQuery = z.object({
     page: z.int().gte(1).lte(1000000).optional().default(1),
     pageSize: z.int().gte(1).lte(50).optional().default(20),
@@ -625,6 +630,24 @@ export const zOrganizerShowsUpdateOwnShowPath = z.object({
  */
 export const zOrganizerShowsUpdateOwnShowResponse = zOrganizerShow;
 
+export const zReservationsReleaseReservationPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zReservationsReleaseReservationResponse = z.void();
+
+export const zReservationsReadReservationPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zReservationsReadReservationResponse = zReservation;
+
 export const zReservationsReserveSeatsBody = zReserveRequest;
 
 export const zReservationsReserveSeatsPath = z.object({
@@ -635,6 +658,15 @@ export const zReservationsReserveSeatsPath = z.object({
  * Successful Response
  */
 export const zReservationsReserveSeatsResponse = zReservation;
+
+export const zReservationsReadSeatMapPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zReservationsReadSeatMapResponse = zSeatMap;
 
 /**
  * Successful Response

@@ -1,4 +1,5 @@
-"""`PUT /shows/{showId}/reservation` (low-level 2; 3.1)."""
+"""`PUT`, `GET` and `DELETE /shows/{showId}/reservation` and the seat map read (low-level 2, 4; 3.1,
+3.2)."""
 
 from typing import Annotated
 from uuid import UUID
@@ -14,6 +15,17 @@ from src.reservations import service as reservations_service
 ReservationWriter = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.RESERVATION_WRITE)),
+]
+
+ReservationReader = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.RESERVATION_READ_OWN)),
+]
+
+# The seat map is every role's, like the Show page (3.23).
+ShowViewer = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_READ)),
 ]
 
 router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONSES)
@@ -54,3 +66,53 @@ async def reserve_seats(
 ) -> reservations_models.Reservation:
     settings: reservations_models.ReservationSettings = request.app.state.reservation_settings
     return await reservations_service.reserve_seats(engine, store, settings, buyer, show_id, body)
+
+
+@router.get(
+    "/shows/{showId}/reservation",
+    summary="The Buyer's own Reservation for the Show, while it lasts",
+    dependencies=[accounts_router.BROWSE],
+    responses={
+        404: {"model": errors.ErrorBody, "description": "RESERVATION_NOT_FOUND"},
+        503: {"model": errors.ErrorBody, "description": "BOOKING_PAUSED (the kept store is down)"},
+    },
+)
+async def read_reservation(
+    buyer: ReservationReader,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+    store: stores.KeptStore,
+) -> reservations_models.Reservation:
+    return await reservations_service.read_reservation(engine, store, buyer, show_id)
+
+
+@router.delete(
+    "/shows/{showId}/reservation",
+    status_code=204,
+    summary="Release the Buyer's Reservation: its Seats are free at once (204 also with none)",
+    dependencies=[accounts_router.BROWSE],
+    responses={
+        503: {"model": errors.ErrorBody, "description": "BOOKING_PAUSED (the kept store is down)"},
+    },
+)
+async def release_reservation(
+    buyer: ReservationWriter,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    store: stores.KeptStore,
+) -> None:
+    await reservations_service.release_reservation(store, buyer, show_id)
+
+
+@router.get(
+    "/shows/{showId}/seat-map",
+    summary="The Seats of one Show that are not free: booked, and reserved with their end times",
+    dependencies=[Depends(accounts_router.check_limit(ratelimit.Group.SEAT_MAP))],
+    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
+)
+async def read_seat_map(
+    _caller: ShowViewer,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+    store: stores.KeptStore,
+) -> reservations_models.SeatMap:
+    return await reservations_service.read_seat_map(engine, store, show_id)

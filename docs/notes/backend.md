@@ -28,6 +28,15 @@ its run in 0.4 ms. Redis runs one script at a time, so a request like this holds
 At the reserve route's global cap (100 a second) the worst case is 0.6 s of store time a second. The load test (17)
 measures it; if it matters, skip rows by a free-Seat count.
 
+**On a full store a plain `#!lua` script is refused, even a read-only one; flags decide.** Tried on Redis 8.10.3 with
+`noeviction` and a 2 MB `maxmemory` filled until a `SET` failed. A script that only reads (`ZRANGE`, `GET`, `TIME`) ran
+without a first line, was refused with `OutOfMemoryError` under `#!lua`, and ran under `#!lua flags=no-writes`. A script
+that only removes keys (`DEL`, `ZREM`) was refused under `#!lua` and ran without a first line or under
+`#!lua flags=allow-oom`. So the seat map read is `#!lua flags=no-writes` (browsing must work on a full store, 3.13) and
+the release is `#!lua flags=allow-oom` (it gives memory back). Plain commands (`HMGET`, `TIME`) are never refused for
+memory. The reserve script keeps a plain `#!lua`: it writes, so booking pauses on a full store. A test cannot show the
+flags (the shared test store must not be filled), so they are proved by this run, not by a test.
+
 **Worked examples of a rule are computed by running the rule, not by hand once.** The plan for best available said a 5-Seat
 row asked for 2 gives Seats 2-3 and for 3 gives 2-4; the real answers are 1-2 (the pairs 1-2 and 2-3 tie for the centre,
 the left wins) and 1-3. Run the rule on a scratch store and copy the results into the tests as literals.

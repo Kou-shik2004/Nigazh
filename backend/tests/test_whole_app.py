@@ -369,12 +369,16 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "GET /api/v1/venues/{venueId}": "browse",
         "GET /api/v1/shows": "by text",
         "GET /api/v1/shows/{showId}": "browse",
-        "GET /api/v1/shows/{showId}/seat-map": "seat_map",
         "POST /api/v1/organizer/shows": "browse",
         "GET /api/v1/organizer/shows": "browse",
         "GET /api/v1/organizer/shows/{showId}": "browse",
         "PATCH /api/v1/organizer/shows/{showId}": "browse",
         "PUT /api/v1/shows/{showId}/reservation": "reserve",
+        # 05-06: reading and releasing one's own Reservation count in Browse (3.9), and the seat
+        # map moved to the reservations area (low-level 4) with its own group.
+        "GET /api/v1/shows/{showId}/reservation": "browse",
+        "DELETE /api/v1/shows/{showId}/reservation": "browse",
+        "GET /api/v1/shows/{showId}/seat-map": "seat_map",
     }
 
 
@@ -463,12 +467,14 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "venues-read_venue",
         "shows-browse_shows",
         "shows-read_show",
-        "shows-read_seat_map",
         "organizer-shows-create_show",
         "organizer-shows-list_own_shows",
         "organizer-shows-read_own_show",
         "organizer-shows-update_own_show",
         "reservations-reserve_seats",
+        "reservations-read_reservation",
+        "reservations-release_reservation",
+        "reservations-read_seat_map",
         "things-list_things",
         "system-read_health",
     ]

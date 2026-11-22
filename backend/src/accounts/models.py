@@ -119,6 +119,8 @@ class Permission(StrEnum):
     SHOW_EDIT_OWN = "show:edit_own"
     # Only a Buyer holds Seats (3.23); a suspended account is refused before this is asked.
     RESERVATION_WRITE = "reservation:write"
+    # A Buyer reads their own Reservation: the account is in the store key, so it is always theirs.
+    RESERVATION_READ_OWN = "reservation:read_own"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -130,6 +132,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_APPLY,
             Permission.RESERVATION_WRITE,
+            Permission.RESERVATION_READ_OWN,
         }
     ),
     Role.ORGANIZER: frozenset(

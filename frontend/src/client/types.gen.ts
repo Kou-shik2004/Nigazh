@@ -663,6 +663,22 @@ export type ReservedSeat = {
 };
 
 /**
+ * ReservedSeatEnd
+ *
+ * A reserved Seat on the seat map, and the moment its Reservation ends.
+ */
+export type ReservedSeatEnd = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Endsat
+     */
+    endsAt: string;
+};
+
+/**
  * Role
  */
 export type Role = 'buyer' | 'organizer' | 'admin';
@@ -670,13 +686,23 @@ export type Role = 'buyer' | 'organizer' | 'admin';
 /**
  * SeatMap
  *
- * The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version.
+ * The Seats that are not free, by index (low-level 2): the booked ones, the reserved ones with
+ * the moment each Reservation ends, and the map's version. The browser opens the live stream
+ * first, reads this, and applies only stream messages above `version` (low-level 9).
  */
 export type SeatMap = {
     /**
      * Bookedseats
      */
     bookedSeats: Array<number>;
+    /**
+     * Reservedseats
+     */
+    reservedSeats: Array<ReservedSeatEnd>;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -1489,56 +1515,6 @@ export type ShowsReadShowResponses = {
 
 export type ShowsReadShowResponse = ShowsReadShowResponses[keyof ShowsReadShowResponses];
 
-export type ShowsReadSeatMapData = {
-    body?: never;
-    path: {
-        /**
-         * Showid
-         */
-        showId: string;
-    };
-    query?: never;
-    url: '/api/v1/shows/{showId}/seat-map';
-};
-
-export type ShowsReadSeatMapErrors = {
-    /**
-     * Validation failed
-     */
-    400: ErrorBody;
-    /**
-     * No valid session
-     */
-    401: ErrorBody;
-    /**
-     * Suspended, or the role may not do this
-     */
-    403: ErrorBody;
-    /**
-     * SHOW_NOT_FOUND
-     */
-    404: ErrorBody;
-    /**
-     * Too many requests: RATE_LIMITED
-     */
-    429: ErrorBody;
-    /**
-     * Sign-in is unavailable
-     */
-    503: ErrorBody;
-};
-
-export type ShowsReadSeatMapError = ShowsReadSeatMapErrors[keyof ShowsReadSeatMapErrors];
-
-export type ShowsReadSeatMapResponses = {
-    /**
-     * Successful Response
-     */
-    200: SeatMap;
-};
-
-export type ShowsReadSeatMapResponse = ShowsReadSeatMapResponses[keyof ShowsReadSeatMapResponses];
-
 export type OrganizerShowsListOwnShowsData = {
     body?: never;
     path?: never;
@@ -1748,6 +1724,102 @@ export type OrganizerShowsUpdateOwnShowResponses = {
 
 export type OrganizerShowsUpdateOwnShowResponse = OrganizerShowsUpdateOwnShowResponses[keyof OrganizerShowsUpdateOwnShowResponses];
 
+export type ReservationsReleaseReservationData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/reservation';
+};
+
+export type ReservationsReleaseReservationErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * BOOKING_PAUSED (the kept store is down)
+     */
+    503: ErrorBody;
+};
+
+export type ReservationsReleaseReservationError = ReservationsReleaseReservationErrors[keyof ReservationsReleaseReservationErrors];
+
+export type ReservationsReleaseReservationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReservationsReleaseReservationResponse = ReservationsReleaseReservationResponses[keyof ReservationsReleaseReservationResponses];
+
+export type ReservationsReadReservationData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/reservation';
+};
+
+export type ReservationsReadReservationErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * RESERVATION_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * BOOKING_PAUSED (the kept store is down)
+     */
+    503: ErrorBody;
+};
+
+export type ReservationsReadReservationError = ReservationsReadReservationErrors[keyof ReservationsReadReservationErrors];
+
+export type ReservationsReadReservationResponses = {
+    /**
+     * Successful Response
+     */
+    200: Reservation;
+};
+
+export type ReservationsReadReservationResponse = ReservationsReadReservationResponses[keyof ReservationsReadReservationResponses];
+
 export type ReservationsReserveSeatsData = {
     body: ReserveRequest;
     path: {
@@ -1801,6 +1873,56 @@ export type ReservationsReserveSeatsResponses = {
 };
 
 export type ReservationsReserveSeatsResponse = ReservationsReserveSeatsResponses[keyof ReservationsReserveSeatsResponses];
+
+export type ReservationsReadSeatMapData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/seat-map';
+};
+
+export type ReservationsReadSeatMapErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type ReservationsReadSeatMapError = ReservationsReadSeatMapErrors[keyof ReservationsReadSeatMapErrors];
+
+export type ReservationsReadSeatMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: SeatMap;
+};
+
+export type ReservationsReadSeatMapResponse = ReservationsReadSeatMapResponses[keyof ReservationsReadSeatMapResponses];
 
 export type SystemReadHealthData = {
     body?: never;

@@ -1,5 +1,6 @@
-"""The Venue routes and the Show page and seat map (low-level 2, Browse; every role may read them,
-3.23), and the Organizer's Show routes (one `APIRouter` per role group, low-level 4)."""
+"""The Venue routes and the Show page (low-level 2, Browse; every role may read them, 3.23), and the
+Organizer's Show routes (one `APIRouter` per role group, low-level 4). The seat map is the
+reservations area's (low-level 4)."""
 
 import re
 from typing import Annotated
@@ -70,7 +71,7 @@ def expected_version(if_match: Annotated[str | None, Header()] = None) -> int:
 
 
 # The group of each route (3.9): the Venues, the Show page and every Organizer route count in
-# Browse, `GET /shows` by its text, the full seat map read in its own group.
+# Browse, `GET /shows` by its text.
 def search_or_browse(request: Request) -> ratelimit.Group:
     """`GET /shows`: a typed text the service reads as a search counts in Search, anything else
     (no text, only spaces, fewer than 3 letters or digits) in Browse (3.9)."""
@@ -139,20 +140,6 @@ async def read_show(
     engine: database.Engine,
 ) -> shows_models.ShowDetail:
     return await shows_service.get_show(engine, show_id)
-
-
-@shows_router.get(
-    "/shows/{showId}/seat-map",
-    summary="The booked Seats of one Show, as indexes",
-    dependencies=[Depends(accounts_router.check_limit(ratelimit.Group.SEAT_MAP))],
-    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
-)
-async def read_seat_map(
-    _caller: ShowViewer,
-    show_id: Annotated[UUID, Path(alias="showId")],
-    engine: database.Engine,
-) -> shows_models.SeatMap:
-    return await shows_service.get_seat_map(engine, show_id)
 
 
 @organizer_router.post(

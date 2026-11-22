@@ -208,12 +208,6 @@ class ShowDetail(ResponseModel):
     blocks: list[Block]
 
 
-class SeatMap(ResponseModel):
-    """The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version."""
-
-    booked_seats: list[int]
-
-
 class BrowseQuery(PageQuery):
     """`GET /shows` (3.15, 3.17): pages of 20 (max 50, the inherited numbers). The text is trimmed
     by `RequestModel`; one under 3 letters is ignored by the service. There is no `sortBy`: the

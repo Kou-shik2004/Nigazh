@@ -121,7 +121,11 @@ KeptStore = Annotated[Redis, Depends(get_kept_store)]
 
 # Every store script of the app, by name, loaded by each copy at start. An area that owns a script
 # adds it here.
-SCRIPTS: dict[str, str] = {"reserve": reservations_repository.RESERVE_SCRIPT}
+SCRIPTS: dict[str, str] = {
+    "reserve": reservations_repository.RESERVE_SCRIPT,
+    "release": reservations_repository.RELEASE_SCRIPT,
+    "seat_map": reservations_repository.SEAT_MAP_SCRIPT,
+}
 
 
 async def load_scripts(client: Redis, scripts: Mapping[str, str]) -> None:

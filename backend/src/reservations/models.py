@@ -30,6 +30,8 @@ class ErrorCode(StrEnum):
     BLOCK_NOT_FOUND = "BLOCK_NOT_FOUND"
     # No row of the Block has that many free Seats side by side (3.1, best available).
     NO_SEATS_TOGETHER = "NO_SEATS_TOGETHER"
+    # The Buyer has no live Reservation for the Show (never made, ended, released).
+    RESERVATION_NOT_FOUND = "RESERVATION_NOT_FOUND"
 
 
 class ReservationSettings(BaseSettings):
@@ -40,6 +42,15 @@ class ReservationSettings(BaseSettings):
     # 3.7: the lock lives 30 s longer than the 5 minutes the Buyer sees, so a payment made at 4:59
     # can still settle.
     lock_grace_seconds: int = Field(default=30, ge=0)
+
+    @property
+    def length_ms(self) -> int:
+        return self.length_seconds * 1000
+
+    @property
+    def lock_ms(self) -> int:
+        """How long a Seat's lock lives: the Reservation and its grace."""
+        return (self.length_seconds + self.lock_grace_seconds) * 1000
 
 
 # A real number, not text, a boolean or a whole-number float, and inside the largest Show (A3):
@@ -101,3 +112,20 @@ class Reservation(ResponseModel):
     seats: list[ReservedSeat]
     total: Decimal
     ends_at: datetime
+
+
+class ReservedSeatEnd(ResponseModel):
+    """A reserved Seat on the seat map, and the moment its Reservation ends."""
+
+    index: int
+    ends_at: datetime
+
+
+class SeatMap(ResponseModel):
+    """The Seats that are not free, by index (low-level 2): the booked ones, the reserved ones with
+    the moment each Reservation ends, and the map's version. The browser opens the live stream
+    first, reads this, and applies only stream messages above `version` (low-level 9)."""
+
+    booked_seats: list[int]
+    reserved_seats: list[ReservedSeatEnd]
+    version: int

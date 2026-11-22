@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, type Options, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsUpdateOwnShow, organizersReadProfile, reservationsReserveSeats, showsBrowseShows, showsReadSeatMap, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue } from '../sdk.gen';
-import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadSeatMapData, ShowsReadSeatMapError, ShowsReadSeatMapResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse } from '../types.gen';
+import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, type Options, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsUpdateOwnShow, organizersReadProfile, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue } from '../sdk.gen';
+import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -383,24 +383,6 @@ export const showsReadShowOptions = (options: Options<ShowsReadShowData>) => que
     queryKey: showsReadShowQueryKey(options)
 });
 
-export const showsReadSeatMapQueryKey = (options: Options<ShowsReadSeatMapData>) => createQueryKey('showsReadSeatMap', options);
-
-/**
- * The booked Seats of one Show, as indexes
- */
-export const showsReadSeatMapOptions = (options: Options<ShowsReadSeatMapData>) => queryOptions<ShowsReadSeatMapResponse, ShowsReadSeatMapError, ShowsReadSeatMapResponse, ReturnType<typeof showsReadSeatMapQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await showsReadSeatMap({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: showsReadSeatMapQueryKey(options)
-});
-
 export const organizerShowsListOwnShowsQueryKey = (options?: Options<OrganizerShowsListOwnShowsData>) => createQueryKey('organizerShowsListOwnShows', options);
 
 /**
@@ -502,6 +484,41 @@ export const organizerShowsUpdateOwnShowMutation = (options?: Partial<Options<Or
 };
 
 /**
+ * Release the Buyer's Reservation: its Seats are free at once (204 also with none)
+ */
+export const reservationsReleaseReservationMutation = (options?: Partial<Options<ReservationsReleaseReservationData>>): UseMutationOptions<ReservationsReleaseReservationResponse, ReservationsReleaseReservationError, Options<ReservationsReleaseReservationData>> => {
+    const mutationOptions: UseMutationOptions<ReservationsReleaseReservationResponse, ReservationsReleaseReservationError, Options<ReservationsReleaseReservationData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await reservationsReleaseReservation({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const reservationsReadReservationQueryKey = (options: Options<ReservationsReadReservationData>) => createQueryKey('reservationsReadReservation', options);
+
+/**
+ * The Buyer's own Reservation for the Show, while it lasts
+ */
+export const reservationsReadReservationOptions = (options: Options<ReservationsReadReservationData>) => queryOptions<ReservationsReadReservationResponse, ReservationsReadReservationError, ReservationsReadReservationResponse, ReturnType<typeof reservationsReadReservationQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await reservationsReadReservation({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: reservationsReadReservationQueryKey(options)
+});
+
+/**
  * Hold Seats for the Buyer, by index or best available: all or none
  */
 export const reservationsReserveSeatsMutation = (options?: Partial<Options<ReservationsReserveSeatsData>>): UseMutationOptions<ReservationsReserveSeatsResponse, ReservationsReserveSeatsError, Options<ReservationsReserveSeatsData>> => {
@@ -517,6 +534,24 @@ export const reservationsReserveSeatsMutation = (options?: Partial<Options<Reser
     };
     return mutationOptions;
 };
+
+export const reservationsReadSeatMapQueryKey = (options: Options<ReservationsReadSeatMapData>) => createQueryKey('reservationsReadSeatMap', options);
+
+/**
+ * The Seats of one Show that are not free: booked, and reserved with their end times
+ */
+export const reservationsReadSeatMapOptions = (options: Options<ReservationsReadSeatMapData>) => queryOptions<ReservationsReadSeatMapResponse, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReturnType<typeof reservationsReadSeatMapQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await reservationsReadSeatMap({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: reservationsReadSeatMapQueryKey(options)
+});
 
 export const systemReadHealthQueryKey = (options?: Options<SystemReadHealthData>) => createQueryKey('systemReadHealth', options);
 

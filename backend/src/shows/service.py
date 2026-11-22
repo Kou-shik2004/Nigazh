@@ -297,14 +297,6 @@ async def get_show(engine: AsyncEngine, show_id: UUID) -> shows_models.ShowDetai
     return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
 
 
-async def get_seat_map(engine: AsyncEngine, show_id: UUID) -> shows_models.SeatMap:
-    async with engine.connect() as conn:
-        booked = await shows_repository.booked_seats(conn, show_id=show_id)
-    if booked is None:
-        raise show_not_found()
-    return shows_models.SeatMap(booked_seats=booked)
-
-
 async def browse_shows(
     engine: AsyncEngine, query: shows_models.BrowseQuery
 ) -> pages.NumberedPage[shows_models.BrowseCard]:

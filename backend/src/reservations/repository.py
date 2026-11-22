@@ -11,6 +11,8 @@ from redis.asyncio import Redis
 # `core/stores.py` loads it at start; `register_script` below sends it by its SHA and loads it again
 # by itself after a store restart.
 RESERVE_SCRIPT = (Path(__file__).parent / "reserve.lua").read_text()
+RELEASE_SCRIPT = (Path(__file__).parent / "release.lua").read_text()
+SEAT_MAP_SCRIPT = (Path(__file__).parent / "seat_map.lua").read_text()
 
 
 def lock_prefix(show_id: UUID) -> str:
@@ -30,18 +32,31 @@ def account_key(account_id: UUID, show_id: UUID) -> str:
     return f"reservations:account:{account_id}:show:{show_id}"
 
 
+def version_key(show_id: UUID) -> str:
+    """The seat map's version: raised by the flush of B10; absent until then (low-level 9)."""
+    return f"reservations:show:{show_id}:version"
+
+
 RESERVED_SHOWS_KEY = "reservations:reserved-shows"
 
 
 @dataclass(frozen=True)
-class Held:
+class Live:
+    """A Reservation as the store holds it."""
+
     id: UUID
     ends_ms: int
+    # The Seats held, in index order: the asked ones, or the ones the script picked.
+    seats: list[int]
+
+
+@dataclass(frozen=True)
+class Held(Live):
+    """A Reservation the reserve script just answered with, and what happened."""
+
     # `created`: the Buyer held nothing for this Show; `replaced`: a new set took the place of an
     # earlier Reservation; `unchanged`: the same request asked again while it lasts.
     outcome: Literal["created", "replaced", "unchanged"]
-    # The Seats held, in index order: the asked ones, or the ones the script picked.
-    seats: list[int]
 
 
 def _held(reply: list[Any]) -> Held | None:
@@ -117,3 +132,40 @@ async def best_available(
         *block["booked"],
     ]
     return _held(await script(keys=keys, args=args))
+
+
+async def read(store: Redis, *, show_id: UUID, account_id: UUID) -> Live | None:
+    """The Buyer's Reservation for the Show while it lasts (until its end time, not the lock
+    grace), or None. The store's clock decides, the one the reserve script wrote the end with."""
+    async with store.pipeline(transaction=False) as pipe:
+        pipe.time()
+        pipe.hmget(account_key(account_id, show_id), ["id", "ends_ms", "seats"])
+        (seconds, microseconds), (reservation_id, ends_ms, seats) = await pipe.execute()
+    if reservation_id is None or int(ends_ms) <= seconds * 1000 + microseconds // 1000:
+        return None
+    return Live(
+        id=UUID(reservation_id.decode()),
+        ends_ms=int(ends_ms),
+        seats=[int(seat) for seat in seats.decode().split(",")],
+    )
+
+
+async def release(store: Redis, *, show_id: UUID, account_id: UUID) -> list[int] | None:
+    """Free the Buyer's Seats at once. The Seats of the Reservation, or None when there was none."""
+    script = store.register_script(RELEASE_SCRIPT)
+    reply = await script(
+        keys=[reserved_key(show_id), account_key(account_id, show_id)],
+        args=[lock_prefix(show_id)],
+    )
+    if reply[0] == 0:
+        return None
+    return [int(seat) for seat in reply[1].decode().split(",")]
+
+
+async def reserved_seats(store: Redis, *, show_id: UUID) -> tuple[list[tuple[int, int]], int]:
+    """The Seats still reserved as (index, end time in ms) in index order, and the seat map's
+    version (0 until a flush has written one). Reads only."""
+    script = store.register_script(SEAT_MAP_SCRIPT)
+    members, version = await script(keys=[reserved_key(show_id), version_key(show_id)])
+    pairs = [(int(members[i]), int(members[i + 1])) for i in range(0, len(members), 2)]
+    return sorted(pairs), 0 if version is None else int(version)
