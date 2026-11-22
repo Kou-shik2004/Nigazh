@@ -10,6 +10,8 @@
     ".vitest",
     "package-lock.json",
     "src/routeTree.gen.ts",
+    "src/client",
+    "openapi.json",
     "src/styles/tokens.css"
   ]
 }

@@ -1,0 +1,2764 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The signed-in caller's own account",
+        "operationId": "accounts-read_me",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/organizer/profile": {
+      "get": {
+        "tags": [
+          "organizers"
+        ],
+        "summary": "The caller's own Organizer profile",
+        "operationId": "organizers-read_profile",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "organizers"
+        ],
+        "summary": "Apply to be an Organizer, or send the details again",
+        "operationId": "organizers-apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/organizer-profiles": {
+      "get": {
+        "tags": [
+          "admin-organizers"
+        ],
+        "summary": "The Organizer applications, oldest first",
+        "operationId": "admin-organizers-list_profiles",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProfileSort",
+              "default": "appliedAt"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProfileStatus",
+              "default": "pending"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberedPage_AdminProfile_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizer-profiles/{profileId}/approval": {
+      "post": {
+        "tags": [
+          "admin-organizers"
+        ],
+        "summary": "Approve a pending application",
+        "operationId": "admin-organizers-approve",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profileid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ORGANIZER_PROFILE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ORGANIZER_PROFILE_ALREADY_DECIDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizer-profiles/{profileId}/rejection": {
+      "post": {
+        "tags": [
+          "admin-organizers"
+        ],
+        "summary": "Reject a pending application",
+        "operationId": "admin-organizers-reject",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profileid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ORGANIZER_PROFILE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ORGANIZER_PROFILE_ALREADY_DECIDED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/actions": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The Admin actions, newest first, a page at a time",
+        "operationId": "admin-list_actions",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Action"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "adminId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Adminid"
+            }
+          },
+          {
+            "name": "targetType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TargetType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Targettype"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Targetid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_AdminAction_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/venues": {
+      "get": {
+        "tags": [
+          "venues"
+        ],
+        "summary": "The Venues, a numbered page by name",
+        "operationId": "venues-list_venues",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/VenueSort",
+              "default": "name"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberedPage_Venue_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/venues/{venueId}": {
+      "get": {
+        "tags": [
+          "venues"
+        ],
+        "summary": "One Venue",
+        "operationId": "venues-read_venue",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "venueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Venueid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Venue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "VENUE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shows": {
+      "get": {
+        "tags": [
+          "shows"
+        ],
+        "summary": "Browse and search the Shows still ahead, a numbered page",
+        "operationId": "shows-browse_shows",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datefrom"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dateto"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberedPage_BrowseCard_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shows/{showId}": {
+      "get": {
+        "tags": [
+          "shows"
+        ],
+        "summary": "One Show: its Venue, dates and Blocks",
+        "operationId": "shows-read_show",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shows/{showId}/seat-map": {
+      "get": {
+        "tags": [
+          "shows"
+        ],
+        "summary": "The booked Seats of one Show, as indexes",
+        "operationId": "shows-read_seat_map",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatMap"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizer/shows": {
+      "post": {
+        "tags": [
+          "organizer-shows"
+        ],
+        "summary": "Create a Show: its Blocks and Seats are made with it",
+        "operationId": "organizer-shows-create_show",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerShow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORGANIZER_NOT_APPROVED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "organizer-shows"
+        ],
+        "summary": "The Organizer's own Shows, a numbered page, newest first",
+        "operationId": "organizer-shows-list_own_shows",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ShowStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberedPage_ShowCard_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizer/shows/{showId}": {
+      "get": {
+        "tags": [
+          "organizer-shows"
+        ],
+        "summary": "One of the Organizer's own Shows, with its ETag",
+        "operationId": "organizer-shows-read_own_show",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerShow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "organizer-shows"
+        ],
+        "summary": "Edit one of the Organizer's own Shows: a merge, checked against its ETag",
+        "operationId": "organizer-shows-update_own_show",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerShow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "SHOW_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The app's health: 503 when the database is down or the app is draining",
+        "operationId": "system-read_health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Action": {
+        "type": "string",
+        "enum": [
+          "organizer_approved",
+          "organizer_rejected"
+        ],
+        "title": "Action",
+        "description": "The kinds of `admin_action` row, which are also the names of the business events logged\nafter the commit (low-level 7). Each layer adds its own."
+      },
+      "AdminAction": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "adminId": {
+            "title": "Adminid"
+          },
+          "kind": {},
+          "targetType": {},
+          "targetId": {
+            "title": "Targetid"
+          },
+          "changes": {
+            "title": "Changes"
+          },
+          "createdAt": {
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "adminId",
+          "kind",
+          "targetType",
+          "targetId",
+          "changes",
+          "createdAt"
+        ],
+        "title": "AdminAction",
+        "description": "One `admin_action` row as `GET /admin/actions` answers it. `kind` is the row's `action`."
+      },
+      "AdminProfile": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "organizationName": {
+            "title": "Organizationname"
+          },
+          "phone": {
+            "title": "Phone"
+          },
+          "website": {
+            "title": "Website"
+          },
+          "about": {
+            "title": "About"
+          },
+          "status": {},
+          "appliedAt": {
+            "title": "Appliedat"
+          },
+          "createdAt": {
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "title": "Updatedat"
+          },
+          "accountName": {
+            "title": "Accountname"
+          },
+          "accountEmail": {
+            "title": "Accountemail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "organizationName",
+          "phone",
+          "website",
+          "about",
+          "status",
+          "appliedAt",
+          "createdAt",
+          "updatedAt",
+          "accountName",
+          "accountEmail"
+        ],
+        "title": "AdminProfile",
+        "description": "What the Admin sees: the profile and who sent it. The name and email are the account's copy\n(3.22) and are null once the deletion job has erased them."
+      },
+      "Block": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "rowCount": {
+            "title": "Rowcount"
+          },
+          "seatsPerRow": {
+            "title": "Seatsperrow"
+          },
+          "price": {
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "rowCount",
+          "seatsPerRow",
+          "price"
+        ],
+        "title": "Block",
+        "description": "One `show_block` row as the API answers it. The price is a decimal string (low-level 2)."
+      },
+      "BlockRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "rowCount": {
+            "type": "integer",
+            "maximum": 26.0,
+            "minimum": 1.0,
+            "title": "Rowcount"
+          },
+          "seatsPerRow": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Seatsperrow"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "rowCount",
+          "seatsPerRow",
+          "price"
+        ],
+        "title": "BlockRequest",
+        "description": "One Block of the form: a rectangle of rows and seats per row, with its price (low-level 2).\n\nThe limits are plain ones picked at build time, each with its reason (03-05, Decisions)."
+      },
+      "BrowseCard": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "performer": {
+            "title": "Performer"
+          },
+          "venue": {},
+          "startsAt": {
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "title": "Bookingopensat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "performer",
+          "venue",
+          "startsAt",
+          "bookingOpensAt"
+        ],
+        "title": "BrowseCard",
+        "description": "One line of the Buyer's list. Only `published` Shows are listed, so there is no status;\nB9 adds the Poster link."
+      },
+      "Check": {
+        "properties": {
+          "status": {
+            "title": "Status"
+          },
+          "responseTimeMs": {
+            "title": "Responsetimems"
+          },
+          "error": {
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "responseTimeMs",
+          "error"
+        ],
+        "title": "Check"
+      },
+      "CursorPage_AdminAction_": {
+        "properties": {
+          "data": {
+            "title": "Data"
+          },
+          "nextCursor": {
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "title": "CursorPage[AdminAction]"
+      },
+      "ErrorAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "message",
+          "value"
+        ],
+        "title": "ErrorAction"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status"
+          },
+          "override": {
+            "type": "boolean",
+            "title": "Override"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "status",
+          "override",
+          "errors"
+        ],
+        "title": "ErrorBody",
+        "description": "Standard 03: `action` is left out unless the client must do something next."
+      },
+      "FieldError": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "error"
+        ],
+        "title": "FieldError"
+      },
+      "HealthReport": {
+        "properties": {
+          "status": {
+            "title": "Status"
+          },
+          "timestamp": {
+            "title": "Timestamp"
+          },
+          "environment": {
+            "title": "Environment"
+          },
+          "checks": {
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "timestamp",
+          "environment",
+          "checks"
+        ],
+        "title": "HealthReport",
+        "description": "Standard 07's shape: `{status, timestamp, environment, checks}`."
+      },
+      "MeResponse": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "email": {
+            "title": "Email"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "role": {},
+          "status": {},
+          "organizerProfileStatus": {},
+          "createdAt": {
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "status",
+          "organizerProfileStatus",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "MeResponse",
+        "description": "`GET /me` (low-level 2): the caller's own account; never the Clerk user ID."
+      },
+      "NumberedPage_AdminProfile_": {
+        "properties": {
+          "data": {
+            "title": "Data"
+          },
+          "page": {
+            "title": "Page"
+          },
+          "limit": {
+            "title": "Limit"
+          },
+          "total": {
+            "title": "Total"
+          },
+          "totalPages": {
+            "title": "Totalpages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ],
+        "title": "NumberedPage[AdminProfile]"
+      },
+      "NumberedPage_BrowseCard_": {
+        "properties": {
+          "data": {
+            "title": "Data"
+          },
+          "page": {
+            "title": "Page"
+          },
+          "limit": {
+            "title": "Limit"
+          },
+          "total": {
+            "title": "Total"
+          },
+          "totalPages": {
+            "title": "Totalpages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ],
+        "title": "NumberedPage[BrowseCard]"
+      },
+      "NumberedPage_ShowCard_": {
+        "properties": {
+          "data": {
+            "title": "Data"
+          },
+          "page": {
+            "title": "Page"
+          },
+          "limit": {
+            "title": "Limit"
+          },
+          "total": {
+            "title": "Total"
+          },
+          "totalPages": {
+            "title": "Totalpages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ],
+        "title": "NumberedPage[ShowCard]"
+      },
+      "NumberedPage_Venue_": {
+        "properties": {
+          "data": {
+            "title": "Data"
+          },
+          "page": {
+            "title": "Page"
+          },
+          "limit": {
+            "title": "Limit"
+          },
+          "total": {
+            "title": "Total"
+          },
+          "totalPages": {
+            "title": "Totalpages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ],
+        "title": "NumberedPage[Venue]"
+      },
+      "OrganizerProfile": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "organizationName": {
+            "title": "Organizationname"
+          },
+          "phone": {
+            "title": "Phone"
+          },
+          "website": {
+            "title": "Website"
+          },
+          "about": {
+            "title": "About"
+          },
+          "status": {},
+          "appliedAt": {
+            "title": "Appliedat"
+          },
+          "createdAt": {
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "organizationName",
+          "phone",
+          "website",
+          "about",
+          "status",
+          "appliedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "OrganizerProfile",
+        "description": "One `organizer_profile` row as the API answers it; never the account's ID (3.23)."
+      },
+      "OrganizerShow": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "venueId": {
+            "title": "Venueid"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "performer": {
+            "title": "Performer"
+          },
+          "description": {
+            "title": "Description"
+          },
+          "startsAt": {
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "title": "Bookingopensat"
+          },
+          "bookingClosesAt": {
+            "title": "Bookingclosesat"
+          },
+          "refundDeadline": {
+            "title": "Refunddeadline"
+          },
+          "ticketLimit": {
+            "title": "Ticketlimit"
+          },
+          "queueEnabled": {
+            "title": "Queueenabled"
+          },
+          "status": {},
+          "version": {
+            "title": "Version"
+          },
+          "scheduleChangedAt": {
+            "title": "Schedulechangedat"
+          },
+          "cancelledAt": {
+            "title": "Cancelledat"
+          },
+          "createdAt": {
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "title": "Updatedat"
+          },
+          "blocks": {
+            "title": "Blocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "venueId",
+          "name",
+          "performer",
+          "description",
+          "startsAt",
+          "bookingOpensAt",
+          "bookingClosesAt",
+          "refundDeadline",
+          "ticketLimit",
+          "queueEnabled",
+          "status",
+          "version",
+          "scheduleChangedAt",
+          "cancelledAt",
+          "createdAt",
+          "updatedAt",
+          "blocks"
+        ],
+        "title": "OrganizerShow",
+        "description": "A Show as its Organizer sees it: the whole form and its bookkeeping (3.23: never the\nOrganizer's own account ID)."
+      },
+      "ProfileRequest": {
+        "properties": {
+          "organizationName": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Organizationname"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 7,
+            "pattern": "^\\+?[0-9][0-9 ()-]*$",
+            "title": "Phone"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^https?://\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "About"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "organizationName",
+          "phone",
+          "about"
+        ],
+        "title": "ProfileRequest",
+        "description": "What an Organizer sends: only these four fields (C3: the status and the role are never\nthe body's). The limits are plain ones picked at build time (03-02, Decisions)."
+      },
+      "ProfileSort": {
+        "type": "string",
+        "enum": [
+          "appliedAt"
+        ],
+        "title": "ProfileSort",
+        "description": "The only order of the Admin's list (3.17): oldest first, the waiting list in order."
+      },
+      "ProfileStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ],
+        "title": "ProfileStatus"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "buyer",
+          "organizer",
+          "admin"
+        ],
+        "title": "Role"
+      },
+      "SeatMap": {
+        "properties": {
+          "bookedSeats": {
+            "title": "Bookedseats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bookedSeats"
+        ],
+        "title": "SeatMap",
+        "description": "The Seats taken, by index (low-level 2). B4 adds the reserved Seats and the map's version."
+      },
+      "ShowCard": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "performer": {
+            "title": "Performer"
+          },
+          "venue": {},
+          "startsAt": {
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "title": "Bookingopensat"
+          },
+          "status": {}
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "performer",
+          "venue",
+          "startsAt",
+          "bookingOpensAt",
+          "status"
+        ],
+        "title": "ShowCard",
+        "description": "One line of the Organizer's list: enough to find the Show, not the whole form."
+      },
+      "ShowDetail": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "performer": {
+            "title": "Performer"
+          },
+          "description": {
+            "title": "Description"
+          },
+          "venue": {},
+          "startsAt": {
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "title": "Bookingopensat"
+          },
+          "bookingClosesAt": {
+            "title": "Bookingclosesat"
+          },
+          "refundDeadline": {
+            "title": "Refunddeadline"
+          },
+          "ticketLimit": {
+            "title": "Ticketlimit"
+          },
+          "queueEnabled": {
+            "title": "Queueenabled"
+          },
+          "status": {},
+          "blocks": {
+            "title": "Blocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "performer",
+          "description",
+          "venue",
+          "startsAt",
+          "bookingOpensAt",
+          "bookingClosesAt",
+          "refundDeadline",
+          "ticketLimit",
+          "queueEnabled",
+          "status",
+          "blocks"
+        ],
+        "title": "ShowDetail",
+        "description": "A Show as a Buyer sees it (low-level 2): what a page needs to show and to book. Its own\nmodel, not the Organizer's: the owner, the version and the bookkeeping dates are not here\n(property-level authorization, standard 04)."
+      },
+      "ShowPatch": {
+        "properties": {
+          "venueId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venueid"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "performer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "startsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookingopensat"
+          },
+          "bookingClosesAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookingclosesat"
+          },
+          "refundDeadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refunddeadline"
+          },
+          "ticketLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticketlimit"
+          },
+          "queueEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queueenabled"
+          },
+          "blocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockRequest"
+                },
+                "type": "array",
+                "maxItems": 20,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ShowPatch",
+        "description": "`PATCH /organizer/shows/{showId}`: every field of the form, each optional. A field that is\nnot sent is left as it is; `null` clears it, which only `description` allows (the service\nchecks, so a refusal names the field and says why; low-level 2, standard 03)."
+      },
+      "ShowRequest": {
+        "properties": {
+          "venueId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Venueid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "performer": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Performer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Bookingopensat"
+          },
+          "bookingClosesAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookingclosesat"
+          },
+          "refundDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refunddeadline"
+          },
+          "ticketLimit": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Ticketlimit",
+            "default": 4
+          },
+          "queueEnabled": {
+            "type": "boolean",
+            "title": "Queueenabled",
+            "default": false
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockRequest"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Blocks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "venueId",
+          "name",
+          "performer",
+          "startsAt",
+          "bookingOpensAt",
+          "refundDeadline",
+          "blocks"
+        ],
+        "title": "ShowRequest",
+        "description": "The Show form (`POST /organizer/shows`). Only what the Organizer sets: the owner, the status,\nthe version and every date the server sets are never the body's (C3)."
+      },
+      "ShowStatus": {
+        "type": "string",
+        "enum": [
+          "published",
+          "cancelled"
+        ],
+        "title": "ShowStatus"
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "active",
+          "suspended",
+          "deleted"
+        ],
+        "title": "Status"
+      },
+      "TargetType": {
+        "type": "string",
+        "enum": [
+          "organizer_profile"
+        ],
+        "title": "TargetType",
+        "description": "What an action acted on: the table, in the singular."
+      },
+      "Venue": {
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "city": {
+            "title": "City"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "city"
+        ],
+        "title": "Venue",
+        "description": "One `venue` row, and also what the API answers: name and city, no layout (low-level 1).\n\nOne model for both because every column the route shows is the row's; a column added to the\ntable is not shown until the repository selects it."
+      },
+      "VenueSort": {
+        "type": "string",
+        "enum": [
+          "name"
+        ],
+        "title": "VenueSort",
+        "description": "The only order `GET /venues` has (3.17); the allow-list `sortBy` is checked against."
+      }
+    },
+    "securitySchemes": {
+      "ClerkSession": {
+        "type": "http",
+        "description": "Clerk's session token",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

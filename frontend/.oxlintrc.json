@@ -198,5 +198,5 @@
       "rules": { "max-lines-per-function": "off" }
     }
   ],
-  "ignorePatterns": ["dist", ".vitest", "src/routeTree.gen.ts"]
+  "ignorePatterns": ["dist", ".vitest", "src/routeTree.gen.ts", "src/client"]
 }

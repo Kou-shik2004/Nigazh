@@ -1,6 +1,7 @@
 import { act, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { client } from '@/client/client.gen'
 import { start } from '@/start'
 
 function putRootInPage() {
@@ -25,6 +26,17 @@ describe('start', () => {
     expect((await screen.findByRole('heading', { level: 1, name: 'Rowlight' })).textContent).toBe(
       'Rowlight',
     )
+  })
+
+  // The config is changed first, so the check cannot pass on what an earlier test left in the shared client.
+  it('configures the API client before the first page asks it for anything', async () => {
+    vi.stubEnv('VITE_ENVIRONMENT', 'development')
+    client.setConfig({ baseUrl: 'https://elsewhere.example', throwOnError: false })
+
+    start(putRootInPage())
+
+    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    expect(client.getConfig()).toMatchObject({ baseUrl: '', throwOnError: true })
   })
 
   // `act` runs whatever React scheduled, so a render started before the check would be in the page afterwards.

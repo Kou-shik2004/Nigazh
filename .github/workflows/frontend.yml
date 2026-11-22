@@ -6,11 +6,19 @@ on:
   push:
     paths:
       - frontend/**
+      # The generated client follows the backend's API (the OpenAPI export runs in the backend image).
+      - backend/**
+      - docker-compose.yml
+      - .env.example
       - lefthook.yml
       - .github/workflows/frontend.yml
   pull_request:
     paths:
       - frontend/**
+      # The generated client follows the backend's API (the OpenAPI export runs in the backend image).
+      - backend/**
+      - docker-compose.yml
+      - .env.example
       - lefthook.yml
       - .github/workflows/frontend.yml
   # Weekly too, so a new advisory against an unchanged lock file still shows up (like security.yml).
@@ -28,7 +36,7 @@ concurrency:
 
 jobs:
   checks:
-    name: install, audit, lint, format, types, dead code, tests
+    name: install, audit, API contract, lint, format, types, dead code, tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -62,6 +70,59 @@ jobs:
 
       - name: npm audit
         run: npm audit
+      - name: npm audit (the client generator)
+        run: npm audit --prefix codegen
+
+      # The API contract (frontend design 10, E14): the document comes from the backend image, because the docs routes
+      # are hidden in production. The image is built from the backend job's cache (read only).
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the backend dev image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: dev
+          load: true
+          tags: concert-backend-dev
+          cache-from: type=gha,scope=backend-dev
+      - name: Export the OpenAPI document from the image
+        working-directory: .
+        run: |
+          cp .env.example .env
+          docker compose run --rm --no-deps -T api sh -c 'python -m src.openapi /tmp/openapi.json >&2 && cat /tmp/openapi.json' > frontend/openapi.json
+
+      # What the API looked like before this change: the pull request's base, or main as it was before this push
+      # (a push to main is the usual change here, so main itself would be compared with itself).
+      - name: Check out the base document
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.base_ref || (github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before) || 'main' }}
+          path: base
+          sparse-checkout: frontend/openapi.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: No breaking change in the API (oasdiff, A10)
+        working-directory: .
+        run: |
+          if [ ! -f base/frontend/openapi.json ]; then
+            echo "The base has no openapi.json yet: nothing to compare."
+            exit 0
+          fi
+          docker run --rm -v "$PWD:/work:ro" \
+            tufin/oasdiff:v1.38.0@sha256:d8e4cfbd36234af05c0d48f679005bace2a0253a93e5064158b720bf24ec4bd6 \
+            breaking /work/base/frontend/openapi.json /work/frontend/openapi.json --fail-on ERR
+
+      - name: Generate the client
+        run: npm run generate-client
+      # `git status`, not only `git diff --exit-code`: a generated file the commit lacks is untracked, not changed.
+      - name: The client and openapi.json have no drift
+        working-directory: .
+        run: |
+          changed=$(git status --porcelain -- frontend/openapi.json frontend/src/client)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "Run 'task client' and commit the result."
+            exit 1
+          fi
 
       - name: Lint
         run: npm run lint

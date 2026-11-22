@@ -65,3 +65,29 @@ check `npm audit` and `npm ls`. (Used for `minimatch` under `shadcn` → `ts-mor
 so it follows imports inside CSS files.
 
 **The production build contains the page's code as an unused file.** See `docs/adr/0004-component-page-is-a-code-route-in-development-builds-only.md`.
+
+## API client generation (Hey API)
+
+**`openapi-ts` stops with `Cannot read properties of undefined (reading 'AnyKeyword')`.** The app uses TypeScript 7, which has
+no compiler API; Hey API 0.99 imports it from `typescript`. Run the generator from its own package with TypeScript 6. See
+`docs/adr/0006-the-api-client-generator-runs-from-its-own-package.md`.
+
+**An `overrides` entry cannot give one package its own copy of a peer dependency.** `"@hey-api/openapi-ts": { "typescript":
+"6.0.3" }` made `npm install` fail with `ELSPROBLEMS`: the peer resolves to the root copy, which the override then marks
+invalid. Use a separate package for the tool that needs another version.
+
+**`npm audit` reports three high js-yaml advisories right after installing Hey API 0.99.0.** It depends on js-yaml 4.2.0
+(affected: 4.0.0 to 4.3.1) through `@hey-api/json-schema-ref-parser`. A scoped override to 4.3.2 clears them; check with
+`npm ls js-yaml` and `npm audit`. Drop the override when Hey API's own range moves past 4.3.1.
+
+**The exported OpenAPI file starts with Docker's build output (`#1 [internal] load local bake definitions`).**
+`docker compose run --build` prints build progress on stdout, and the redirect to the file caught it. Hey API still
+generated a client, because it reads `#` lines as YAML comments. Build in a separate step (`docker compose build --quiet`)
+and parse the file as JSON before it replaces the committed one.
+
+**knip reports every generated export and the Zod file as unused.** The client has one export per API operation, and the
+Zod schemas wait for the first form. Turn off knip's `exports`, `types` and `files` checks for `src/client/**` only
+(`ignoreIssues`); a dependency is still checked. Tell Hey API not to write a barrel file (`output.entryFile: false`).
+
+**A drift check made of `git diff --exit-code` misses a new generated file.** An untracked file is not a difference. Use
+`git status --porcelain` over the generated paths and fail when it prints anything.

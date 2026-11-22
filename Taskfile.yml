@@ -27,6 +27,20 @@ tasks:
     cmds:
       - docker compose run --rm api python -m src.accounts.admin_command {{.CLI_ARGS}}
 
+  client:
+    desc: Export the OpenAPI document from the backend image and generate the frontend client from it (after every API change)
+    cmds:
+      # The image is built in its own step: `run --build` prints Docker's build progress on stdout, and it ended
+      # up inside the file. The document is written inside the container and read back with `cat`; the log lines go
+      # to stderr. `-T`: no terminal, so no line-ending changes.
+      - docker compose build --quiet api
+      - docker compose run --rm --no-deps -T api sh -c 'python -m src.openapi /tmp/openapi.json >&2 && cat /tmp/openapi.json' > frontend/openapi.json.tmp
+      # Only a valid JSON document replaces the committed one (Hey API reads `#` lines as YAML comments and would not
+      # notice a log line in front of the document).
+      - node -e "JSON.parse(require('fs').readFileSync('frontend/openapi.json.tmp', 'utf8'))"
+      - mv frontend/openapi.json.tmp frontend/openapi.json
+      - npm --prefix frontend run generate-client
+
   logs:
     desc: Follow the app's log lines
     cmds:
