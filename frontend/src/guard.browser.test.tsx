@@ -7,7 +7,7 @@ import { AppRouter } from '@/components/app-router'
 import { configureApi } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
-import { meAnswer } from '@/test/answers'
+import { meAnswer, noShowsAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { worker } from '@/test/worker'
 
@@ -20,6 +20,7 @@ function answerMe() {
       calls.push(request.url)
       return HttpResponse.json(meAnswer)
     }),
+    http.get('/api/v1/shows', () => HttpResponse.json(noShowsAnswer)),
   )
   return calls
 }
@@ -110,25 +111,25 @@ describe('a signed-in visit to a guarded page', () => {
 
   it('shows the page and reads /me once, however often the person comes back to it', async () => {
     const calls = answerMe()
-    const { router } = renderApp('/')
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    const { router } = renderApp('/shows')
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     await act(() => router.navigate({ to: '/sign-in/$', params: { _splat: '' } }))
-    await act(() => router.navigate({ to: '/' }))
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await act(() => router.navigate({ to: '/shows' }))
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     expect(calls).toHaveLength(1)
   })
 
   it('reads /me again after the cache is emptied by a sign-out', async () => {
     const calls = answerMe()
-    const { router, queryClient } = renderApp('/')
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    const { router, queryClient } = renderApp('/shows')
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     queryClient.clear()
     await act(() => router.navigate({ to: '/sign-in/$', params: { _splat: '' } }))
-    await act(() => router.navigate({ to: '/' }))
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await act(() => router.navigate({ to: '/shows' }))
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     expect(calls).toHaveLength(2)
   })
@@ -149,14 +150,14 @@ describe('a signed-in visit to a guarded page', () => {
         ),
       ),
     )
-    const { router } = renderApp('/')
+    const { router } = renderApp('/shows')
 
     // The router keeps its status "pending" for about a second after a failed load (its pending minimum).
     await waitFor(() => expect(router.state.status).toBe('idle'), { timeout: 4000 })
 
-    expect(where(router)).toBe('/')
+    expect(where(router)).toBe('/shows')
     expect(screen.queryByText('The Clerk sign-in form')).toBeNull()
-    expect(screen.queryByRole('heading', { level: 1, name: 'Rowlight' })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Shows' })).toBeNull()
   })
 })
 
@@ -164,31 +165,31 @@ describe('while Clerk loads', () => {
   it('shows a loading screen and neither the sign-in page nor the guarded page, then the page', async () => {
     const calls = answerMe()
     fakeClerk.set({ isLoaded: false, isSignedIn: false })
-    const { router } = renderApp('/')
+    const { router } = renderApp('/shows')
 
     expect(await screen.findByRole('status', { name: 'Loading' })).toBeTruthy()
     expect(screen.queryByText('The Clerk sign-in form')).toBeNull()
-    expect(screen.queryByRole('heading', { level: 1, name: 'Rowlight' })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Shows' })).toBeNull()
     expect(calls).toEqual([])
 
     act(() => fakeClerk.set({ isLoaded: true, isSignedIn: true }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rowlight' })).toBeTruthy()
-    expect(where(router)).toBe('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Shows' })).toBeTruthy()
+    expect(where(router)).toBe('/shows')
   })
 
   // The signed-out page must not flash for a signed-in person: nothing is routed until Clerk has answered.
   it('goes to sign-in, and never shows the guarded page, when Clerk loads signed out', async () => {
     answerMe()
     fakeClerk.set({ isLoaded: false, isSignedIn: false })
-    const { router } = renderApp('/')
+    const { router } = renderApp('/shows')
     await screen.findByRole('status', { name: 'Loading' })
 
     act(() => fakeClerk.set({ isLoaded: true, isSignedIn: false }))
 
     expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
-    expect(screen.queryByRole('heading', { level: 1, name: 'Rowlight' })).toBeNull()
-    expect(where(router)).toBe('/sign-in?redirect=%2F')
+    expect(screen.queryByRole('heading', { level: 1, name: 'Shows' })).toBeNull()
+    expect(where(router)).toBe('/sign-in?redirect=%2Fshows')
   })
 })
 
@@ -196,13 +197,13 @@ describe('a sign-out in another tab', () => {
   it('takes this tab from a guarded page to sign-in', async () => {
     answerMe()
     fakeClerk.set({ isSignedIn: true })
-    const { router } = renderApp('/')
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    const { router } = renderApp('/shows')
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     act(() => fakeClerk.set({ isSignedIn: false }))
 
     expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
-    expect(where(router)).toBe('/sign-in?redirect=%2F')
+    expect(where(router)).toBe('/sign-in?redirect=%2Fshows')
   })
 })
 
@@ -218,10 +219,10 @@ describe('the tab title', () => {
   it('is the page name and the app name on a guarded page', async () => {
     answerMe()
     fakeClerk.set({ isSignedIn: true })
-    renderApp('/')
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    renderApp('/shows')
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
-    await waitFor(() => expect(document.title).toBe('Home · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Shows · Rowlight'))
   })
 })
 

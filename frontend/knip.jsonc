@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "project": ["src/**/*.{ts,tsx,css}", "*.ts"],
+  // The browser tests: Playwright runs every file of `e2e/` (the setup and teardown projects are not named `*.spec.ts`).
+  "entry": ["e2e/*.ts"],
+  "project": ["src/**/*.{ts,tsx,css}", "*.ts", "e2e/**/*.ts"],
   // The generated client (src/client/, never edited) has one export per operation of the API and one file per kind
   // (most Zod schemas wait for the first form). A page uses some of them, and a generated file cannot be deleted by hand
   // (the drift check would fail), so only its own export, file and duplicate checks are off (the generator also writes

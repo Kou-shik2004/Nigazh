@@ -16,16 +16,17 @@ function chunkFiles(key, seen = new Set()) {
   return seen
 }
 
-// The first page's route chunk. 04-11 makes the Show list and changes this key to its route.
-const firstPageRoute = 'src/routes/_authed/index.tsx?tsr-split=component'
+// The first page's route chunk: the Show list, where `/` leads (04-11).
+const firstPageRoute = 'src/routes/_authed/shows/index.tsx?tsr-split=component'
 const keys = new Set([...chunkFiles('index.html'), ...chunkFiles(firstPageRoute)])
 
 export default [
   {
     name: 'first page JavaScript (production, brotli)',
     path: [...keys].map((key) => `dist/production/${manifest[key].file}`),
-    // Frontend design 9: at most 250 KB, and a lower first build sets the limit to its size plus 10%. The first build
-    // (22 Nov, entry and the signed-in page's chunk, Sentry's SDK included) was 196.2 kB: 196.2 x 1.1 = 215.8, so 216 kB.
-    limit: '216 kB',
+    // Frontend design 9: at most 250 KB, and a lower first build sets the limit to its size plus 10%. The first build of
+    // the real first page (22 Nov, 04-11: the entry and the Show list's chunk, Sentry's SDK included) was 199.7 kB:
+    // 199.7 x 1.1 = 219.7, so 220 kB. 04-10's 216 kB was measured on a placeholder page that 04-11 replaced.
+    limit: '220 kB',
   },
 ]

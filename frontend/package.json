@@ -11,6 +11,7 @@
     "typecheck": "tsc -b",
     "knip": "VITE_ENVIRONMENT=development VITE_CLERK_PUBLISHABLE_KEY=pk_test_placeholder-for-knip VITE_SITE_URL=http://localhost:5173 knip",
     "test": "TZ=UTC vitest run",
+    "e2e": "playwright test",
     "check": "npm run lint && npm run design:lint && npm run format:check && npm run typecheck && npm run knip && npm test",
     "generate-client": "npm ci --prefix codegen && npm run generate --prefix codegen",
     "hooks": "lefthook install",
@@ -37,8 +38,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@babel/core": "7.29.13",
+    "@clerk/testing": "2.3.0",
     "@google/design.md": "0.4.0",
+    "@playwright/test": "1.65.1",
     "@rolldown/plugin-babel": "0.3.1",
     "@sentry/bundler-plugins": "11.12.0",
     "@shadcn/lint": "0.2.5",

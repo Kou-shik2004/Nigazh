@@ -8,14 +8,14 @@ import { AppRouter } from '@/components/app-router'
 import { configureApi } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
-import { meAnswer } from '@/test/answers'
+import { meAnswer, noShowsAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { style } from '@/test/helpers'
 import { worker } from '@/test/worker'
 
 vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
 
-// `/` is behind the guard, so the shell is looked at as a signed-in person sees it.
+// The Show list is behind the guard, so the shell is looked at as a signed-in person sees it.
 beforeEach(() => {
   configureApi()
   fakeClerk.reset()
@@ -23,7 +23,10 @@ beforeEach(() => {
 })
 
 async function renderAt(path: string) {
-  worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
+  worker.use(
+    http.get('/api/v1/me', () => HttpResponse.json(meAnswer)),
+    http.get('/api/v1/shows', () => HttpResponse.json(noShowsAnswer)),
+  )
   const router = createAppRouter({
     queryClient: createQueryClient(),
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -34,20 +37,20 @@ async function renderAt(path: string) {
 
 describe('the app shell', () => {
   it('has a header, a main area with the page, and a footer', async () => {
-    await renderAt('/')
+    await renderAt('/shows')
 
     const header = screen.getByRole('banner')
     expect(within(header).getByRole('link', { name: 'Rowlight' }).getAttribute('href')).toBe('/')
     expect(
-      within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Rowlight' })
+      within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Shows' })
         .textContent,
-    ).toBe('Rowlight')
+    ).toBe('Shows')
     expect(screen.getByRole('contentinfo')).toBeTruthy()
   })
 
   // WCAG 3.2.6: help is in the same place on every page.
   it('shows the contact email in the footer as a mail link', async () => {
-    await renderAt('/')
+    await renderAt('/shows')
 
     const link = within(screen.getByRole('contentinfo')).getByRole('link', {
       name: 'help@rowlight.invalid',
@@ -59,7 +62,7 @@ describe('the app shell', () => {
   // WCAG 2.4.1: the first Tab stop skips the header and lands on the page.
   it('has a skip link as the first Tab stop that moves focus to the main area', async () => {
     const user = userEvent.setup()
-    await renderAt('/')
+    await renderAt('/shows')
 
     await user.tab()
     const skip = screen.getByRole('link', { name: 'Skip to main content' })
@@ -76,7 +79,7 @@ describe('the skip link, once it shows', () => {
   // link: 156 × 18 px, under the 24 px of WCAG 2.5.8.
   it('is a 44 px pill with the 18 px padding of a button', async () => {
     const user = userEvent.setup()
-    await renderAt('/')
+    await renderAt('/shows')
 
     await user.tab()
     const skip = screen.getByRole('link', { name: 'Skip to main content' })
@@ -95,7 +98,7 @@ describe('the skip link, once it shows', () => {
   // not a focus ring for a control.
   it('moves focus to the main area without drawing a ring round the page', async () => {
     const user = userEvent.setup()
-    await renderAt('/')
+    await renderAt('/shows')
 
     await user.tab()
     await user.keyboard('{Enter}')

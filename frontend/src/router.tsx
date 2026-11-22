@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createRoute,
   createRouter,
@@ -45,6 +45,10 @@ export function createAppRouter({
     // An address that is no page. An unknown `/api/...` path never gets here: the API answers it with JSON (D2) and the
     // CDN rewrites only page paths (design 10).
     defaultNotFoundComponent: NotFoundScreen,
+    // The same client the loaders fill through `context`, for the pages that read it with a hook.
+    Wrap: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,

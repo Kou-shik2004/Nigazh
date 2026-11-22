@@ -11,7 +11,7 @@ import { clearFullPage, showFullPage } from '@/lib/page-state'
 import { createQueryClient } from '@/lib/query-client'
 import { reloadPage } from '@/lib/reload'
 import { createAppRouter } from '@/router'
-import { meAnswer } from '@/test/answers'
+import { meAnswer, noShowsAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { worker } from '@/test/worker'
 
@@ -152,12 +152,13 @@ describe('the page that cannot be shown', () => {
     renderApp('/')
     await heading()
 
-    worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
+    worker.use(
+      http.get('/api/v1/me', () => HttpResponse.json(meAnswer)),
+      http.get('/api/v1/shows', () => HttpResponse.json(noShowsAnswer)),
+    )
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Rowlight'),
-    )
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Shows'))
   })
 
   it('says the person seems to be offline when the request got no answer', async () => {
@@ -220,11 +221,12 @@ describe('an address that is no page', () => {
 
 describe('a failure from a change, shown in place of whatever page it was', () => {
   it('replaces the page, keeps the footer, and ends when the person goes to another page', async () => {
-    worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
-    const router = renderApp('/')
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Rowlight'),
+    worker.use(
+      http.get('/api/v1/me', () => HttpResponse.json(meAnswer)),
+      http.get('/api/v1/shows', () => HttpResponse.json(noShowsAnswer)),
     )
+    const router = renderApp('/')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Shows'))
 
     act(() => showFullPage({ kind: 'backSoon', retryAfter: 30 }))
 

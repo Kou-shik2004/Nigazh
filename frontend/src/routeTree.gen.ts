@@ -14,6 +14,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
+import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -39,18 +40,25 @@ const SignInSplatRoute = SignInSplatRouteImport.update({
   path: '/sign-in/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedShowsIndexRoute = AuthedShowsIndexRouteImport.update({
+  id: '/shows/',
+  path: '/shows/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/sign-in/$': typeof SignInSplatRoute
+  '/shows/': typeof AuthedShowsIndexRoute
 }
 export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/': typeof AuthedIndexRoute
+  '/shows': typeof AuthedShowsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -59,14 +67,21 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/_authed/shows/': typeof AuthedShowsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/privacy' | '/terms' | '/sign-in/$'
+  fullPaths: '/' | '/privacy' | '/terms' | '/sign-in/$' | '/shows/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/privacy' | '/terms' | '/sign-in/$' | '/'
+  to: '/privacy' | '/terms' | '/sign-in/$' | '/' | '/shows'
   id:
-    '__root__' | '/_authed' | '/privacy' | '/terms' | '/sign-in/$' | '/_authed/'
+    | '__root__'
+    | '/_authed'
+    | '/privacy'
+    | '/terms'
+    | '/sign-in/$'
+    | '/_authed/'
+    | '/_authed/shows/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -113,15 +128,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignInSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/shows/': {
+      id: '/_authed/shows/'
+      path: '/shows'
+      fullPath: '/shows/'
+      preLoaderRoute: typeof AuthedShowsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
 interface AuthedRouteChildren {
   AuthedIndexRoute: typeof AuthedIndexRoute
+  AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIndexRoute: AuthedIndexRoute,
+  AuthedShowsIndexRoute: AuthedShowsIndexRoute,
 }
 
 const AuthedRouteWithChildren =

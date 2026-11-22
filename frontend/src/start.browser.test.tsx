@@ -8,7 +8,7 @@ import { accountsReadMe } from '@/client/sdk.gen'
 import { queryClient } from '@/lib/query-client'
 import { reloadPage } from '@/lib/reload'
 import { start } from '@/start'
-import { meAnswer } from '@/test/answers'
+import { meAnswer, noShowsAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { worker } from '@/test/worker'
 
@@ -31,7 +31,10 @@ describe('start', () => {
     fakeClerk.reset()
     fakeClerk.set({ isSignedIn: true })
     queryClient.clear()
-    worker.use(http.get('/api/v1/me', () => HttpResponse.json(meAnswer)))
+    worker.use(
+      http.get('/api/v1/me', () => HttpResponse.json(meAnswer)),
+      http.get('/api/v1/shows', () => HttpResponse.json(noShowsAnswer)),
+    )
     vi.stubEnv('VITE_ENVIRONMENT', 'development')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', publishableKey)
     vi.stubEnv('VITE_SITE_URL', 'https://rowlight.example')
@@ -45,8 +48,8 @@ describe('start', () => {
   it('renders the app when the settings are valid', async () => {
     start(putRootInPage())
 
-    expect((await screen.findByRole('heading', { level: 1, name: 'Rowlight' })).textContent).toBe(
-      'Rowlight',
+    expect((await screen.findByRole('heading', { level: 1, name: 'Shows' })).textContent).toBe(
+      'Shows',
     )
   })
 
@@ -56,14 +59,14 @@ describe('start', () => {
 
     start(putRootInPage())
 
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
     expect(client.getConfig()).toMatchObject({ baseUrl: '', throwOnError: true })
   })
 
   it('gives Clerk the publishable key of the settings', async () => {
     start(putRootInPage())
 
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
     expect(fakeClerk.providerProps?.publishableKey).toBe(publishableKey)
   })
 
@@ -71,7 +74,7 @@ describe('start', () => {
   it('sends a person who signs out through Clerk to the sign-in page', async () => {
     start(putRootInPage())
 
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
     expect(fakeClerk.providerProps?.afterSignOutUrl).toBe('/sign-in')
   })
 
@@ -79,7 +82,7 @@ describe('start', () => {
   // not loaded again and the query cache stays.
   it('lets Clerk move through the router, without loading the page again', async () => {
     start(putRootInPage())
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
     const loadedBefore = performance.timeOrigin
     const { routerPush, routerReplace } = fakeClerk.providerProps as {
       routerPush: (to: string) => void
@@ -91,8 +94,9 @@ describe('start', () => {
     expect(window.location.pathname).toBe('/sign-in/factor-one')
 
     act(() => routerReplace('/'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rowlight' })).toBeTruthy()
-    expect(window.location.pathname).toBe('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Shows' })).toBeTruthy()
+    // Clerk went to `/`, which is the index page and leads to the Show list.
+    expect(window.location.pathname).toBe('/shows')
     expect(performance.timeOrigin).toBe(loadedBefore)
   })
 
@@ -106,7 +110,7 @@ describe('start', () => {
       }),
     )
     start(putRootInPage())
-    await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+    await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     await accountsReadMe()
 
@@ -155,7 +159,7 @@ describe('start', () => {
       vi.stubEnv('VITE_RELEASE', release)
       start(putRootInPage())
 
-      await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+      await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
       expect(Sentry.getClient()?.getOptions()).toMatchObject({ release, environment: 'production' })
     })
@@ -206,7 +210,7 @@ describe('start', () => {
       vi.stubEnv('VITE_ENVIRONMENT', environment)
       start(putRootInPage())
 
-      await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+      await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
       expect(Sentry.getClient()).toBeUndefined()
     })
@@ -253,7 +257,7 @@ describe('start', () => {
 
     it('does nothing while the router is idle (a hover on a link)', async () => {
       start(putRootInPage())
-      await screen.findByRole('heading', { level: 1, name: 'Rowlight' })
+      await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
       const event = preloadError()
 

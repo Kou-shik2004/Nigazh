@@ -262,3 +262,45 @@ so CI moves it out right after each build and `scripts/check-build.sh` fails if 
 **gitleaks reads Clerk's publishable key in the bundle as a secret** (`generic-api-key`, three times per build). The key is
 public by design, so `frontend/.gitleaks-built-files.toml` allows the `pk_test_` / `pk_live_` shape only; a runtime-made secret
 in a built file still fails the step.
+
+## The Show list, Nginx edge and browser tests (04-11)
+
+**Every field of the generated client was `unknown`.** `ResponseModel`'s `field_serializer("*", mode="wrap")` was annotated
+`-> Any`. FastAPI builds the OpenAPI document from Pydantic's serialization schema, and a return annotation on a serializer
+replaces the field's own schema, so every response field had no type and Hey API wrote `unknown`. The route checks of 04-04
+looked at routes, not fields. Fix: leave the serializer's return unannotated (pydantic #10227, the maintainers' advice;
+FastAPI #10661; Prefect #19616). `test_openapi_export.py` now fails when any schema field has no type. oasdiff then reports
+the 22 nullable fields as "any-of added" against the old document; that push carried an `--err-ignore` file, removed after.
+
+**A `location` with any `add_header` drops every `add_header` of the level above.** So `compose/edge/nginx.conf` sets none at
+`server` level: the page headers are one snippet (`headers.conf`) included in each page and file location, and `/api/` has none,
+so the backend's own headers pass through. Header lines that must also reach an error answer have `always`; `Cache-Control`
+has none, so a 404 is never kept for a year. `/api/` and `/assets/` are `^~` locations: a regex location (the page rewrite)
+would otherwise catch `/api/v1/nope`, which has no dot, and answer it with the page.
+
+**Zod 4 makes a CSP violation on every page load.** It builds each object schema's fast parser by first trying
+`new Function('')`; a policy without `unsafe-eval` reports the caught try as `securitypolicyviolation`. Production would send
+those reports to Sentry. `z.config({ jitless: true })` skips the try (Zod's own source says why), and it must run before the
+first schema is built, so `src/lib/zod-jitless.ts` is the first import of `main.tsx`. The Playwright test listens for the
+event in every engine; the page's own checks never see it.
+
+**TanStack Query raises `staleTime` to at least 1 second for `useSuspenseQuery`.** A test of "kept a minute" with
+`staleTime: 0` as the break passed, because a read only repeats after the second. The test moves `Date` (only `Date`, so
+MSW and the router keep running) to 59 and 61 seconds.
+
+**Clerk's development instance draws an orange "Development mode" strip under the sign-in form** (`.cl-footer`, contrast
+2.05). axe on `/sign-in` excludes it; a production instance has none.
+
+**`clerk.signIn({ emailAddress })` needs the user to exist** and `CLERK_SECRET_KEY` in the test's environment. The setup project
+makes the `+clerk_test` Buyer through Clerk's Backend API when missing. `.env` names the secret `CONCERT_ACCOUNTS_CLERK_SECRET_KEY`,
+so `playwright.config.ts` copies it to the name Clerk's helpers read.
+
+**The test Show is SQL.** The API way needs an approved Organizer and an Admin, whose sign-ins come in F2 and F4. `e2e/fixture.ts`
+inserts one Venue, Organizer account and Show with fixed IDs through `docker compose exec postgres psql`, and removes them in
+the teardown project (and before inserting, so a crashed run leaves nothing). It starts in 2099, so it is last in the
+soonest-first list: the database must hold fewer than 20 other Shows.
+
+**Visual baselines are Linux images made by CI.** A manual run of `frontend.yml` with `update_visual_baselines` makes them in
+the pinned Playwright image and uploads them as the `visual-baselines` artifact; they are downloaded and committed under
+`frontend/e2e/visual.spec.ts-snapshots/`. A Mac image never matches. `/dev/components` exists only in a development build, so
+that project looks at the `web` dev server, not at the built frontend.

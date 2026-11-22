@@ -1,14 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { pageHead } from '@/lib/page-head'
-import { strings } from '@/strings'
-
+// The index page is the Show list (frontend design 2). The guard above runs first, so a signed-out visit goes to
+// sign-in before it gets here.
 export const Route = createFileRoute('/_authed/')({
-  head: () => pageHead(strings.pages.home),
-  component: Home,
+  beforeLoad: () => {
+    throw redirect({ to: '/shows' })
+  },
 })
-
-// A placeholder until 04-11 sends the index page to /shows.
-function Home() {
-  return <h1 className="type-display-sm">{strings.appName}</h1>
-}

@@ -20,12 +20,17 @@ export const strings = {
   loading: 'Loading',
   // The name of each page in its tab title, `<Page> · <App name>` (frontend design 8, E11).
   pages: {
-    home: 'Home',
+    shows: 'Shows',
     signIn: 'Sign in',
     privacy: 'Privacy notice',
     terms: 'Terms of use',
     error: 'Something went wrong',
     notFound: 'Page not found',
+  },
+  // The Show list (04-11); F2 adds its search and filters.
+  showList: {
+    emptyTitle: 'No Shows right now',
+    emptyText: 'New Shows appear here as Organizers add them.',
   },
   // The privacy notice and the terms (frontend design 8, E11): plain words that say what this app really does. Every
   // `Name: text` item is shown as it is written here.

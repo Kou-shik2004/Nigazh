@@ -23,6 +23,7 @@ backend/                 FastAPI app and (later) Celery jobs
 frontend/                the React app (Vite, TypeScript): see below
 bruno/                   the API collection (Bruno, YAML): one environment per stage; secrets only in bruno/.env
 compose/postgres/init/   run once when the database volume is new: the three database users
+compose/edge/            Nginx of the browser tests and staging: the built frontend the way CloudFront serves it (nginx.conf, headers.conf)
 docker-compose.yml       the development stack, and the `test` profile CI uses
 docker-compose.ci.yml    CI only: the test Postgres without durability, its data in memory
 .github/                 workflows (backend, frontend, security) and Dependabot
@@ -59,7 +60,7 @@ frontend/
 └── Dockerfile           the dev image of the Compose `web` service (no production image: S3 serves the build)
 ```
 
-Run the app with `task up` (the `web` service). The gates run with npm on the Mac and in CI: `cd frontend && npm run check`
+Run the app with `task up` (the `web` service). `task e2e` runs the Playwright browser tests (`frontend/e2e/`) on the built frontend behind Nginx and the real stack. The gates run with npm on the Mac and in CI: `cd frontend && npm run check`
 (lint, DESIGN.md lint, format check, types, knip, tests; the browser tests need `npx playwright install chromium` once). Install the git
 hooks once per clone with `cd frontend && npm run hooks`.
 

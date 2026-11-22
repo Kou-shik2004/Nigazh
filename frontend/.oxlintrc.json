@@ -199,10 +199,23 @@
       "rules": { "no-restricted-properties": "off" }
     },
     {
+      // The browser tests run in Node, outside the app: the runner's settings (the Clerk keys, `CI`) come from the process
+      // environment and the repo's `.env`, never from `env.ts`, which is the browser's.
+      "files": ["playwright.config.ts", "e2e/**"],
+      "rules": { "no-restricted-properties": "off" }
+    },
+    {
       // A `describe` block holds every test of a file, so it is longer than any function the cap is meant for.
-      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "files": ["**/*.test.ts", "**/*.test.tsx", "e2e/**"],
       "rules": { "max-lines-per-function": "off" }
     }
   ],
-  "ignorePatterns": ["dist", ".vitest", "src/routeTree.gen.ts", "src/client"]
+  "ignorePatterns": [
+    "dist",
+    ".vitest",
+    "playwright-report",
+    "test-results",
+    "src/routeTree.gen.ts",
+    "src/client"
+  ]
 }

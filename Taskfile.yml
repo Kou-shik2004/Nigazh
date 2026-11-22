@@ -78,3 +78,16 @@ tasks:
     desc: Run mypy in strict mode
     cmds:
       - docker compose --profile test run --rm --build tests mypy .
+
+  e2e:
+    desc: "Run the browser tests (Chromium) on the built frontend behind Nginx and the real stack; Playwright arguments after -- (--project=visual only matches on Linux, in CI)"
+    preconditions:
+      - sh: test -f .env
+        msg: "No .env file: run `cp .env.example .env` first"
+    cmds:
+      # The test Show and the Buyer's first sign-in need the tables, so the migrations come first (this asks, as task migrate does).
+      - task: migrate
+      - frontend/scripts/build-staging.sh
+      # The whole stack and the Nginx edge: `web` (the dev server) is what the visual project looks at.
+      - docker compose --profile e2e up --build --detach --wait
+      - npm --prefix frontend run e2e -- {{.CLI_ARGS | default "--project=chromium"}}

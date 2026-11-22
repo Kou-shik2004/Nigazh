@@ -21,7 +21,7 @@ coverage/
 # Tests and tooling output
 playwright-report/
 test-results/
-playwright/.clerk/
+**/playwright/.clerk/
 .vitest/
 *.log
 

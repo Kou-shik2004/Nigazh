@@ -12,3 +12,40 @@ export const meAnswer = {
   createdAt: '2026-11-20T09:00:00Z',
   updatedAt: '2026-11-20T09:00:00Z',
 }
+
+// `GET /api/v1/shows`: a numbered page of the Shows still ahead (low-level 2). The first Show starts at 20:30 UTC on 5 Dec,
+// which is 2:00 am on 6 Dec in India: the Indian date is not the UTC date.
+export const showsAnswer = {
+  data: [
+    {
+      id: '0b1c8f0e-5a4d-4c55-9a3e-6a2a0e8f7c01',
+      name: 'Midnight Ragas',
+      performer: 'Arijit Singh',
+      venue: {
+        id: '8d2f5d52-1b0c-4a3e-8c47-0f6b1e3a9d10',
+        name: 'Jio World Garden',
+        city: 'Mumbai',
+      },
+      startsAt: '2026-12-05T20:30:00Z',
+      bookingOpensAt: '2026-11-25T04:30:00Z',
+    },
+    {
+      id: '6e9d3a14-7c22-4f1b-b8a0-3d5c9e7a2b02',
+      name: 'Monsoon Sessions',
+      performer: 'Prateek Kuhad',
+      venue: {
+        id: '2a7c4b90-3e11-4d68-a5f2-9b0d6c1e8f20',
+        name: 'Phoenix Marketcity',
+        city: 'Pune',
+      },
+      startsAt: '2026-12-20T13:30:00Z',
+      bookingOpensAt: '2026-12-01T04:30:00Z',
+    },
+  ],
+  page: 1,
+  limit: 20,
+  total: 2,
+  totalPages: 1,
+}
+
+export const noShowsAnswer = { data: [], page: 1, limit: 20, total: 0, totalPages: 0 }
