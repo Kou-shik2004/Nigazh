@@ -238,3 +238,27 @@ image"). So `robots.txt` allows `/og-image.png` next to `/sign-in` (04-09 Decisi
 
 **Clerk's sign-in card says "Sign in to BMS".** The development instance's application name is still the old working name;
 it is set in Clerk's dashboard (Configure, Application name), not in code. Change it to Rowlight before anyone sees the card.
+
+## Production builds and Sentry (Vite 8, `@sentry/bundler-plugins`)
+
+**Every frame in Sentry names the wrong code, one line too high, though the upload says "Successfully uploaded source
+maps".** Seen in 04-10: a crash thrown from `src/start.tsx` showed up as `@sentry/core/.../eventFilters.js:103`. Cause: the
+plugin puts a debug ID snippet into each chunk, and Vite 8's minifier rewrites its two ids in backticks. The `sentry` tool
+the plugin uploads with (0.49.0) only recognises quotes, so it adds a second snippet to its upload copy and a leading `;` to
+that copy's map. The file the browser runs has no such line, so Sentry looks up the line above. Nothing fails in the build;
+only a real crash read back from Sentry shows it (getsentry/sentry-javascript #26658; getsentry/toolkit #2248, #2449).
+Fix: `sentry` 0.50.0 (published 18 Nov 2026), but `.npmrc`'s 7-day wait holds it back until 25 Nov and the plugin's own
+range (`^0.49.0`) blocks it anyway. Until then `vite.config.ts` has a small plugin (`quoteSentryDebugIds`) that puts quotes back
+around the two ids after minifying, one character for one character, so no map position moves. Then it is deleted: add an
+`overrides` entry for `sentry` at 0.50.0, remove the plugin, and run the crash proof again.
+
+**How to prove source maps work.** A green upload proves nothing. Serve the production build, make it throw (04-10 used a
+page whose `index.html` has no `#root`, so `src/start.tsx` throws after Sentry started), then read the event back through
+Sentry's API (`/api/0/projects/<org>/<project>/events/?full=true`): the frames must name `src/` files and the exact source line.
+
+**`manifest: true` writes into the build folder, and Vite refuses a path outside it.** The manifest names every source file,
+so CI moves it out right after each build and `scripts/check-build.sh` fails if a `.vite` folder is still in a build.
+
+**gitleaks reads Clerk's publishable key in the bundle as a secret** (`generic-api-key`, three times per build). The key is
+public by design, so `frontend/.gitleaks-built-files.toml` allows the `pk_test_` / `pk_live_` shape only; a runtime-made secret
+in a built file still fails the step.

@@ -3,9 +3,31 @@ import { sentryVitePlugin } from '@sentry/bundler-plugins/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 import { parseEnv } from './src/env.ts'
+
+// Workaround for a known bug (getsentry/sentry-javascript #26658; getsentry/toolkit #2248, #2449). Vite 8's minifier
+// rewrites the debug ID snippet that Sentry's plugin injects so that its two ids sit in backticks. The `sentry` tool
+// the plugin uploads with (0.49.0) only knows quotes, so it adds a second snippet to its upload copy and shifts the
+// map by one line: every frame in Sentry then names the wrong code. Quotes again, one character for one character, so
+// no map position moves. Delete this when `sentry` 0.50.0 (it fixes this; published 18 Nov 2026) is past `.npmrc`'s
+// 7-day wait (25 Nov): override `sentry` to 0.50.0 in package.json, and run the crash proof of 04-10 again.
+function quoteSentryDebugIds(): Plugin {
+  return {
+    name: 'quote-sentry-debug-ids',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue
+        output.code = output.code.replace(
+          /`((?:sentry-dbid-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`/g,
+          '"$1"',
+        )
+      }
+    },
+  }
+}
 
 export default defineConfig(({ mode }) => {
   // dev and build stop here, with a message naming every missing or wrong setting (frontend design 7, E9).
@@ -37,6 +59,7 @@ export default defineConfig(({ mode }) => {
       // Last in the list, as Sentry's docs say.
       ...(uploadMaps
         ? [
+            quoteSentryDebugIds(),
             sentryVitePlugin({
               org: process.env.SENTRY_ORG,
               project: process.env.SENTRY_PROJECT,
