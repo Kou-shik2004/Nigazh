@@ -2,8 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "project": ["src/**/*.{ts,tsx,css}", "*.ts"],
   // The generated client (src/client/, never edited) has one export per operation of the API and one file per kind
-  // (the Zod schemas wait for the first form). A page uses some of them, and a generated file cannot be deleted by hand
-  // (the drift check would fail), so only its own export and file checks are off; a dependency is still checked
-  // (react.md, Lint and format; frontend design 10, E14).
-  "ignoreIssues": { "src/client/**": ["exports", "types", "files"] },
+  // (most Zod schemas wait for the first form). A page uses some of them, and a generated file cannot be deleted by hand
+  // (the drift check would fail), so only its own export, file and duplicate checks are off (the generator also writes
+  // an operation's response schema as an alias of the schema it returns); a dependency is still checked (react.md, Lint
+  // and format; frontend design 10, E14).
+  "ignoreIssues": { "src/client/**": ["exports", "types", "files", "duplicates"] },
 }

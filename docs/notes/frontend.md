@@ -96,3 +96,22 @@ Zod schemas wait for the first form. Turn off knip's `exports`, `types` and `fil
 and `oxlint` exits 1 ("No files found to lint") when every file they are given is in their ignore patterns, and the hook
 hands them the staged files as they are. Put the same paths in the hook command's `exclude:`; the command is then skipped
 ("no files for inspection") and the commit goes through.
+
+## Server state (TanStack Query)
+
+**`retry` gets a `failureCount` that starts at 0.** The library calls `retry(failureCount, error)` with 0 after the first try
+has failed, and adds one afterwards (query-core `retryer.ts`). `failureCount < 2` is two retries, three tries in all;
+`< 3` is four tries. The default `retryDelay` is `min(1000 * 2 ** failureCount, 30000)`: 1 s, then 2 s.
+
+**A toast shows a moment after `toast.error()`, so a test that expects no toast passes by being early.** Sonner renders it in
+React's next pass. Pair every "no toast" test with a test that expects a toast and waits the same time, and check that
+the first fails when the handler is changed to always show one.
+
+**A generated mutation's call does not need a `QueryClientProvider` in a test.** `new MutationObserver(queryClient,
+options).mutate(...)` runs it with a real `MutationCache`, so the global error handler runs as in the app.
+
+**`useQuery(generatedOptions()).error` is typed `ErrorBody`, not the registered `defaultError`.** Hey API gives every operation
+that declares error responses its own error type and falls back to TanStack's `DefaultError` only for operations that
+declare none; its typescript plugin can rename those types but not switch them off. The thrown object is our `ApiError`, so
+the class `implements ErrorBody`: the compiler then fails if the API's error shape gains a field the class lacks, and a
+page that reads `error.action` through the generated type reads something that is there.

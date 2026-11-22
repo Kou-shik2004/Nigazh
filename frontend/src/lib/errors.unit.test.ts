@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+
+import { ApiError, errorText } from '@/lib/errors'
+
+function apiError(code: string, message = 'the text the API sent') {
+  return new ApiError({
+    status: 400,
+    code,
+    message,
+    errors: [],
+    override: false,
+    action: null,
+    requestId: null,
+    retryAfter: null,
+  })
+}
+
+// Every code of "One situation, one answer" in low-level 5, written out here, not read from the code under test.
+const designCodes = [
+  'VALIDATION_FAILED',
+  'HOST_NOT_ALLOWED',
+  'CAPTCHA_FAILED',
+  'CAPTCHA_REQUIRED',
+  'UNAUTHORIZED',
+  'ACCOUNT_SUSPENDED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'METHOD_NOT_ALLOWED',
+  'PRECONDITION_REQUIRED',
+  'SHOW_CHANGED',
+  'PAYLOAD_TOO_LARGE',
+  'RATE_LIMITED',
+  'SERVICE_BUSY',
+  'SERVICE_UNAVAILABLE',
+  'BOOKING_PAUSED',
+  'PAYMENTS_UNAVAILABLE',
+  'POSTERS_UNAVAILABLE',
+  'SIGN_IN_UNAVAILABLE',
+  'INTERNAL_SERVER_ERROR',
+]
+
+describe('errorText', () => {
+  it('has a text of our own for every code of the design, and no two are the same', () => {
+    const texts = designCodes.map((code) => errorText(apiError(code)))
+
+    for (const text of texts) {
+      expect(text).not.toBe('the text the API sent')
+      expect(text.length).toBeGreaterThan(10)
+    }
+    expect(new Set(texts).size).toBe(designCodes.length)
+  })
+
+  it.each([
+    ['SERVICE_BUSY', 'We are very busy right now. Please try again in a moment.'],
+    ['RATE_LIMITED', 'Too many tries. Wait a moment and try again.'],
+    ['ACCOUNT_SUSPENDED', 'Your account is suspended.'],
+    ['SHOW_CHANGED', 'Someone else changed this Show. Reload the page to see the latest version.'],
+  ])('says the exact text of %s', (code, text) => {
+    expect(errorText(apiError(code))).toBe(text)
+  })
+
+  // A code of one route (a conflict, a missing thing) has no entry yet: the API's message is written for people
+  // (standard 03), so it is the better text than a guess.
+  it('shows the API message for a code that has no entry', () => {
+    expect(errorText(apiError('SHOW_NOT_FOUND', 'This Show does not exist'))).toBe(
+      'This Show does not exist',
+    )
+  })
+
+  it('does not take a code from the object prototype', () => {
+    expect(errorText(apiError('constructor', 'plain message'))).toBe('plain message')
+    expect(errorText(apiError('toString', 'plain message'))).toBe('plain message')
+  })
+
+  it('says the connection is the problem for a network failure', () => {
+    expect(errorText(new TypeError('Failed to fetch'))).toBe(
+      'We could not reach the server. Check your connection and try again.',
+    )
+  })
+
+  // Not every plain error is the network's: a body that could not be read is a bug of ours, and "check your
+  // connection" would send the person the wrong way.
+  it('does not blame the connection for an error that is not a failed request', () => {
+    expect(errorText(new SyntaxError('Unexpected end of JSON input'))).toBe(
+      'Something went wrong. Please try again.',
+    )
+  })
+})

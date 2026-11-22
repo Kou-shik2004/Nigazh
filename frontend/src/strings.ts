@@ -6,4 +6,33 @@ export const strings = {
   footerHelp: 'Questions or a problem? Write to',
   // A placeholder that cannot receive mail (Koushik, 22 Nov): the launch checklist, Site basics, asks for a real address.
   contactEmail: 'help@rowlight.invalid',
+  // An error answer that is not in the API's shape (a proxy's page): no code to map, so one plain text (frontend design 3, E3).
+  unexpectedResponse: 'Something went wrong. Please try again.',
+  // The request never got an answer (offline, a dropped connection).
+  networkError: 'We could not reach the server. Check your connection and try again.',
+  // One text for each code of low-level 5 ("One situation, one answer"). Each says what to do, in the domain's words
+  // (frontend design 9, Copy). The keys are also the type of a code the app may name (`ErrorCode`): a code that is not
+  // here cannot be listed in a mutation's `handledCodes`. A code of one route joins with its page.
+  errorTexts: {
+    VALIDATION_FAILED: 'Some details are not valid. Check the marked fields and try again.',
+    HOST_NOT_ALLOWED: 'This address is not allowed. Open the site from its usual address.',
+    CAPTCHA_FAILED: 'The check was not passed. Try it again.',
+    CAPTCHA_REQUIRED: 'Complete the check to go on.',
+    UNAUTHORIZED: 'Please sign in again.',
+    ACCOUNT_SUSPENDED: 'Your account is suspended.',
+    FORBIDDEN: 'You may not do this.',
+    NOT_FOUND: 'We could not find that.',
+    METHOD_NOT_ALLOWED: 'This action is not available here.',
+    PRECONDITION_REQUIRED: 'Reload the page and try again.',
+    SHOW_CHANGED: 'Someone else changed this Show. Reload the page to see the latest version.',
+    PAYLOAD_TOO_LARGE: 'That is too large to send. Choose something smaller.',
+    RATE_LIMITED: 'Too many tries. Wait a moment and try again.',
+    SERVICE_BUSY: 'We are very busy right now. Please try again in a moment.',
+    SERVICE_UNAVAILABLE: 'We will be back in a few minutes.',
+    BOOKING_PAUSED: 'Booking is paused for a moment. You can still browse Shows.',
+    PAYMENTS_UNAVAILABLE: 'Payments are not available right now. Try again soon.',
+    POSTERS_UNAVAILABLE: 'Poster upload is not available right now. Try again soon.',
+    SIGN_IN_UNAVAILABLE: 'Sign-in is unavailable right now. We are trying again.',
+    INTERNAL_SERVER_ERROR: 'Something went wrong on our side. Please try again.',
+  },
 }
