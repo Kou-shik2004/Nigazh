@@ -93,10 +93,10 @@ describe('the built index.html', () => {
 })
 
 describe('the files a crawler and a browser ask for', () => {
-  it('has a robots.txt that allows only the sign-in page', () => {
+  it('has a robots.txt that allows only the sign-in page and its preview image', () => {
     const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8')
 
-    expect(robots).toBe('User-agent: *\nAllow: /sign-in\nDisallow: /\n')
+    expect(robots).toBe('User-agent: *\nAllow: /sign-in\nAllow: /og-image.png\nDisallow: /\n')
   })
 
   // A path in `index.html` that has no file would answer with the app's own page (the rewrite of design 10).

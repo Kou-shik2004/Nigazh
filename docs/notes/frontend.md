@@ -234,7 +234,7 @@ service answered `/robots.txt`, `/og-image.png` and the favicons with the app's 
 
 **A link preview needs the Open Graph image to be allowed in `robots.txt` too.** Facebook's crawler obeys `robots.txt` for the
 image (a Stack Overflow answer: an `og:image` in a folder disallowed by `robots.txt` fails with "could not be processed as an
-image"). With the design's file (`Allow: /sign-in`, `Disallow: /`) the image is blocked; see the 04-09 Decisions.
+image"). So `robots.txt` allows `/og-image.png` next to `/sign-in` (04-09 Decisions).
 
 **Clerk's sign-in card says "Sign in to BMS".** The development instance's application name is still the old working name;
 it is set in Clerk's dashboard (Configure, Application name), not in code. Change it to Rowlight before anyone sees the card.
