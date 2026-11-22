@@ -1789,7 +1789,7 @@
         "tags": [
           "reservations"
         ],
-        "summary": "Hold Seats for the Buyer, by index: all or none; a repeat or a new set replaces",
+        "summary": "Hold Seats for the Buyer, by index or best available: all or none",
         "operationId": "reservations-reserve_seats",
         "security": [
           {
@@ -1830,7 +1830,7 @@
             }
           },
           "400": {
-            "description": "Validation failed",
+            "description": "VALIDATION_FAILED, SEAT_NOT_FOUND or BLOCK_NOT_FOUND",
             "content": {
               "application/json": {
                 "schema": {
@@ -1890,7 +1890,7 @@
             }
           },
           "409": {
-            "description": "SEAT_TAKEN, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED",
+            "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED",
             "content": {
               "application/json": {
                 "schema": {
@@ -2933,15 +2933,37 @@
             "maxItems": 20,
             "minItems": 1,
             "title": "Seats"
+          },
+          "blockId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockid"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "seats"
-        ],
         "title": "ReserveRequest",
-        "description": "The Seats to hold, by index (low-level 2, 9)."
+        "description": "The Seats to hold, in one of two forms: `seats` (Seat indexes), or `blockId` with `count`\n(best available: the server picks that many Seats side by side in one row, 3.1)."
       },
       "ReservedSeat": {
         "properties": {

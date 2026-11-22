@@ -322,6 +322,32 @@ async def seats_by_index(
     return [dict(row._mapping) for row in result]
 
 
+# The Block a best-available pick walks (05-05): its shape, the index of its first Seat, and the
+# booked Seats inside it. A Block's Seats are numbered after every earlier Block's, row by row
+# (low-level 2; `INSERT_SEATS`), so the first index is the sum of the earlier Blocks' Seats, and the
+# booked Seats are one range read of the partial index (0010). A Block of another Show is no row.
+BLOCK_FOR_PICK = text(
+    "SELECT sb.row_count, sb.seats_per_row, f.first_index, "
+    "ARRAY(SELECT ss.seat_index FROM show_seat ss "
+    "WHERE ss.show_id = sb.show_id AND ss.status = 'booked' AND ss.seat_index >= f.first_index "
+    "AND ss.seat_index < f.first_index + sb.row_count * sb.seats_per_row "
+    "ORDER BY ss.seat_index) AS booked "
+    "FROM show_block sb CROSS JOIN LATERAL ("
+    "SELECT CAST(COALESCE(sum(p.row_count * p.seats_per_row), 0) AS integer) AS first_index "
+    "FROM show_block p WHERE p.show_id = sb.show_id AND p.position < sb.position) f "
+    "WHERE sb.id = :block_id AND sb.show_id = :show_id"
+)
+
+
+async def block_for_pick(
+    conn: AsyncConnection, *, show_id: UUID, block_id: UUID
+) -> dict[str, Any] | None:
+    row = (
+        await conn.execute(BLOCK_FOR_PICK, {"show_id": show_id, "block_id": block_id})
+    ).one_or_none()
+    return dict(row._mapping) if row else None
+
+
 # Browse and search (03-08; 3.15). The text is only ever a bound value (`:q`), never part of the SQL
 # text and never in a `LIKE`. Both sides are lower-cased and accent-free, and each expression below
 # is written exactly as its index is (migration 0011), or Postgres cannot use the index.

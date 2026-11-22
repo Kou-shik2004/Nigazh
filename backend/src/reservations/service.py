@@ -1,6 +1,7 @@
 """Reserving Seats (low-level 4: the rules and the business events). Nothing here writes to
 Postgres: a Seat is reserved only in the kept store (3.1)."""
 
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -56,12 +57,6 @@ def check_seats(rows: list[dict[str, Any]], indexes: list[int]) -> None:
         raise _seat_taken()
 
 
-def _seat_taken() -> errors.ConflictError:
-    return errors.ConflictError(
-        ErrorCode.SEAT_TAKEN, "A Seat you chose was just taken. Pick again."
-    )
-
-
 async def reserve_seats(
     engine: AsyncEngine,
     store: Redis,
@@ -70,7 +65,57 @@ async def reserve_seats(
     show_id: UUID,
     request: reservations_models.ReserveRequest,
 ) -> reservations_models.Reservation:
-    indexes = sorted(request.seats)
+    """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1)."""
+    if request.block_id is not None and request.count is not None:
+        return await _reserve_best_available(
+            engine, store, settings, buyer, show_id, request.block_id, request.count
+        )
+    return await _reserve_by_index(engine, store, settings, buyer, show_id, sorted(request.seats))
+
+
+def _seat_taken() -> errors.ConflictError:
+    return errors.ConflictError(
+        ErrorCode.SEAT_TAKEN, "A Seat you chose was just taken. Pick again."
+    )
+
+
+async def _store_step(
+    step: Awaitable[reservations_repository.Held | None],
+) -> reservations_repository.Held | None:
+    """Run a store call; a store that is down, hung or full pauses booking (3.11)."""
+    try:
+        return await step
+    except stores.STORE_UNAVAILABLE as error:
+        # A counted warning (3.11): the counter is B6's metric, the line is its source.
+        log.warning("booking_paused", reason=type(error).__name__)
+        raise errors.BookingPausedError from error
+
+
+def _answer(
+    held: reservations_repository.Held, seats: list[reservations_models.ReservedSeat]
+) -> reservations_models.Reservation:
+    return reservations_models.Reservation(
+        id=held.id,
+        seats=seats,
+        total=sum((seat.price for seat in seats), Decimal(0)),
+        ends_at=datetime.fromtimestamp(held.ends_ms / 1000, UTC),
+    )
+
+
+def _log_outcome(held: reservations_repository.Held, show_id: UUID) -> None:
+    if held.outcome != "unchanged":
+        # The account is already on every line of this request (`current_account` binds it).
+        log.info(f"reservation_{held.outcome}", show_id=str(show_id), seat_count=len(held.seats))
+
+
+async def _reserve_by_index(
+    engine: AsyncEngine,
+    store: Redis,
+    settings: reservations_models.ReservationSettings,
+    buyer: accounts_models.Account,
+    show_id: UUID,
+    indexes: list[int],
+) -> reservations_models.Reservation:
     async with engine.connect() as conn:
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
         if show is None:
@@ -79,8 +124,8 @@ async def reserve_seats(
         rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=indexes)
     check_seats(rows, indexes)
     seats = [reservations_models.ReservedSeat.model_validate(row) for row in rows]
-    try:
-        held = await reservations_repository.reserve(
+    held = await _store_step(
+        reservations_repository.reserve(
             store,
             show_id=show_id,
             account_id=buyer.id,
@@ -89,18 +134,54 @@ async def reserve_seats(
             length_ms=settings.length_seconds * 1000,
             lock_ms=(settings.length_seconds + settings.lock_grace_seconds) * 1000,
         )
-    except stores.STORE_UNAVAILABLE as error:
-        # A counted warning (3.11): the counter is B6's metric, the line is its source.
-        log.warning("booking_paused", reason=type(error).__name__)
-        raise errors.BookingPausedError from error
+    )
     if held is None:
         raise _seat_taken()
-    if held.outcome != "unchanged":
-        # The account is already on every line of this request (`current_account` binds it).
-        log.info(f"reservation_{held.outcome}", show_id=str(show_id), seat_count=len(indexes))
-    return reservations_models.Reservation(
-        id=held.id,
-        seats=seats,
-        total=sum((seat.price for seat in seats), Decimal(0)),
-        ends_at=datetime.fromtimestamp(held.ends_ms / 1000, UTC),
+    _log_outcome(held, show_id)
+    return _answer(held, seats)
+
+
+async def _reserve_best_available(
+    engine: AsyncEngine,
+    store: Redis,
+    settings: reservations_models.ReservationSettings,
+    buyer: accounts_models.Account,
+    show_id: UUID,
+    block_id: UUID,
+    count: int,
+) -> reservations_models.Reservation:
+    """The Show's rules and the Block come from Postgres; the pick and the locks are one step in
+    the store (3.1), so two Buyers asking for the last run can never both get it."""
+    async with engine.connect() as conn:
+        show = await shows_repository.get_for_reserve(conn, show_id=show_id)
+        if show is None:
+            raise shows_service.show_not_found()
+        check_show(show, seat_count=count, now=datetime.now(UTC))
+        block = await shows_repository.block_for_pick(conn, show_id=show_id, block_id=block_id)
+    if block is None:
+        raise errors.BadRequestError(
+            ErrorCode.BLOCK_NOT_FOUND, "This block does not exist in this show"
+        )
+    held = await _store_step(
+        reservations_repository.best_available(
+            store,
+            show_id=show_id,
+            account_id=buyer.id,
+            reservation_id=uuid4(),
+            block_id=block_id,
+            block=block,
+            count=count,
+            length_ms=settings.length_seconds * 1000,
+            lock_ms=(settings.length_seconds + settings.lock_grace_seconds) * 1000,
+        )
     )
+    if held is None:
+        raise errors.ConflictError(
+            ErrorCode.NO_SEATS_TOGETHER,
+            f"No row in this block has {count} seats together. "
+            "Ask for fewer, or choose seats on the map.",
+        )
+    _log_outcome(held, show_id)
+    async with engine.connect() as conn:
+        rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=held.seats)
+    return _answer(held, [reservations_models.ReservedSeat.model_validate(row) for row in rows])

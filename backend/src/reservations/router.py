@@ -21,9 +21,13 @@ router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONS
 
 @router.put(
     "/shows/{showId}/reservation",
-    summary="Hold Seats for the Buyer, by index: all or none; a repeat or a new set replaces",
+    summary="Hold Seats for the Buyer, by index or best available: all or none",
     dependencies=[Depends(accounts_router.check_limit(ratelimit.Group.RESERVE))],
     responses={
+        400: {
+            "model": errors.ErrorBody,
+            "description": "VALIDATION_FAILED, SEAT_NOT_FOUND or BLOCK_NOT_FOUND",
+        },
         403: {
             "model": errors.ErrorBody,
             "description": "FORBIDDEN, ACCOUNT_SUSPENDED or QUEUE_PASS_REQUIRED",
@@ -31,8 +35,8 @@ router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONS
         404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
         409: {
             "model": errors.ErrorBody,
-            "description": "SEAT_TAKEN, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED "
-            "or TICKET_LIMIT_EXCEEDED",
+            "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, "
+            "BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED",
         },
         503: {
             "model": errors.ErrorBody,

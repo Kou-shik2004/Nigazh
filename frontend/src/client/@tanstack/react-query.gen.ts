@@ -502,7 +502,7 @@ export const organizerShowsUpdateOwnShowMutation = (options?: Partial<Options<Or
 };
 
 /**
- * Hold Seats for the Buyer, by index: all or none; a repeat or a new set replaces
+ * Hold Seats for the Buyer, by index or best available: all or none
  */
 export const reservationsReserveSeatsMutation = (options?: Partial<Options<ReservationsReserveSeatsData>>): UseMutationOptions<ReservationsReserveSeatsResponse, ReservationsReserveSeatsError, Options<ReservationsReserveSeatsData>> => {
     const mutationOptions: UseMutationOptions<ReservationsReserveSeatsResponse, ReservationsReserveSeatsError, Options<ReservationsReserveSeatsData>> = {

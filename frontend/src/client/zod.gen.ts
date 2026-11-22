@@ -181,10 +181,13 @@ export const zOrganizerProfile = z.object({
 /**
  * ReserveRequest
  *
- * The Seats to hold, by index (low-level 2, 9).
+ * The Seats to hold, in one of two forms: `seats` (Seat indexes), or `blockId` with `count`
+ * (best available: the server picks that many Seats side by side in one row, 3.1).
  */
 export const zReserveRequest = z.object({
-    seats: z.array(z.int().gte(0).lt(15000)).min(1).max(20)
+    seats: z.array(z.int().gte(0).lt(15000)).min(1).max(20).optional(),
+    blockId: z.uuid().nullish(),
+    count: z.int().gte(1).lte(20).nullish()
 });
 
 /**

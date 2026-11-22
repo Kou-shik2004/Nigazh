@@ -1,13 +1,13 @@
 """The reservations area's models, error codes and settings (low-level 4: few, big files). It grows
-with its tickets: 05-04 has reserving by Seat index."""
+with its tickets: 05-04 has reserving by Seat index, 05-05 best available."""
 
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import RequestModel, ResponseModel
@@ -26,6 +26,10 @@ class ErrorCode(StrEnum):
     QUEUE_PASS_REQUIRED = "QUEUE_PASS_REQUIRED"  # noqa: S105 (an error code, not a password)
     # More Seats than the Show's ticket limit (low-level 1).
     TICKET_LIMIT_EXCEEDED = "TICKET_LIMIT_EXCEEDED"
+    # A Block that is not one of this Show's (best available).
+    BLOCK_NOT_FOUND = "BLOCK_NOT_FOUND"
+    # No row of the Block has that many free Seats side by side (3.1, best available).
+    NO_SEATS_TOGETHER = "NO_SEATS_TOGETHER"
 
 
 class ReservationSettings(BaseSettings):
@@ -43,12 +47,24 @@ class ReservationSettings(BaseSettings):
 SeatIndex = Annotated[int, Field(strict=True, ge=0, lt=shows_models.MAX_SEATS_PER_SHOW)]
 
 
-class ReserveRequest(RequestModel):
-    """The Seats to hold, by index (low-level 2, 9)."""
+# A real number of Seats, not text, a boolean or a whole-number float; the ticket limit is checked
+# later with its own code, this is only the largest limit a Show can have.
+SeatCount = Annotated[int, Field(strict=True, ge=1, le=shows_models.TICKET_LIMIT_MAX)]
 
-    # At most the largest ticket limit a Show can have; the Show's own limit is checked later, with
-    # its own code.
-    seats: list[SeatIndex] = Field(min_length=1, max_length=shows_models.TICKET_LIMIT_MAX)
+
+# One model with optional fields, not a union of two: a union puts the member's tag into every error
+# location (checked on Pydantic 2.14), so `seats.0` would read `seats.seats.0` and every client's
+# error handling would change. The rule "one form, whole" is `_one_form`. A missing `seats` is the
+# empty list, so a `null` or an empty list is still the field's own error.
+class ReserveRequest(RequestModel):
+    """The Seats to hold, in one of two forms: `seats` (Seat indexes), or `blockId` with `count`
+    (best available: the server picks that many Seats side by side in one row, 3.1)."""
+
+    seats: list[SeatIndex] = Field(
+        default_factory=list, min_length=1, max_length=shows_models.TICKET_LIMIT_MAX
+    )
+    block_id: UUID | None = None
+    count: SeatCount | None = None
 
     @field_validator("seats")
     @classmethod
@@ -56,6 +72,15 @@ class ReserveRequest(RequestModel):
         if len(set(seats)) != len(seats):
             raise ValueError("must not name a seat twice")
         return seats
+
+    @model_validator(mode="after")
+    def _one_form(self) -> Self:
+        by_index = bool(self.seats)
+        best_available = self.block_id is not None and self.count is not None
+        half_a_pair = (self.block_id is None) != (self.count is None)
+        if half_a_pair or by_index == best_available:
+            raise ValueError("send either seats, or blockId with count")
+        return self
 
 
 class ReservedSeat(ResponseModel):

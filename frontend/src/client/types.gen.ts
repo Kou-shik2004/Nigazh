@@ -616,13 +616,22 @@ export type Reservation = {
 /**
  * ReserveRequest
  *
- * The Seats to hold, by index (low-level 2, 9).
+ * The Seats to hold, in one of two forms: `seats` (Seat indexes), or `blockId` with `count`
+ * (best available: the server picks that many Seats side by side in one row, 3.1).
  */
 export type ReserveRequest = {
     /**
      * Seats
      */
-    seats: Array<number>;
+    seats?: Array<number>;
+    /**
+     * Blockid
+     */
+    blockId?: string | null;
+    /**
+     * Count
+     */
+    count?: number | null;
 };
 
 /**
@@ -1753,7 +1762,7 @@ export type ReservationsReserveSeatsData = {
 
 export type ReservationsReserveSeatsErrors = {
     /**
-     * Validation failed
+     * VALIDATION_FAILED, SEAT_NOT_FOUND or BLOCK_NOT_FOUND
      */
     400: ErrorBody;
     /**
@@ -1769,7 +1778,7 @@ export type ReservationsReserveSeatsErrors = {
      */
     404: ErrorBody;
     /**
-     * SEAT_TAKEN, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED
+     * SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED
      */
     409: ErrorBody;
     /**

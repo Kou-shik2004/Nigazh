@@ -175,7 +175,7 @@ export const organizerShowsUpdateOwnShow = <ThrowOnError extends boolean = false
 });
 
 /**
- * Hold Seats for the Buyer, by index: all or none; a repeat or a new set replaces
+ * Hold Seats for the Buyer, by index or best available: all or none
  */
 export const reservationsReserveSeats = <ThrowOnError extends boolean = false>(options: Options<ReservationsReserveSeatsData, ThrowOnError>): RequestResult<ReservationsReserveSeatsResponses, ReservationsReserveSeatsErrors, ThrowOnError> => (options.client ?? client).put<ReservationsReserveSeatsResponses, ReservationsReserveSeatsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

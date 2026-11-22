@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -38,8 +38,21 @@ class Held:
     id: UUID
     ends_ms: int
     # `created`: the Buyer held nothing for this Show; `replaced`: a new set took the place of an
-    # earlier Reservation; `unchanged`: the same Seats asked again while it lasts.
+    # earlier Reservation; `unchanged`: the same request asked again while it lasts.
     outcome: Literal["created", "replaced", "unchanged"]
+    # The Seats held, in index order: the asked ones, or the ones the script picked.
+    seats: list[int]
+
+
+def _held(reply: list[Any]) -> Held | None:
+    if reply[0] == 0:
+        return None
+    return Held(
+        id=UUID(reply[1].decode()),
+        ends_ms=int(reply[2]),
+        outcome=reply[3].decode(),
+        seats=[int(seat) for seat in reply[4].decode().split(",")],
+    )
 
 
 async def reserve(
@@ -66,9 +79,41 @@ async def reserve(
         length_ms,
         str(show_id),
         lock_prefix(show_id),
+        "seats",
         *seat_indexes,
     ]
-    reply = await script(keys=keys, args=args)
-    if reply[0] == 0:
-        return None
-    return Held(id=UUID(reply[1].decode()), ends_ms=int(reply[2]), outcome=reply[3].decode())
+    return _held(await script(keys=keys, args=args))
+
+
+async def best_available(
+    store: Redis,
+    *,
+    show_id: UUID,
+    account_id: UUID,
+    reservation_id: UUID,
+    block_id: UUID,
+    block: dict[str, Any],
+    count: int,
+    length_ms: int,
+    lock_ms: int,
+) -> Held | None:
+    """Run the reserve script in its best-available mode: it picks `count` Seats side by side in
+    the Block and locks them in the same step (3.1), or writes nothing (None: no row has that many
+    free). `block` is the Block's shape and booked Seats as Postgres has them."""
+    script = store.register_script(RESERVE_SCRIPT)
+    keys = [reserved_key(show_id), account_key(account_id, show_id), RESERVED_SHOWS_KEY]
+    args: list[str | int] = [
+        str(reservation_id),
+        lock_ms,
+        length_ms,
+        str(show_id),
+        lock_prefix(show_id),
+        "best",
+        count,
+        block["first_index"],
+        block["row_count"],
+        block["seats_per_row"],
+        str(block_id),
+        *block["booked"],
+    ]
+    return _held(await script(keys=keys, args=args))
