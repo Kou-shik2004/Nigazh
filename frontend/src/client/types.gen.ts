@@ -1956,3 +1956,34 @@ export type SystemReadHealthResponses = {
 };
 
 export type SystemReadHealthResponse = SystemReadHealthResponses[keyof SystemReadHealthResponses];
+
+export type WebhooksReceiveClerkEventData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/webhooks/auth-provider';
+};
+
+export type WebhooksReceiveClerkEventErrors = {
+    /**
+     * Bad signature, or no user in the event
+     */
+    400: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * The job queue is down: send it again
+     */
+    503: ErrorBody;
+};
+
+export type WebhooksReceiveClerkEventError = WebhooksReceiveClerkEventErrors[keyof WebhooksReceiveClerkEventErrors];
+
+export type WebhooksReceiveClerkEventResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};

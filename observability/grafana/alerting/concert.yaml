@@ -444,7 +444,7 @@ groups:
             datasourceUid: ${CONCERT_PROMETHEUS_UID}
             model:
               refId: F
-              expr: 'sum(increase(concert_webhook_refused_total[1m])) or vector(0)'
+              expr: 'sum(rate(concert_webhook_refused_total[5m])) * 60 or vector(0)'
               instant: true
               range: false
               intervalMs: 1000
@@ -506,7 +506,7 @@ groups:
           summary: Rate-limit refusals are ten times their normal rate, or webhook signatures keep failing
           description: >-
             The last 5 minutes refused ten times more requests a second than the 6 hours before, and more than one a minute;
-            or more than 10 webhook requests in the last minute had a signature that did not match (Clerk's, `concert_webhook_refused_total`).
+            or more than 10 webhook requests a minute (averaged over 5 minutes) had a signature that did not match (Clerk's, `concert_webhook_refused_total`).
           runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/defences-busy.md
       - uid: concert-background-work-late
         title: Background work late

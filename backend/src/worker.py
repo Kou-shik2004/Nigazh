@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+import redis
 import structlog
 from celery import Celery, signals
 
@@ -166,15 +167,16 @@ def main(argv: list[str]) -> int:
     celery_app.log_ready(app)
     log.info("job_process_started", role=name, environment=core.environment.value)
     providers: telemetry.Providers | None = None
-    store = jobs_monitor.build_store(core) if scheduling else None
-    if store is not None:
-        # The scheduler reads the queues and the workers every 30 s (low-level 7); a worker's
-        # children start their own telemetry after the fork (`_wire`). The monitor is held here:
-        # the gauges keep it only weakly.
-        monitor = jobs_monitor.JobsMonitor(store, app, celery_app.QUEUES)
-        providers = telemetry.start(core, "scheduler", export_every_seconds=30)
-        telemetry.watch_jobs(monitor)
+    store: redis.Redis | None = None
     try:
+        if scheduling:
+            # The scheduler reads the queues and the workers every 30 s (low-level 7); a worker's
+            # children start their own telemetry after the fork (`_wire`). The monitor is held
+            # here: the gauges keep it only weakly.
+            store = jobs_monitor.build_store(core)
+            monitor = jobs_monitor.JobsMonitor(store, app, celery_app.QUEUES)
+            providers = telemetry.start(core, "scheduler", export_every_seconds=30)
+            telemetry.watch_jobs(monitor)
         # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.
         code: int | None = app.start([*role.command(core), *extra])
     finally:

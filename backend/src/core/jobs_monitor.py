@@ -90,4 +90,6 @@ class JobsMonitor:
             destination=self._only_nodes, timeout=PING_TIMEOUT_SECONDS
         )
         answered = list((inspector.ping() or {}).keys())
-        return {kind: sum(node.startswith(kind) for node in answered) for kind in WORKER_KINDS}
+        # `general@host` in production; the tests name a second worker `general-a-gw0@host`.
+        names = [node.split("@", 1)[0].split("-", 1)[0] for node in answered]
+        return {kind: names.count(kind) for kind in WORKER_KINDS}

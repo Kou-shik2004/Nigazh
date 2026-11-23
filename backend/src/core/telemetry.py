@@ -10,7 +10,7 @@ import weakref
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import redis
 import structlog
@@ -35,8 +35,13 @@ from redis.exceptions import TimeoutError as StoreTimeoutError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from src.core import config, jobs_monitor
+from src.core import config
 from src.core import logging as core_logging
+
+if TYPE_CHECKING:
+    # Only the type of `watch_jobs`: `jobs_monitor` imports `celery_app`, which imports this
+    # module, so a runtime import here would be a cycle.
+    from src.core import jobs_monitor
 
 log = structlog.get_logger(__name__)
 

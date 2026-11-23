@@ -176,8 +176,10 @@ def test_background_work_late_leaves_the_critical_queue_out_and_reads_the_finder
     assert "or vector(-1)" in finder_query
 
 
-def test_defences_busy_also_reads_the_webhook_signature_refusals_of_the_last_minute() -> None:
-    assert "sum(increase(concert_webhook_refused_total[1m])) or vector(0)" in queries(
+def test_defences_busy_also_reads_the_webhook_signature_refusals_per_minute_over_five_minutes() -> (
+    None
+):
+    assert "sum(rate(concert_webhook_refused_total[5m])) * 60 or vector(0)" in queries(
         rule("defences-busy")
     )
 

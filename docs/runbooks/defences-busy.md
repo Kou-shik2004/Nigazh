@@ -3,7 +3,7 @@
 Warning. In the last 5 minutes the rate limits refused ten times more requests a second than in the 6 hours before, and more than one a minute (`concert_ratelimit_refused_total`).
 A quiet system going from 0 to 2 refusals does not fire it.
 
-It also fires when more than 10 webhook requests in the last minute had a signature that did not match (`concert_webhook_refused_total`,
+It also fires when more than 10 webhook requests a minute (the rate over the last 5 minutes) had a signature that did not match (`concert_webhook_refused_total`,
 Clerk's endpoint `POST /api/webhooks/auth-provider`; "Check first" 4 and "Recover" say what to do). Real events from Clerk are never refused,
 so a burst means a wrong signing secret or someone sending forged events.
 
