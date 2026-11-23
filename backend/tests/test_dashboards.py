@@ -1,0 +1,196 @@
+"""The two dashboards and the provisioning that loads them, read as data (ticket 07-05).
+
+What a panel shows is proved by running the stack (the ticket's app run). These tests keep a file
+from losing what that run proved: the data sources as variables (Grafana Cloud's differ), only
+metrics that exist, the failed requests' latency apart, and the files loaded with no click.
+"""
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from tests.test_observability_files import ROOT, collector_config, service
+
+GRAFANA = ROOT / "observability" / "grafana"
+DASHBOARDS = GRAFANA / "dashboards"
+PROVIDER = GRAFANA / "provisioning" / "dashboards.yaml"
+TELEMETRY = ROOT / "backend" / "src" / "core" / "telemetry.py"
+# The folder Grafana reads inside the image, and the provider file it is read through.
+MOUNTED_DASHBOARDS = "/otel-lgtm/dashboards/concert"
+PROVIDER_IN_IMAGE = "/otel-lgtm/grafana/conf/provisioning/dashboards/concert.yaml"
+
+DASHBOARD_FILES = [
+    pytest.param("overview", "concert-overview", "Overview", id="overview"),
+    pytest.param(
+        "server-and-stores", "concert-server-and-stores", "Server and stores", id="server"
+    ),
+]
+
+
+def dashboard(name: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads((DASHBOARDS / f"{name}.json").read_text())
+    return loaded
+
+
+def panels(name: str) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = dashboard(name)["panels"]
+    return found
+
+
+def expressions(name: str) -> list[str]:
+    """Every query text of a dashboard's panels."""
+    return [
+        target[key]
+        for panel in panels(name)
+        for target in panel.get("targets", [])
+        for key in ("expr", "expression")
+        if key in target
+    ]
+
+
+def every_expression() -> list[str]:
+    return [expr for name in ("overview", "server-and-stores") for expr in expressions(name)]
+
+
+def app_metrics() -> set[str]:
+    """The names Prometheus holds for the metrics the code makes: the OpenTelemetry name with dots
+    as underscores, `_total` on a counter, the unit `s` as `_seconds` and the three series of a
+    histogram. FastAPI's own request histogram is named in the `View` that shapes it."""
+    source = TELEMETRY.read_text()
+    names = {f"http_server_request_duration_seconds_{part}" for part in ("bucket", "count", "sum")}
+    assert 'instrument_name="http.server.request.duration"' in source
+    for kind, name, rest in re.findall(
+        r'create_(counter|histogram|observable_gauge)\(\s*"([^"]+)"(.*?)\n\)', source, re.DOTALL
+    ):
+        base = name.replace(".", "_")
+        unit = re.search(r'unit="([^"]*)"', rest)
+        if kind == "counter":
+            names.add(f"{base}_total")
+        elif kind == "histogram":
+            assert unit is not None
+            assert unit.group(1) == "s"
+            names |= {f"{base}_seconds_{part}" for part in ("bucket", "count", "sum")}
+        else:
+            names.add(base)
+    return names
+
+
+def switched_off_receiver_metrics() -> set[str]:
+    """The Prometheus name starts of the receiver metrics that the collector's config turns off."""
+    off: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        for key, value in node.items():
+            if isinstance(value, dict) and value.get("enabled") is False and "." in key:
+                off.add(key.replace(".", "_"))
+            walk(value)
+
+    walk(collector_config()["receivers"])
+    return off
+
+
+@pytest.mark.parametrize(("name", "uid", "title"), DASHBOARD_FILES)
+def test_a_dashboard_file_has_its_fixed_identity(name: str, uid: str, title: str) -> None:
+    loaded = dashboard(name)
+
+    # A fixed UID, so a link to it and a later upload to Grafana Cloud name the same dashboard.
+    assert (loaded["uid"], loaded["title"]) == (uid, title)
+    assert loaded["id"] is None
+    assert len(loaded["panels"]) >= 6
+
+
+def test_every_app_metric_a_panel_reads_is_one_the_code_makes() -> None:
+    known = app_metrics()
+    read = {
+        token
+        for expr in every_expression()
+        for token in re.findall(r"\b((?:concert|http_server)_[a-z0-9_]+)", expr)
+    }
+
+    assert read
+    assert read <= known, sorted(read - known)
+
+
+def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> None:
+    # The list the extraction reads is not empty by accident: a regex that stopped matching would
+    # make the test above pass for ever.
+    known = app_metrics()
+
+    assert {
+        "concert_db_pool_size",
+        "concert_store_errors_total",
+        "concert_health_failed_total",
+        "http_server_request_duration_seconds_bucket",
+    } <= known
+
+
+def test_no_panel_reads_a_metric_the_collector_switches_off() -> None:
+    off = switched_off_receiver_metrics()
+    read = {
+        token
+        for expr in every_expression()
+        for token in re.findall(r"\b((?:redis|system|container)_[a-z0-9_]+)", expr)
+    }
+
+    assert off
+    assert read
+    assert [token for token in read if any(token.startswith(start) for start in off)] == []
+
+
+@pytest.mark.parametrize(("name", "uid", "title"), DASHBOARD_FILES)
+def test_a_data_source_is_a_variable_never_a_fixed_uid(name: str, uid: str, title: str) -> None:
+    loaded = dashboard(name)
+    sources = [panel["datasource"] for panel in loaded["panels"] if "datasource" in panel]
+    sources += [
+        target["datasource"]
+        for panel in loaded["panels"]
+        for target in panel.get("targets", [])
+        if "datasource" in target
+    ]
+    variables = {item["name"]: item for item in loaded["templating"]["list"]}
+
+    assert sources
+    assert all(source["uid"].startswith("${") for source in sources)
+    # Every variable a panel names is a data source variable of this dashboard.
+    used = {source["uid"].removeprefix("${").removesuffix("}") for source in sources}
+    assert used <= variables.keys()
+    assert all(variables[name]["type"] == "datasource" for name in used)
+
+
+def test_the_overview_keeps_the_latency_of_failed_requests_apart_from_the_rest() -> None:
+    quantiles = [expr for expr in expressions("overview") if "histogram_quantile" in expr]
+
+    assert any('http_response_status_code=~"5.."' in expr for expr in quantiles)
+    assert any('http_response_status_code!~"5.."' in expr for expr in quantiles)
+
+
+def test_the_overview_shows_the_log_lines_of_errors_from_loki() -> None:
+    logs = [panel for panel in panels("overview") if panel["type"] == "logs"]
+
+    assert len(logs) == 1
+    assert logs[0]["datasource"]["type"] == "loki"
+
+
+def test_the_dashboards_are_loaded_from_the_repo_when_grafana_starts() -> None:
+    provider = yaml.safe_load(PROVIDER.read_text())["providers"][0]
+    volumes = service("lgtm")["volumes"]
+
+    assert provider["type"] == "file"
+    assert provider["options"]["path"] == MOUNTED_DASHBOARDS
+    # Reviewed in git, not edited in the browser: the file is the only copy (low-level 7).
+    assert provider["allowUiUpdates"] is False
+    assert f"./observability/grafana/dashboards:{MOUNTED_DASHBOARDS}:ro" in volumes
+    assert f"./observability/grafana/provisioning/dashboards.yaml:{PROVIDER_IN_IMAGE}:ro" in volumes
+
+
+def test_only_the_dashboard_files_are_in_the_folder_grafana_reads() -> None:
+    assert sorted(Path(file).name for file in DASHBOARDS.iterdir()) == [
+        "overview.json",
+        "server-and-stores.json",
+    ]

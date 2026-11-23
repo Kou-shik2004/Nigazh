@@ -146,8 +146,12 @@ def test_every_published_port_of_an_observability_service_is_on_localhost(name: 
     assert all(port.startswith("127.0.0.1:") for port in ports)
 
 
-def test_the_grafana_stack_keeps_no_volume_in_development() -> None:
-    assert "volumes" not in service("lgtm")
+def test_the_grafana_stack_keeps_no_named_volume_in_development() -> None:
+    # A fresh start is a clean start (low-level 7): nothing is stored between runs. Files of the
+    # repo (dashboards, alert rules) are bind mounts, which hold no state of Grafana's.
+    sources = [volume.split(":")[0] for volume in service("lgtm").get("volumes", [])]
+
+    assert all(source.startswith("./") for source in sources)
 
 
 def test_the_collector_has_a_memory_limit_and_reads_docker_s_log_files() -> None:

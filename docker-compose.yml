@@ -194,6 +194,10 @@ services:
     logging: *logging
     ports:
       - "127.0.0.1:3000:3000"
+    # The dashboards of this repo, read-only: Grafana keeps nothing between runs, and these files hold no state of its.
+    volumes:
+      - ./observability/grafana/dashboards:/otel-lgtm/dashboards/concert:ro
+      - ./observability/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/concert.yaml:ro
     healthcheck:
       # The image's own readiness route (13133 `/ready`), asked with bash, which the image has and curl it has not.
       test:

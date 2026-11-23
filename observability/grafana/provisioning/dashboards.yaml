@@ -1,0 +1,12 @@
+# Loads the dashboard files of this repo into the local Grafana when it starts (low-level 7, Dashboards). The image reads
+# every file of its provisioning folder, so this one sits beside the image's own list. The same files are uploaded to
+# Grafana Cloud in ticket D; they name their data sources by variables, which Grafana Cloud's names also fit.
+apiVersion: 1
+
+providers:
+  - name: concert
+    type: file
+    # The files are the only copy (reviewed in git): the browser cannot save over them.
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/dashboards/concert

@@ -53,6 +53,10 @@ everything to Grafana. Production uses the same collector config, with only its 
 
 - Open http://localhost:3000, then Explore: the Loki data source has every container's lines (label `service_name`), the
   Tempo data source has the traces.
+- Two dashboards open with no click, loaded from `observability/grafana/dashboards/` when Grafana starts: **Overview** (requests,
+  failures and latency by route and by app copy, failed health checks, the error log lines) and **Server and stores** (host,
+  containers, database pool, each store's memory against `maxmemory`, evictions, refused writes, store errors). Edit the file,
+  not the page: the browser cannot save over them. A panel with no data has had nothing to show yet.
 - The app sends its traces and request metrics to the collector (`CONCERT_CORE_OTLP_ENDPOINT` in `.env`; empty turns telemetry
   off). A trace holds the request, its database calls and its store commands (the command name only, never its arguments).
   Metrics are sent every 60 seconds, so a new panel fills after a minute. Which traces are kept is the SDK's standard

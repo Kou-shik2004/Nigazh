@@ -167,3 +167,12 @@ thread, so the limiter is looked up in the lifespan and read there weakly.
 5-minute lookback (seen as 20 extra series after a run of hand breaks that edited `backend/src`). A dashboard panel on a gauge takes the newest series or
 sums over an `instance` that is still reporting.
 
+**Dashboards in `grafana/otel-lgtm` 0.41.1 (Grafana 13.3.1):** the image reads every YAML file in
+`/otel-lgtm/grafana/conf/provisioning/dashboards/`, so a second provider file sits beside its own list; the dashboard folder is any path (`/otel-lgtm/dashboards/concert`).
+Loki has one label, `service_name`; in the console format `detected_level` is `unknown`, in JSON it is `error`/`warning` and `trace_id` and `span_id` are stored beside
+the line, which is what makes the "Links" of an opened line (Loki's derived field to Tempo) appear. Grafana loads a panel only when it is in view, so a screenshot of a long dashboard
+needs a tall viewport. A counter series that first appears with a value has no earlier sample, so `rate` and `increase` do not count that first jump: the first 5xx of a route
+shows only from the second export on (seen: four 503s in one export gave 0% until later ones came).
+
+**After `task up` recreates the API, the edge (Nginx) still points at the old container's address and answers 502:** `docker compose restart edge`.
+
