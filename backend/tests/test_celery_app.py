@@ -3,6 +3,7 @@
 What a real worker does with it (queues, shutdown, logs) is in `test_worker_process.py`.
 """
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -164,15 +165,34 @@ def test_the_start_up_line_shows_the_values_read_back_from_the_app_and_no_passwo
             "prefetch_multiplier": 1,
             "visibility_timeout_seconds": 123,
             "unacked_restore_interval_seconds": 7,
+            # A worker's app has no socket timeouts of its own.
+            "socket_connect_timeout_seconds": None,
+            "socket_timeout_seconds": None,
         }
     ]
     assert "a-readable-store-password" not in str(logs)
 
 
+def test_the_start_up_line_of_a_sender_shows_its_timeouts_read_back_from_the_app() -> None:
+    core = make_settings(store_connect_timeout_seconds=0.7, store_command_timeout_seconds=2.5).core
+    app = celery_app.build_sender(core)
+
+    with capture_logs() as logs:
+        celery_app.log_ready(app)
+
+    [line] = logs
+    assert line["socket_connect_timeout_seconds"] == 0.7
+    assert line["socket_timeout_seconds"] == 2.5
+
+
 class Bound:
-    """A stand-in task: a signal's sender must be hashable."""
+    """A stand-in task: a signal's sender must be hashable. Its request carries the send helper's
+    `request_id` header."""
 
     name = "tests.bound"
+    request = SimpleNamespace(
+        get=lambda key, default=None: {"request_id": "req-9"}.get(key, default)
+    )
 
 
 def test_a_tasks_name_and_id_are_bound_for_its_run_and_gone_after_it() -> None:
@@ -184,5 +204,5 @@ def test_a_tasks_name_and_id_are_bound_for_its_run_and_gone_after_it() -> None:
     signals.task_postrun.send(sender=task, task_id="id-1", task=task)
     after = structlog.contextvars.get_contextvars()
 
-    assert during == {"task_name": "tests.bound", "task_id": "id-1"}
+    assert during == {"task_name": "tests.bound", "task_id": "id-1", "request_id": "req-9"}
     assert after == {}

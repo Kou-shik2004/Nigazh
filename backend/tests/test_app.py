@@ -1,18 +1,44 @@
 """The app factory and its lifespan: every setting reaches the thing it configures."""
 
 import asyncio
+import threading
 
 from anyio import to_thread
 from asgi_lifespan import LifespanManager
 from structlog.testing import capture_logs
 
 from src import main
-from tests.support import DATABASE, SERVICES, STORE_DB, make_settings, running
+from tests.support import DATABASE, SERVICES, STORE_DB, make_settings, metric_points, running
 
 
 async def test_thread_pool_size_reaches_anyio() -> None:
     async with running(make_settings(thread_pool_size=17)):
         assert to_thread.current_default_thread_limiter().total_tokens == 17
+
+
+async def test_the_busy_thread_gauge_reads_the_thread_pool_of_the_running_app() -> None:
+    # The gauge's reader runs on another thread and cannot look the pool up, so the lifespan hands
+    # it over (`telemetry.watch_threads`, 08-02).
+    started, release = threading.Event(), threading.Event()
+
+    def hold_a_thread() -> None:
+        started.set()
+        release.wait(10)
+
+    async with running(make_settings(thread_pool_size=17)):
+        held = asyncio.create_task(to_thread.run_sync(hold_a_thread))
+        try:
+            for _ in range(100):
+                if started.is_set():
+                    break
+                await asyncio.sleep(0.05)
+            assert started.is_set()
+            [point] = metric_points("concert.thread_pool.busy")
+        finally:
+            release.set()
+            await held
+
+    assert point.value == 1
 
 
 async def test_thread_pool_is_put_back_after_shutdown() -> None:
@@ -74,6 +100,24 @@ async def test_start_up_and_shutdown_are_logged() -> None:
                 ("cache", SERVICES.cache_host, SERVICES.cache_port),
             ]
         ),
+        # 08-02: the sender every task goes out with, read back from the app (its timeouts are the
+        # stores' own, and tested in test_jobs.py).
+        {
+            "event": "celery_ready",
+            "broker_host": SERVICES.store_host,
+            "broker_port": SERVICES.store_port,
+            "broker_database": str(STORE_DB),
+            "queues": ["critical", "refunds", "email", "default"],
+            "accept_content": ["json"],
+            "acks_late": True,
+            "reject_on_worker_lost": True,
+            "prefetch_multiplier": 1,
+            "visibility_timeout_seconds": 300,
+            "unacked_restore_interval_seconds": 10,
+            "socket_connect_timeout_seconds": 1,
+            "socket_timeout_seconds": 1,
+            "log_level": "info",
+        },
         # 02-01: the Clerk client (its values are tested in test_clerk_client.py).
         {
             "event": "clerk_ready",

@@ -14,7 +14,7 @@ from typing import Any
 import structlog
 from celery import Celery, signals
 
-from src.core import celery_app, config, database
+from src.core import celery_app, config, database, telemetry
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -81,7 +81,9 @@ def _wire(
     app: celery_app.ConcertCelery, core: config.CoreSettings, service: core_logging.Service
 ) -> None:
     """What the process needs besides Celery's own start: our logging stays, and each pool child
-    opens its own database engine after the fork (a connection is never shared by processes)."""
+    starts its own telemetry and opens its own database engine after the fork (a connection is
+    never shared by processes, and the exporters start threads that must start after it)."""
+    providers: telemetry.Providers | None = None
 
     @signals.setup_logging.connect(weak=False)
     def _keep_our_logging(**_: Any) -> None:
@@ -90,12 +92,18 @@ def _wire(
 
     @signals.worker_process_init.connect(weak=False)
     def _open_child(**_: Any) -> None:
+        nonlocal providers
+        # First: the instrumentation wraps the creation of the engine, so one made before it
+        # would have no query spans (the same order as the API's lifespan).
+        providers = telemetry.start(core, service)
         app.sync_engine = database.build_sync_engine(core)
         database.log_ready_sync(app.sync_engine)
 
     @signals.worker_process_shutdown.connect(weak=False)
     def _close_child(**_: Any) -> None:
         app.sync_engine.dispose()
+        if providers is not None:
+            telemetry.close(providers)
 
 
 def _parse(argv: list[str]) -> tuple[bool, str, list[str]] | None:

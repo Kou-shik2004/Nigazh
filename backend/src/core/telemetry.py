@@ -15,6 +15,7 @@ from anyio import CapacityLimiter, to_thread
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.celery import CeleryInstrumentor
 from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.metrics import CallbackOptions, Observation
@@ -97,10 +98,9 @@ def start(core: config.CoreSettings, service: core_logging.Service) -> Providers
     """Trace the process and export to the collector; with no endpoint set only the first, a no-op
     until a provider exists, and a warning (standard 08).
 
-    Runs inside the event loop (the lifespan): the thread pool a gauge reads is that loop's own,
-    and the metric reader's thread cannot look it up."""
+    Runs in the API's lifespan and in each worker's pool process after the fork (the batch
+    processor and the metric reader start threads, which must start after it)."""
     instrument()
-    _THREADS.watch(to_thread.current_default_thread_limiter())
     if core.otlp_endpoint is None:
         log.warning("telemetry_disabled", reason="CONCERT_CORE_OTLP_ENDPOINT is not set")
         return None
@@ -120,13 +120,15 @@ def start(core: config.CoreSettings, service: core_logging.Service) -> Providers
     return providers
 
 
-async def stop(providers: Providers) -> None:
-    """Send what is left and close the exporters: the last step of a shutdown (3.14).
+def close(providers: Providers) -> None:
+    """Send what is left and close the exporters (they block on the network)."""
+    providers.tracer.shutdown()
+    providers.meter.shutdown()
 
-    The exporters block on the network, so the work runs in a thread.
-    """
-    await to_thread.run_sync(providers.tracer.shutdown)
-    await to_thread.run_sync(providers.meter.shutdown)
+
+async def stop(providers: Providers) -> None:
+    """The last step of the API's shutdown (3.14): `close`, in a thread."""
+    await to_thread.run_sync(close, providers)
 
 
 def _command_only(span: Span, _instance: Any, args: list[Any], _kwargs: dict[str, Any]) -> None:
@@ -144,9 +146,14 @@ def _command_only(span: Span, _instance: Any, args: list[Any], _kwargs: dict[str
 
 
 def instrument() -> None:
-    """Trace every database and store call of the process, once. Every client counts, the
+    """Trace every database, store and task call of the process, once. Every client counts, the
     limiter's and the cache's own too, which is why the Redis client class is patched and not
     each client.
+
+    Celery: a send makes a producer span under the request's and puts the trace in the message's
+    headers; a worker's pool process makes the task's span from them (a child of the producer
+    span, `use_span_links` left off). The worker side only works when this runs after the fork
+    (`src/worker.py`).
 
     SQLAlchemy: `skip_dep_check`, because the released instrumentation (0.66b2) says
     `sqlalchemy<2.1.0` and refuses 2.1.8; its main branch allows 2.1 since 14 Oct
@@ -158,6 +165,9 @@ def instrument() -> None:
         SQLAlchemyInstrumentor().instrument(skip_dep_check=True)
     if not RedisInstrumentor().is_instrumented_by_opentelemetry:
         RedisInstrumentor().instrument(request_hook=_command_only)
+    # This package ships no type hints (the other instrumentors do).
+    if not CeleryInstrumentor().is_instrumented_by_opentelemetry:  # type: ignore[no-untyped-call]
+        CeleryInstrumentor().instrument()  # type: ignore[no-untyped-call]
 
 
 # The app's own metrics (low-level 7, Metrics). Made once at import from the global meter, which
@@ -168,7 +178,7 @@ meter = metrics.get_meter("concert")
 
 CopyName = Literal["booked_seats", "show_list", "show_page"]
 LookupResult = Literal["hit", "miss", "not_found", "store_down"]
-DegradedPath = Literal["limiter_store_down", "cache_store_down"]
+DegradedPath = Literal["limiter_store_down", "cache_store_down", "broker_down"]
 ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
@@ -256,6 +266,12 @@ _THREADS: _Watched[CapacityLimiter] = _Watched()
 def watch_pool(engine: AsyncEngine) -> None:
     """The engine whose pool the gauges read: the process's newest (it has one)."""
     _ENGINE.watch(engine)
+
+
+def watch_threads(limiter: CapacityLimiter) -> None:
+    """The thread pool the busy gauge reads: the API's own, which only its event loop can look up
+    (the metric reader's thread cannot)."""
+    _THREADS.watch(limiter)
 
 
 def _pool_gauge(

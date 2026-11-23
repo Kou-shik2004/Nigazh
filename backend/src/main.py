@@ -16,6 +16,7 @@ from src.accounts import router as accounts_router
 from src.accounts import service as accounts_service
 from src.admin import router as admin_router
 from src.core import (
+    celery_app,
     config,
     copies,
     database,
@@ -56,18 +57,36 @@ def _open_limits(app: FastAPI, settings: config.Settings) -> None:
     app.state.reservation_settings = settings.reservations
 
 
+def _open_thread_pool(size: int) -> Callable[[], None]:
+    """Set the size of the pool every blocking call shares (D28); the answer puts it back, because
+    tests run many apps on one event loop."""
+    limiter = to_thread.current_default_thread_limiter()
+    before = limiter.total_tokens
+    limiter.total_tokens = size
+    # Read back from the limiter, not the settings: proof the setting reached it (P71).
+    log.info("thread_pool_ready", size=limiter.total_tokens)
+    telemetry.watch_threads(limiter)
+
+    def put_back() -> None:
+        limiter.total_tokens = before
+
+    return put_back
+
+
+def _open_sender(app: FastAPI, core: config.CoreSettings) -> None:
+    """The sender every task goes out with (`core/jobs.py`). No connection opens until the first
+    send, so a broker that is down never stops the start (3.14)."""
+    app.state.celery = celery_app.build_sender(core)
+    celery_app.log_ready(app.state.celery)
+
+
 def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Opens every client from the settings and closes them in the reverse order (3.14)."""
     core = settings.core
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        # Put back what was changed on the way out: tests run many apps on one event loop.
-        limiter = to_thread.current_default_thread_limiter()
-        threads_before = limiter.total_tokens
-        limiter.total_tokens = core.thread_pool_size  # D28
-        # Read back from the limiter, not the settings: proof the setting reached it (P71).
-        log.info("thread_pool_ready", size=limiter.total_tokens)
+        put_back_thread_pool = _open_thread_pool(core.thread_pool_size)
 
         # First, so every client opened below has its spans recorded; closed last (3.14).
         providers = telemetry.start(core, "api")
@@ -88,6 +107,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         )
         for name, client in clients.items():
             stores.log_ready(name, client)
+        _open_sender(app, core)
         # No line of its own: the limiter counts through the kept store's client, whose line above
         # reads back the timeouts it works under.
         _open_limits(app, settings)
@@ -141,7 +161,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
                 await client.aclose()
             await app.state.engine.dispose()
             loop.set_debug(debug_before)
-            limiter.total_tokens = threads_before
+            put_back_thread_pool()
             log.info("app_stopped")
             if providers is not None:
                 await telemetry.stop(providers)

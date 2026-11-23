@@ -12,13 +12,16 @@ import sys
 import time
 import uuid
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
+import structlog
 
-from tests.support import BACKEND, WORKER, settings_env
-from tests.worker_processes import Job, notes, sender, wait_until
+from src.core import celery_app, jobs
+from tests.support import BACKEND, WORKER, make_settings, settings_env
+from tests.worker_processes import FAST_BROKER, Job, notes, sender, wait_until
 
 GENERAL_CONCURRENCY = 3
 CRITICAL_CONCURRENCY = 2
@@ -289,3 +292,33 @@ def test_a_worker_in_production_with_an_unsafe_setting_stops_and_names_the_varia
     assert "Setting CONCERT_CORE_USE_SENTRY: Sentry must be on in production" in result.stderr
     # It stopped before it started anything.
     assert "job_process_started" not in result.stdout
+
+
+async def test_a_tasks_log_lines_carry_the_request_id_of_the_request_that_sent_it(
+    workers: tuple[Job, Job],
+) -> None:
+    # 08-02, low-level 7: the send helper puts the request ID in the headers, the worker binds it.
+    general, _ = workers
+    sender_app = celery_app.build_sender(make_settings(**FAST_BROKER).core)
+    from_a_request, from_the_scheduler = f"req-{uuid.uuid4()}", f"sched-{uuid.uuid4()}"
+
+    structlog.contextvars.bind_contextvars(request_id="req-from-the-api")
+    try:
+        assert await jobs.send(sender_app, "tests.say", from_a_request) is True
+    finally:
+        structlog.contextvars.unbind_contextvars("request_id")
+    assert await jobs.send(sender_app, "tests.say", from_the_scheduler) is True
+
+    for key in (from_a_request, from_the_scheduler):
+        wait_until(
+            partial(general.task_lines, key),
+            lambda lines: "task_succeeded" in {line["event"] for line in lines},
+            f"the task of {key} finished",
+            15,
+        )
+    for line in general.task_lines(from_a_request):
+        assert line["request_id"] == "req-from-the-api"
+    # A task sent with no request (a finder's) has none, and the next task on the same pool
+    # process never inherits the previous one's.
+    for line in general.task_lines(from_the_scheduler):
+        assert "request_id" not in line

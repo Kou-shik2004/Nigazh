@@ -62,6 +62,12 @@ class JobTask(Task[Any, Any]):
             )
         return super().bind(app)
 
+    def before_start(self, task_id: str, args: Any, kwargs: Any) -> None:
+        # Not in the `task_prerun` receiver below: the instrumentation starts the task's span in
+        # its own receiver, and ours (connected at import) runs first, so that line would carry no
+        # trace. `before_start` runs after every prerun receiver, inside the span.
+        task_log.info("task_started")
+
 
 def broker_url(core: config.CoreSettings) -> str:
     """The broker's address with its password, which kombu reads from the URL (it has no other
@@ -119,6 +125,25 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
     return app
 
 
+def build_sender(core: config.CoreSettings) -> ConcertCelery:
+    """The app a process sends tasks with (the API; the scheduler's reads come in 08-04).
+
+    Kombu waits for ever on a socket by default, and Celery retries a failed publish for about a
+    second more, so a hung broker would hold every send (tried: scratch run S4 of group 15). The
+    sender gives up after the store's own timeouts and does not retry: the row is the truth, and
+    its finder sends the task again (3.14). A worker's app keeps kombu's defaults: its consumer
+    holds a long connection, and no short timeout is proved safe there.
+    """
+    app = build_celery(core)
+    app.conf.broker_transport_options = {
+        **app.conf.broker_transport_options,
+        "socket_connect_timeout": core.store_connect_timeout_seconds,
+        "socket_timeout": core.store_command_timeout_seconds,
+    }
+    app.conf.task_publish_retry_policy = {"max_retries": 0}
+    return app
+
+
 def log_ready(app: Celery) -> None:
     """The start-up line of D26: what the app holds, read back from it and its broker connection,
     never from the settings. The password is not in it."""
@@ -136,15 +161,21 @@ def log_ready(app: Celery) -> None:
         prefetch_multiplier=app.conf.worker_prefetch_multiplier,
         visibility_timeout_seconds=options["visibility_timeout"],
         unacked_restore_interval_seconds=options["unacked_restore_interval"],
+        # Only a sender has them; a worker's app waits as kombu does.
+        socket_connect_timeout_seconds=options.get("socket_connect_timeout"),
+        socket_timeout_seconds=options.get("socket_timeout"),
     )
 
 
-# What a task's log lines carry (low-level 7, Logs): the name and the ID, bound for the whole run.
+# What a task's log lines carry (low-level 7, Logs): the name and the ID, bound for the whole run,
+# and the request ID of the request that sent it (the send helper's header, `core/jobs.py`).
 # Celery's signals are global to the process, so these are connected once, here.
 @signals.task_prerun.connect(weak=False)
 def _task_started(task_id: str, task: Task[Any, Any], **_: Any) -> None:
     structlog.contextvars.bind_contextvars(task_name=task.name, task_id=task_id)
-    task_log.info("task_started")
+    request_id = task.request.get("request_id")
+    if request_id is not None:
+        structlog.contextvars.bind_contextvars(request_id=request_id)
 
 
 @signals.task_success.connect(weak=False)
@@ -166,4 +197,4 @@ def _task_failed(exception: BaseException, **_: Any) -> None:
 
 @signals.task_postrun.connect(weak=False)
 def _task_finished(**_: Any) -> None:
-    structlog.contextvars.unbind_contextvars("task_name", "task_id")
+    structlog.contextvars.unbind_contextvars("task_name", "task_id", "request_id")

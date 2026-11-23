@@ -163,6 +163,11 @@ class Job:
                     continue
         return found
 
+    def task_lines(self, key: str) -> list[dict[str, Any]]:
+        """Every line of the task run whose `tests.say` call was given `key`."""
+        ids = {line["task_id"] for line in self.lines() if line.get("key") == key}
+        return [line for line in self.lines() if line.get("task_id") in ids]
+
     def close(self) -> None:
         """Leave nothing running: whatever a test did not stop is killed."""
         if self.process is not None and self.process.poll() is None:

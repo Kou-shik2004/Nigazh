@@ -7,10 +7,6 @@ process's own.
 
 import asyncio
 import json
-import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Annotated, Any
 
 import pytest
@@ -37,6 +33,7 @@ from src.core import logging as core_logging
 from tests import tokens
 from tests.auth import clerk_answers, signed_in, user_answer
 from tests.support import (
+    collector,
     core_values,
     finished_spans,
     make_settings,
@@ -180,7 +177,6 @@ def test_the_active_request_count_is_not_kept() -> None:
 
 
 async def test_without_an_endpoint_telemetry_is_off_with_one_warning() -> None:
-    # `start` reads the running event loop's thread pool for its gauge, so it runs inside one.
     with capture_logs() as logs:
         providers = telemetry.start(core(otlp_endpoint=None), "api")
 
@@ -188,31 +184,6 @@ async def test_without_an_endpoint_telemetry_is_off_with_one_warning() -> None:
     assert [(line["event"], line["log_level"]) for line in logs] == [
         ("telemetry_disabled", "warning")
     ]
-
-
-@contextmanager
-def collector() -> Iterator[tuple[str, list[str]]]:
-    """A local server that records the path of every POST, answering 200."""
-    paths: list[str] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            self.rfile.read(int(self.headers["Content-Length"]))
-            paths.append(self.path)
-            self.send_response(200)
-            self.end_headers()
-
-        def log_message(self, format: str, *args: Any) -> None:
-            return
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{server.server_port}", paths
-    finally:
-        server.shutdown()
-        thread.join()
 
 
 async def test_stopping_sends_what_is_left_to_the_endpoint() -> None:

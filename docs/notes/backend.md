@@ -231,3 +231,36 @@ nothing, so `src/worker.py` calls `start`.
 **Docker restarts a container only when it exits.** An unhealthy one is only marked (ADR 0009). A `docker pause` fails the health
 probe at once, and autoheal restarted a paused worker 3 s later; a hung process (SIGSTOP) is the realistic shape and fails the probe
 three times at 30 s (see the result of 08-01).
+
+## Sending a task (ticket 08-02)
+
+Tried on the real broker (scratch runs S9, S10, S11 of group 15, and the tests).
+
+**A send to a broker that is down raises `kombu.exceptions.OperationalError`, on a closed port and on a hung one.** With the store's 1 s
+timeouts and `task_publish_retry_policy = {"max_retries": 0}` a hung port gave up after 1.00 s and a closed port at once. With one retry the hung
+port took 2.01 s. The helper catches only this error: a payload JSON cannot hold raises `kombu.exceptions.EncodeError`, which is a bug.
+
+**A task is sent by name.** `send_task(name, args=..., headers=...)` takes top-level headers (`request_id`, `enqueued_at`), which the worker reads as
+`task.request.get(...)`. The API imports no task module, so it needs no worker code.
+
+**The instrumentation's producer span ends in the `after_task_publish` signal, and only when the sending process has the task registered** (it looks the
+sender's name up in the current app's task registry). With nothing registered (the API) the span's context manager is dropped at once, so the span ends
+at the moment of the send and has no duration, but the trace is injected into the headers and the worker's span is its child. With the task registered, a
+failed publish leaves the span open, and OpenTelemetry logs `Failed to detach context` at ERROR when it is collected (nine times in one test run). Sentry's
+logging integration would turn each into an event while the broker is down. No issue for this in the instrumentation's tracker (searched, 23 Nov).
+So the API never imports a task module (`test_jobs.py` fails if it registers one), and the tests send names the pytest process does not register.
+
+**The task's first log line needs `before_start`, not the `task_prerun` signal.** The instrumentation starts the task's span in its own `task_prerun`
+receiver; ours is connected at import, so it runs first and its line carried no `trace_id`. `Task.before_start` runs after every prerun receiver, inside the
+span, so `JobTask` writes `task_started` there.
+
+**The instrumentation must start after the fork.** `telemetry.start` runs in `worker_process_init`, before the sync engine is built (the instrumentation
+wraps the engine's creation). The exporters' threads then belong to the pool process, and the process closes them in `worker_process_shutdown`; without it
+the metric reader's last interval is lost (a stop exports `/v1/traces` and `/v1/metrics`, read from a local collector in `test_worker_telemetry.py`).
+
+**`Celery.close()` (5.7.0) only sets its connection pool to `None` and deregisters the app.** It does not close the producer pool's sockets, which close
+with the process, so the API does not call it.
+
+**Two workers on one queue in one test run share the work.** The shared workers of `test_worker_process.py` live until the module ends and read the same
+`default` queue and database, so a test that starts its own worker in that module can have its task taken by them. It has its own module.
+

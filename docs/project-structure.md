@@ -14,7 +14,7 @@ backend/                 FastAPI app and (later) Celery jobs
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
 │   ├── worker.py        `python -m src.worker general|critical|scheduler`: the job processes; `ping <role>` is their health check
-│   ├── core/            what every area uses: settings, logging, database, stores, the Celery app, rate limiter, errors, base models, middleware
+│   ├── core/            what every area uses: settings, logging, database, stores, the Celery app, the send helper, rate limiter, errors, base models, middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
 ├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
 ├── alembic.ini          where the migrations are; the connection comes from our settings
