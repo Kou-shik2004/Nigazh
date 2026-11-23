@@ -1,16 +1,20 @@
 """The Venues' reads and the Organizer's Shows (low-level 4: the rules, the transaction, the
 business event)."""
 
+import hashlib
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 import structlog
+from cashews import Cache
 from pydantic.alias_generators import to_camel
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
+from src.core import copies as copies_module
 from src.core import errors, pages
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
@@ -18,6 +22,12 @@ from src.shows import models as shows_models
 from src.shows import repository as shows_repository
 
 log = structlog.get_logger(__name__)
+
+# How long the Show page and the Show list are kept (3.16, Koushik 14 Nov): a change reaches Buyers
+# within this, the "about a minute" freshness of the requirements.
+SHOW_COPY_SECONDS = 60
+SHOW_COPY = copies_module.Copy[shows_models.ShowDetail | None]
+LIST_COPY = copies_module.Copy[pages.NumberedPage[shows_models.BrowseCard]]
 
 
 def show_not_found() -> errors.NotFoundError:
@@ -288,19 +298,39 @@ async def update_show(
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
 
 
-async def get_show(engine: AsyncEngine, show_id: UUID) -> shows_models.ShowDetail:
-    async with engine.connect() as conn:
-        row = await shows_repository.get_with_venue(conn, show_id=show_id)
-        if row is None:
-            raise show_not_found()
-        blocks = await shows_repository.list_blocks(conn, show_id=show_id)
-    return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
+async def get_show(engine: AsyncEngine, copies: Cache, show_id: UUID) -> shows_models.ShowDetail:
+    """The Show page, from a copy kept 60 s (3.16). The page is the same for every role (low-level
+    2), so one copy serves all of them; the route has already checked who may read it."""
+
+    async def read() -> shows_models.ShowDetail | None:
+        async with engine.connect() as conn:
+            row = await shows_repository.get_with_venue(conn, show_id=show_id)
+            if row is None:
+                return None
+            blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+        return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
+
+    show = await copies_module.read_through(
+        copies, f"shows:cache:v1:show:{show_id}", SHOW_COPY_SECONDS, SHOW_COPY, read
+    )
+    if show is None:
+        raise show_not_found()
+    return show
+
+
+def _list_copy_key(query: shows_models.BrowseQuery) -> str:
+    """One key per mix of filters and page (3.16), built from every input the answer depends on.
+    The typed text is not one of them: a list with a text is never kept, and a text too short to
+    search is ignored, so it gives the same answer as none."""
+    inputs = json.dumps(query.model_dump(mode="json", exclude={"text"}), sort_keys=True)
+    return f"shows:cache:v1:list:{hashlib.sha256(inputs.encode()).hexdigest()}"
 
 
 async def browse_shows(
-    engine: AsyncEngine, query: shows_models.BrowseQuery
+    engine: AsyncEngine, copies: Cache, query: shows_models.BrowseQuery
 ) -> pages.NumberedPage[shows_models.BrowseCard]:
-    """The Buyer's list (3.15): published Shows still ahead, best match first, or soonest first."""
+    """The Buyer's list (3.15): published Shows still ahead, best match first, or soonest first.
+    A list with no typed text is kept 60 s (3.16); a typed search is read every time."""
     start, end = query.date_from, query.date_to
     if start is not None and end is not None and start > end:
         raise _bad_request([errors.FieldError(field="dateTo", error="must not be before dateFrom")])
@@ -313,11 +343,19 @@ async def browse_shows(
         "date_from": query.date_from,
         "date_to": query.date_to,
     }
-    async with engine.connect() as conn:
-        if text is not None:
-            await shows_repository.use_name_threshold(conn)
-        total = await shows_repository.count_browse(conn, **filters)
-        cards = await shows_repository.list_browse(
-            conn, limit=query.page_size, offset=query.offset, **filters
-        )
-    return pages.NumberedPage.of(cards, total=total, query=query)
+
+    async def read() -> pages.NumberedPage[shows_models.BrowseCard]:
+        async with engine.connect() as conn:
+            if text is not None:
+                await shows_repository.use_name_threshold(conn)
+            total = await shows_repository.count_browse(conn, **filters)
+            cards = await shows_repository.list_browse(
+                conn, limit=query.page_size, offset=query.offset, **filters
+            )
+        return pages.NumberedPage.of(cards, total=total, query=query)
+
+    if text is not None:
+        return await read()
+    return await copies_module.read_through(
+        copies, _list_copy_key(query), SHOW_COPY_SECONDS, LIST_COPY, read
+    )

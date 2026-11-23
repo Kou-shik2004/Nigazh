@@ -8,10 +8,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import structlog
+from cashews import Cache
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
+from src.core import copies as copies_module
 from src.core import errors, stores
 from src.reservations import models as reservations_models
 from src.reservations import repository as reservations_repository
@@ -22,6 +24,12 @@ from src.shows import service as shows_service
 log = structlog.get_logger(__name__)
 
 ErrorCode = reservations_models.ErrorCode
+
+# The booked Seats of a Show are kept this long (3.16, Koushik: "idk pick the best"): a reconnect
+# wave of full map reads reaches the database about once a second per Show, and the map is at most
+# this far behind, inside the "about a second" of the live map requirement.
+BOOKED_COPY_SECONDS = 1
+BOOKED_COPY = copies_module.Copy[list[int] | None]
 
 
 def check_show(show: dict[str, Any], *, seat_count: int, now: datetime) -> None:
@@ -219,13 +227,21 @@ async def release_reservation(store: Redis, buyer: accounts_models.Account, show
 
 
 async def read_seat_map(
-    engine: AsyncEngine, store: Redis, show_id: UUID
+    engine: AsyncEngine, store: Redis, copies: Cache, show_id: UUID
 ) -> reservations_models.SeatMap:
-    """The booked Seats (Postgres), the reserved Seats with their end times and the map's version
-    (the kept store, 3.2). With the store down the map still answers, as browsing does (3.13):
-    nothing can be reserved then, and the version is its starting value."""
-    async with engine.connect() as conn:
-        booked = await shows_repository.booked_seats(conn, show_id=show_id)
+    """The booked Seats (Postgres, a copy kept 1 s), the reserved Seats with their end times and the
+    map's version (the kept store, 3.2). The reserved Seats are never part of the copy, so a Seat
+    reserved or released shows at once; the copy decides nothing, the reserve step does (3.1). With
+    the kept store down the map still answers, as browsing does (3.13): nothing can be reserved
+    then, and the version is its starting value."""
+
+    async def read() -> list[int] | None:
+        async with engine.connect() as conn:
+            return await shows_repository.booked_seats(conn, show_id=show_id)
+
+    booked = await copies_module.read_through(
+        copies, f"reservations:show:{show_id}:booked-copy", BOOKED_COPY_SECONDS, BOOKED_COPY, read
+    )
     if booked is None:
         raise shows_service.show_not_found()
     reserved: list[tuple[int, int]] = []

@@ -134,6 +134,20 @@ wheels = [
 ]
 
 [[package]]
+name = "cashews"
+version = "7.6.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ed/e6/053898fc1a7ee187522e03dd4a968f2e1049522ad1056c2aed693b4ff135/cashews-7.6.0.tar.gz", hash = "sha256:fc2456d9153ca424f26b040ef053d000f9092c65b1ad6e6330f66fea95d503f0", size = 98528, upload-time = "2026-09-17T18:57:40.87Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/50/60/6abd2cb4ab37d52d031148a54f0a6d930fdda914ece3d59394eb46857783/cashews-7.6.0-py3-none-any.whl", hash = "sha256:4fef6d17b94c7c5750aa1b6b5c10a422ba7d81c80a5b3b30eb2aeb49155c042d", size = 82663, upload-time = "2026-09-17T18:57:37.877Z" },
+]
+
+[package.optional-dependencies]
+redis = [
+    { name = "redis" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.10.23"
 source = { registry = "https://pypi.org/simple" }
@@ -219,6 +233,7 @@ dependencies = [
     { name = "alembic" },
     { name = "anyio" },
     { name = "asyncpg" },
+    { name = "cashews", extra = ["redis"] },
     { name = "clerk-backend-api" },
     { name = "fastapi" },
     { name = "limits" },
@@ -251,6 +266,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.18" },
     { name = "anyio", specifier = ">=4.16.0" },
     { name = "asyncpg", specifier = ">=0.31" },
+    { name = "cashews", extras = ["redis"], specifier = ">=7.6.0" },
     { name = "clerk-backend-api", specifier = ">=7.1.0" },
     { name = "fastapi", specifier = ">=0.162.6" },
     { name = "limits", specifier = ">=5.8.0" },

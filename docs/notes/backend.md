@@ -49,3 +49,29 @@ field name would read `seats.seats.0` and every client's error handling would ch
 indexes, or a Block and a count) use one model with optional fields and a `model_validator(mode="after")` that checks "one
 form, whole". An optional list that must not be `null` or empty when sent is `Field(default_factory=list, min_length=1)`:
 the default is not validated, so only a sent value meets the constraint.
+
+## The cache (`cashews`)
+
+**`@cache(lock=True)` takes the lock on every read, a hit too.** Tried on `cashews` 7.6.0 against a real store: a hit with
+`lock=True` sent 5 commands (`SET NX`, two `GET`, `EVALSHA` to unlock, `DEL`); a hit without it sent one `GET`. The lock
+wraps the whole decorator, so readers of one hot key also go one after another, and a reader waiting for the lock retries
+with no pause (upstream issue 333, open). The code reads the copy first and takes the library's own `lock()` only on a
+miss, with `check_interval=0.01`, then reads again before it fills: 20 concurrent readers of a missing key made one
+database read.
+
+**With `pickle_type="json"`, bytes that are not JSON raise from `get`; they are not a miss.** A pickled value raised
+`UnicodeDecodeError` and broken JSON raised `JSONDecodeError` (both `ValueError`); `cashews` catches only unpickling errors.
+The pickle is never loaded. Valid JSON of another shape comes back as a plain dict, so the caller validates it and treats a
+failure as a miss.
+
+**The default `suppress=True` hides a failing store.** A refused connection answers "miss" and the library logs it itself,
+so the caller can neither answer in its own way nor count it. With `suppress=False`, `get`, `set` and `lock` raise
+`CacheBackendInteractionError`; `init()` still works with the store down (the first command fails).
+
+**The `cashews` client makes one attempt per command and does not retry.** Counted with a local listener that accepts a
+connection and then drops it (a lost connection) or never answers (a hung store): one connection for one `get`, with and
+without an explicit `Retry(NoBackoff(), 0)`. A hung store costs exactly one command timeout per request (about 1.03 s in the
+app run, with the default 1 s), so retries do not stack with the caller's (low-level 5, D25).
+
+**`close()` ends with a `DeprecationWarning`.** `cashews` 7.6.0 calls redis-py's `close()`, which redis-py 8 deprecates for
+`aclose()`. It is harmless and shows in test runs; it goes away when `cashews` changes the call.

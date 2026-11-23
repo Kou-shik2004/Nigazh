@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path, Request
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
+from src.core import copies as copies_module
 from src.core import database, errors, ratelimit, stores
 from src.reservations import models as reservations_models
 from src.reservations import service as reservations_service
@@ -114,5 +115,6 @@ async def read_seat_map(
     show_id: Annotated[UUID, Path(alias="showId")],
     engine: database.Engine,
     store: stores.KeptStore,
+    copies: copies_module.Copies,
 ) -> reservations_models.SeatMap:
-    return await reservations_service.read_seat_map(engine, store, show_id)
+    return await reservations_service.read_seat_map(engine, store, copies, show_id)

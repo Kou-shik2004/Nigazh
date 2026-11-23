@@ -16,7 +16,7 @@ from src.accounts import client as clerk_client
 from src.accounts import router as accounts_router
 from src.accounts import service as accounts_service
 from src.admin import router as admin_router
-from src.core import config, database, errors, health, middleware, ratelimit, stores
+from src.core import config, copies, database, errors, health, middleware, ratelimit, stores
 from src.core import logging as core_logging
 from src.organizers import router as organizers_router
 from src.reservations import router as reservations_router
@@ -60,10 +60,12 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         app.state.engine = database.build_engine(core)
         database.log_ready(app.state.engine)
         clients = stores.build_clients(core)
-        app.state.store, app.state.broker, app.state.cache = (
+        # The copies are opened last, so they close first.
+        app.state.store, app.state.broker, app.state.cache, app.state.copies = (
             clients["kept"],
             clients["broker"],
             clients["cache"],
+            await copies.open_copies(core),
         )
         for name, client in clients.items():
             stores.log_ready(name, client)
@@ -118,6 +120,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).
             await clerk_http.aclose()
+            await app.state.copies.close()
             for client in reversed(clients.values()):
                 await client.aclose()
             await app.state.engine.dispose()

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
+from src.core import copies as copies_module
 from src.core import database, errors, pages, ratelimit
 from src.shows import models as shows_models
 from src.shows import service as shows_service
@@ -124,8 +125,9 @@ async def browse_shows(
     _caller: ShowViewer,
     query: Annotated[shows_models.BrowseQuery, Query()],
     engine: database.Engine,
+    copies: copies_module.Copies,
 ) -> pages.NumberedPage[shows_models.BrowseCard]:
-    return await shows_service.browse_shows(engine, query)
+    return await shows_service.browse_shows(engine, copies, query)
 
 
 @shows_router.get(
@@ -138,8 +140,9 @@ async def read_show(
     _caller: ShowViewer,
     show_id: Annotated[UUID, Path(alias="showId")],
     engine: database.Engine,
+    copies: copies_module.Copies,
 ) -> shows_models.ShowDetail:
-    return await shows_service.get_show(engine, show_id)
+    return await shows_service.get_show(engine, copies, show_id)
 
 
 @organizer_router.post(
