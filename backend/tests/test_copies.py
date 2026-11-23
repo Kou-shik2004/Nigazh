@@ -39,7 +39,7 @@ async def test_a_write_that_fails_after_the_read_keeps_that_answer_and_does_not_
         return 7
 
     answer = await copies.read_through(
-        cast(Cache, WriteRefusingCache()), "k", 60, copies.Copy[int], fill
+        cast(Cache, WriteRefusingCache()), "k", 60, copies.Copy[int], fill, cache="show_page"
     )
 
     assert answer == 7
@@ -57,7 +57,7 @@ async def test_an_error_of_the_database_read_is_not_taken_for_the_stores_and_is_
 
     with pytest.raises(RuntimeError, match="the database is down"):
         await copies.read_through(
-            cast(Cache, WriteRefusingCache()), "k", 60, copies.Copy[int], fill
+            cast(Cache, WriteRefusingCache()), "k", 60, copies.Copy[int], fill, cache="show_page"
         )
 
     assert fills == [1]
@@ -78,11 +78,13 @@ async def test_a_lock_whose_holder_is_slow_runs_out_and_the_next_reader_fills_it
 
     try:
         first = asyncio.create_task(
-            copies.read_through(cache, "slow-fill", 60, copies.Copy[int], slow)
+            copies.read_through(cache, "slow-fill", 60, copies.Copy[int], slow, cache="show_page")
         )
         await asyncio.sleep(0.1)  # the slow reader holds the lock
         started = time.monotonic()
-        answer = await copies.read_through(cache, "slow-fill", 60, copies.Copy[int], quick)
+        answer = await copies.read_through(
+            cache, "slow-fill", 60, copies.Copy[int], quick, cache="show_page"
+        )
         waited = time.monotonic() - started
         await first
     finally:

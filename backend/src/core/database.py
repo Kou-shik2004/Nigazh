@@ -17,7 +17,7 @@ from sqlalchemy.ext import asyncio as sa_asyncio
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from src.core import config
+from src.core import config, telemetry
 
 log = structlog.get_logger(__name__)
 
@@ -75,6 +75,7 @@ def build_engine(core: config.CoreSettings) -> AsyncEngine:
         pool_pre_ping=core.database_pool_pre_ping,
     )
     _log_statements(engine, core)
+    telemetry.watch_pool(engine)
     return engine
 
 

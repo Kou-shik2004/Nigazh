@@ -24,7 +24,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from src.core import database
+from src.core import database, telemetry
 from src.core.models import ResponseModel
 
 log = structlog.get_logger(__name__)
@@ -186,6 +186,7 @@ async def read_health(
                 error=check.error,
                 response_time_ms=check.response_time_ms,
             )
+            telemetry.count_health_failed(name)
     required_down = any(checks[item.name].error for item in DEPENDENCIES if item.required)
     if required_down:
         response.status_code = HTTPStatus.SERVICE_UNAVAILABLE

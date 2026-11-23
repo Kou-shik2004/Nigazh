@@ -152,3 +152,18 @@ time), and a meter made at import binds late. Tests install in-memory exporters 
 **FastAPI's request span records `url.path` and `url.query` as they came** (an email in a query string included), and no exception message
 unless its logs are on. The collector deletes both attributes; the app turns FastAPI's own logs off (`telemetry={"logs": False}`) because
 its exception log carries the message.
+
+**One read of the in-memory metric reader empties every metric, not the one asked for** (07-04). `tests.support.metric_snapshot()` reads once and a
+test looks at several metrics in that one snapshot; `metric_points(name)` is for a test that checks one.
+
+**`cashews` wraps the client's own error:** `CacheBackendInteractionError.__cause__` is the redis-py `ConnectionError` or `TimeoutError` (scratch run on a
+closed port), so the store-error kind is read from the cause. AnyIO's `to_thread.current_default_thread_limiter()` needs the running loop (it raises
+`NoEventLoopError` outside one) and its `borrowed_tokens` is the count of busy threads; an observable gauge's callback runs in the metric reader's
+thread, so the limiter is looked up in the lifespan and read there weakly.
+
+**SQLAlchemy's `pool.overflow()` is negative until the pool is used:** it counts from minus the pool size, so the gauge reads `max(0, ...)`.
+
+**Every reload of the dev API is a new process:** the SDK gives each one its own `service.instance.id`, so Prometheus keeps the old gauge series for its
+5-minute lookback (seen as 20 extra series after a run of hand breaks that edited `backend/src`). A dashboard panel on a gauge takes the newest series or
+sums over an `instance` that is still reporting.
+

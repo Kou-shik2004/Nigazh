@@ -5,16 +5,19 @@ accepts one pair per process). They exist only when an endpoint is set; with non
 here and every instrument elsewhere is a no-op, and the app runs (low-level 6).
 """
 
+import weakref
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, cast
 
 import structlog
-from anyio import to_thread
+from anyio import CapacityLimiter, to_thread
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+from opentelemetry.metrics import CallbackOptions, Observation
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.metrics.view import DropAggregation, ExplicitBucketHistogramAggregation, View
@@ -22,6 +25,10 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Span
+from redis.exceptions import OutOfMemoryError
+from redis.exceptions import TimeoutError as StoreTimeoutError
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from src.core import config
 from src.core import logging as core_logging
@@ -88,8 +95,12 @@ def install(providers: Providers) -> None:
 
 def start(core: config.CoreSettings, service: core_logging.Service) -> Providers | None:
     """Trace the process and export to the collector; with no endpoint set only the first, a no-op
-    until a provider exists, and a warning (standard 08)."""
+    until a provider exists, and a warning (standard 08).
+
+    Runs inside the event loop (the lifespan): the thread pool a gauge reads is that loop's own,
+    and the metric reader's thread cannot look it up."""
     instrument()
+    _THREADS.watch(to_thread.current_default_thread_limiter())
     if core.otlp_endpoint is None:
         log.warning("telemetry_disabled", reason="CONCERT_CORE_OTLP_ENDPOINT is not set")
         return None
@@ -144,3 +155,147 @@ def instrument() -> None:
         SQLAlchemyInstrumentor().instrument(skip_dep_check=True)
     if not RedisInstrumentor().is_instrumented_by_opentelemetry:
         RedisInstrumentor().instrument(request_hook=_command_only)
+
+
+# The app's own metrics (low-level 7, Metrics). Made once at import from the global meter, which
+# binds to the provider when `install` sets one, so a call before that, or with no endpoint, does
+# nothing. Each has the fixed, small label set of its row and no Show, account or path label: the
+# free plan keeps 10,000 series. Code calls the functions below, so a label is spelled once.
+meter = metrics.get_meter("concert")
+
+CopyName = Literal["booked_seats", "show_list", "show_page"]
+LookupResult = Literal["hit", "miss", "not_found", "store_down"]
+DegradedPath = Literal["limiter_store_down", "cache_store_down"]
+ReservationResult = Literal["created", "seat_taken", "limit_reached"]
+StoreName = Literal["kept", "cache"]
+CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
+
+_CACHE_LOOKUPS = meter.create_counter(
+    "concert.cache.lookups", description="Reads of a copy, by which copy and what the read found"
+)
+_DEGRADED = meter.create_counter(
+    "concert.degraded", description="Requests that went on without a part that is down"
+)
+_RATELIMIT_REFUSED = meter.create_counter(
+    "concert.ratelimit.refused", description="Requests refused by a rate limit"
+)
+_RESERVATIONS = meter.create_counter(
+    "concert.reservations", description="Reserve requests that were answered"
+)
+_HEALTH_FAILED = meter.create_counter(
+    "concert.health.failed", description="Health checks of a dependency that failed"
+)
+_STORE_ERRORS = meter.create_counter(
+    "concert.store.errors", description="Commands a store did not answer"
+)
+_OUTSIDE_CALL_DURATION = meter.create_histogram(
+    "concert.outside_call.duration",
+    unit="s",
+    description="Calls to an outside service",
+    explicit_bucket_boundaries_advisory=DURATION_BUCKETS,
+)
+
+
+def count_lookup(cache: CopyName, result: LookupResult) -> None:
+    _CACHE_LOOKUPS.add(1, {"cache": cache, "result": result})
+
+
+def count_degraded(path: DegradedPath) -> None:
+    _DEGRADED.add(1, {"path": path})
+
+
+def count_refused(group: str, key_kind: str) -> None:
+    _RATELIMIT_REFUSED.add(1, {"group": group, "key_kind": key_kind})
+
+
+def count_reservation(result: ReservationResult) -> None:
+    _RESERVATIONS.add(1, {"result": result})
+
+
+def count_health_failed(dependency: str) -> None:
+    _HEALTH_FAILED.add(1, {"dependency": dependency})
+
+
+def count_store_error(client: StoreName, error: BaseException) -> None:
+    """A store command that failed, by the kind of failure. A full kept store (`OOM`, its
+    `noeviction` policy) is counted apart from a timeout (3.11). Every other error the stores'
+    clients raise on a refused, lost or rejected connection is a connection failure."""
+    if isinstance(error, OutOfMemoryError):
+        kind = "store_full"
+    elif isinstance(error, StoreTimeoutError):
+        kind = "timeout"
+    else:
+        kind = "connection"
+    _STORE_ERRORS.add(1, {"client": client, "kind": kind})
+
+
+def record_outside_call(client: Literal["clerk"], outcome: CallOutcome, seconds: float) -> None:
+    _OUTSIDE_CALL_DURATION.record(seconds, {"client": client, "outcome": outcome})
+
+
+class _Watched[T]:
+    """One object a gauge reads, held weakly: a disposed engine is not kept alive by its gauge."""
+
+    def __init__(self) -> None:
+        self._ref: weakref.ref[T] | None = None
+
+    def watch(self, item: T) -> None:
+        self._ref = weakref.ref(item)
+
+    def get(self) -> T | None:
+        return None if self._ref is None else self._ref()
+
+
+_ENGINE: _Watched[AsyncEngine] = _Watched()
+_THREADS: _Watched[CapacityLimiter] = _Watched()
+
+
+def watch_pool(engine: AsyncEngine) -> None:
+    """The engine whose pool the gauges read: the process's newest (it has one)."""
+    _ENGINE.watch(engine)
+
+
+def _pool_gauge(
+    read: Callable[[AsyncAdaptedQueuePool], int],
+) -> Callable[..., Iterable[Observation]]:
+    def observe(_options: CallbackOptions) -> Iterable[Observation]:
+        engine = _ENGINE.get()
+        if engine is not None:
+            # `create_async_engine` always makes this pool class (`database.log_ready`).
+            yield Observation(read(cast(AsyncAdaptedQueuePool, engine.sync_engine.pool)))
+
+    return observe
+
+
+def _observe_threads(_options: CallbackOptions) -> Iterable[Observation]:
+    limiter = _THREADS.get()
+    if limiter is not None:
+        yield Observation(limiter.borrowed_tokens)
+
+
+meter.create_observable_gauge(
+    "concert.db.pool.size",
+    callbacks=[_pool_gauge(lambda pool: pool.size())],
+    unit="{connection}",
+    description="Connections the database pool keeps",
+)
+meter.create_observable_gauge(
+    "concert.db.pool.checked_out",
+    callbacks=[_pool_gauge(lambda pool: pool.checkedout())],
+    unit="{connection}",
+    description="Connections in use now",
+)
+meter.create_observable_gauge(
+    "concert.db.pool.overflow",
+    # SQLAlchemy counts the overflow from minus the pool size, so a pool with none beyond its size
+    # reads a negative number; what matters is the connections beyond the size, never below 0.
+    callbacks=[_pool_gauge(lambda pool: max(0, pool.overflow()))],
+    unit="{connection}",
+    description="Connections in use beyond the pool's size",
+)
+meter.create_observable_gauge(
+    "concert.thread_pool.busy",
+    callbacks=[_observe_threads],
+    unit="{thread}",
+    description="Threads of the default thread pool that are running a call now",
+)

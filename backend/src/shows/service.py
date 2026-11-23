@@ -311,7 +311,12 @@ async def get_show(engine: AsyncEngine, copies: Cache, show_id: UUID) -> shows_m
         return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
 
     show = await copies_module.read_through(
-        copies, f"shows:cache:v1:show:{show_id}", SHOW_COPY_SECONDS, SHOW_COPY, read
+        copies,
+        f"shows:cache:v1:show:{show_id}",
+        SHOW_COPY_SECONDS,
+        SHOW_COPY,
+        read,
+        cache="show_page",
     )
     if show is None:
         raise show_not_found()
@@ -357,5 +362,5 @@ async def browse_shows(
     if text is not None:
         return await read()
     return await copies_module.read_through(
-        copies, _list_copy_key(query), SHOW_COPY_SECONDS, LIST_COPY, read
+        copies, _list_copy_key(query), SHOW_COPY_SECONDS, LIST_COPY, read, cache="show_list"
     )

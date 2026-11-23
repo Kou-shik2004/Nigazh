@@ -21,7 +21,7 @@ from limits.aio.strategies import SlidingWindowCounterRateLimiter
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from src.core import config
+from src.core import config, telemetry
 
 log = structlog.get_logger(__name__)
 
@@ -106,7 +106,12 @@ class Limiter:
             log.warning(
                 "limit_check_skipped", group=rule.group, kind=rule.kind, error=type(error).__name__
             )
+            telemetry.count_degraded("limiter_store_down")
+            telemetry.count_store_error("kept", error)
             return STORE_DOWN
+        # Every limit counts through here, so this is the one place a refusal is counted: once,
+        # for the counter that refused (`check` stops at the first).
+        telemetry.count_refused(rule.group, rule.kind)
         # The window's reset time is when the next request passes (checked on the real store).
         return Decision(
             refused=True,
@@ -141,6 +146,7 @@ class Limiter:
                 kind=rule.kind,
                 error="store_down_earlier_in_this_request",
             )
+            telemetry.count_degraded("limiter_store_down")
 
 
 def group_limits(core: config.CoreSettings) -> dict[Group, int]:

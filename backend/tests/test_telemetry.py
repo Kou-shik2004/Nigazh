@@ -179,7 +179,8 @@ def test_the_active_request_count_is_not_kept() -> None:
 # Off, and flushed last
 
 
-def test_without_an_endpoint_telemetry_is_off_with_one_warning() -> None:
+async def test_without_an_endpoint_telemetry_is_off_with_one_warning() -> None:
+    # `start` reads the running event loop's thread pool for its gauge, so it runs inside one.
     with capture_logs() as logs:
         providers = telemetry.start(core(otlp_endpoint=None), "api")
 

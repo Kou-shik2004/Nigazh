@@ -183,19 +183,25 @@ def finished_spans() -> tuple[ReadableSpan, ...]:
     return SPANS.get_finished_spans()
 
 
-def metric_points(name: str) -> list[Any]:
-    """The data points of one metric recorded since the last read."""
+def metric_snapshot() -> dict[str, list[Any]]:
+    """The data points of every metric recorded since the last read, by name.
+
+    One read takes the changes of all metrics, not of one: a test that checks two metrics reads
+    once and looks at both.
+    """
     data = READER.get_metrics_data()
-    if data is None:
-        return []
-    return [
-        point
-        for resource in data.resource_metrics
-        for scope in resource.scope_metrics
-        for metric in scope.metrics
-        if metric.name == name
-        for point in metric.data.data_points
-    ]
+    found: dict[str, list[Any]] = {}
+    if data is not None:
+        for resource in data.resource_metrics:
+            for scope in resource.scope_metrics:
+                for metric in scope.metrics:
+                    found.setdefault(metric.name, []).extend(metric.data.data_points)
+    return found
+
+
+def metric_points(name: str) -> list[Any]:
+    """The data points of one metric recorded since the last read (which empties every metric)."""
+    return metric_snapshot().get(name, [])
 
 
 class Recording(Transport):

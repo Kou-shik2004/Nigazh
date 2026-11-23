@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
 from src.core import copies as copies_module
-from src.core import errors, stores
+from src.core import errors, stores, telemetry
 from src.reservations import models as reservations_models
 from src.reservations import repository as reservations_repository
 from src.shows import models as shows_models
@@ -30,6 +30,12 @@ ErrorCode = reservations_models.ErrorCode
 # this far behind, inside the "about a second" of the live map requirement.
 BOOKED_COPY_SECONDS = 1
 BOOKED_COPY = copies_module.Copy[list[int] | None]
+
+# The refusals of a Buyer's own choice that `concert.reservations` counts, by error code.
+REFUSAL_RESULTS: dict[str, telemetry.ReservationResult] = {
+    ErrorCode.SEAT_TAKEN: "seat_taken",
+    ErrorCode.TICKET_LIMIT_EXCEEDED: "limit_reached",
+}
 
 
 def check_show(show: dict[str, Any], *, seat_count: int, now: datetime) -> None:
@@ -73,12 +79,25 @@ async def reserve_seats(
     show_id: UUID,
     request: reservations_models.ReserveRequest,
 ) -> reservations_models.Reservation:
-    """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1)."""
-    if request.block_id is not None and request.count is not None:
-        return await _reserve_best_available(
-            engine, store, settings, buyer, show_id, request.block_id, request.count
+    """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1).
+
+    Counts in `concert.reservations`: `created` (a new hold, or one that replaced the Buyer's own:
+    `_record_outcome`) and the two refusals a Buyer's choice can cause. A hold the Buyer already
+    had (`unchanged`) and a Block with no row of that size (`NO_SEATS_TOGETHER`) are not results
+    of the design's label set, so they are not counted here.
+    """
+    try:
+        if request.block_id is not None and request.count is not None:
+            return await _reserve_best_available(
+                engine, store, settings, buyer, show_id, request.block_id, request.count
+            )
+        return await _reserve_by_index(
+            engine, store, settings, buyer, show_id, sorted(request.seats)
         )
-    return await _reserve_by_index(engine, store, settings, buyer, show_id, sorted(request.seats))
+    except errors.ConflictError as error:
+        if (result := REFUSAL_RESULTS.get(error.code)) is not None:
+            telemetry.count_reservation(result)
+        raise
 
 
 def _seat_taken() -> errors.ConflictError:
@@ -92,8 +111,8 @@ async def _store_step[T](step: Awaitable[T]) -> T:
     try:
         return await step
     except stores.STORE_UNAVAILABLE as error:
-        # A counted warning (3.11): the counter is B6's metric, the line is its source.
         log.warning("booking_paused", reason=type(error).__name__)
+        telemetry.count_store_error("kept", error)
         raise errors.BookingPausedError from error
 
 
@@ -117,8 +136,9 @@ async def _answer_from_store(
     return _answer(live, [reservations_models.ReservedSeat.model_validate(row) for row in rows])
 
 
-def _log_outcome(held: reservations_repository.Held, show_id: UUID) -> None:
+def _record_outcome(held: reservations_repository.Held, show_id: UUID) -> None:
     if held.outcome != "unchanged":
+        telemetry.count_reservation("created")
         # The account is already on every line of this request (`current_account` binds it).
         log.info(f"reservation_{held.outcome}", show_id=str(show_id), seat_count=len(held.seats))
 
@@ -152,7 +172,7 @@ async def _reserve_by_index(
     )
     if held is None:
         raise _seat_taken()
-    _log_outcome(held, show_id)
+    _record_outcome(held, show_id)
     return _answer(held, seats)
 
 
@@ -196,7 +216,7 @@ async def _reserve_best_available(
             f"No row in this block has {count} seats together. "
             "Ask for fewer, or choose seats on the map.",
         )
-    _log_outcome(held, show_id)
+    _record_outcome(held, show_id)
     return await _answer_from_store(engine, show_id, held)
 
 
@@ -240,7 +260,12 @@ async def read_seat_map(
             return await shows_repository.booked_seats(conn, show_id=show_id)
 
     booked = await copies_module.read_through(
-        copies, f"reservations:show:{show_id}:booked-copy", BOOKED_COPY_SECONDS, BOOKED_COPY, read
+        copies,
+        f"reservations:show:{show_id}:booked-copy",
+        BOOKED_COPY_SECONDS,
+        BOOKED_COPY,
+        read,
+        cache="booked_seats",
     )
     if booked is None:
         raise shows_service.show_not_found()
@@ -249,8 +274,8 @@ async def read_seat_map(
     try:
         reserved, version = await reservations_repository.reserved_seats(store, show_id=show_id)
     except stores.STORE_UNAVAILABLE as error:
-        # A counted warning, like `booking_paused` (3.11): the counter is B6's metric.
         log.warning("seat_map_store_unavailable", reason=type(error).__name__)
+        telemetry.count_store_error("kept", error)
     return reservations_models.SeatMap(
         booked_seats=booked,
         reserved_seats=[

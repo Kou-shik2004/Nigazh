@@ -14,7 +14,7 @@ from cashews.exceptions import CacheBackendInteractionError
 from fastapi import Depends, Request
 from pydantic import BaseModel, ValidationError
 
-from src.core import config
+from src.core import config, telemetry
 
 log = structlog.get_logger(__name__)
 
@@ -89,23 +89,29 @@ async def _read[T](
         return None
 
 
+def _served_by[T](copy: Copy[T]) -> telemetry.LookupResult:
+    """A copy that holds "there is no such thing" is `not_found`, not a hit (3.16)."""
+    return "not_found" if copy.data is None else "hit"
+
+
 async def _through_copy[T](
     copies: Cache,
     key: str,
     ttl_seconds: int,
     shape: type[Copy[T]],
     fill: Callable[[], Awaitable[T]],
-) -> T:
+) -> tuple[T, telemetry.LookupResult]:
     if (copy := await _read(copies, key, shape, report=True)) is not None:
-        return copy.data
+        return copy.data, _served_by(copy)
     async with copies.lock(
         f"{key}:filling", expire=FILL_LOCK_SECONDS, wait=True, check_interval=FILL_WAIT_SECONDS
     ):
+        # A reader that waited for the filler finds its copy here: served by a copy, so a hit.
         if (copy := await _read(copies, key, shape, report=False)) is not None:
-            return copy.data
+            return copy.data, _served_by(copy)
         value = await fill()
         await copies.set(key, shape(data=value).model_dump(mode="json"), expire=ttl_seconds)
-    return value
+    return value, "miss"
 
 
 async def read_through[T](
@@ -114,6 +120,8 @@ async def read_through[T](
     ttl_seconds: int,
     shape: type[Copy[T]],
     fill: Callable[[], Awaitable[T]],
+    *,
+    cache: telemetry.CopyName,
 ) -> T:
     """The copy at `key`, or the answer of `fill` (the database read), kept `ttl_seconds`.
 
@@ -123,6 +131,8 @@ async def read_through[T](
 
     A cache store that fails never fails the request (3.16, standard 05): one warning, and the
     answer comes from the database. `fill`'s own errors are not the store's and pass through.
+
+    Each call counts once in `concert.cache.lookups` under the name `cache`, with what it found.
     """
     filled: list[T] = []
 
@@ -131,8 +141,14 @@ async def read_through[T](
         return filled[0]
 
     try:
-        return await _through_copy(copies, key, ttl_seconds, shape, fill_once)
-    except CacheBackendInteractionError:
+        value, result = await _through_copy(copies, key, ttl_seconds, shape, fill_once)
+    except CacheBackendInteractionError as error:
         log.warning("cache_store_unavailable", key=key)
+        telemetry.count_lookup(cache, "store_down")
+        telemetry.count_degraded("cache_store_down")
+        # The library wraps the client's own error: that is what says timeout or refused.
+        telemetry.count_store_error("cache", error.__cause__ or error)
         # The store may fail after the fill (the write, the unlock): that answer is not read again.
         return filled[0] if filled else await fill()
+    telemetry.count_lookup(cache, result)
+    return value

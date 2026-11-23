@@ -6,6 +6,7 @@ through Celery (D25, retries at one layer only).
 """
 
 import re
+import time
 from http import HTTPStatus
 
 import httpx
@@ -15,6 +16,7 @@ from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor, Request
 from opentelemetry.trace import Span
 
 from src.accounts import models as accounts_models
+from src.core import telemetry
 
 log = structlog.get_logger(__name__)
 
@@ -68,6 +70,28 @@ def _primary_email(user: models.User) -> str | None:
 
 
 async def get_user(client: Clerk, clerk_user_id: str) -> accounts_models.ClerkUser:
+    """The user, and one point in `concert.outside_call.duration` with how the call ended.
+
+    The outcome is `error` until the call has ended in one of the others, so a Clerk answer that is
+    our bug (a wrong secret key) and a call that was cancelled are not counted as a good one.
+    """
+    started = time.perf_counter()
+    outcome: telemetry.CallOutcome = "error"
+    try:
+        user = await _get_user(client, clerk_user_id)
+        outcome = "ok"
+        return user
+    except accounts_models.ClerkUserMissingError:
+        outcome = "not_found"
+        raise
+    except accounts_models.ClerkUnavailableError:
+        outcome = "unavailable"
+        raise
+    finally:
+        telemetry.record_outside_call("clerk", outcome, time.perf_counter() - started)
+
+
+async def _get_user(client: Clerk, clerk_user_id: str) -> accounts_models.ClerkUser:
     try:
         # `retries=None`: the SDK's default retries a 5xx or a lost connection with backoff for up
         # to an hour (`users.py`, GetUser).
