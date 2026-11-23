@@ -1,0 +1,124 @@
+# The OpenTelemetry Collector (3.26, low-level 7). This is the config production uses too: only the exporter at
+# the bottom changes there (Grafana Cloud, ticket D). Every process sends OTLP here; the file log receiver reads each
+# container's stdout from Docker's log files.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Docker's own log files, `/var/lib/docker/containers/<id>/<id>-json.log`. Read from the end: a file Docker makes
+  # after the collector started is read from its first line, so the app's start-up lines are kept because the app
+  # starts after the collector (Compose `depends_on`).
+  file_log:
+    include: [/var/lib/docker/containers/*/*-json.log]
+    start_at: end
+    include_file_name: false
+    operators:
+      # Docker's wrapper line: the text goes to the body, the stream to `log.iostream`, and the labels chosen by
+      # the json-file driver (the Compose service name) stay in `attrs`. The default of this operator expects a
+      # Kubernetes log path and fails on a Docker one.
+      - type: container
+        format: docker
+        add_metadata_from_filepath: false
+      # The app writes JSON lines (low-level 7, Logs); a plain line (Postgres, Redis, Nginx) stays as text.
+      - type: json_parser
+        parse_from: body
+        if: 'body matches "^\\{"'
+        on_error: send
+      - type: severity_parser
+        parse_from: attributes.level
+        if: 'attributes.level != nil'
+      # `trace_id` and `span_id` on the line become the log record's trace context: Grafana's Loki data source
+      # links a line to its trace by `trace_id`.
+      - type: trace_parser
+        trace_id:
+          parse_from: attributes.trace_id
+        span_id:
+          parse_from: attributes.span_id
+        if: 'attributes.trace_id != nil'
+      # The app's own `service` field (api, worker, scheduler) is the service name, so a log line and the traces of
+      # the same process share it; other containers take their Compose service name.
+      - type: move
+        from: attributes.service
+        to: resource["service.name"]
+        if: 'attributes.service != nil'
+      - type: move
+        from: attributes.attrs["com.docker.compose.service"]
+        to: resource["service.name"]
+        if: 'resource["service.name"] == nil and attributes.attrs != nil'
+      - type: remove
+        field: attributes.attrs
+        if: 'attributes.attrs != nil'
+
+processors:
+  # First in every pipeline, so it can refuse data before another step holds it. The container has a 512 MiB cap
+  # (Compose `mem_limit`): the limiter starts refusing at `limit_mib - spike_limit_mib` (300 MiB) and the Go runtime
+  # is held to `limit_mib` (400 MiB), leaving the rest for the runtime itself. Measured idle: 54 MiB.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+
+  # The backstop for personal data (low-level 7, Personal data): the app records IDs, codes and counts at the
+  # source; this removes what a library could still add. `url.path` is the raw path, which the design forbids
+  # (route templates only): FastAPI's request span records it, and `http.route` carries the template.
+  attributes/personal_data:
+    actions:
+      - pattern: ^(enduser\..*|http\.request\.header\..*|url\.query|url\.path|user\.email)$
+        action: delete
+
+  # Drops the whole trace of a request an IP limit refused (low-level 3, Traces of IP-limit refusals). The IP limits
+  # answer before routing, so only these have status 429 and no route; a group limit (3.9) has a route and is kept.
+  # A span-level filter would leave the limiter's own store spans behind as orphans, so the decision is per trace.
+  # Spans wait in memory for `decision_wait`; a refusal takes milliseconds, so 5 s is far more than needed, and a
+  # span that comes later follows its trace's decision (tried: late spans of kept and dropped traces). A trace held
+  # in memory measured about 5 KB, so `num_traces` of 20,000 is at most about 100 MiB; above 4,000 new traces a
+  # second the oldest are decided too early, which only happens in a flood.
+  tail_sampling:
+    decision_wait: 5s
+    num_traces: 20000
+    policies:
+      - name: drop-ip-limit-refusals
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: refused-and-no-route
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - 'span.attributes["http.response.status_code"] == 429 and span.attributes["http.route"] == nil'
+      # Without a policy that keeps the rest, tail sampling would drop every other trace.
+      - name: keep-the-rest
+        type: always_sample
+
+  batch: {}
+
+exporters:
+  # The only part that names the local stack. Retries and the queue are on so a short outage of the backend loses
+  # nothing the queue can hold.
+  otlp_http/lgtm:
+    endpoint: http://lgtm:4318
+    retry_on_failure:
+      enabled: true
+    sending_queue:
+      enabled: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/personal_data, tail_sampling, batch]
+      exporters: [otlp_http/lgtm]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/personal_data, batch]
+      exporters: [otlp_http/lgtm]
+    logs:
+      receivers: [otlp, file_log]
+      processors: [memory_limiter, attributes/personal_data, batch]
+      exporters: [otlp_http/lgtm]

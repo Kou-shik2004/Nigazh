@@ -75,3 +75,42 @@ app run, with the default 1 s), so retries do not stack with the caller's (low-l
 
 **`close()` ends with a `DeprecationWarning`.** `cashews` 7.6.0 calls redis-py's `close()`, which redis-py 8 deprecates for
 `aclose()`. It is harmless and shows in test runs; it goes away when `cashews` changes the call.
+
+## Observability: the collector and the local Grafana stack
+
+Tried on `otel/opentelemetry-collector-contrib` 0.165.0 and `grafana/otel-lgtm` 0.41.1, Docker Desktop on a Mac (aarch64).
+
+**The collector reads Docker's log files on Docker Desktop.** The folder `/var/lib/docker/containers` is inside Docker
+Desktop's VM, and a bind mount of that path into the collector container reads it, the same as on a Linux host. The
+collector must run as root (`user: "0"`): the folder is readable by root only.
+
+**The `container` log operator fails on a Docker path unless `add_metadata_from_filepath` is `false`.** Its default looks
+for a Kubernetes log path and every line failed with "failed to detect a valid log path".
+
+**Docker's file name holds only the container ID.** The json-file driver's `labels` option (set per service in Compose,
+`logging.options.labels: com.docker.compose.service`) copies that label into each line's `attrs`, and the operator keeps it.
+The docs say this option applies "when starting the Docker daemon"; set on a container it works.
+
+**`tail_sampling` is the way to drop a whole trace.** A `filter` processor drops single spans, so the Redis spans of a
+refused request would stay behind. A `drop` policy with one OTTL condition drops the trace; it holds spans in memory for
+`decision_wait`. Tried: a trace with status 429 and no route is not stored; a 429 with a route, and a normal trace, are
+stored; a span that arrives 9 s after a 5 s `decision_wait` follows its trace's decision in both cases. About 5 KB of memory a
+trace: a flood of 30,000 refused traces held the collector at 82 MiB (idle 54 MiB) with `num_traces` at 5,000. A policy
+that keeps the rest (`always_sample`) is needed, or every other trace is dropped too.
+
+**The attributes processor deletes by pattern.** `action: delete` with `pattern: <regex>` removes every attribute whose key
+matches, on spans, log records and data points. Tried with a span holding `enduser.id`, `http.request.header.authorization`,
+`url.query`, `url.path` and `user.email`: all five were gone, the rest stayed.
+
+**FastAPI's request span records the raw path in `url.path`.** Read in `fastapi/telemetry/_asgi.py` (0.162.7). The route
+template is in `http.route`; the collector deletes `url.path`.
+
+**Component names changed in 0.165.** `otlphttp` is now `otlp_http` and `filelog` is `file_log`; the old names still work and
+log a deprecation warning at start.
+
+**The Grafana image is 3.6 GB on disk.** Compose runs it in the profile `observability`; `task up` turns the profile on, and a
+plain `docker compose up` (the CI jobs) does not pull it. The image has no `curl`; its health check is a `bash` TCP request to
+`/ready` on port 13133.
+
+**A development log line is coloured console text, so its `trace_id` cannot be parsed.** The JSON parser skips it. Set
+`CONCERT_CORE_LOG_FORMAT=json` to read the fields; staging and production log JSON.

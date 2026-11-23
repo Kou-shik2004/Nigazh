@@ -41,6 +41,24 @@ Every port is published on `127.0.0.1` only, so nothing is reachable from the ne
 | Postgres 18 | `127.0.0.1:5432` | User `concert`, database `concert` (tests use `concert_test`), password `POSTGRES_PASSWORD` in `.env`; TablePlus or `psql` |
 | Kept store (Redis 8) | `127.0.0.1:6379` | Password `CONCERT_CORE_STORE_PASSWORD` in `.env`; Redis Insight |
 | Cache store (Redis 8) | `127.0.0.1:6380` | Password `CONCERT_CORE_CACHE_PASSWORD` in `.env`; Redis Insight |
+| Grafana (with Loki, Tempo, Prometheus) | http://localhost:3000 | Logs, traces and metrics; user `admin`, password `admin`; see "Logs, traces and metrics" below |
+| OpenTelemetry Collector | `127.0.0.1:4317` (gRPC), `127.0.0.1:4318` (HTTP) | The OTLP address every process sends to; inside Compose it is `http://collector:4318` |
+
+## Logs, traces and metrics
+
+`task up` also starts Grafana's all-in-one image (`grafana/otel-lgtm`, about 800 MB of memory) and one OpenTelemetry
+Collector (about 70 MB, capped at 512 MB). The collector reads every container's output from Docker's log files and takes
+OTLP from the app; it removes personal attributes and drops the traces of requests the IP limits refused, then sends
+everything to Grafana. Production uses the same collector config, with only its exporter changed.
+
+- Open http://localhost:3000, then Explore: the Loki data source has every container's lines (label `service_name`), the
+  Tempo data source has the traces.
+- The stack keeps no volume in development: `task down` followed by `task up` starts clean.
+- The app logs coloured text in development (`CONCERT_CORE_LOG_FORMAT=console`). Set `json` in `.env` to have each line
+  parsed and linked to its trace by `trace_id`; staging and production always log JSON.
+- Docker Desktop keeps its default memory limit (half of the Mac's memory, 7.75 GB on a 16 GB Mac), which the whole stack
+  fits in. The Grafana image is 3.6 GB on disk, so it is in the Compose profile `observability`: `task up` turns it on,
+  and a plain `docker compose up` (CI's) does not pull it.
 
 ## Sign-in (Clerk)
 

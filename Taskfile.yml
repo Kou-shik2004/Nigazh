@@ -4,17 +4,17 @@ version: "3"
 
 tasks:
   up:
-    desc: Start the development stack and wait until every service is healthy
+    desc: Start the development stack, with the Grafana stack and the collector, and wait until every service is healthy
     preconditions:
       - sh: test -f .env
         msg: "No .env file: run `cp .env.example .env` first"
     cmds:
-      - docker compose up --build --detach --wait
+      - docker compose --profile observability up --build --detach --wait
 
   down:
     desc: Stop the development stack (data volumes are kept)
     cmds:
-      - docker compose down
+      - docker compose --profile observability down
 
   migrate:
     desc: Apply every new migration to the development database (asks first, standard 05)
