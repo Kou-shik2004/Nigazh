@@ -161,7 +161,7 @@ receivers:
 processors:
   # First in every pipeline, so it can refuse data before another step holds it. The container has a 512 MiB cap
   # (Compose `mem_limit`): the limiter starts refusing at `limit_mib - spike_limit_mib` (300 MiB) and the Go runtime
-  # is held to `limit_mib` (400 MiB), leaving the rest for the runtime itself. Measured idle: 54 MiB.
+  # is held to `limit_mib` (400 MiB), leaving the rest for the runtime itself. Measured idle: 54 MiB alone, 61 to 71 MiB with the app sending (07-01).
   memory_limiter:
     check_interval: 1s
     limit_mib: 400

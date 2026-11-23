@@ -100,6 +100,26 @@ def test_an_alert_links_a_runbook_that_exists_with_its_three_headings(slug: str)
     assert positions == sorted(positions)
 
 
+# Which store each store alert reads: a rule that read the other store's series would still have
+# the right level, wait and line. slug: (the selector it must have, how many times, the one it
+# must not have).
+STORE_SELECTORS = {
+    "store-down": ('dependency="kept"', 1, 'dependency="cache"'),
+    "cache-store-down": ('dependency="cache"', 1, 'dependency="kept"'),
+    "kept-store-full": ('store="kept"', 2, 'store="cache"'),
+    "kept-store-filling": ('store="kept"', 2, 'store="cache"'),
+}
+
+
+@pytest.mark.parametrize("slug", STORE_SELECTORS)
+def test_a_store_alert_reads_the_series_of_the_store_it_is_named_for(slug: str) -> None:
+    must, times, must_not = STORE_SELECTORS[slug]
+    [expr] = queries(rule(slug))
+
+    assert expr.count(must) == times
+    assert must_not not in expr
+
+
 def test_no_alert_reads_a_metric_that_does_not_exist_or_is_switched_off() -> None:
     known = app_metrics()
     off = switched_off_receiver_metrics()

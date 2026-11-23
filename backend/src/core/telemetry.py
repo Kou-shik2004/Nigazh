@@ -130,11 +130,14 @@ async def stop(providers: Providers) -> None:
 
 
 def _command_only(span: Span, _instance: Any, args: list[Any], _kwargs: dict[str, Any]) -> None:
-    """A store span keeps its command name, never its arguments.
+    """A store span keeps its command name, never its arguments (low-level 7).
 
-    The arguments hold client IPs (the limiter's keys), device IDs and whole copies; low-level 7
-    allows IDs, codes and counts only. The store is told by the span's `net.peer.name` and
-    `db.redis.database_index`.
+    The arguments would hold client IPs (the limiter's keys), device IDs and whole copies. The
+    installed instrumentation (0.66b2) already writes a command as `SET ? ?`, so no value reaches
+    the span without this hook (found by the group's code review, read in `util.py`); the hook
+    narrows that to the command alone, the design's wording, and `test_telemetry.py` fails if a
+    later release puts anything else in `db.statement`. The store is told by the span's
+    `net.peer.name` and `db.redis.database_index`.
     """
     if span.is_recording():
         span.set_attribute("db.statement", str(args[0]))

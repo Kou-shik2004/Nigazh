@@ -139,8 +139,9 @@ else. Call it as `sa_asyncio.create_async_engine(...)` after the instrumentation
 
 **Patch the Redis client class once, not each client.** The rate limiter's `limits` storage and `cashews` each build their own Redis client over
 a pool; instrumenting the three clients the app builds missed the limiter, which is the traffic of a refused request.
-`RedisInstrumentor().instrument(request_hook=...)` covers every client of the process. Its default `db.statement` holds the whole command
-with its arguments (client IPs, device IDs, cache bodies): the hook replaces it with the command name.
+`RedisInstrumentor().instrument(request_hook=...)` covers every client of the process. Its `db.statement` is already masked in 0.66b2 (`SET ? ?`, `util.py::_format_command_args`), so no argument
+(client IPs, device IDs, cache bodies) reaches a span; the hook narrows it to the command name, the design's wording, and the test fails if a later release changes the masking.
+(Corrected 23 Nov: 07-03 wrote that the default held the arguments; the group's code review read the library and it does not.)
 
 **On an `httpx.AsyncClient` a plain function as `request_hook` is silently ignored;** an `async def` one runs. It is how the Clerk user ID
 is taken out of a span's URL (`/v1/users/user_...` becomes `/v1/users/{user_id}`).
