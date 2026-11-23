@@ -54,6 +54,110 @@ receivers:
         field: attributes.attrs
         if: 'attributes.attrs != nil'
 
+  # The two in-memory stores (3.11), each read with its own receiver and password. The password comes from the
+  # environment, never from this file (3.24). The receiver works with Valkey too (production, ticket D).
+  # `redis.maxmemory` is off by default and the alerts need it. Everything nobody reads is off: the free plan
+  # keeps 10,000 series, and each metric costs one per store.
+  redis/kept:
+    endpoint: kept-store:6379
+    password: ${env:CONCERT_CORE_STORE_PASSWORD}
+    collection_interval: 10s
+    metrics: &store_metrics
+      redis.maxmemory:
+        enabled: true
+      redis.clients.blocked:
+        enabled: false
+      redis.clients.max_input_buffer:
+        enabled: false
+      redis.clients.max_output_buffer:
+        enabled: false
+      redis.commands.processed:
+        enabled: false
+      redis.connections.received:
+        enabled: false
+      redis.db.avg_ttl:
+        enabled: false
+      redis.db.expires:
+        enabled: false
+      redis.db.keys:
+        enabled: false
+      redis.keys.expired:
+        enabled: false
+      redis.latest_fork:
+        enabled: false
+      redis.memory.fragmentation_ratio:
+        enabled: false
+      redis.memory.lua:
+        enabled: false
+      redis.memory.peak:
+        enabled: false
+      redis.memory.rss:
+        enabled: false
+      redis.net.input:
+        enabled: false
+      redis.net.output:
+        enabled: false
+      redis.rdb.changes_since_last_save:
+        enabled: false
+      redis.replication.backlog_first_byte_offset:
+        enabled: false
+      redis.replication.offset:
+        enabled: false
+      redis.slaves.connected:
+        enabled: false
+      redis.uptime:
+        enabled: false
+  redis/cache:
+    endpoint: cache-store:6379
+    password: ${env:CONCERT_CORE_CACHE_PASSWORD}
+    collection_interval: 10s
+    metrics: *store_metrics
+
+  # The host and every container (low-level 7, Saturation). Inside Docker Desktop this is its VM, which is what
+  # the containers share; on the staging and production Linux hosts it is the machine. `/hostfs` is the host's
+  # root, mounted read-only. Only what the dashboards and alerts read is on; the CPU's per-state time and the
+  # containers' network and block I/O are off (series).
+  host_metrics:
+    collection_interval: 10s
+    root_path: /hostfs
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.time:
+            enabled: false
+          system.cpu.utilization:
+            enabled: true
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 10s
+    metrics:
+      container.blockio.io_service_bytes_recursive:
+        enabled: false
+      container.cpu.usage.kernelmode:
+        enabled: false
+      container.cpu.usage.total:
+        enabled: false
+      container.cpu.usage.usermode:
+        enabled: false
+      container.memory.file:
+        enabled: false
+      container.network.io.usage.rx_bytes:
+        enabled: false
+      container.network.io.usage.rx_dropped:
+        enabled: false
+      container.network.io.usage.tx_bytes:
+        enabled: false
+      container.network.io.usage.tx_dropped:
+        enabled: false
+
 processors:
   # First in every pipeline, so it can refuse data before another step holds it. The container has a 512 MiB cap
   # (Compose `mem_limit`): the limiter starts refusing at `limit_mib - spike_limit_mib` (300 MiB) and the Go runtime
@@ -70,6 +174,16 @@ processors:
     actions:
       - pattern: ^(enduser\..*|http\.request\.header\..*|url\.query|url\.path|user\.email)$
         action: delete
+
+  # A store's points get the label `store`. It is a data point attribute, not a resource attribute: Prometheus and
+  # Grafana Cloud promote only a fixed list of resource attributes to labels (tried: a resource `store` never
+  # reached the series, and both stores wrote into one).
+  transform/kept:
+    metric_statements:
+      - set(datapoint.attributes["store"], "kept")
+  transform/cache:
+    metric_statements:
+      - set(datapoint.attributes["store"], "cache")
 
   # Drops the whole trace of a request an IP limit refused (low-level 3, Traces of IP-limit refusals). The IP limits
   # answer before routing, so only these have status 429 and no route; a group limit (3.9) has a route and is kept.
@@ -117,6 +231,18 @@ service:
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, attributes/personal_data, batch]
+      exporters: [otlp_http/lgtm]
+    metrics/kept:
+      receivers: [redis/kept]
+      processors: [memory_limiter, transform/kept, batch]
+      exporters: [otlp_http/lgtm]
+    metrics/cache:
+      receivers: [redis/cache]
+      processors: [memory_limiter, transform/cache, batch]
+      exporters: [otlp_http/lgtm]
+    metrics/host:
+      receivers: [host_metrics, docker_stats]
+      processors: [memory_limiter, batch]
       exporters: [otlp_http/lgtm]
     logs:
       receivers: [otlp, file_log]

@@ -34,7 +34,11 @@ def pipeline(name: str) -> dict[str, list[str]]:
     return pipelines[name]
 
 
-@pytest.mark.parametrize("name", ["traces", "metrics", "logs"])
+def all_pipelines() -> list[str]:
+    return list(collector_config()["service"]["pipelines"])
+
+
+@pytest.mark.parametrize("name", all_pipelines())
 def test_a_pipeline_starts_with_the_memory_limit_and_ends_with_batching(name: str) -> None:
     processors = pipeline(name)["processors"]
 
@@ -109,7 +113,7 @@ def test_the_local_stack_is_named_only_by_the_exporter() -> None:
     # Production changes only the exporter (3.26): the pipelines name an exporter, never the host.
     assert config["exporters"]["otlp_http/lgtm"]["endpoint"] == "http://lgtm:4318"
     assert list(config["exporters"]) == ["otlp_http/lgtm"]
-    for name in ["traces", "metrics", "logs"]:
+    for name in all_pipelines():
         assert pipeline(name)["exporters"] == ["otlp_http/lgtm"]
 
 
@@ -171,3 +175,89 @@ def test_every_service_logs_the_name_of_its_compose_service(name: str) -> None:
 
     assert logging["driver"] == "json-file"
     assert logging["options"]["labels"] == "com.docker.compose.service"
+
+
+STORE_RECEIVERS = [
+    ("kept", "kept-store", "CONCERT_CORE_STORE_PASSWORD"),
+    ("cache", "cache-store", "CONCERT_CORE_CACHE_PASSWORD"),
+]
+
+
+@pytest.mark.parametrize(("store", "host", "password"), STORE_RECEIVERS)
+def test_each_store_has_a_receiver_that_reads_its_password_from_the_environment(
+    store: str, host: str, password: str
+) -> None:
+    receiver = collector_config()["receivers"][f"redis/{store}"]
+
+    assert receiver["endpoint"] == f"{host}:6379"
+    assert receiver["password"] == f"${{env:{password}}}"
+
+
+def test_both_stores_are_read_with_the_same_metrics() -> None:
+    receivers = collector_config()["receivers"]
+
+    # Same list, so a metric on one store is on the other and the `store` label is the only
+    # difference.
+    assert receivers["redis/kept"]["metrics"] == receivers["redis/cache"]["metrics"]
+
+
+@pytest.mark.parametrize(
+    ("metric", "enabled"),
+    [
+        # What the ticket and the alerts read.
+        ("redis.maxmemory", True),
+        ("redis.memory.used", True),
+        ("redis.keys.evicted", True),
+        ("redis.clients.connected", True),
+        ("redis.commands", True),
+        ("redis.keyspace.hits", True),
+        ("redis.keyspace.misses", True),
+        ("redis.cpu.time", True),
+        # What nobody reads costs series (10,000 on the free plan).
+        ("redis.uptime", False),
+        ("redis.net.input", False),
+        ("redis.replication.offset", False),
+    ],
+)
+def test_a_store_metric_is_kept_only_if_someone_reads_it(metric: str, enabled: bool) -> None:
+    metrics = collector_config()["receivers"]["redis/kept"]["metrics"]
+
+    # Not written means the receiver's own default: `redis.maxmemory` is off by default, the
+    # others on.
+    assert metrics.get(metric, {"enabled": metric != "redis.maxmemory"})["enabled"] is enabled
+
+
+@pytest.mark.parametrize(("store", "host", "password"), STORE_RECEIVERS)
+def test_a_store_pipeline_labels_its_own_store(store: str, host: str, password: str) -> None:
+    config = pipeline(f"metrics/{store}")
+    statements = collector_config()["processors"][f"transform/{store}"]["metric_statements"]
+
+    # One receiver per pipeline, so the label cannot land on the other store's points. The label is
+    # a data point attribute: Prometheus and Grafana Cloud promote only a fixed list of resource
+    # ones.
+    assert config["receivers"] == [f"redis/{store}"]
+    assert f"transform/{store}" in config["processors"]
+    assert statements == [f'set(datapoint.attributes["store"], "{store}")']
+
+
+def test_the_host_and_the_containers_are_read_by_the_collector_itself() -> None:
+    config = pipeline("metrics/host")
+
+    assert config["receivers"] == ["host_metrics", "docker_stats"]
+
+
+def test_the_collector_gets_the_store_passwords_and_the_host_read_only() -> None:
+    collector = service("collector")
+
+    assert collector["environment"] == {
+        "CONCERT_CORE_STORE_PASSWORD": (
+            "${CONCERT_CORE_STORE_PASSWORD:?set CONCERT_CORE_STORE_PASSWORD in .env}"
+        ),
+        "CONCERT_CORE_CACHE_PASSWORD": (
+            "${CONCERT_CORE_CACHE_PASSWORD:?set CONCERT_CORE_CACHE_PASSWORD in .env}"
+        ),
+    }
+    # The Docker socket answers every Docker API call even when mounted read-only: it is for the
+    # container metrics, in development only.
+    assert "/var/run/docker.sock:/var/run/docker.sock:ro" in collector["volumes"]
+    assert "/:/hostfs:ro" in collector["volumes"]

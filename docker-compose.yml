@@ -207,7 +207,7 @@ services:
       start_period: 20s
 
   # The one collector (3.26): the app sends OTLP to http://collector:4318, and it reads every container's stdout from
-  # Docker's log files. Runs as root: Docker's log folder is readable by root only. 512 MiB is its cap; the config
+  # Docker's log files and metrics. Runs as root: Docker's log folder is readable by root only. 512 MiB is its cap; the config
   # holds the matching memory limiter. The image has no shell, so it has no health check.
   collector:
     profiles: [observability]
@@ -216,9 +216,18 @@ services:
     mem_limit: 512m
     logging: *logging
     command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      # Read by the config as `${env:NAME}`: the stores' passwords are never written in it (3.24).
+      CONCERT_CORE_STORE_PASSWORD: ${CONCERT_CORE_STORE_PASSWORD:?set CONCERT_CORE_STORE_PASSWORD in .env}
+      CONCERT_CORE_CACHE_PASSWORD: ${CONCERT_CORE_CACHE_PASSWORD:?set CONCERT_CORE_CACHE_PASSWORD in .env}
     volumes:
       - ./observability/collector/config.yaml:/etc/otelcol/config.yaml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      # For the container metrics. A read-only socket still answers every Docker API call, so this is for
+      # development; what production does on its 2 GB server is decided in ticket D.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # The host's root, for the host's CPU, memory and disk.
+      - /:/hostfs:ro
     ports:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"

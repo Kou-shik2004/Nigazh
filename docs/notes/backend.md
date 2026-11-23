@@ -114,3 +114,15 @@ plain `docker compose up` (the CI jobs) does not pull it. The image has no `curl
 
 **A development log line is coloured console text, so its `trace_id` cannot be parsed.** The JSON parser skips it. Set
 `CONCERT_CORE_LOG_FORMAT=json` to read the fields; staging and production log JSON.
+
+**A resource attribute is not a label.** Prometheus's OTLP receiver (the Grafana image's, and Grafana Cloud's) turns only a
+fixed list of resource attributes into labels (`service.name`, `service.instance.id`, `container.name`, `host.name` and a few
+more). A `store` set by a `resource` processor reached no series, and the two Redis stores wrote into one. Set it on the data
+points with a `transform` processor: `set(datapoint.attributes["store"], "kept")`.
+
+**The `redis` receiver has no "refused writes" metric.** Its list has evicted keys, rejected connections, memory, clients,
+commands, hits and misses; a write refused on a full store (`noeviction`) is not there. Count it in the app where the
+`OutOfMemoryError` is caught. `redis.maxmemory` is off by default and must be switched on to compare memory with the limit.
+
+**On Docker Desktop the host is its VM.** The `host_metrics` receiver with `/` mounted at `/hostfs` reads the VM, which has a
+read-only `/oldroot` (type `erofs`) that is always 100% used: an alert on file system use must select `mode="rw"`.
