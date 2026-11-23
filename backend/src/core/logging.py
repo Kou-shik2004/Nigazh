@@ -104,6 +104,9 @@ def configure_logging(core: config.CoreSettings, service: Service) -> None:
         uvicorn_logger.propagate = True
     # Our access-log middleware writes the one access line (low-level 7).
     logging.getLogger("uvicorn.access").disabled = True
+    # Celery's own line per task holds the task's return value and the exception's text, which can
+    # carry personal data (low-level 7). Ours (`task_succeeded`, `task_failed`) replace it.
+    logging.getLogger("celery.app.trace").disabled = True
 
 
 def init_sentry(core: config.CoreSettings) -> None:
@@ -115,13 +118,28 @@ def init_sentry(core: config.CoreSettings) -> None:
         return
     # The access line's 5xx are already reported or kept out on purpose (`core/middleware.py`).
     ignore_logger("access")
+    # A task's failure line: Sentry's Celery integration reports the bug itself, with its task name.
+    ignore_logger("task")
     sentry_sdk.init(
         dsn=core.sentry_dsn.get_secret_value(),
         environment=core.environment.value,
         release=core.release,
         # No user details, cookies (Clerk's session token) or request bodies (webhooks) leave the
         # app (low-level 10, C6); headers keep Sentry's default denylist of sensitive names.
-        data_collection={"user_info": False, "cookies": {"mode": "off"}, "http_bodies": []},
+        # Nor a task's arguments (a Clerk user ID is personal data): the Celery integration puts
+        # them in `extra["celery-job"]` and in the stack frames' variables (scratch run S6 of
+        # group 15). Every key left out falls back to collecting (the SDK reads an omitted key as
+        # "on" once `data_collection` is given), so each one that could hold personal data is
+        # named: `database_query_data` is the values of every SQL and store command (the Redis
+        # breadcrumb of a task showed them), `queues` the queue a task came from.
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_bodies": [],
+            "stack_frame_variables": False,
+            "database_query_data": False,
+            "queues": False,
+        },
     )
     # Read back from the client (P71); the DSN holds the project key, so it is not logged.
     options = sentry_sdk.get_client().options

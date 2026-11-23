@@ -14,3 +14,15 @@ services:
   api:
     environment:
       CONCERT_CORE_OTLP_ENDPOINT: ""
+
+  # The job processes send no telemetry either, and the ones the CI step stops (the worker, the scheduler) need no
+  # collector.
+  worker:
+    environment:
+      CONCERT_CORE_OTLP_ENDPOINT: ""
+  worker-critical:
+    environment:
+      CONCERT_CORE_OTLP_ENDPOINT: ""
+  scheduler:
+    environment:
+      CONCERT_CORE_OTLP_ENDPOINT: ""

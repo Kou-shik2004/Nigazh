@@ -1,0 +1,169 @@
+"""The Celery app of the worker and the scheduler, built from the settings (3.14, low-level 6).
+
+Never a module-level app: `build_celery` makes one from the settings it is given, so tests build
+their own, and tasks are declared with `shared_task`, which binds to whichever app is running.
+"""
+
+from typing import Any
+from urllib.parse import quote
+
+import structlog
+from celery import Celery, Task, signals
+from kombu import Queue
+from sqlalchemy import Engine
+
+from src.core import config
+
+# Its own logger name: Sentry's Celery integration already reports a bug in a task, and the logging
+# integration would report this line a second time (`core/logging.py` ignores this name).
+log = structlog.get_logger(__name__)
+task_log = structlog.get_logger("task")
+
+# 3.14, the queues. `critical` has its own workers, so no other queue can delay a settle.
+QUEUES = ("critical", "refunds", "email", "default")
+
+# 3.14, Per background job: the longest time limit of any task (the cancel finder and the two
+# weekly and daily jobs). The workers' stop wait in Compose sits above it, so a warm stop lets the
+# running task finish before Docker kills the container (`tests/test_compose.py` checks it).
+MAX_TASK_TIME_LIMIT_SECONDS = 120
+
+# What every task writes at its declaration (standard 06, Rules): no task runs with the
+# library's defaults for these. The queue is not one of them: Celery 5.7 deprecates the task's
+# `queue` attribute (it has no effect from 6.0), so a task's queue is its route by name.
+REQUIRED_OPTIONS = ("max_retries", "time_limit")
+
+
+class JobTask(Task[Any, Any]):
+    """The base class of every task: it refuses a task that leaves out a retry limit or a time
+    limit, and one whose time limit a worker stop or the broker would cut short.
+
+    Declared as `@shared_task(base=JobTask, max_retries=..., time_limit=...)`. The check runs when
+    the app binds the task, so a wrong declaration stops the process at start.
+    """
+
+    @classmethod
+    def bind(cls, app: Celery) -> Any:
+        # The options are class attributes of the declared task. `from_config` fills a missing
+        # `time_limit` from the app's setting inside `super().bind`, so look before it runs.
+        missing = [name for name in REQUIRED_OPTIONS if name not in cls.__dict__]
+        if missing:
+            raise TypeError(f"{cls.name} must declare {', '.join(missing)}")
+        limit = cls.__dict__["time_limit"]
+        if limit > MAX_TASK_TIME_LIMIT_SECONDS:
+            raise ValueError(
+                f"{cls.name}: time limit {limit} s is above the longest task time limit "
+                f"({MAX_TASK_TIME_LIMIT_SECONDS} s, 3.14)"
+            )
+        visibility = app.conf.broker_transport_options["visibility_timeout"]
+        if limit >= visibility:
+            raise ValueError(
+                f"{cls.name}: time limit {limit} s is not below the visibility timeout "
+                f"({visibility} s): the broker would hand the running task to a second worker"
+            )
+        return super().bind(app)
+
+
+def broker_url(core: config.CoreSettings) -> str:
+    """The broker's address with its password, which kombu reads from the URL (it has no other
+    way). The password is escaped, so any password works (standard 08)."""
+    url = core.broker_url
+    host = url.host or "localhost"
+    port = url.port or 6379
+    database = (url.path or "/0").removeprefix("/") or "0"
+    password = quote(core.store_password.get_secret_value(), safe="")
+    return f"redis://:{password}@{host}:{port}/{database}"
+
+
+class ConcertCelery(Celery):
+    """The app, and the database engine of the worker child process that runs a task.
+
+    The engine is made in each child after the fork (`worker_process_init`, `src/worker.py`), so a
+    task reads it as `self.app.sync_engine` and passes it to the service function it calls.
+    """
+
+    sync_engine: Engine
+
+
+def build_celery(core: config.CoreSettings) -> ConcertCelery:
+    app = ConcertCelery("concert", set_as_current=False)
+    app.conf.update(
+        broker_url=broker_url(core),
+        # H2: a pickled message runs code on the worker that reads it.
+        accept_content=["json"],
+        task_serializer="json",
+        result_serializer="json",
+        task_queues=tuple(Queue(name) for name in QUEUES),
+        task_default_queue="default",
+        # A task is acknowledged after it ran, and one whose worker died goes back on the queue.
+        task_acks_late=True,
+        task_reject_on_worker_lost=True,
+        # Late acks hold each running task's slot; a larger prefetch would also hold tasks that
+        # have not started, and a hard kill returns those only after the visibility timeout.
+        worker_prefetch_multiplier=1,
+        # The kept store starts beside the worker; waiting for it is better than exiting.
+        broker_connection_retry_on_startup=True,
+        # The scheduler answers `celery inspect ping`, which is its health check (3.14; new in
+        # Celery 5.7, tried in scratch run S7 of group 15).
+        beat_enable_remote_control=True,
+        broker_transport_options={
+            "visibility_timeout": core.broker_visibility_timeout_seconds,
+            "unacked_restore_interval": core.broker_unacked_restore_interval_seconds,
+            # kombu runs the sweep only on every `throttle`th interval; 1 makes the interval the
+            # whole wait.
+            "unacked_restore_throttle": 1,
+            # A network cut that never closes the socket leaves a half-open connection, and the
+            # worker would wait on it for ever (stack/backend-python.md, Celery reliability).
+            "socket_keepalive": True,
+        },
+    )
+    return app
+
+
+def log_ready(app: Celery) -> None:
+    """The start-up line of D26: what the app holds, read back from it and its broker connection,
+    never from the settings. The password is not in it."""
+    connection = app.connection_for_read()
+    options = app.conf.broker_transport_options
+    log.info(
+        "celery_ready",
+        broker_host=connection.hostname,
+        broker_port=connection.port,
+        broker_database=connection.virtual_host,
+        queues=[queue.name for queue in app.conf.task_queues],
+        accept_content=list(app.conf.accept_content),
+        acks_late=app.conf.task_acks_late,
+        reject_on_worker_lost=app.conf.task_reject_on_worker_lost,
+        prefetch_multiplier=app.conf.worker_prefetch_multiplier,
+        visibility_timeout_seconds=options["visibility_timeout"],
+        unacked_restore_interval_seconds=options["unacked_restore_interval"],
+    )
+
+
+# What a task's log lines carry (low-level 7, Logs): the name and the ID, bound for the whole run.
+# Celery's signals are global to the process, so these are connected once, here.
+@signals.task_prerun.connect(weak=False)
+def _task_started(task_id: str, task: Task[Any, Any], **_: Any) -> None:
+    structlog.contextvars.bind_contextvars(task_name=task.name, task_id=task_id)
+    task_log.info("task_started")
+
+
+@signals.task_success.connect(weak=False)
+def _task_succeeded(**_: Any) -> None:
+    # Never the result or the arguments: they can hold personal data (low-level 7).
+    task_log.info("task_succeeded")
+
+
+@signals.task_retry.connect(weak=False)
+def _task_retried(request: Any, reason: Any, **_: Any) -> None:
+    # A passing failure that will be tried again: a warning, never a Sentry event (low-level 7).
+    task_log.warning("task_retried", retries=request.retries, error_type=type(reason).__name__)
+
+
+@signals.task_failure.connect(weak=False)
+def _task_failed(exception: BaseException, **_: Any) -> None:
+    task_log.error("task_failed", exc_info=exception)
+
+
+@signals.task_postrun.connect(weak=False)
+def _task_finished(**_: Any) -> None:
+    structlog.contextvars.unbind_contextvars("task_name", "task_id")

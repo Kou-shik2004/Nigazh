@@ -184,3 +184,50 @@ A rule's `for` starts when it first looks true, so a rule can be `pending` for u
 is stopped, so a "down" alert reads the app's `concert_health_failed_total`, not the store's own metrics. A rate of a counter that only appears when the first failure happens
 cannot see that first jump (07-05), so a burst that stops within one export is invisible to `rate`; a failure that lasts minutes is not.
 
+
+## The job runner (Celery 5.7.0, Redis broker; ticket 08-01)
+
+Every line below was tried on the real broker with real worker processes (scratch runs S1 to S7 of group 15, and the tests).
+
+**A soft shutdown always waits its whole window.** `worker_soft_shutdown_timeout` (started by SIGQUIT, or by SIGTERM with
+`REMAP_SIGTERM=SIGQUIT`) is a plain `sleep` once a task runs (`wait_for_soft_shutdown`; the same on Celery's `main`): a task of
+2 s held the stop for 21 s with a window of 20 s, and an idle worker stopped in 2 s. A plain SIGTERM (warm) finishes the running
+task, leaves the tasks that had not started on the queue and exits 0 at once. A task longer than Docker's stop wait is killed (137)
+and its message stays unacknowledged. So the workers stop warm, the stop wait (150 s) is above the longest task limit (120 s), and
+`JobTask` refuses a limit above 120 s or at the visibility timeout.
+
+**kombu looks for lost tasks only every 100 s.** The sweep runs every `unacked_restore_interval` (10 s) times
+`unacked_restore_throttle` (10). A task whose worker was killed ran again after 93 s with a visibility timeout of 15 s. The app
+sets the interval to 10 s and the throttle to 1: the same run took 13 s. Recovery is the visibility timeout plus up to 10 s.
+
+**`queue=` on a task is deprecated in Celery 5.7 (no effect from 6.0).** It warns when the task binds. A task's queue is its route
+by name (`task_routes`), so the sender needs the name-to-queue map, not the task code.
+
+**`accept_content` is a consumer setting.** The sender sends a pickled or YAML message without complaint; only the worker refuses it
+(and discards it). The test publishes one of each and checks the task did not run.
+
+**A control command's channel is shared by every Redis database.** `inspect().ping()` and the workers' answers travel on pub/sub
+channels, which are global to the server, not to one database number. Two test workers with the same node name answer each other. The
+tests' node names carry the pytest worker's name, and every command names its destination.
+
+**A lambda cannot be a Celery task** (it builds a signature check with `exec` and needs a real function name).
+
+**Sentry: a given `data_collection` turns every key you leave out ON.** With only `user_info`, `cookies` and `http_bodies` named, the
+SDK still collected the values of every store command (a Redis breadcrumb read `RPUSH 'key' '{"event": "started"}'`), the queue and the
+stack frames' variables. `core/logging.py` names `stack_frame_variables`, `database_query_data` and `queues` as `False`. With them the
+Celery event holds the task name, the task ID tag and the key of the command, and no argument. The Celery integration already ignores
+`Retry`, `Ignore` and `Reject`, so a task that retries a passing error sends nothing.
+
+**Celery's own line per task carries the return value and the exception's text** (`Task x[id] succeeded in 0.003s: None`, `raised
+unexpected: TypeError("... 'wrong'")`). Both can hold personal data, so `celery.app.trace` is switched off and the app writes
+`task_succeeded` and `task_failed` itself.
+
+**`Celery.start()` returns an exit code only for a failed start**; a stop on SIGTERM returns normally (exit 0). `worker_main` returns
+nothing, so `src/worker.py` calls `start`.
+
+**The scheduler answers `celery inspect ping` only with `beat_enable_remote_control=True`** (new in 5.7.0); its node is
+`celerybeat@<machine>`.
+
+**Docker restarts a container only when it exits.** An unhealthy one is only marked (ADR 0009). A `docker pause` fails the health
+probe at once, and autoheal restarted a paused worker 3 s later; a hung process (SIGSTOP) is the realistic shape and fails the probe
+three times at 30 s (see the result of 08-01).

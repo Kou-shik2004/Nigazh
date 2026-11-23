@@ -1,0 +1,40 @@
+# An autoheal sidecar restarts a job process that stops answering
+
+3.14 says the worker container's health check is the ping, "so the host restarts a stuck worker". In plain Docker Compose that
+is not true: a restart policy acts only when a container **exits** (Docker's `restart` reference says "on container
+termination"), so a worker or scheduler that stays running but stops answering is only marked `unhealthy` and stays stuck
+(Swarm acts on health; Compose does not). Production runs Compose with `restart: unless-stopped` (3.25, D40), so the 08-01
+line "the container is restarted when it stops answering its ping" needs a mechanism of its own.
+
+## Decision
+
+A small sidecar, `willfarrell/autoheal` (MIT; its README calls itself "a stand-in till there is native support"), watches the
+Docker API and restarts every container that is `unhealthy` **and** carries the label `autoheal=true`. The label is on the
+`worker`, `worker-critical` and `scheduler` services only. Each job process has the ping as its health check, every 30 s, and
+turns unhealthy after three misses in a row (about 90 s), so a worker busy for a moment is never restarted.
+
+The image is pinned by its version and digest (`1.2.0@sha256:...`, standard 12). The restart is a plain Docker restart with a 10 s
+wait before the kill, the sidecar's default. A task that was running goes back on the queue after the broker's visibility timeout
+(the broker never got its acknowledgement), the same repair as for a hard kill.
+
+## Options not taken
+
+- **Leave it to the deploy ticket (18-07) and only mark the container unhealthy now.** The 08-01 line could not be shown to work,
+  and the group's app run could not prove the repair.
+- **Make the health check kill the process itself** (the check sends a signal to PID 1). A signal sent to PID 1 from inside its
+  own container is ignored unless the process handles it, so a stuck process stays stuck.
+- **A process manager inside the container** (supervisord, s6): it would be PID 1 and pass signals on, but it is one more thing
+  in the image, and it hides a crash loop from Docker's own restart and health view.
+- **Label the API too:** the API answers 503 "draining" on purpose during a deploy (3.14); a restart then would cut that drain.
+
+## Cost
+
+- **The sidecar mounts the Docker socket.** Anything that can talk to it can start, stop and restart every container of the host.
+  A read-only mount does not narrow it (the socket still answers every call). It is accepted because the sidecar's only input is
+  the local socket (it listens on no port), it restarts only labelled containers, and the development stack's collector already
+  mounts the same socket (low-level 7). Production's restarter is decided again with the deploy (ticket 18-07).
+- **The image is old.** Version 1.2.0 is from July 2021, on Alpine 3.14. The project's last code change is September 2025, and its
+  `latest` tag was rebuilt only on the day this was written, which is newer than the week the supply-chain rule asks for. The
+  script is small, has what is needed (the label filter, the interval, a stop time per container) and runs on both CPU types.
+  The pin is revisited when the deploy ticket picks the production restarter.
+- **A restart of an unhealthy worker costs the visibility timeout** (5 minutes) for any task it was running, as a hard kill does.

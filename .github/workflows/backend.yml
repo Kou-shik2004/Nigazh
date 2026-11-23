@@ -86,6 +86,18 @@ jobs:
       - name: pytest
         run: $COMPOSE --profile test run --rm --no-deps tests pytest
 
+      # 3.14: each job process is PID 1 and gets Docker's SIGTERM. A shell wrapper would swallow it and the
+      # stop would end in a kill (exit code 137); a clean stop exits 0 inside the stop wait.
+      - name: The job processes stop on SIGTERM (3.14)
+        run: |
+          $COMPOSE up --detach --wait worker worker-critical scheduler
+          $COMPOSE stop worker worker-critical scheduler
+          for service in worker worker-critical scheduler; do
+            code=$(docker inspect --format '{{.State.ExitCode}}' "$($COMPOSE ps --all --quiet "$service")")
+            echo "$service exited with $code"
+            test "$code" = 0
+          done
+
       - name: Service logs
         if: failure()
         run: $COMPOSE logs --no-color

@@ -13,7 +13,8 @@ backend/                 FastAPI app and (later) Celery jobs
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── core/            what every area uses: settings, logging, database, stores, rate limiter, errors, base models, middleware
+│   ├── worker.py        `python -m src.worker general|critical|scheduler`: the job processes; `ping <role>` is their health check
+│   ├── core/            what every area uses: settings, logging, database, stores, the Celery app, rate limiter, errors, base models, middleware
 │   └── <area>/          one folder per area, made when the area gets its first code
 ├── migrations/          Alembic: env.py, the file template, README.md (the rules), versions/ (hand-written SQL)
 ├── alembic.ini          where the migrations are; the connection comes from our settings
@@ -123,6 +124,9 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_STORE_URL`, `_BROKER_URL`, `_CACHE_URL` | required | The kept store (database 0), Celery's broker (the kept store's database 1) and the cache store, as `redis://host:port/db` |
 | `CONCERT_CORE_STORE_PASSWORD`, `_CACHE_PASSWORD` | required | Each store's password (the broker uses the kept store's); never inside a URL |
 | `CONCERT_CORE_STORE_CONNECT_TIMEOUT_SECONDS`, `_COMMAND_TIMEOUT_SECONDS` | `1`, `1` | Every store client; a hung store fails like a dead one. No client-side retries |
+| `CONCERT_CORE_WORKER_CONCURRENCY`, `_CRITICAL_WORKER_CONCURRENCY` | `4`, `2` | Pool processes of the `general` and `critical` workers; each holds one database connection |
+| `CONCERT_CORE_BROKER_VISIBILITY_TIMEOUT_SECONDS` | `300` | A task not acknowledged by then goes to another worker; above the longest task limit (120 s) |
+| `CONCERT_CORE_BROKER_UNACKED_RESTORE_INTERVAL_SECONDS` | `10` | How often a worker looks for such tasks; a killed task runs again within the timeout plus this |
 | `CONCERT_CORE_CLIENT_IP_SOURCE` | `cloudfront` | `cloudfront` (`CloudFront-Viewer-Address`) or `connection`; production requires `cloudfront` |
 | `CONCERT_CORE_ALLOWED_HOSTS` | required | The `Host` names answered, a JSON list (`["localhost","127.0.0.1"]`); `*` allows any, refused in production |
 | `CONCERT_CORE_HSTS_MAX_AGE_SECONDS` | `300` | `Strict-Transport-Security`'s `max-age`: short at first, a year at launch |

@@ -21,6 +21,33 @@ x-store: &store
     timeout: 3s
     retries: 10
 
+# The job processes (3.14): the API's dev image, each started by `python -m src.worker <role>`. The command is in
+# exec form, so Python is PID 1 and Docker's SIGTERM reaches Celery directly (a shell wrapper would swallow it, and
+# the stop would end in a kill). `autoheal` restarts a process whose health check fails (see the `autoheal` service).
+x-job-process: &job-process
+  image: concert-backend-dev
+  build:
+    context: ./backend
+    target: dev
+  logging: *logging
+  env_file: .env
+  volumes:
+    # Code changes are read at the next start of the process, with no rebuild.
+    - ./backend/src:/app/backend/src
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kept-store:
+      condition: service_healthy
+    collector:
+      condition: service_started
+      required: false
+  labels:
+    autoheal: "true"
+  # 150 s is above the longest task time limit (120 s, `core/celery_app.py`, checked by tests/test_compose.py): a
+  # warm stop lets the running task finish, then exits; Docker kills the process only after this wait (3.14).
+  stop_grace_period: 150s
+
 services:
   postgres:
     # The newest major version RDS supports outside its preview (18), so development matches
@@ -132,6 +159,52 @@ services:
       start_period: 30s
     # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11).
     stop_grace_period: 40s
+
+  # The job runner (3.14, ticket 08-01). `general` reads the refunds, email and default queues; `critical` is its own
+  # process so nothing on another queue can delay a settle; the scheduler is one process, never scaled. The health
+  # check is the process's own ping: it needs a process that answers, not only a running one. Every 30 s, and it fails
+  # only after three misses in a row, so a worker busy for a moment is never restarted.
+  worker:
+    <<: *job-process
+    command: ["python", "-m", "src.worker", "general"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "src.worker", "ping", "general"]
+      interval: 30s
+      # The ping waits up to 5 s for an answer (src/worker.py), and Python takes a second to start.
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+
+  worker-critical:
+    <<: *job-process
+    command: ["python", "-m", "src.worker", "critical"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "src.worker", "ping", "critical"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+
+  scheduler:
+    <<: *job-process
+    command: ["python", "-m", "src.worker", "scheduler"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "src.worker", "ping", "scheduler"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+
+  # Docker restarts a container only when it exits; an unhealthy one is only marked (the restart policy acts "on
+  # container termination"). This sidecar restarts the ones labelled `autoheal: "true"` that turn unhealthy: the
+  # workers and the scheduler, never the API (it answers 503 "draining" on purpose during a deploy). It needs the Docker
+  # socket, so it can restart any container of the host: ADR 0009 says why that is accepted. The image is pinned by
+  # its version and digest (standard 12); its check runs every 5 s and it restarts with a 10 s wait before the kill.
+  autoheal:
+    image: willfarrell/autoheal:1.2.0@sha256:31f580ef0279eaced5b38d631b08c474d70d8403c1c2fdd6ddcf2e879d5f3f7c
+    logging: *logging
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
 
   # The frontend's Vite dev server (04-01; frontend design 10, E15). Open http://localhost:5173: that is the
   # only origin Clerk's development instance allows, and the API's token check takes it as the allowed party.

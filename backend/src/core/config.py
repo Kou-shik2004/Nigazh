@@ -92,6 +92,22 @@ class CoreSettings(BaseSettings):
     store_connect_timeout_seconds: float = Field(default=1, gt=0)
     store_command_timeout_seconds: float = Field(default=1, gt=0)
 
+    # The job runner (3.14). Each worker process holds one database connection (a process runs one
+    # task at a time), so a worker's concurrency is also its share of the server's connections.
+    # Claude's starting values until the load test (D29) sets them: `general` carries refunds, email
+    # and the default queue; `critical` has its own, smaller worker so nothing can delay a settle.
+    worker_concurrency: int = Field(default=4, ge=1)
+    critical_worker_concurrency: int = Field(default=2, ge=1)
+    # A task not acknowledged within this time is handed to another worker. It sits above the
+    # longest task time limit (`celery_app.MAX_TASK_TIME_LIMIT_SECONDS`), so a running task is never
+    # handed on, and short enough that a task lost to a hard kill runs again within minutes (3.14).
+    broker_visibility_timeout_seconds: int = Field(default=300, ge=1)
+    # How often a worker looks for tasks that passed the visibility timeout. kombu's default sweep
+    # runs every 100 s (10 s times a throttle of 10), so a killed task ran again after 93 s with a
+    # 15 s timeout; this is the whole wait (the throttle is 1), measured in scratch run S2 of
+    # group 15: 13 s with the timeout at 15 s.
+    broker_unacked_restore_interval_seconds: int = Field(default=10, ge=1)
+
     # Where the client IP comes from (low-level 3): CloudFront's viewer address in production, the
     # connection everywhere else (development has no CloudFront).
     client_ip_source: ClientIpSource = "cloudfront"

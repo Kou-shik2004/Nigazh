@@ -4,18 +4,21 @@ Low-level 1, 6 and 7. Every query is hand-written SQL in a repository (`fastapi/
 module only makes the engine, hands it out and logs the SQL it runs.
 """
 
+import math
 import ssl
 import time
 from typing import Annotated, Any, cast
 
+import sqlalchemy
 import structlog
 from fastapi import Depends, Request
 from pydantic import SecretStr
 from sqlalchemy import URL, Connection, event
+from sqlalchemy import Engine as SyncEngine
 from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
 from sqlalchemy.ext import asyncio as sa_asyncio
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.pool import AsyncAdaptedQueuePool
+from sqlalchemy.pool import AsyncAdaptedQueuePool, QueuePool
 
 from src.core import config, telemetry
 
@@ -33,10 +36,12 @@ def ssl_context(core: config.CoreSettings) -> ssl.SSLContext | bool:
     return ssl.create_default_context(cafile=core.database_ssl_root_cert)
 
 
-def url(core: config.CoreSettings, user: str, password: SecretStr) -> URL:
+def url(
+    core: config.CoreSettings, user: str, password: SecretStr, driver: str = "postgresql+asyncpg"
+) -> URL:
     """Built part by part, so any password works unescaped (low-level 6; standard 08)."""
     return URL.create(
-        "postgresql+asyncpg",
+        driver,
         username=user,
         password=password.get_secret_value(),
         host=core.database_host,
@@ -77,6 +82,62 @@ def build_engine(core: config.CoreSettings) -> AsyncEngine:
     _log_statements(engine, core)
     telemetry.watch_pool(engine)
     return engine
+
+
+def sync_connect_args(core: config.CoreSettings) -> dict[str, Any]:
+    """What the worker's psycopg connections get: the same TLS and the same server-side limits as
+    `connect_args`, spelled the way libpq spells them."""
+    args: dict[str, Any] = {
+        # libpq takes whole seconds and reads 0 as "wait for ever", so round up, never to 0.
+        "connect_timeout": math.ceil(core.database_connect_timeout_seconds),
+        "options": (
+            f"-c statement_timeout={core.database_statement_timeout_ms} "
+            f"-c idle_in_transaction_session_timeout={core.database_idle_in_transaction_timeout_ms}"
+        ),
+    }
+    if core.database_ssl_mode == "disable":
+        args["sslmode"] = "disable"
+    else:
+        # libpq's verify-full: the certificate and the host name are both checked.
+        args["sslmode"] = "verify-full"
+        args["sslrootcert"] = str(core.database_ssl_root_cert)
+    return args
+
+
+def build_sync_engine(core: config.CoreSettings) -> SyncEngine:
+    """The worker's engine (low-level 3: a task runs on the sync driver). Built in each worker
+    child process after the fork, never in the parent: a connection must not be shared by
+    forked processes."""
+    # A child process runs one task at a time, so one connection is all it can use; more would
+    # only add to the server's connection count (the worker's concurrency is its share).
+    return sqlalchemy.create_engine(
+        url(core, core.database_user, core.database_password, driver="postgresql+psycopg"),
+        connect_args=sync_connect_args(core),
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=core.database_pool_timeout_seconds,
+        pool_recycle=core.database_pool_recycle_seconds,
+        pool_pre_ping=core.database_pool_pre_ping,
+    )
+
+
+def log_ready_sync(engine: SyncEngine) -> None:
+    """The start-up line of the worker's engine, read back from it and its pool (D26)."""
+    # `create_engine` makes this pool class when a size is given.
+    pool = cast(QueuePool, engine.pool)
+    log.info(
+        "sync_database_ready",
+        driver=engine.url.get_driver_name(),
+        host=engine.url.host,
+        port=engine.url.port,
+        database=engine.url.database,
+        user=engine.url.username,
+        pool_size=pool.size(),
+        max_overflow=pool._max_overflow,
+        pool_timeout_seconds=pool.timeout(),
+        pool_recycle_seconds=pool._recycle,
+        pool_pre_ping=pool._pre_ping,
+    )
 
 
 def _log_statements(engine: AsyncEngine, core: config.CoreSettings) -> None:
