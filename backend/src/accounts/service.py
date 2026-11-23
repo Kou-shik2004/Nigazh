@@ -10,13 +10,15 @@ import time
 from uuid import UUID
 
 import structlog
+from celery import Celery
 from clerk_backend_api import Clerk
+from sqlalchemy import Engine
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.accounts import client as clerk_client
 from src.accounts import models as accounts_models
 from src.accounts import repository as accounts_repository
-from src.core import errors
+from src.core import errors, jobs
 
 log = structlog.get_logger(__name__)
 
@@ -57,6 +59,47 @@ async def _first_sign_in(
     if created:
         log.info("account_created", account_id=str(account.id))
     return account
+
+
+async def take_clerk_event(
+    engine: AsyncEngine, celery: Celery, *, event_id: str, event_type: str, clerk_user_id: str
+) -> None:
+    """A verified Clerk event, in the order of 3.22: an ID already stored does nothing; otherwise
+    queue job 14, then store the ID.
+
+    The job queue down raises the 503 and stores nothing, so Svix's resend finds no ID and is
+    handled. Storing first would turn that resend into a repeat that does nothing, and a lost
+    `user.updated` has no finder. Sending first is safe: the job reads the user from Clerk, not
+    from the event, so a crash between the two only runs it twice, with the same result.
+    """
+    async with engine.connect() as conn:
+        if await accounts_repository.event_stored(conn, event_id=event_id):
+            log.info("webhook_event_repeated", provider="clerk", event_id=event_id)
+            return
+    if not await jobs.send(celery, accounts_models.APPLY_CLERK_USER_EVENT, clerk_user_id):
+        raise errors.ServiceUnavailableError(
+            errors.ErrorCode.SERVICE_UNAVAILABLE,
+            "We will be back in a few minutes",
+            headers={"Retry-After": str(errors.UNAVAILABLE_RETRY_AFTER_SECONDS)},
+        )
+    async with engine.begin() as conn:
+        await accounts_repository.store_event(conn, event_id=event_id, event_type=event_type)
+
+
+def apply_clerk_user(engine: Engine, clerk: Clerk, clerk_user_id: str) -> None:
+    """Job 14: copy Clerk's email and name for this user onto `account`.
+
+    The task has only the ID, so the copy is Clerk's state now, whatever order the events came in.
+    A user Clerk no longer has ends the job: there is nothing to copy, and a retry cannot make one.
+    Nothing here logs the ID (low-level 7, Personal data).
+    """
+    try:
+        user = clerk_client.get_user_sync(clerk, clerk_user_id)
+    except accounts_models.ClerkUserMissingError:
+        log.info("clerk_user_missing")
+        return
+    with engine.begin() as conn:
+        accounts_repository.upsert_copy(conn, user)
 
 
 async def make_organizer(conn: AsyncConnection, account_id: UUID) -> None:

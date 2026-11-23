@@ -12,6 +12,7 @@ from celery import Celery, signals
 from kombu.utils.url import parse_url
 from structlog.testing import capture_logs
 
+from src import worker
 from src.core import celery_app
 from tests.support import SERVICES, make_settings
 
@@ -91,7 +92,11 @@ def declare_task(app: Celery) -> Any:
 def declare(app: Celery, **options: Any) -> None:
     """Declare a task of the job base class on `app` (not lazily, so a refusal is raised here)."""
     declared: dict[str, Any] = {"max_retries": 0, "time_limit": 10} | options
-    declare_task(app)(base=celery_app.JobTask, name="tests.declared", lazy=False, **declared)(noop)
+    # `shared=False`: by default `app.task` also registers the task for every app finalized later in
+    # this process, and a test task with a 121 s limit then stopped the next app that finalized.
+    declare_task(app)(
+        base=celery_app.JobTask, name="tests.declared", lazy=False, shared=False, **declared
+    )(noop)
 
 
 def test_a_task_that_declares_everything_is_accepted() -> None:
@@ -107,9 +112,9 @@ def test_a_task_must_declare_its_retry_limit_and_its_time_limit(missing: str) ->
     written.pop(missing)
 
     with pytest.raises(TypeError, match=f"tests.declared must declare {missing}"):
-        declare_task(app)(base=celery_app.JobTask, name="tests.declared", lazy=False, **written)(
-            noop
-        )
+        declare_task(app)(
+            base=celery_app.JobTask, name="tests.declared", lazy=False, shared=False, **written
+        )(noop)
 
 
 @pytest.mark.parametrize(
@@ -137,6 +142,19 @@ def test_a_time_limit_stays_below_the_visibility_timeout(time_limit: int, accept
     else:
         with pytest.raises(ValueError, match="visibility timeout"):
             declare(app, time_limit=time_limit)
+
+
+def test_every_task_a_worker_loads_is_a_job_task() -> None:
+    # A task declared with the plain base class would have no required retry limit or time limit
+    # (standard 06, Rules), and no check that its limit is below the visibility timeout.
+    app = celery_app.build_celery(make_settings().core)
+    app.conf.include = worker.TASK_MODULES
+    app.loader.import_default_modules()
+
+    names = sorted(name for name in app.tasks if not name.startswith("celery."))
+
+    assert "accounts.apply_clerk_user_event" in names
+    assert [n for n in names if not isinstance(app.tasks[n], celery_app.JobTask)] == []
 
 
 def test_the_start_up_line_shows_the_values_read_back_from_the_app_and_no_password() -> None:

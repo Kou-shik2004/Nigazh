@@ -6,8 +6,6 @@ closed or hung port (`conftest.py`), never a stand-in. What a worker does with t
 """
 
 import asyncio
-import base64
-import json
 import subprocess
 import sys
 import time
@@ -34,22 +32,11 @@ from tests.support import (
     running,
     settings_env,
 )
-from tests.worker_processes import store, wait_until
+from tests.worker_processes import args_of, queued, wait_until
 
 INSERT_VENUE = text(
     "INSERT INTO venue (id, name, city) VALUES (gen_random_uuid(), 'Probe', 'Pune')"
 )
-
-
-def queued(queue: str = "default") -> list[dict[str, Any]]:
-    """The messages waiting on a queue, oldest first, as kombu wrote them (a list in the store)."""
-    return [json.loads(item) for item in reversed(store().lrange(queue, 0, -1))]
-
-
-def args_of(message: dict[str, Any]) -> list[Any]:
-    """The positional arguments in a queued message: its body is `[args, kwargs, embed]`, base64."""
-    args: list[Any] = json.loads(base64.b64decode(message["body"]))[0]
-    return args
 
 
 def broker_on(port: int, **core: Any) -> celery_app.ConcertCelery:

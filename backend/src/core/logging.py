@@ -69,7 +69,14 @@ def configure_logging(core: config.CoreSettings, service: Service) -> None:
     ]
     # JSON keeps a traceback as structured frames; the console renderer prints it as text itself.
     renderers: list[Processor] = (
-        [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
+        [
+            # `show_locals=False`: the default writes every frame's local variables, and a frame
+            # holds a task's arguments, a token or an email (structlog's recipes warn of it).
+            structlog.processors.ExceptionRenderer(
+                structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
+            ),
+            structlog.processors.JSONRenderer(),
+        ]
         if core.log_format == "json"
         else [structlog.dev.ConsoleRenderer()]
     )
@@ -107,6 +114,17 @@ def configure_logging(core: config.CoreSettings, service: Service) -> None:
     # Celery's own line per task holds the task's return value and the exception's text, which can
     # carry personal data (low-level 7). Ours (`task_succeeded`, `task_failed`) replace it.
     logging.getLogger("celery.app.trace").disabled = True
+    # httpx writes one INFO line per request with its URL, and a call to Clerk's API has the user's
+    # ID in the URL (low-level 7, Personal data). Its warnings are kept. Sentry's logging
+    # integration would also turn each of those lines into a breadcrumb.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def _drop_http_breadcrumbs(crumb: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any] | None:
+    """No breadcrumb for an outgoing HTTP call: it holds the full URL, and a call to Clerk's API
+    has the user's ID in it. The call is still a span in the trace, with the ID left out
+    (`accounts/client.py`)."""
+    return None if crumb.get("type") == "http" else crumb
 
 
 def init_sentry(core: config.CoreSettings) -> None:
@@ -132,6 +150,7 @@ def init_sentry(core: config.CoreSettings) -> None:
         # "on" once `data_collection` is given), so each one that could hold personal data is
         # named: `database_query_data` is the values of every SQL and store command (the Redis
         # breadcrumb of a task showed them), `queues` the queue a task came from.
+        before_breadcrumb=_drop_http_breadcrumbs,
         data_collection={
             "user_info": False,
             "cookies": {"mode": "off"},

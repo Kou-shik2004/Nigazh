@@ -131,6 +131,7 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_ALLOWED_HOSTS` | required | The `Host` names answered, a JSON list (`["localhost","127.0.0.1"]`); `*` allows any, refused in production |
 | `CONCERT_CORE_HSTS_MAX_AGE_SECONDS` | `300` | `Strict-Transport-Security`'s `max-age`: short at first, a year at launch |
 | `CONCERT_ACCOUNTS_CLERK_SECRET_KEY` | required | Clerk's secret key, backend only; the production check's secret rule covers it |
+| `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET` | required | The signing secret of Clerk's webhook endpoint (`whsec_` and base64), backend only; its shape is checked at start; the production check's secret rule covers it |
 | `CONCERT_ACCOUNTS_CLERK_API_URL` | `https://api.clerk.com/v1` | Clerk's Backend API (tests point it at the hung and dead fixtures) |
 | `CONCERT_ACCOUNTS_CLERK_TIMEOUT_MS` | `5000` | Each call to Clerk's API; retries are off |
 | `CONCERT_ACCOUNTS_CLERK_JWT_KEY` | required | Clerk's public key (PEM, one line); checked to be an RSA public key at start |
@@ -269,6 +270,11 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
   `SIGN_IN_UNAVAILABLE`. A `suspended` or `deleted` account is 403 `ACCOUNT_SUSPENDED`. The account ID and role are
   bound to every later log line.
 - The role and status come only from our row, never from the token's claims.
+- `POST /api/webhooks/auth-provider` (`receive_clerk_event`, outside the version prefix, public) takes Clerk's `user.created` and `user.updated`:
+  the signature over the raw body (Svix, 5 minutes), then a stored event ID answers 200 and does nothing, otherwise
+  job 14 is queued by name (`accounts.apply_clerk_user_event`; a broker that is down answers 503) and the ID is stored in
+  `clerk_webhook_event`. An event type it does not handle answers 200 with a warning. Job 14 (`accounts/tasks.py`, loaded
+  by workers only) reads the user from Clerk and writes `email` and `name` on `account`, never the role or the status.
 - `PERMISSIONS` (`accounts/models.py`) maps each role to its permissions; a route declares
   `Depends(require_permission(Permission.X))` and never compares role names. A refusal is 403 `FORBIDDEN` and a
   `permission_refused` warning.

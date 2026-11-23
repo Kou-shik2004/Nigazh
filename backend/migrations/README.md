@@ -19,6 +19,8 @@ does"` (the next number), then write the SQL by hand: one `op.execute()` per sta
 - **Every table** has `id uuid PRIMARY KEY DEFAULT gen_random_uuid()`, `created_at` and `updated_at`
   (`timestamptz NOT NULL DEFAULT now()`), and a trigger
   `CREATE TRIGGER <table>_set_updated_at BEFORE UPDATE ON <table> FOR EACH ROW EXECUTE FUNCTION set_updated_at()`.
+  One kind of table has no `id`: a table that only remembers an outside ID has that ID as its primary key, so the
+  database refuses a second row for it (`clerk_webhook_event`, key `event_id`: the Svix event ID, 0012).
 - **Names** (the error handlers read the entity from them): `<table>_pkey`, `<table>_<column>_key`,
   `<table>_<column>_fkey`, `<table>_<rule>_check`, `<table>_<columns>_idx`. Every foreign key is `ON DELETE RESTRICT`.
 - **Privileges** come from the first migration's default privileges: a table the migration user makes can be read and

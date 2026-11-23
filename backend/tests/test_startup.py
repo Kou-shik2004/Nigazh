@@ -186,6 +186,23 @@ def test_bad_settings_of_two_areas_are_named_at_once() -> None:
             "CONCERT_ACCOUNTS_CLERK_SECRET_KEY: Field required",
             None,
         ),
+        # The webhook's signing secret is required (3.24 D20), and its shape is checked: a wrong
+        # one would refuse every event with a 400 that Svix retries.
+        (
+            {k: v for k, v in VALID.items() if k != "CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET"},
+            "CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET: Field required",
+            None,
+        ),
+        (
+            VALID | {"CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET": "whsec_!!!not-base64!!!"},
+            "CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET",
+            "not-base64",
+        ),
+        (
+            VALID | {"CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET": "whsec_"},
+            "CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET",
+            None,
+        ),
         (
             VALID | {"CONCERT_ACCOUNTS_CLERK_TIMEOUT_MS": "0"},
             "CONCERT_ACCOUNTS_CLERK_TIMEOUT_MS",

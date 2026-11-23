@@ -182,6 +182,7 @@ DegradedPath = Literal["limiter_store_down", "cache_store_down", "broker_down"]
 ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
+WebhookProvider = Literal["clerk"]
 
 _CACHE_LOOKUPS = meter.create_counter(
     "concert.cache.lookups", description="Reads of a copy, by which copy and what the read found"
@@ -200,6 +201,9 @@ _HEALTH_FAILED = meter.create_counter(
 )
 _STORE_ERRORS = meter.create_counter(
     "concert.store.errors", description="Commands a store did not answer"
+)
+_WEBHOOK_REFUSED = meter.create_counter(
+    "concert.webhook.refused", description="Webhook requests refused for a bad signature"
 )
 _OUTSIDE_CALL_DURATION = meter.create_histogram(
     "concert.outside_call.duration",
@@ -240,6 +244,10 @@ def count_store_error(client: StoreName, error: BaseException) -> None:
     else:
         kind = "connection"
     _STORE_ERRORS.add(1, {"client": client, "kind": kind})
+
+
+def count_webhook_refused(provider: WebhookProvider) -> None:
+    _WEBHOOK_REFUSED.add(1, {"provider": provider})
 
 
 def record_outside_call(client: Literal["clerk"], outcome: CallOutcome, seconds: float) -> None:

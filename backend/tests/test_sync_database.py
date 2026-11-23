@@ -6,6 +6,7 @@ time. The settings that reach the async engine reach this one too (`test_databas
 
 from collections.abc import Iterator
 
+import httpx
 import pytest
 from celery import signals
 from sqlalchemy import text
@@ -109,10 +110,10 @@ def pool_child_signals() -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("pool_child_signals")
-def test_a_pool_child_opens_its_engine_at_start_and_closes_its_connection_at_stop() -> None:
-    core = make_settings().core
-    app = celery_app.build_celery(core)
-    worker._wire(app, core, "worker")
+def test_a_pool_child_opens_its_clients_at_start_and_closes_them_at_stop() -> None:
+    settings = make_settings()
+    app = celery_app.build_celery(settings.core)
+    worker._wire(app, settings, "worker")
 
     signals.worker_process_init.send(sender=None)
     engine = app.sync_engine
@@ -120,8 +121,13 @@ def test_a_pool_child_opens_its_engine_at_start_and_closes_its_connection_at_sto
         assert conn.execute(text("SELECT current_user")).scalar() == "concert_app"
     # The connection went back to the pool and stays open there, ready for the next task.
     assert engine.pool.checkedin() == 1  # type: ignore[attr-defined]
+    # Job 14's Clerk client, with sync calls (08-03).
+    clerk_http = app.sync_clerk.sdk_configuration.client
+    assert isinstance(clerk_http, httpx.Client)
+    assert not clerk_http.is_closed
 
     signals.worker_process_shutdown.send(sender=None)
 
     # Disposing closes every pooled connection: none is left for the server to find dead.
     assert engine.pool.checkedin() == 0  # type: ignore[attr-defined]
+    assert clerk_http.is_closed

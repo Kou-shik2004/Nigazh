@@ -1,8 +1,9 @@
 import asyncio
+import base64
 import json
 import os
 import threading
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -110,11 +111,17 @@ def core_values(**core: Any) -> dict[str, Any]:
     } | core
 
 
+# Svix's signing secret is `whsec_` and base64. Built at run time, so the source holds no text that
+# looks like a key to a history scan.
+WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"w" * 24).decode()
+
+
 def accounts_values(**accounts: Any) -> dict[str, Any]:
     """The accounts settings: a made-up Clerk secret key (`respx` or a fixture answers every Clerk
     call) and the test signing key's public half as Clerk's token key (`tests/tokens.py`)."""
     return {
         "clerk_secret_key": "sk_test_" + "k" * 40,
+        "clerk_webhook_secret": WEBHOOK_SECRET,
         "clerk_jwt_key": tokens.PUBLIC_PEM,
         "clerk_issuer": tokens.ISSUER,
         "authorized_parties": [tokens.PARTY],
@@ -342,3 +349,29 @@ def collector() -> Iterator[tuple[str, list[str]]]:
     finally:
         server.shutdown()
         thread.join()
+
+
+def within[T](seconds: float, call: Callable[[], T]) -> T:
+    """Run a blocking call in a thread and fail the test if it has not ended in `seconds`.
+
+    A library that retries (the Clerk SDK's default backs off for up to an hour) would otherwise
+    hang the run when a hand break turns its retries on (lessons/testing.md, deadlines). The
+    thread is a daemon, so a call still retrying does not hold the process open. Whatever the call
+    raises is raised here.
+    """
+    outcome: list[tuple[bool, Any]] = []
+
+    def target() -> None:
+        try:
+            outcome.append((True, call()))
+        except BaseException as error:  # noqa: BLE001  # handed to the caller below
+            outcome.append((False, error))
+
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    assert outcome, f"the call had not ended after {seconds} s"
+    ok, value = outcome[0]
+    if not ok:
+        raise value
+    return value  # type: ignore[no-any-return]

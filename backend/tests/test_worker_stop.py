@@ -60,7 +60,9 @@ def test_a_stop_during_a_task_lets_it_finish_and_the_worker_exits_cleanly(
     # (a soft-shutdown window would have held the exit for its whole length, scratch run S1).
     assert exit_code == 0
     assert events(key) == ["started", "done"]
-    assert 1 < waited < SLOW + 3
+    # Above: not before the work. Below: far under a soft window (its whole length, 120 s), and
+    # wide enough for a loaded run (6.7 s once in a full run beside other workers; 2 to 3 s alone).
+    assert 1 < waited < SLOW + 10
 
 
 def test_a_task_still_waiting_when_the_worker_stops_stays_on_the_queue_and_runs_once_elsewhere(

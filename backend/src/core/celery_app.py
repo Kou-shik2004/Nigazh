@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 import structlog
 from celery import Celery, Task, signals
+from clerk_backend_api import Clerk
 from kombu import Queue
 from sqlalchemy import Engine
 
@@ -81,13 +82,15 @@ def broker_url(core: config.CoreSettings) -> str:
 
 
 class ConcertCelery(Celery):
-    """The app, and the database engine of the worker child process that runs a task.
+    """The app, and the clients of the worker child process that runs a task.
 
-    The engine is made in each child after the fork (`worker_process_init`, `src/worker.py`), so a
-    task reads it as `self.app.sync_engine` and passes it to the service function it calls.
+    The engine and the Clerk client are made in each child after the fork (`worker_process_init`,
+    `src/worker.py`), so a task reads them as `self.app.sync_engine` and `self.app.sync_clerk` and
+    passes them to the service function it calls.
     """
 
     sync_engine: Engine
+    sync_clerk: Clerk
 
 
 def build_celery(core: config.CoreSettings) -> ConcertCelery:

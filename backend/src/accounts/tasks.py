@@ -1,0 +1,35 @@
+"""Job 14: apply a Clerk user event (3.12, 3.14, 3.22). The first job of the app.
+
+A worker loads this module; the API never imports it and sends the task by name
+(`accounts_models.APPLY_CLERK_USER_EVENT`).
+"""
+
+from typing import Any, cast
+
+from celery import Task, shared_task
+
+from src.accounts import models as accounts_models
+from src.accounts import service as accounts_service
+from src.core.celery_app import ConcertCelery, JobTask
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.APPLY_CLERK_USER_EVENT,
+    bind=True,
+    # Transient errors only: Clerk's timeout, 5xx and 429 (3.14). Anything else is our bug and
+    # fails at once.
+    autoretry_for=(accounts_models.ClerkUnavailableError,),
+    # 5 tries, the first and four retries. Each wait is a random time up to 10, 20, 30 and 30 s
+    # (jitter, capped at 30 s): with five calls that time out at 5 s, about the two minutes of a
+    # Clerk outage that 3.14 says it covers.
+    max_retries=4,
+    retry_backoff=10,
+    retry_backoff_max=30,
+    retry_jitter=True,
+    # One Clerk call (5 s) and one write.
+    time_limit=30,
+)
+def apply_clerk_user_event(self: Task[Any, Any], clerk_user_id: str) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_service.apply_clerk_user(app.sync_engine, app.sync_clerk, clerk_user_id)

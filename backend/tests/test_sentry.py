@@ -8,6 +8,7 @@ import sentry_sdk
 
 from src import main
 from src.core import config
+from src.core import logging as core_logging
 from tests.support import PRODUCTION_READY, make_settings, settings_env
 
 DSN = "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42"
@@ -88,3 +89,33 @@ def test_production_starts_with_sentry_on() -> None:
     )
 
     assert sentry_sdk.get_client().options["environment"] == "production"
+
+
+@pytest.mark.parametrize(
+    ("breadcrumb", "kept"),
+    [
+        # An outgoing HTTP call: its URL holds the Clerk user ID (low-level 7, Personal data).
+        (
+            {
+                "type": "http",
+                "category": "httplib",
+                "data": {"url": "https://api.clerk.com/v1/users/user_2fake"},
+            },
+            False,
+        ),
+        ({"type": "http", "category": "httpx", "data": {"url": "https://x.example/y"}}, False),
+        # Everything else stays: a log line, a database or store command, a navigation.
+        ({"type": "default", "category": "log", "message": "task_started"}, True),
+        ({"type": "query", "category": "redis", "message": "LPUSH celery"}, True),
+        ({"category": "no-type-at-all"}, True),
+    ],
+)
+def test_an_outgoing_http_call_leaves_no_breadcrumb(
+    breadcrumb: dict[str, object], kept: bool
+) -> None:
+    # `init_sentry` hands this to the SDK as `before_breadcrumb`; the real worker's event is read
+    # in `test_clerk_job_process.py`.
+    result = core_logging._drop_http_breadcrumbs(breadcrumb, {})
+
+    assert (result is breadcrumb) is kept
+    assert (result is None) is (not kept)

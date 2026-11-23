@@ -264,3 +264,34 @@ with the process, so the API does not call it.
 **Two workers on one queue in one test run share the work.** The shared workers of `test_worker_process.py` live until the module ends and read the same
 `default` queue and database, so a test that starts its own worker in that module can have its task taken by them. It has its own module.
 
+
+## The Clerk webhook and job 14 (ticket 08-03)
+
+Tried on the real thing (scratch run S12 of group 15, and the tests).
+
+**Svix's `Webhook.verify(raw_body, headers)` returns `None` and raises `WebhookVerificationError` for every refusal.** The messages tried: "No matching
+signature found" (a changed body or another secret), "Message timestamp too old" and "too new" (the window is 5 minutes each way: 4 min 59 s passes, 5 min 1 s
+does not), "Missing required headers". A `svix-signature` header with two signatures (a secret being rotated, Svix sends both) passes when one matches. Header
+names are not case sensitive. So the route passes `dict(request.headers)` and reads the body as bytes before anything parses it.
+
+**`Webhook(secret)` raises when the secret is not base64 (a `binascii.Error`, a `ValueError`) or is only `whsec_` (`EmptyWebhookSecretError`, which `svix`
+does not export: it is in `standardwebhooks.webhooks`).** A secret without the `whsec_` prefix is accepted. The setting builds one at start to check the shape.
+The `.env.example` placeholder must be valid base64, so it has no hyphen in a word and an even length of letters.
+
+**A replay in Clerk's dashboard carries the same `svix-id`** (Svix: the ID "is unique per message but is reused across retries of the same message"; the
+replay itself was not tried, there is no Svix account in the tests). Our events table answers a stored ID with 200 and queues nothing, so the runbook deletes
+the row before a replay (`docs/runbooks/clerk-webhook-replay.md`).
+
+**The Clerk user ID reached three outputs before this ticket, and a real worker found each.** (1) `httpx` writes `HTTP Request: GET .../users/user_...` at
+INFO: its logger is now at WARNING. (2) Sentry's `http` breadcrumb holds the URL: `before_breadcrumb` drops breadcrumbs of type `http`. (3)
+`structlog.processors.dict_tracebacks` writes each frame's local variables, and Celery's `trace_task` frame holds `args=['user_...']`: the renderer is
+`ExceptionDictTransformer(show_locals=False)`. The API's first-sign-in call to Clerk leaked the same way. Only a real process with the ID in its payload and
+its whole output (and the event in a Sentry sink) shows this: a test of one logger would not have.
+
+**`task.apply()` runs a task with its retries at once, with no wait.** `test_clerk_job.py` counts the calls to Clerk (five for a Clerk that stays unavailable,
+one for a refused key) with `respx`; the waits themselves (a random time up to 10, 20, 30 and 30 s) are not run, only declared (`retry_backoff=10`,
+`retry_backoff_max=30`, `retry_jitter=True`).
+
+**A worker that loads job 14 needs a visibility timeout above 30 s.** `JobTask` refuses the task at start otherwise (as it should). The runner's own tests run
+with 6 s, so they start their workers with `--no-task-modules` (`tests.worker_processes.Job`, `app_tasks=False`); the job 14 tests pass `app_tasks=True` and 60 s.
+

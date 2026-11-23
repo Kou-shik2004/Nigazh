@@ -11,9 +11,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 import structlog
 from celery import Celery, signals
 
+from src.accounts import client as clerk_client
 from src.core import celery_app, config, database, telemetry
 from src.core import logging as core_logging
 
@@ -22,6 +24,15 @@ log = structlog.get_logger(__name__)
 # How long the health check waits for the process to answer: above the library's 1 s, because the
 # check also shares the machine with a busy pool.
 PING_TIMEOUT_SECONDS = 5
+
+# The modules with the tasks, which only a worker loads: the API sends a task by its name and never
+# imports its code (`core/jobs.py`). Each area adds its `tasks.py` here when it gets its first task.
+TASK_MODULES = ("src.accounts.tasks",)
+
+# An option of ours, not Celery's: a worker without the app's tasks. Only the tests of the runner
+# itself use it, with a visibility timeout (6 s) shorter than any real task's time limit allows:
+# `JobTask` refuses such a task at start, as it should in production.
+NO_TASK_MODULES = "--no-task-modules"
 
 # Not needed by one node alone and costly: gossip makes every worker talk to every other, and mingle
 # waits at start to sync clocks and revoked tasks with the others.
@@ -78,12 +89,14 @@ def ping(app: Celery, role: Role) -> bool:
 
 
 def _wire(
-    app: celery_app.ConcertCelery, core: config.CoreSettings, service: core_logging.Service
+    app: celery_app.ConcertCelery, settings: config.Settings, service: core_logging.Service
 ) -> None:
     """What the process needs besides Celery's own start: our logging stays, and each pool child
-    starts its own telemetry and opens its own database engine after the fork (a connection is
-    never shared by processes, and the exporters start threads that must start after it)."""
+    starts its own telemetry and opens its own clients after the fork (a connection is never
+    shared by processes, and the exporters start threads that must start after it)."""
+    core = settings.core
     providers: telemetry.Providers | None = None
+    clerk_http: httpx.Client | None = None
 
     @signals.setup_logging.connect(weak=False)
     def _keep_our_logging(**_: Any) -> None:
@@ -92,16 +105,21 @@ def _wire(
 
     @signals.worker_process_init.connect(weak=False)
     def _open_child(**_: Any) -> None:
-        nonlocal providers
-        # First: the instrumentation wraps the creation of the engine, so one made before it
-        # would have no query spans (the same order as the API's lifespan).
+        nonlocal providers, clerk_http
+        # First: the instrumentation wraps the creation of the engine and the Clerk client's
+        # calls, so ones made before it would have no spans (the same order as the API's lifespan).
         providers = telemetry.start(core, service)
         app.sync_engine = database.build_sync_engine(core)
         database.log_ready_sync(app.sync_engine)
+        clerk_http = clerk_client.build_sync_http()
+        app.sync_clerk = clerk_client.build_sync_client(settings.accounts, clerk_http)
+        clerk_client.log_ready(app.sync_clerk)
 
     @signals.worker_process_shutdown.connect(weak=False)
     def _close_child(**_: Any) -> None:
         app.sync_engine.dispose()
+        if clerk_http is not None:
+            clerk_http.close()
         if providers is not None:
             telemetry.close(providers)
 
@@ -123,6 +141,8 @@ def main(argv: list[str]) -> int:
         return 2
     pinging, name, extra = parsed
     role = ROLES[name]
+    with_tasks = NO_TASK_MODULES not in extra
+    extra = [option for option in extra if option != NO_TASK_MODULES]
     try:
         settings = config.load_settings()
         config.check_production(settings)
@@ -134,10 +154,12 @@ def main(argv: list[str]) -> int:
     app = celery_app.build_celery(core)
     if pinging:
         return 0 if ping(app, role) else 1
+    if role.service == "worker" and with_tasks:
+        app.conf.include = TASK_MODULES
 
     core_logging.configure_logging(core, service=role.service)
     core_logging.init_sentry(core)
-    _wire(app, core, role.service)
+    _wire(app, settings, role.service)
     celery_app.log_ready(app)
     log.info("job_process_started", role=name, environment=core.environment.value)
     # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.

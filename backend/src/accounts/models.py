@@ -12,11 +12,21 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from standardwebhooks.webhooks import EmptyWebhookSecretError
+from svix.webhooks import Webhook
 
 from src.core.models import ResponseModel
 from src.organizers.models import ProfileStatus
 
 DEVICE_COOKIE_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
+
+# Job 14's name: the API sends it by this string and never imports the task (a worker does).
+APPLY_CLERK_USER_EVENT = "accounts.apply_clerk_user_event"
+# The events the endpoint is subscribed to (3.22); `user.deleted` comes with job 11 (B12).
+HANDLED_CLERK_EVENTS = frozenset({"user.created", "user.updated"})
+# Clerk's own IDs are `user_` and 27 letters and digits; the room above that is for a longer ID
+# one day. The ID goes into a task's payload and a URL, so nothing else is let through.
+CLERK_USER_ID = re.compile(r"user_[A-Za-z0-9]{1,64}")
 
 
 class AccountsSettings(BaseSettings):
@@ -24,6 +34,9 @@ class AccountsSettings(BaseSettings):
 
     # Backend only, checked at start (3.22, P102); the production check's secret rule covers it.
     clerk_secret_key: SecretStr
+    # The signing secret of Clerk's webhook endpoint (dashboard, Webhooks, the endpoint): `whsec_`
+    # and base64. Backend only, checked at start (3.24 D20); the production check covers it.
+    clerk_webhook_secret: SecretStr
     # Clerk's Backend API (its SDK's own default); tests point it at the hung and dead fixtures.
     clerk_api_url: str = "https://api.clerk.com/v1"
     # Low-level 5, Clerk's row: the starting value until the first runs measure Clerk's p99.
@@ -67,6 +80,20 @@ class AccountsSettings(BaseSettings):
                 "CONCERT_ACCOUNTS_DEVICE_COOKIE_KEYS",
             )
         return self
+
+    @field_validator("clerk_webhook_secret")
+    @classmethod
+    def _a_svix_secret(cls, value: SecretStr) -> SecretStr:
+        # A wrong secret would refuse every event with a 400, and Svix would retry each for days;
+        # refuse it at start. The library's own constructor decides what a good one is.
+        try:
+            Webhook(value.get_secret_value())
+        # `svix` wraps `standardwebhooks`: base64 that is not base64 raises `ValueError`; a secret
+        # that is only `whsec_` raises its own class, which `svix` does not export.
+        except (ValueError, EmptyWebhookSecretError) as error:
+            # Never the library's message or the value: either could hold the secret.
+            raise ValueError("must be Svix's signing secret: `whsec_` and base64") from error
+        return value
 
     @field_validator("clerk_jwt_key")
     @classmethod
@@ -211,6 +238,9 @@ class ErrorCode(StrEnum):
     ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED"
     FORBIDDEN = "FORBIDDEN"
     SIGN_IN_UNAVAILABLE = "SIGN_IN_UNAVAILABLE"
+    # The webhook (3.22): the signature did not match, or a signed body has no user to act on.
+    INVALID_SIGNATURE = "INVALID_SIGNATURE"
+    INVALID_EVENT = "INVALID_EVENT"
 
 
 class ClerkUser(BaseModel):
@@ -219,6 +249,18 @@ class ClerkUser(BaseModel):
     id: str
     email: str | None
     name: str | None
+
+
+class ClerkEvent(BaseModel):
+    """The two fields of a Clerk webhook event we read. The job reads the user from Clerk, never
+    from `data`, because events arrive out of order (3.22)."""
+
+    type: str
+    data: dict[str, object] = Field(default_factory=dict)
+
+    def user_id(self) -> str | None:
+        value = self.data.get("id")
+        return value if isinstance(value, str) and CLERK_USER_ID.fullmatch(value) else None
 
 
 class ClerkUnavailableError(Exception):

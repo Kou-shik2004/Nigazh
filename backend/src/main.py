@@ -10,6 +10,7 @@ import structlog
 from anyio import to_thread
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
+from svix.webhooks import Webhook
 
 from src.accounts import client as clerk_client
 from src.accounts import router as accounts_router
@@ -115,6 +116,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.state.clerk)
         app.state.token_check = accounts_router.build_token_check(settings.accounts)
+        app.state.clerk_webhook = Webhook(settings.accounts.clerk_webhook_secret.get_secret_value())
         accounts_router.log_token_check_ready(app.state.token_check)
         app.state.environment = core.environment.value
         app.state.draining = False
@@ -218,6 +220,7 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
     for router in (*API_ROUTERS, *routers):
         app.include_router(router, prefix=API_V1)
     app.include_router(health.router)
+    app.include_router(accounts_router.webhooks)
     app.include_router(errors.catch_all)
     # Low-level 3, Middleware order (D12), outermost first: security headers, host check, IP limits,
     # request context, access log, body limit, 500 safety net. Each `add_middleware` wraps the ones

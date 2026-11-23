@@ -26,6 +26,7 @@ dependencies = [
     "sentry-sdk>=2.75.0",
     "sqlalchemy[asyncio]>=2.1",
     "structlog>=26.1.0",
+    "svix>=2.10.0",
     "uvicorn[standard]>=0.54.0",
 ]
 

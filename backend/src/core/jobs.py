@@ -7,15 +7,26 @@ on `False` (3.14), which is the caller's branch.
 
 from datetime import UTC, datetime
 from functools import partial
+from typing import Annotated
 
 import structlog
 from celery import Celery
+from fastapi import Depends, Request
 from kombu.exceptions import OperationalError
 from starlette.concurrency import run_in_threadpool
 
 from src.core import telemetry
 
 log = structlog.get_logger(__name__)
+
+
+def get_celery(request: Request) -> Celery:
+    celery: Celery = request.app.state.celery
+    return celery
+
+
+# The API's sender, handed to a route like the engine (`database.Engine`).
+Sender = Annotated[Celery, Depends(get_celery)]
 
 # A payload is IDs only (3.14): strings and numbers, never a row.
 Argument = str | int

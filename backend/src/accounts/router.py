@@ -15,12 +15,13 @@ from clerk_backend_api import Clerk
 from clerk_backend_api.security import TokenVerificationError, VerifyTokenOptions, verify_token
 from clerk_backend_api.security.machine import is_machine_token
 from fastapi import APIRouter, Depends, Request
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
+from svix.webhooks import Webhook, WebhookVerificationError
 
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
-from src.core import database, errors, ratelimit
+from src.core import database, errors, jobs, ratelimit, telemetry
 from src.organizers import service as organizers_service
 
 log = structlog.get_logger(__name__)
@@ -218,3 +219,79 @@ async def read_me(
     if account.role is accounts_models.Role.ORGANIZER:
         profile_status = await organizers_service.profile_status(engine, account.id)
     return accounts_models.MeResponse.of(account, profile_status)
+
+
+# Clerk's webhook (3.22): outside the version prefix, public, and its signature is its
+# authentication (3.7). `svix-signature` is the header the API docs show; the check reads all three.
+webhook_signature = APIKeyHeader(
+    name="svix-signature",
+    auto_error=False,
+    scheme_name="SvixSignature",
+    description="Svix's signature over the raw body (`svix-id`, `svix-timestamp`, 5-minute window)",
+)
+
+webhooks = APIRouter(
+    tags=["webhooks"],
+    dependencies=[Depends(webhook_signature)],
+    responses={
+        400: {"model": errors.ErrorBody, "description": "Bad signature, or no user in the event"},
+        503: {"model": errors.ErrorBody, "description": "The job queue is down: send it again"},
+    },
+)
+
+CLERK_WEBHOOK_PATH = "/api/webhooks/auth-provider"
+
+
+def get_clerk_webhook(request: Request) -> Webhook:
+    verifier: Webhook = request.app.state.clerk_webhook
+    return verifier
+
+
+ClerkWebhook = Annotated[Webhook, Depends(get_clerk_webhook)]
+
+
+@webhooks.post(
+    CLERK_WEBHOOK_PATH,
+    status_code=200,
+    summary="Clerk's user events (`user.created`, `user.updated`)",
+)
+async def receive_clerk_event(
+    request: Request, verifier: ClerkWebhook, engine: database.Engine, celery: jobs.Sender
+) -> None:
+    # The raw bytes: the signature is over the body as sent, so nothing is parsed before the check.
+    body = await request.body()
+    try:
+        verifier.verify(body, dict(request.headers))
+    except WebhookVerificationError as error:
+        # A security event (low-level 7): the request ID and IP are bound, never the body.
+        log.warning("webhook_signature_refused", provider="clerk")
+        telemetry.count_webhook_refused("clerk")
+        raise errors.BadRequestError(
+            accounts_models.ErrorCode.INVALID_SIGNATURE, "The signature is not valid"
+        ) from error
+    event_id = request.headers["svix-id"]
+    try:
+        event = accounts_models.ClerkEvent.model_validate_json(body)
+    except ValidationError as error:
+        log.warning("webhook_event_unreadable", provider="clerk", event_id=event_id)
+        raise errors.BadRequestError(
+            accounts_models.ErrorCode.INVALID_EVENT, "The event cannot be read"
+        ) from error
+    if event.type not in accounts_models.HANDLED_CLERK_EVENTS:
+        # A 400 would make Svix retry for days, and nothing we do could make it right.
+        log.warning(
+            "webhook_event_ignored", provider="clerk", event_id=event_id, event_type=event.type
+        )
+        return
+    clerk_user_id = event.user_id()
+    if clerk_user_id is None:
+        log.warning(
+            "webhook_event_unreadable", provider="clerk", event_id=event_id, event_type=event.type
+        )
+        raise errors.BadRequestError(
+            accounts_models.ErrorCode.INVALID_EVENT, "The event has no user"
+        )
+    log.info("webhook_event_received", provider="clerk", event_id=event_id, event_type=event.type)
+    await accounts_service.take_clerk_event(
+        engine, celery, event_id=event_id, event_type=event.type, clerk_user_id=clerk_user_id
+    )

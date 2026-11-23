@@ -138,9 +138,16 @@ async def non_json_below_api_routes(app: FastAPI) -> list[str]:
     return problems
 
 
-# The only routes open without a permission (3.22, 3.23): health, the docs, and the catch-all, which
-# answers 404 or 405 for anything else. The two webhooks join with B7 and B8.
-PUBLIC = {"/api/health", "/api/docs", "/api/openapi.json", "/api/{path:path}"}
+# The only routes open without a permission (3.22, 3.23): health, the docs, the Clerk webhook (its
+# signature is its authentication, 08-03) and the catch-all, which answers 404 or 405 for anything
+# else. The payment webhook joins with B8.
+PUBLIC = {
+    "/api/health",
+    "/api/docs",
+    "/api/openapi.json",
+    "/api/webhooks/auth-provider",
+    "/api/{path:path}",
+}
 
 
 def _declares_permission(dependant: Dependant) -> bool:
@@ -321,8 +328,21 @@ def test_every_api_operation_shows_bearer_security() -> None:
             "type": "http",
             "scheme": "bearer",
             "description": "Clerk's session token",
-        }
+        },
+        # The Clerk webhook shows its signature as its security (low-level 2, API docs; 08-03).
+        "SvixSignature": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "svix-signature",
+            "description": (
+                "Svix's signature over the raw body (`svix-id`, `svix-timestamp`, 5-minute window)"
+            ),
+        },
     }
+    webhook = document["paths"]["/api/webhooks/auth-provider"]["post"]
+    assert webhook["security"] == [{"SvixSignature": []}]
+    # (The app-wide 429 is on every route, the health route too, although neither is limited.)
+    assert set(webhook["responses"]) >= {"200", "400", "503"}
     assert ("GET", "/api/v1/me") in [(m, p) for m, p, _ in operations(real_app())]
     assert operations_without_bearer(real_app()) == []
 
@@ -477,6 +497,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "reservations-read_seat_map",
         "things-list_things",
         "system-read_health",
+        "webhooks-receive_clerk_event",
     ]
 
 

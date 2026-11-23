@@ -6,6 +6,7 @@ that worker's store database number, and its node name carries the pytest worker
 pytest workers never answer each other's pings (the pings' channel is shared by every database).
 """
 
+import base64
 import json
 import os
 import signal
@@ -47,13 +48,32 @@ def store() -> redis.Redis:
     )
 
 
-def wait_until[T](read: Callable[[], T], done: Callable[[T], bool], what: str, seconds: float) -> T:
+def queued(queue: str = "default") -> list[dict[str, Any]]:
+    """The messages waiting on a queue, oldest first, as kombu wrote them (a list in the store)."""
+    return [json.loads(item) for item in reversed(store().lrange(queue, 0, -1))]
+
+
+def args_of(message: dict[str, Any]) -> list[Any]:
+    """The positional arguments in a queued message: its body is `[args, kwargs, embed]`, base64."""
+    args: list[Any] = json.loads(base64.b64decode(message["body"]))[0]
+    return args
+
+
+def wait_until[T](
+    read: Callable[[], T], done: Callable[[T], bool], what: str | Callable[[], str], seconds: float
+) -> T:
     """Read until `done` is true. A bounded loop: a break that stops the change from coming fails
-    the test in seconds, never hangs the run (lessons/testing.md)."""
+    the test in seconds, never hangs the run (lessons/testing.md).
+
+    `what` is read when the wait fails, so a message that holds a process's output shows the
+    output at the end of the wait, not the empty file it was when the wait began.
+    """
     deadline = time.monotonic() + seconds
     value = read()
     while not done(value):
-        assert time.monotonic() < deadline, f"after {seconds} s: {what}; last seen: {value!r}"
+        assert time.monotonic() < deadline, (
+            f"after {seconds} s: {what if isinstance(what, str) else what()}; last seen: {value!r}"
+        )
         time.sleep(0.1)
         value = read()
     return value
@@ -76,8 +96,11 @@ class Job:
         env: dict[str, str] | None = None,
         plain_name: bool = False,
         name: str | None = None,
+        app_tasks: bool = False,
         **core: Any,
     ) -> None:
+        """`app_tasks`: the worker loads the app's own tasks (job 14). Off by default: the runner's
+        tests run with a visibility timeout of 6 s, which `JobTask` refuses for a real task."""
         self.role = role
         self.output = output
         # Two workers of one role in one test differ by `name`.
@@ -94,7 +117,16 @@ class Job:
             hostname_args = ("--include=tests.celery_tasks",)
         else:
             hostname_args = (f"--hostname={label}-{WORKER}@%h", "--include=tests.celery_tasks")
-        self._command = [sys.executable, "-m", "src.worker", role, *hostname_args, *extra_args]
+        without_tasks = () if app_tasks else ("--no-task-modules",)
+        self._command = [
+            sys.executable,
+            "-m",
+            "src.worker",
+            role,
+            *without_tasks,
+            *hostname_args,
+            *extra_args,
+        ]
         base = {k: v for k, v in os.environ.items() if not k.startswith("CONCERT_")}
         self._env = base | settings_env(log_format="json", **(FAST_BROKER | core)) | (env or {})
         self.process: subprocess.Popen[bytes] | None = None
@@ -123,7 +155,7 @@ class Job:
                     and app.control.inspect(destination=[self.node], timeout=1).ping()
                 ),
                 bool,
-                f"{self.node} answers a ping; its output:\n{self.text()}",
+                lambda: f"{self.node} answers a ping; its output:\n{self.text()}",
                 seconds,
             )
         finally:
