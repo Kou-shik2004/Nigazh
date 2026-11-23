@@ -176,3 +176,10 @@ shows only from the second export on (seen: four 503s in one export gave 0% unti
 
 **After `task up` recreates the API, the edge (Nginx) still points at the old container's address and answers 502:** `docker compose restart edge`.
 
+**Alert rules from files in Grafana 13.3 (tried, not only read):** `GET /api/v1/provisioning/alert-rules` shows what was loaded and
+`GET /api/prometheus/grafana/api/v1/rules` the state of each rule (`inactive`, `pending`, `firing`); `POST /api/admin/provisioning/alerting/reload` loads a changed file without a restart,
+and a rule that did not change keeps its state through it. A `${VARIABLE}` is expanded in `datasourceUid` but not in an annotation, and `$C` in a math expression is kept as written (`$$C` stays `$$C`).
+A rule's `for` starts when it first looks true, so a rule can be `pending` for up to one evaluation (1 minute) before the observer sees it. The stores' receiver sends nothing while a store
+is stopped, so a "down" alert reads the app's `concert_health_failed_total`, not the store's own metrics. A rate of a counter that only appears when the first failure happens
+cannot see that first jump (07-05), so a burst that stops within one export is invisible to `rate`; a failure that lasts minutes is not.
+

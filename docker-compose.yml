@@ -194,10 +194,14 @@ services:
     logging: *logging
     ports:
       - "127.0.0.1:3000:3000"
-    # The dashboards of this repo, read-only: Grafana keeps nothing between runs, and these files hold no state of its.
+    # The dashboards and alert rules of this repo, read-only: Grafana keeps nothing between runs, and these files hold no state of its.
     volumes:
       - ./observability/grafana/dashboards:/otel-lgtm/dashboards/concert:ro
       - ./observability/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/concert.yaml:ro
+      - ./observability/grafana/alerting/concert.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/concert.yaml:ro
+    # Read by the alert rules (`${...}` in `datasourceUid`): the UID of the Prometheus data source, which Grafana Cloud's differs from.
+    environment:
+      CONCERT_PROMETHEUS_UID: prometheus
     healthcheck:
       # The image's own readiness route (13133 `/ready`), asked with bash, which the image has and curl it has not.
       test:
@@ -255,6 +259,8 @@ services:
       - ./docker-compose.yml:/app/docker-compose.yml:ro
       # Read by tests/test_observability_files.py: the collector's config is data, like the Compose file.
       - ./observability:/app/observability:ro
+      # Read by tests/test_alerts.py: every alert links a runbook page that must exist (standard 12).
+      - ./docs/runbooks:/app/docs/runbooks:ro
     environment:
       TEST_POSTGRES_HOST: postgres
       TEST_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}

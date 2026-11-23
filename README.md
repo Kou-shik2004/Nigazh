@@ -57,6 +57,8 @@ everything to Grafana. Production uses the same collector config, with only its 
   failures and latency by route and by app copy, failed health checks, the error log lines) and **Server and stores** (host,
   containers, database pool, each store's memory against `maxmemory`, evictions, refused writes, store errors). Edit the file,
   not the page: the browser cannot save over them. A panel with no data has had nothing to show yet.
+- Seven alerts load from `observability/grafana/alerting/concert.yaml` (Alerting, folder `Concert`): Many errors, Store down, Kept store full, Kept store filling, Cache store down,
+  Server full and Defences busy. Each links its page in `docs/runbooks/`. Locally nobody is paged; the state shows in Grafana.
 - The app sends its traces and request metrics to the collector (`CONCERT_CORE_OTLP_ENDPOINT` in `.env`; empty turns telemetry
   off). A trace holds the request, its database calls and its store commands (the command name only, never its arguments).
   Metrics are sent every 60 seconds, so a new panel fills after a minute. Which traces are kept is the SDK's standard

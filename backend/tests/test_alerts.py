@@ -1,0 +1,149 @@
+"""The first alert rules and their runbooks, read as data (ticket 07-06; low-level 7, Alerts).
+
+That each rule really fires is shown by running the stack (the ticket's app run). These tests keep a
+file from losing what that run proved: the level, the wait and the line of each alert as the design
+states them (literals below, from its table), a runbook that exists for each, and only metrics that
+exist.
+"""
+
+import re
+from typing import Any
+
+import pytest
+import yaml
+
+from tests.test_dashboards import (
+    RECEIVER_METRICS,
+    app_metrics,
+    switched_off_receiver_metrics,
+)
+from tests.test_observability_files import ROOT, service
+
+ALERTS = ROOT / "observability" / "grafana" / "alerting" / "concert.yaml"
+RUNBOOKS = ROOT / "docs" / "runbooks"
+MOUNTED_ALERTS = "/otel-lgtm/grafana/conf/provisioning/alerting/concert.yaml"
+RUNBOOK_BASE = "https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks"
+
+# Low-level 7, Alerts: the level and the wait of each, and the line it fires at. The threshold is
+# the word and number of the rule's last step; the two that join several numbers are written out.
+# slug: (title, level, for, condition)
+EXPECTED = {
+    "many-errors": ("Many errors", "critical", "5m", "gt 0.02"),
+    "store-down": ("Store down", "critical", "5m", "gt 0"),
+    "kept-store-full": ("Kept store full", "critical", "5m", "gt 0.95"),
+    "kept-store-filling": ("Kept store filling", "warning", "10m", "gt 0.8"),
+    "cache-store-down": ("Cache store down", "warning", "5m", "gt 0"),
+    "server-full": ("Server full", "warning", "10m", "$C > 0.9 || $D > 0.75"),
+    "defences-busy": ("Defences busy", "warning", "1m", "$C > 10 * $D && $C > 0.01667"),
+}
+RUNBOOK_HEADINGS = ["## What Buyers notice", "## Check first", "## Recover"]
+
+
+def rules() -> list[dict[str, Any]]:
+    loaded = yaml.safe_load(ALERTS.read_text())
+    found: list[dict[str, Any]] = [rule for group in loaded["groups"] for rule in group["rules"]]
+    return found
+
+
+def rule(slug: str) -> dict[str, Any]:
+    [found] = [item for item in rules() if item["uid"] == f"concert-{slug}"]
+    return found
+
+
+def condition(item: dict[str, Any]) -> str:
+    """The last step of a rule, as text: a threshold's word and number, or a math expression."""
+    [step] = [step for step in item["data"] if step["refId"] == item["condition"]]
+    model = step["model"]
+    if model["type"] == "threshold":
+        evaluator = model["conditions"][0]["evaluator"]
+        return f"{evaluator['type']} {evaluator['params'][0]}"
+    assert model["type"] == "math"
+    return str(model["expression"])
+
+
+def queries(item: dict[str, Any]) -> list[str]:
+    return [step["model"]["expr"] for step in item["data"] if "expr" in step["model"]]
+
+
+def test_there_are_exactly_the_seven_alerts_of_this_ticket() -> None:
+    assert sorted(item["uid"] for item in rules()) == sorted(f"concert-{slug}" for slug in EXPECTED)
+
+
+@pytest.mark.parametrize("slug", EXPECTED)
+def test_an_alert_has_the_level_wait_and_line_of_the_design(slug: str) -> None:
+    title, level, wait, line = EXPECTED[slug]
+    item = rule(slug)
+
+    assert item["title"] == title
+    assert item["labels"]["severity"] == level
+    assert item["for"] == wait
+    assert condition(item) == line
+
+
+def test_a_title_and_a_uid_are_each_used_once() -> None:
+    assert len({item["title"] for item in rules()}) == len(rules())
+    assert len({item["uid"] for item in rules()}) == len(rules())
+    # Grafana allows 40 symbols.
+    assert all(len(item["uid"]) <= 40 for item in rules())
+
+
+@pytest.mark.parametrize("slug", EXPECTED)
+def test_an_alert_links_a_runbook_that_exists_with_its_three_headings(slug: str) -> None:
+    link = rule(slug)["annotations"]["runbook_url"]
+    name = link.removeprefix(f"{RUNBOOK_BASE}/")
+    page = (RUNBOOKS / name).read_text()
+
+    assert link == f"{RUNBOOK_BASE}/{slug}.md"
+    # One H1 for the alert, then the three questions of standard 12 in this order.
+    assert page.startswith(f"# {EXPECTED[slug][0]}")
+    positions = [page.index(heading) for heading in RUNBOOK_HEADINGS]
+    assert positions == sorted(positions)
+
+
+def test_no_alert_reads_a_metric_that_does_not_exist_or_is_switched_off() -> None:
+    known = app_metrics()
+    off = switched_off_receiver_metrics()
+    read = {
+        token
+        for item in rules()
+        for expr in queries(item)
+        for token in re.findall(
+            r"\b((?:concert|http_server|redis|system|container)_[a-z0-9_]+)", expr
+        )
+    }
+
+    assert read
+    assert {token for token in read if token.startswith(("concert_", "http_server_"))} <= known
+    assert [token for token in read if any(token.startswith(start) for start in off)] == []
+    from_receivers = {t for t in read if not t.startswith(("concert_", "http_server_"))}
+    assert from_receivers <= RECEIVER_METRICS, sorted(from_receivers - RECEIVER_METRICS)
+
+
+@pytest.mark.parametrize("slug", EXPECTED)
+def test_the_data_source_comes_from_the_environment_never_a_fixed_uid(slug: str) -> None:
+    sources = {
+        step["datasourceUid"] for step in rule(slug)["data"] if step["datasourceUid"] != "__expr__"
+    }
+
+    # Grafana Cloud's Prometheus has another UID: ticket D sets the variable there.
+    assert sources == {"${CONCERT_PROMETHEUS_UID}"}
+
+
+@pytest.mark.parametrize("slug", EXPECTED)
+def test_a_quiet_system_is_ok_not_an_alert(slug: str) -> None:
+    # No traffic or no store in the window means no data: that is not the symptom an alert names.
+    assert rule(slug)["noDataState"] == "OK"
+
+
+def test_the_stack_gets_the_data_source_variable_and_the_rules_file_read_only() -> None:
+    lgtm = service("lgtm")
+
+    assert lgtm["environment"] == {"CONCERT_PROMETHEUS_UID": "prometheus"}
+    assert f"./observability/grafana/alerting/concert.yaml:{MOUNTED_ALERTS}:ro" in lgtm["volumes"]
+
+
+def test_the_rules_are_checked_every_minute_the_metrics_arrive() -> None:
+    groups = yaml.safe_load(ALERTS.read_text())["groups"]
+
+    # The metrics are sent every 60 s (07-03): a faster check would read the same point twice.
+    assert [group["interval"] for group in groups] == ["1m"]

@@ -31,6 +31,34 @@ DASHBOARD_FILES = [
 ]
 
 
+# The metrics of the collector's receivers that Prometheus holds with the config as it is (the ones
+# it leaves on), read from the local stack on 23 Nov 2026 (ticket 07-06). A name read anywhere else
+# is a typo or a metric that is switched off, and Prometheus would answer it with nothing.
+RECEIVER_METRICS = {
+    "container_cpu_utilization_ratio",
+    "container_memory_percent_ratio",
+    "container_memory_usage_limit_bytes",
+    "container_memory_usage_total_bytes",
+    "redis_clients_connected",
+    "redis_commands_per_second",
+    "redis_connections_rejected_total",
+    "redis_cpu_time_seconds_total",
+    "redis_keys_evicted_total",
+    "redis_keyspace_hits_total",
+    "redis_keyspace_misses_total",
+    "redis_maxmemory_bytes",
+    "redis_memory_used_bytes",
+    "system_cpu_logical_count",
+    "system_cpu_utilization_ratio",
+    "system_filesystem_inodes_usage",
+    "system_filesystem_usage_bytes",
+    "system_filesystem_utilization_ratio",
+    "system_memory_usage_bytes",
+    "system_memory_utilization_ratio",
+}
+RECEIVER_METRIC_NAME = r"\b((?:redis|system|container)_[a-z0-9_]+)"
+
+
 def dashboard(name: str) -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads((DASHBOARDS / f"{name}.json").read_text())
     return loaded
@@ -128,6 +156,15 @@ def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> Non
         "concert_health_failed_total",
         "http_server_request_duration_seconds_bucket",
     } <= known
+
+
+def test_every_receiver_metric_a_panel_reads_is_one_the_stack_holds() -> None:
+    read = {
+        token for expr in every_expression() for token in re.findall(RECEIVER_METRIC_NAME, expr)
+    }
+
+    assert read
+    assert read <= RECEIVER_METRICS, sorted(read - RECEIVER_METRICS)
 
 
 def test_no_panel_reads_a_metric_the_collector_switches_off() -> None:
