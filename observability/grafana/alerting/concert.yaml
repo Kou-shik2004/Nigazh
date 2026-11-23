@@ -437,6 +437,117 @@ groups:
               datasource:
                 type: prometheus
                 uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: F
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: F
+              expr: 'sum(increase(concert_webhook_refused_total[1m])) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: reduce
+              expression: B
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: G
+            datasourceUid: __expr__
+            model:
+              refId: G
+              type: reduce
+              expression: F
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: E
+            datasourceUid: __expr__
+            model:
+              refId: E
+              type: math
+              expression: '($C > 10 * $D && $C > 0.01667) || $G > 10'
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Rate-limit refusals are ten times their normal rate, or webhook signatures keep failing
+          description: >-
+            The last 5 minutes refused ten times more requests a second than the 6 hours before, and more than one a minute;
+            or more than 10 webhook requests in the last minute had a signature that did not match (Clerk's, `concert_webhook_refused_total`).
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/defences-busy.md
+      - uid: concert-background-work-late
+        title: Background work late
+        condition: E
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              # No `or vector(0)`: the scheduler reports every queue, an empty one as 0, every 30 seconds, so
+              # no data means the scheduler stopped, and that is a reason to fire (`noDataState` below).
+              expr: 'max(last_over_time(concert_jobs_queue_oldest_age_seconds{queue!="critical"}[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: B
+              # How far the latest finder is past three of its own intervals; below 0 is on time. No finder
+              # exists until B8, so this reads -1 then and does not fire.
+              expr: >-
+                max((time() - max by (job) (last_over_time(concert_jobs_finder_last_run_seconds[1h])))
+                - 3 * max by (job) (last_over_time(concert_jobs_finder_every_seconds[1h]))) or vector(-1)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
           - refId: C
             datasourceUid: __expr__
             model:
@@ -466,17 +577,18 @@ groups:
             model:
               refId: E
               type: math
-              expression: '$C > 10 * $D && $C > 0.01667'
+              expression: '$C > 600 || $D > 0'
               datasource:
                 type: __expr__
                 uid: __expr__
-        noDataState: OK
+        noDataState: Alerting
         execErrState: Error
-        for: 1m
+        for: 2m
         labels:
           severity: warning
         annotations:
-          summary: Rate-limit refusals are ten times their normal rate
+          summary: A queue's oldest task is over 10 minutes old, a finder missed runs, or the scheduler is silent
           description: >-
-            The last 5 minutes refused ten times more requests a second than the 6 hours before, and more than one a minute.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/defences-busy.md
+            A task other than a payment's has waited more than 10 minutes, or a finder is more than three of its intervals past its
+            last run, or no queue reading arrived (the scheduler stopped). Tickets and refunds are late; booking and paying are not affected.
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/background-work-late.md

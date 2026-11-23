@@ -28,6 +28,7 @@ DASHBOARD_FILES = [
     pytest.param(
         "server-and-stores", "concert-server-and-stores", "Server and stores", id="server"
     ),
+    pytest.param("jobs", "concert-jobs", "Jobs", id="jobs"),
 ]
 
 
@@ -81,7 +82,9 @@ def expressions(name: str) -> list[str]:
 
 
 def every_expression() -> list[str]:
-    return [expr for name in ("overview", "server-and-stores") for expr in expressions(name)]
+    return [
+        expr for name in ("overview", "server-and-stores", "jobs") for expr in expressions(name)
+    ]
 
 
 def app_metrics() -> set[str]:
@@ -92,7 +95,9 @@ def app_metrics() -> set[str]:
     names = {f"http_server_request_duration_seconds_{part}" for part in ("bucket", "count", "sum")}
     assert 'instrument_name="http.server.request.duration"' in source
     for kind, name, rest in re.findall(
-        r'create_(counter|histogram|observable_gauge)\(\s*"([^"]+)"(.*?)\n\)', source, re.DOTALL
+        r'create_(counter|histogram|gauge|observable_gauge)\(\s*"([^"]+)"(.*?)\n\)',
+        source,
+        re.DOTALL,
     ):
         base = name.replace(".", "_")
         unit = re.search(r'unit="([^"]*)"', rest)
@@ -155,7 +160,20 @@ def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> Non
         "concert_store_errors_total",
         "concert_health_failed_total",
         "http_server_request_duration_seconds_bucket",
+        # The Jobs row (low-level 7), literal: a renamed metric must break this test.
+        "concert_tasks_total",
+        "concert_jobs_queue_length",
+        "concert_jobs_queue_oldest_age_seconds",
+        "concert_jobs_workers_answering",
+        "concert_jobs_finder_last_run_seconds",
+        "concert_jobs_finder_every_seconds",
     } <= known
+
+
+def test_no_expression_puts_a_label_selector_after_a_function_call() -> None:
+    # `max(last_over_time(x[2m]){group="a"})` is not PromQL: the selector goes on the metric,
+    # before the range. The Jobs dashboard's first draft had it, and nothing else read the text.
+    assert [expr for expr in every_expression() if re.search(r"\)\s*\{", expr)] == []
 
 
 def test_every_receiver_metric_a_panel_reads_is_one_the_stack_holds() -> None:
@@ -228,6 +246,31 @@ def test_the_dashboards_are_loaded_from_the_repo_when_grafana_starts() -> None:
 
 def test_only_the_dashboard_files_are_in_the_folder_grafana_reads() -> None:
     assert sorted(Path(file).name for file in DASHBOARDS.iterdir()) == [
+        "jobs.json",
         "overview.json",
         "server-and-stores.json",
     ]
+
+
+def test_the_jobs_dashboard_shows_the_queues_the_workers_the_outcomes_and_the_finders() -> None:
+    titles = [panel["title"] for panel in panels("jobs")]
+
+    assert titles == [
+        "Workers answering, general",
+        "Workers answering, critical",
+        "Tasks waiting now",
+        "Oldest waiting task",
+        "Tasks waiting, per queue",
+        "Oldest waiting task, per queue",
+        "Task outcomes, per task, every 5 minutes",
+        "Finders: time since the last run",
+    ]
+
+
+def test_each_workers_panel_reads_its_own_kind() -> None:
+    [general, critical] = [
+        target["expr"] for panel in panels("jobs")[:2] for target in panel["targets"]
+    ]
+
+    assert 'workers_answering{group="general"}' in general
+    assert 'workers_answering{group="critical"}' in critical

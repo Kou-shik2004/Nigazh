@@ -13,7 +13,7 @@ from clerk_backend_api import Clerk
 from kombu import Queue
 from sqlalchemy import Engine
 
-from src.core import config
+from src.core import config, telemetry
 
 # Its own logger name: Sentry's Celery integration already reports a bug in a task, and the logging
 # integration would report this line a second time (`core/logging.py` ignores this name).
@@ -129,7 +129,7 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
 
 
 def build_sender(core: config.CoreSettings) -> ConcertCelery:
-    """The app a process sends tasks with (the API; the scheduler's reads come in 08-04).
+    """The app a process sends tasks with (the API and the scheduler).
 
     Kombu waits for ever on a socket by default, and Celery retries a failed publish for about a
     second more, so a hung broker would hold every send (tried: scratch run S4 of group 15). The
@@ -182,20 +182,23 @@ def _task_started(task_id: str, task: Task[Any, Any], **_: Any) -> None:
 
 
 @signals.task_success.connect(weak=False)
-def _task_succeeded(**_: Any) -> None:
+def _task_succeeded(sender: Task[Any, Any], **_: Any) -> None:
     # Never the result or the arguments: they can hold personal data (low-level 7).
     task_log.info("task_succeeded")
+    telemetry.count_task(sender.name, "succeeded")
 
 
 @signals.task_retry.connect(weak=False)
-def _task_retried(request: Any, reason: Any, **_: Any) -> None:
+def _task_retried(sender: Task[Any, Any], request: Any, reason: Any, **_: Any) -> None:
     # A passing failure that will be tried again: a warning, never a Sentry event (low-level 7).
     task_log.warning("task_retried", retries=request.retries, error_type=type(reason).__name__)
+    telemetry.count_task(sender.name, "retried")
 
 
 @signals.task_failure.connect(weak=False)
-def _task_failed(exception: BaseException, **_: Any) -> None:
+def _task_failed(sender: Task[Any, Any], exception: BaseException, **_: Any) -> None:
     task_log.error("task_failed", exc_info=exception)
+    telemetry.count_task(sender.name, "failed")
 
 
 @signals.task_postrun.connect(weak=False)

@@ -173,6 +173,19 @@ def test_the_active_request_count_is_not_kept() -> None:
     assert data is None or data.resource_metrics[0].scope_metrics == []
 
 
+def test_the_celery_instrumentations_runtime_histogram_is_not_kept() -> None:
+    # A series for each task, worker host and state, 17 buckets each, against the free plan's
+    # 10,000; the outcome counter and the queue gauges answer the Jobs dashboard (ticket 08-04).
+    providers, _, reader = built()
+
+    providers.meter.get_meter("t").create_histogram("flower.task.runtime.seconds").record(
+        1.5, {"task": "tests.say", "state": "SUCCESS"}
+    )
+
+    data = reader.get_metrics_data()
+    assert data is None or data.resource_metrics[0].scope_metrics == []
+
+
 # Off, and flushed last
 
 

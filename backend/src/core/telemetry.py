@@ -5,13 +5,17 @@ accepts one pair per process). They exist only when an endpoint is set; with non
 here and every instrument elsewhere is a no-op, and the app runs (low-level 6).
 """
 
+import time
 import weakref
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
+import redis
 import structlog
 from anyio import CapacityLimiter, to_thread
+from kombu.exceptions import OperationalError
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -31,7 +35,7 @@ from redis.exceptions import TimeoutError as StoreTimeoutError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from src.core import config
+from src.core import config, jobs_monitor
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -55,6 +59,10 @@ VIEWS = [
     ),
     # Nobody reads it, and every series counts against the free plan's 10,000.
     View(instrument_name="http.server.active_requests", aggregation=DropAggregation()),
+    # The Celery instrumentation's own histogram has a series for each task, worker host and
+    # state, 17 buckets each; the outcome counter and the queue gauges answer what the Jobs
+    # dashboard asks, and the series count against the free plan's 10,000 (low-level 7).
+    View(instrument_name="flower.task.runtime.seconds", aggregation=DropAggregation()),
 ]
 
 
@@ -94,12 +102,15 @@ def install(providers: Providers) -> None:
     metrics.set_meter_provider(providers.meter)
 
 
-def start(core: config.CoreSettings, service: core_logging.Service) -> Providers | None:
+def start(
+    core: config.CoreSettings, service: core_logging.Service, *, export_every_seconds: int = 60
+) -> Providers | None:
     """Trace the process and export to the collector; with no endpoint set only the first, a no-op
     until a provider exists, and a warning (standard 08).
 
     Runs in the API's lifespan and in each worker's pool process after the fork (the batch
-    processor and the metric reader start threads, which must start after it)."""
+    processor and the metric reader start threads, which must start after it). The scheduler also
+    runs it, and exports every 30 s, the rate it reads the queues at (low-level 7)."""
     instrument()
     if core.otlp_endpoint is None:
         log.warning("telemetry_disabled", reason="CONCERT_CORE_OTLP_ENDPOINT is not set")
@@ -112,11 +123,17 @@ def start(core: config.CoreSettings, service: core_logging.Service) -> Providers
             OTLPSpanExporter(endpoint=f"{endpoint}/v1/traces", timeout=EXPORT_TIMEOUT_SECONDS)
         ),
         metric_reader=PeriodicExportingMetricReader(
-            OTLPMetricExporter(endpoint=f"{endpoint}/v1/metrics", timeout=EXPORT_TIMEOUT_SECONDS)
+            OTLPMetricExporter(endpoint=f"{endpoint}/v1/metrics", timeout=EXPORT_TIMEOUT_SECONDS),
+            export_interval_millis=export_every_seconds * 1000,
         ),
     )
     install(providers)
-    log.info("telemetry_ready", endpoint=endpoint, service=service)
+    log.info(
+        "telemetry_ready",
+        endpoint=endpoint,
+        service=service,
+        export_every_seconds=export_every_seconds,
+    )
     return providers
 
 
@@ -183,6 +200,7 @@ ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
 WebhookProvider = Literal["clerk"]
+TaskOutcome = Literal["succeeded", "failed", "retried"]
 
 _CACHE_LOOKUPS = meter.create_counter(
     "concert.cache.lookups", description="Reads of a copy, by which copy and what the read found"
@@ -204,6 +222,9 @@ _STORE_ERRORS = meter.create_counter(
 )
 _WEBHOOK_REFUSED = meter.create_counter(
     "concert.webhook.refused", description="Webhook requests refused for a bad signature"
+)
+_TASKS = meter.create_counter(
+    "concert.tasks", description="Task tries that ended, by task and how they ended"
 )
 _OUTSIDE_CALL_DURATION = meter.create_histogram(
     "concert.outside_call.duration",
@@ -250,6 +271,18 @@ def count_webhook_refused(provider: WebhookProvider) -> None:
     _WEBHOOK_REFUSED.add(1, {"provider": provider})
 
 
+def count_task(task: str, outcome: TaskOutcome) -> None:
+    """The task's name only: an ID, a host or an argument would be a series for every task."""
+    _TASKS.add(1, {"task": task, "outcome": outcome})
+
+
+def record_finder_run(job: str, every_seconds: int) -> None:
+    """A finder calls this when a run ends: when it ran and how often it should, so the alert can
+    tell three missed runs from a slow one (low-level 7)."""
+    _FINDER_LAST_RUN.set(time.time(), {"job": job})
+    _FINDER_EVERY.set(every_seconds, {"job": job})
+
+
 def record_outside_call(client: Literal["clerk"], outcome: CallOutcome, seconds: float) -> None:
     _OUTSIDE_CALL_DURATION.record(seconds, {"client": client, "outcome": outcome})
 
@@ -269,6 +302,7 @@ class _Watched[T]:
 
 _ENGINE: _Watched[AsyncEngine] = _Watched()
 _THREADS: _Watched[CapacityLimiter] = _Watched()
+_JOBS: _Watched[jobs_monitor.JobsMonitor] = _Watched()
 
 
 def watch_pool(engine: AsyncEngine) -> None:
@@ -282,6 +316,11 @@ def watch_threads(limiter: CapacityLimiter) -> None:
     _THREADS.watch(limiter)
 
 
+def watch_jobs(monitor: jobs_monitor.JobsMonitor) -> None:
+    """The scheduler's reader of the broker: the gauges below read it at each collection."""
+    _JOBS.watch(monitor)
+
+
 def _pool_gauge(
     read: Callable[[AsyncAdaptedQueuePool], int],
 ) -> Callable[..., Iterable[Observation]]:
@@ -290,6 +329,37 @@ def _pool_gauge(
         if engine is not None:
             # `create_async_engine` always makes this pool class (`database.log_ready`).
             yield Observation(read(cast(AsyncAdaptedQueuePool, engine.sync_engine.pool)))
+
+    return observe
+
+
+_FINDER_LAST_RUN = meter.create_gauge(
+    "concert.jobs.finder_last_run_seconds",
+    description="When each finder last ran, in Unix seconds",
+)
+_FINDER_EVERY = meter.create_gauge(
+    "concert.jobs.finder_every_seconds", description="How often each finder should run, in seconds"
+)
+
+
+def _jobs_gauge(
+    name: str, label: str, read: Callable[[jobs_monitor.JobsMonitor], Mapping[str, float]]
+) -> Callable[..., Iterable[Observation]]:
+    """A gauge the scheduler fills by reading the broker when the metrics are collected (every
+    30 s). A broker that does not answer inside the stores' timeouts is one warning and no
+    observation: the series goes silent, and "Background work late" fires on the silence."""
+
+    def observe(_options: CallbackOptions) -> Iterable[Observation]:
+        monitor = _JOBS.get()
+        if monitor is None:
+            return
+        try:
+            readings = read(monitor)
+        except redis.RedisError, OperationalError:
+            log.warning("jobs_reading_failed", gauge=name)
+            return
+        for key, value in readings.items():
+            yield Observation(value, {label: key})
 
     return observe
 
@@ -325,4 +395,29 @@ meter.create_observable_gauge(
     callbacks=[_observe_threads],
     unit="{thread}",
     description="Threads of the default thread pool that are running a call now",
+)
+meter.create_observable_gauge(
+    "concert.jobs.queue_length",
+    callbacks=[_jobs_gauge("queue_length", "queue", lambda monitor: monitor.lengths())],
+    unit="{task}",
+    description="Tasks waiting in each queue",
+)
+meter.create_observable_gauge(
+    "concert.jobs.queue_oldest_age_seconds",
+    callbacks=[
+        _jobs_gauge(
+            "queue_oldest_age_seconds",
+            "queue",
+            lambda monitor: monitor.oldest_ages(datetime.now(UTC)),
+        )
+    ],
+    description="Seconds the oldest task of each queue has waited, from its enqueued_at header",
+)
+meter.create_observable_gauge(
+    "concert.jobs.workers_answering",
+    callbacks=[
+        _jobs_gauge("workers_answering", "group", lambda monitor: monitor.workers_answering())
+    ],
+    unit="{worker}",
+    description="Workers that answered a ping, by kind",
 )

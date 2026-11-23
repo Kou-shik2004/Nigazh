@@ -16,7 +16,7 @@ import structlog
 from celery import Celery, signals
 
 from src.accounts import client as clerk_client
-from src.core import celery_app, config, database, telemetry
+from src.core import celery_app, config, database, jobs_monitor, telemetry
 from src.core import logging as core_logging
 
 log = structlog.get_logger(__name__)
@@ -151,7 +151,10 @@ def main(argv: list[str]) -> int:
             print(f"Setting {line}", file=sys.stderr)
         return 1
     core = settings.core
-    app = celery_app.build_celery(core)
+    scheduling = role.service == "scheduler"
+    # The scheduler sends tasks too (the finders, from B8), so it gives up on a broker as the API
+    # does; a worker's consumer keeps kombu's defaults (`build_sender`).
+    app = celery_app.build_sender(core) if scheduling else celery_app.build_celery(core)
     if pinging:
         return 0 if ping(app, role) else 1
     if role.service == "worker" and with_tasks:
@@ -162,8 +165,23 @@ def main(argv: list[str]) -> int:
     _wire(app, settings, role.service)
     celery_app.log_ready(app)
     log.info("job_process_started", role=name, environment=core.environment.value)
-    # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.
-    code: int | None = app.start([*role.command(core), *extra])
+    providers: telemetry.Providers | None = None
+    store = jobs_monitor.build_store(core) if scheduling else None
+    if store is not None:
+        # The scheduler reads the queues and the workers every 30 s (low-level 7); a worker's
+        # children start their own telemetry after the fork (`_wire`). The monitor is held here:
+        # the gauges keep it only weakly.
+        monitor = jobs_monitor.JobsMonitor(store, app, celery_app.QUEUES)
+        providers = telemetry.start(core, "scheduler", export_every_seconds=30)
+        telemetry.watch_jobs(monitor)
+    try:
+        # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.
+        code: int | None = app.start([*role.command(core), *extra])
+    finally:
+        if providers is not None:
+            telemetry.close(providers)
+        if store is not None:
+            store.close()
     log.info("job_process_stopped", role=name)
     return code or 0
 

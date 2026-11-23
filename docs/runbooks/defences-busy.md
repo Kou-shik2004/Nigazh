@@ -3,6 +3,10 @@
 Warning. In the last 5 minutes the rate limits refused ten times more requests a second than in the 6 hours before, and more than one a minute (`concert_ratelimit_refused_total`).
 A quiet system going from 0 to 2 refusals does not fire it.
 
+It also fires when more than 10 webhook requests in the last minute had a signature that did not match (`concert_webhook_refused_total`,
+Clerk's endpoint `POST /api/webhooks/auth-provider`; "Check first" 4 and "Recover" say what to do). Real events from Clerk are never refused,
+so a burst means a wrong signing secret or someone sending forged events.
+
 ## What Buyers notice
 
 Most Buyers notice nothing: the limits refuse a client that sends too many requests. A shared address (an office, a mobile network) can see its own Buyers refused with 429 `RATE_LIMITED`.
@@ -15,6 +19,9 @@ Most Buyers notice nothing: the limits refuse a client that sends too many reque
 2. **Is the service hurt.** The Overview: request rate, "Many errors", latency. A refusal is cheap; the limits doing their job is the good case.
 3. **Who it is.** IP-limit refusals write no log line (a flood must not fill the logs). The edge's access log has the address: `docker compose logs edge | tail`; in production CloudFront's logs.
    Account and device refusals are warnings with the request ID in Loki.
+4. **Is it the webhook.** `sum(increase(concert_webhook_refused_total[5m]))` by `provider`. Each refusal is a `webhook_signature_refused` warning
+   with the request ID and address in Loki; the body is never logged. Clerk's dashboard (Webhooks, the endpoint, Message Attempts) shows the same
+   messages as failed with 400 when the cause is our secret.
 
 ## Recover
 
@@ -22,3 +29,7 @@ Most Buyers notice nothing: the limits refuse a client that sends too many reque
 - One address or account that is abusing: block it at the edge (CloudFront or the host's firewall); an account can be suspended by an Admin.
 - If the kept store is down the limits are not applied at all (they fail open): fix "Store down" first.
 - Note the new normal. The alert compares with the last 6 hours, so a long attack becomes normal after 6 hours: read the panel, not only the alert.
+- Webhook signatures: if Clerk's dashboard shows its own messages failing with 400, the signing secret in `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET` is not the
+  endpoint's (rotated, or copied from another endpoint): copy it again, redeploy, and replay the failed messages (`clerk-webhook-replay.md`). If Clerk shows
+  nothing failing, the requests are not Clerk's: nothing is stored or queued for them, so the harm is only the noise; block the address at the edge.
+

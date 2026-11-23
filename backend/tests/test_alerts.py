@@ -34,7 +34,13 @@ EXPECTED = {
     "kept-store-filling": ("Kept store filling", "warning", "10m", "gt 0.8"),
     "cache-store-down": ("Cache store down", "warning", "5m", "gt 0"),
     "server-full": ("Server full", "warning", "10m", "$C > 0.9 || $D > 0.75"),
-    "defences-busy": ("Defences busy", "warning", "1m", "$C > 10 * $D && $C > 0.01667"),
+    "defences-busy": (
+        "Defences busy",
+        "warning",
+        "1m",
+        "($C > 10 * $D && $C > 0.01667) || $G > 10",
+    ),
+    "background-work-late": ("Background work late", "warning", "2m", "$C > 600 || $D > 0"),
 }
 RUNBOOK_HEADINGS = ["## What Buyers notice", "## Check first", "## Recover"]
 
@@ -65,7 +71,7 @@ def queries(item: dict[str, Any]) -> list[str]:
     return [step["model"]["expr"] for step in item["data"] if "expr" in step["model"]]
 
 
-def test_there_are_exactly_the_seven_alerts_of_this_ticket() -> None:
+def test_there_are_exactly_the_eight_alerts_so_far() -> None:
     assert sorted(item["uid"] for item in rules()) == sorted(f"concert-{slug}" for slug in EXPECTED)
 
 
@@ -150,9 +156,30 @@ def test_the_data_source_comes_from_the_environment_never_a_fixed_uid(slug: str)
 
 
 @pytest.mark.parametrize("slug", EXPECTED)
-def test_a_quiet_system_is_ok_not_an_alert(slug: str) -> None:
+def test_a_quiet_system_is_ok_not_an_alert_except_where_silence_is_the_symptom(slug: str) -> None:
     # No traffic or no store in the window means no data: that is not the symptom an alert names.
-    assert rule(slug)["noDataState"] == "OK"
+    # The exception: the scheduler reports every queue every 30 s, an empty one as 0, so no data
+    # means the scheduler stopped, and the late-work alert fires on it (low-level 7).
+    expected = "Alerting" if slug == "background-work-late" else "OK"
+    assert rule(slug)["noDataState"] == expected
+
+
+def test_background_work_late_leaves_the_critical_queue_out_and_reads_the_finders() -> None:
+    queue_query, finder_query = queries(rule("background-work-late"))
+
+    assert 'queue!="critical"' in queue_query
+    assert "concert_jobs_queue_oldest_age_seconds" in queue_query
+    # Three of a finder's own intervals past its last run; -1 (never late) while no finder exists.
+    assert (
+        "3 * max by (job) (last_over_time(concert_jobs_finder_every_seconds[1h]))" in finder_query
+    )
+    assert "or vector(-1)" in finder_query
+
+
+def test_defences_busy_also_reads_the_webhook_signature_refusals_of_the_last_minute() -> None:
+    assert "sum(increase(concert_webhook_refused_total[1m])) or vector(0)" in queries(
+        rule("defences-busy")
+    )
 
 
 def test_the_stack_gets_the_data_source_variable_and_the_rules_file_read_only() -> None:

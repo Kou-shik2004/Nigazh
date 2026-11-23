@@ -295,3 +295,22 @@ one for a refused key) with `respx`; the waits themselves (a random time up to 1
 **A worker that loads job 14 needs a visibility timeout above 30 s.** `JobTask` refuses the task at start otherwise (as it should). The runner's own tests run
 with 6 s, so they start their workers with `--no-task-modules` (`tests.worker_processes.Job`, `app_tasks=False`); the job 14 tests pass `app_tasks=True` and 60 s.
 
+
+## Job metrics and the scheduler's reads (ticket 08-04)
+
+**Celery's own ping retries a broker that never answers for about 8 s.** Scratch run (24 Nov): a listening port that accepts and never replies, a sender app with 0.6 s socket timeouts,
+`app.control.inspect(timeout=2).ping()` raised `kombu.exceptions.OperationalError` after 7.8 s; with `connection.ensure_connection(max_retries=1)` first it took 3.2 s. The metric SDK gives all
+the gauge callbacks 10 s together (`MetricsTimeoutError`), so `JobsMonitor.workers_answering` pings the store first (one timeout, no retry) and a down broker costs about a second per reading.
+
+**redis-py 8.1's sync client built with `Redis(host=...)` retries a timed-out command ten times; built with `Redis.from_url(...)` it does not.** Scratch run against a port that accepts and never answers,
+timeouts 0.6 s: `from_url` failed in 0.62 s, with `Retry(NoBackoff(), 0)` in 0.6 s, `Redis(host=...)` in 9.5 s. The scheduler's client is built from the URL (as kombu needs one anyway), so it needs no
+`retry=`; a hand break that took the line out changed nothing, which is how this was found.
+
+**A synchronous OpenTelemetry gauge keeps exporting its last value** (`create_gauge().set`), for every attribute set it ever saw. That is what the finder alert needs (a finder that stopped keeps its old
+"last run" time, so the gap grows), and it means a test must read its own job's entry, not the whole dict.
+
+**A gauge with the unit `s` gets `_seconds` added by Prometheus, a gauge with a `{task}` style unit gets nothing.** The Jobs gauges put `_seconds` in the name and set no unit, so the name in the
+dashboard, the alerts and the code is one string (`test_dashboards.app_metrics()` reads the names from `telemetry.py`).
+
+**A task run with `task.apply()` in the test process fires Celery's signals** (`task_success`, `task_retry`, `task_failure`), so the outcome counter is tested without a worker; the test tasks read their
+settings from the environment (`monkeypatch.setenv(settings_env())`), and the app must be built with `build_celery` so the task is registered.

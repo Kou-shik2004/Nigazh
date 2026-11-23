@@ -327,14 +327,12 @@ async def explain(sql: str, params: dict[str, Any], *, sequential_scans: bool = 
 
 
 @contextmanager
-def collector() -> Iterator[tuple[str, list[str]]]:
-    """A local server that records the path of every POST, answering 200."""
-    paths: list[str] = []
+def _serving_posts(record: Callable[[str, bytes], None]) -> Iterator[str]:
+    """A local server that hands the path and body of every POST to `record`, answering 200."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
-            self.rfile.read(int(self.headers["Content-Length"]))
-            paths.append(self.path)
+            record(self.path, self.rfile.read(int(self.headers["Content-Length"])))
             self.send_response(200)
             self.end_headers()
 
@@ -345,10 +343,26 @@ def collector() -> Iterator[tuple[str, list[str]]]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", paths
+        yield f"http://127.0.0.1:{server.server_port}"
     finally:
         server.shutdown()
         thread.join()
+
+
+@contextmanager
+def collector() -> Iterator[tuple[str, list[str]]]:
+    """A local server that records the path of every POST, answering 200."""
+    paths: list[str] = []
+    with _serving_posts(lambda path, _body: paths.append(path)) as endpoint:
+        yield endpoint, paths
+
+
+@contextmanager
+def collector_with_bodies() -> Iterator[tuple[str, list[tuple[str, bytes]]]]:
+    """The same, keeping each request's body as well (OTLP protobuf)."""
+    posts: list[tuple[str, bytes]] = []
+    with _serving_posts(lambda path, body: posts.append((path, body))) as endpoint:
+        yield endpoint, posts
 
 
 def within[T](seconds: float, call: Callable[[], T]) -> T:
