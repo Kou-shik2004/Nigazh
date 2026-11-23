@@ -36,6 +36,12 @@ async def test_start_up_and_shutdown_are_logged() -> None:
     started = [line for line in started if line["event"] != "sql"]
     assert started == [
         {"event": "thread_pool_ready", "size": 17, "log_level": "info"},
+        # 07-03: no endpoint is set in these settings, so telemetry is off, with one warning.
+        {
+            "event": "telemetry_disabled",
+            "reason": "CONCERT_CORE_OTLP_ENDPOINT is not set",
+            "log_level": "warning",
+        },
         # 01-04: the engine's line (its values are tested in test_database.py).
         {
             "event": "database_ready",

@@ -352,8 +352,13 @@ async def test_a_typed_error_answers_its_own_code_and_logs_nothing_itself() -> N
         "action": {"type": "reload", "message": "Pick again", "value": "/seats"},
     }
     assert response.headers["retry-after"] == "1"
-    # A client error is recorded by the access line (01-07), not by a line of its own.
-    assert [line for line in own_lines(logs) if line["log_level"] in {"warning", "error"}] == []
+    # A client error is recorded by the access line (01-07), not by a line of its own. The start-up
+    # warning that telemetry is off (07-03) is not about this request.
+    assert [
+        line
+        for line in own_lines(logs)
+        if line["log_level"] in {"warning", "error"} and line["event"] != "telemetry_disabled"
+    ] == []
 
 
 # The database

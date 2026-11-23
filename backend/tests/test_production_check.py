@@ -180,3 +180,11 @@ def test_production_accepts_a_strong_migration_password() -> None:
     )
 
     config.check_production(make_settings(**PRODUCTION), migration)
+
+
+def test_production_refuses_telemetry_without_an_endpoint() -> None:
+    lines = refusal(make_settings(**(PRODUCTION | {"otlp_endpoint": None})))
+
+    assert lines == [
+        "CONCERT_CORE_OTLP_ENDPOINT: telemetry must be on in production (the collector's address)"
+    ]

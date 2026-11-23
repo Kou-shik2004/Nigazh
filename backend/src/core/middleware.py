@@ -14,6 +14,7 @@ from uuid import uuid4
 import structlog
 from fastapi import Request
 from fastapi.routing import iter_route_contexts
+from opentelemetry import trace
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.routing import Match
@@ -163,6 +164,11 @@ class RequestContextMiddleware:
                 MutableHeaders(scope=message).append("X-Request-ID", request_id)
             await send(message)
 
+        # The request's span (FastAPI starts it outside every middleware of ours): the auth step
+        # adds the account to it later, from inside a dependency, where the current span is another.
+        span = trace.get_current_span()
+        span.set_attribute("request_id", request_id)
+        scope.setdefault("state", {})["span"] = span
         before = structlog.contextvars.get_contextvars()
         structlog.contextvars.bind_contextvars(
             request_id=request_id,

@@ -9,3 +9,8 @@ services:
       - ./compose/postgres/init:/docker-entrypoint-initdb.d:ro
     tmpfs:
       - /var/lib/postgresql
+
+  # CI starts no collector (the Grafana image is 3.6 GB), so the app sends no telemetry there.
+  api:
+    environment:
+      CONCERT_CORE_OTLP_ENDPOINT: ""

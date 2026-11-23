@@ -172,6 +172,9 @@ async def test_the_access_line_has_every_field(capsys: pytest.CaptureFixture[str
     duration = line.pop("duration_ms")
     assert isinstance(duration, float) and duration >= 0
     line.pop("timestamp")
+    # The ids of the request's span (tests/test_telemetry.py shows they are its own).
+    assert len(line.pop("trace_id")) == 32
+    assert len(line.pop("span_id")) == 16
     assert line == {
         "event": "request_finished",
         "level": "info",

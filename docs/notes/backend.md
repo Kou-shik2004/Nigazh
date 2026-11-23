@@ -126,3 +126,29 @@ commands, hits and misses; a write refused on a full store (`noeviction`) is not
 
 **On Docker Desktop the host is its VM.** The `host_metrics` receiver with `/` mounted at `/hostfs` reads the VM, which has a
 read-only `/oldroot` (type `erofs`) that is always 100% used: an alert on file system use must select `mode="rw"`.
+
+**The released SQLAlchemy instrumentation refuses SQLAlchemy 2.1.** `opentelemetry-instrumentation-sqlalchemy` 0.66b2 (29 Oct, the
+latest) requires `sqlalchemy<2.1.0` and does nothing on 2.1.8 ("falls outside that range"). Its main branch allows 2.1 since 14 Oct
+(#5120) and no release has it. `SQLAlchemyInstrumentor().instrument(skip_dep_check=True)` is the library's own switch, and the
+spans are right on 2.1.8 (the statement with `$1`, never the value). A test fails if no database span is made; drop the argument when
+a release allows 2.1.
+
+**An engine made through a name imported earlier has no query spans.** The instrumentation replaces `sqlalchemy.ext.asyncio.create_async_engine`
+on the module; `from sqlalchemy.ext.asyncio import create_async_engine` keeps the original. The engine then had a `connect` span and nothing
+else. Call it as `sa_asyncio.create_async_engine(...)` after the instrumentation ran.
+
+**Patch the Redis client class once, not each client.** The rate limiter's `limits` storage and `cashews` each build their own Redis client over
+a pool; instrumenting the three clients the app builds missed the limiter, which is the traffic of a refused request.
+`RedisInstrumentor().instrument(request_hook=...)` covers every client of the process. Its default `db.statement` holds the whole command
+with its arguments (client IPs, device IDs, cache bodies): the hook replaces it with the command name.
+
+**On an `httpx.AsyncClient` a plain function as `request_hook` is silently ignored;** an `async def` one runs. It is how the Clerk user ID
+is taken out of a span's URL (`/v1/users/user_...` becomes `/v1/users/{user_id}`).
+
+**The OpenTelemetry API accepts one provider per process.** A second `set_tracer_provider` logs "Overriding of current TracerProvider is not
+allowed" and keeps the first. A provider installed after the FastAPI app exists is used from the next request (FastAPI reads the global at request
+time), and a meter made at import binds late. Tests install in-memory exporters once per worker and empty them before each test.
+
+**FastAPI's request span records `url.path` and `url.query` as they came** (an email in a query string included), and no exception message
+unless its logs are on. The collector deletes both attributes; the app turns FastAPI's own logs off (`telemetry={"logs": False}`) because
+its exception log carries the message.

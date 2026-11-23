@@ -12,6 +12,10 @@ from alembic import command
 from alembic.config import Config
 from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
+from opentelemetry.sdk.metrics import Counter, Histogram
+from opentelemetry.sdk.metrics.export import AggregationTemporality, InMemoryMetricReader
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from redis.asyncio import Redis
@@ -61,6 +65,7 @@ PRODUCTION_READY: dict[str, Any] = {
     "store_password": "s" * 32,
     "cache_password": "c" * 32,
     "client_ip_source": "cloudfront",
+    "otlp_endpoint": "http://collector:4318",
 }
 # pytest-xdist names its workers gw0, gw1, ...; a run without xdist is one worker.
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
@@ -160,6 +165,37 @@ def migration_settings() -> config.MigrationSettings:
     return config.MigrationSettings(
         database_user=MIGRATOR, database_password=SERVICES.migrator_password
     )
+
+
+# One exporter and one reader per worker process: OpenTelemetry's providers are global and can be
+# set once (conftest.py installs them). A test reads what its own requests made, because both are
+# emptied before each test. Counters and histograms are read as changes since the last read.
+SPANS = InMemorySpanExporter()
+READER = InMemoryMetricReader(
+    preferred_temporality={
+        Counter: AggregationTemporality.DELTA,
+        Histogram: AggregationTemporality.DELTA,
+    }
+)
+
+
+def finished_spans() -> tuple[ReadableSpan, ...]:
+    return SPANS.get_finished_spans()
+
+
+def metric_points(name: str) -> list[Any]:
+    """The data points of one metric recorded since the last read."""
+    data = READER.get_metrics_data()
+    if data is None:
+        return []
+    return [
+        point
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == name
+        for point in metric.data.data_points
+    ]
 
 
 class Recording(Transport):

@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from fastapi.routing import iter_route_contexts
+from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 from sqlalchemy.exc import DBAPIError, NoResultFound
@@ -402,6 +403,12 @@ def log_bug(error: BaseException, *, response_started: bool = False) -> None:
     """A bug is logged once, with its traceback; the error-level line goes to Sentry through its
     logging integration (one event: its dedupe drops the same exception if it is seen again)."""
     log.error("unhandled_error", exc_info=error, response_started=response_started)
+    # The type only on the request's span: a message can repeat what the code was working on (a
+    # database error names the value that broke a key); the full error is in the log and Sentry
+    # (low-level 7, Personal data).
+    span = trace.get_current_span()
+    if span.is_recording():
+        span.add_event("exception", {"exception.type": type(error).__qualname__})
 
 
 def internal_error_response() -> JSONResponse:

@@ -42,6 +42,10 @@ class CoreSettings(BaseSettings):
     # Optional integration, switched on by its flag; then its DSN is required (standard 08).
     use_sentry: bool = False
     sentry_dsn: SecretStr | None = None
+    # Optional integration: the collector's OTLP address (`http://collector:4318`). Unset, telemetry
+    # is off with a warning; production refuses to start without it (low-level 6, 7). The sampler
+    # is the SDK's own `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`.
+    otlp_endpoint: str | None = None
 
     # The database, reached as the app's own user (low-level 1, D38).
     database_host: str
@@ -238,6 +242,11 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
         lines.append("CONCERT_CORE_DOCS_ENABLED: the API docs must be off in production")
     if not settings.core.use_sentry:
         lines.append("CONCERT_CORE_USE_SENTRY: Sentry must be on in production")
+    if settings.core.otlp_endpoint is None:
+        lines.append(
+            "CONCERT_CORE_OTLP_ENDPOINT: telemetry must be on in production "
+            "(the collector's address)"
+        )
     if lines:
         raise ProductionCheckError(lines)
 

@@ -150,13 +150,16 @@ BROWSE = Depends(check_limit(ratelimit.Group.BROWSE))
 
 
 async def current_account(
+    request: Request,
     claims: Annotated[accounts_models.SessionClaims, Depends(verified_claims)],
     engine: database.Engine,
     clerk: Annotated[Clerk, Depends(get_clerk)],
 ) -> accounts_models.Account:
     account = await accounts_service.caller_account(engine, clerk, claims.sub)
-    # Every later line of this request carries them (3.22, Logs and traces; low-level 7).
+    # Every later line of this request carries them (3.22, Logs and traces; low-level 7), and its
+    # span the account.
     structlog.contextvars.bind_contextvars(account_id=str(account.id), role=account.role.value)
+    request.state.span.set_attribute("account_id", str(account.id))
     if account.status is not accounts_models.Status.ACTIVE:
         # A suspension works at once: the row is read on every request (3.22, ADR 0003).
         raise errors.ForbiddenError(

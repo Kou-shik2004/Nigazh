@@ -2,8 +2,8 @@
 
 Every line carries `timestamp`, `level`, `logger`, `event`, `service`, `environment` and
 `release`. The request, account and task fields arrive through `merge_contextvars` once the request
-context, auth and Celery bind them. `trace_id` and `span_id` join with telemetry (B6), when there is
-a span to read them from.
+context, auth and Celery bind them. `trace_id` and `span_id` are the current span's, on a line
+written while there is one (a start-up line has none).
 """
 
 import logging
@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import sentry_sdk
 import structlog
+from opentelemetry import trace
 from sentry_sdk.integrations.logging import ignore_logger
 from structlog.typing import EventDict, Processor, WrappedLogger
 
@@ -33,6 +34,15 @@ def _fixed_fields(core: config.CoreSettings, service: Service) -> Processor:
     return add
 
 
+def _trace_ids(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDict:
+    """The ids of the span this line is written under; Grafana links a line to its trace by them."""
+    context = trace.get_current_span().get_span_context()
+    if context.is_valid:
+        event["trace_id"] = format(context.trace_id, "032x")
+        event["span_id"] = format(context.span_id, "016x")
+    return event
+
+
 def _to_stdlib(
     logger: WrappedLogger, name: str, event: EventDict
 ) -> tuple[tuple[EventDict], dict[str, Any]]:
@@ -51,6 +61,7 @@ def _to_stdlib(
 def configure_logging(core: config.CoreSettings, service: Service) -> None:
     shared: list[Processor] = [
         structlog.contextvars.merge_contextvars,
+        _trace_ids,
         _fixed_fields(core, service),
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,

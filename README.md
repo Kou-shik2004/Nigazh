@@ -53,6 +53,10 @@ everything to Grafana. Production uses the same collector config, with only its 
 
 - Open http://localhost:3000, then Explore: the Loki data source has every container's lines (label `service_name`), the
   Tempo data source has the traces.
+- The app sends its traces and request metrics to the collector (`CONCERT_CORE_OTLP_ENDPOINT` in `.env`; empty turns telemetry
+  off). A trace holds the request, its database calls and its store commands (the command name only, never its arguments).
+  Metrics are sent every 60 seconds, so a new panel fills after a minute. Which traces are kept is the SDK's standard
+  `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`; with neither set, every trace is kept.
 - The stack keeps no volume in development: `task down` followed by `task up` starts clean.
 - The app logs coloured text in development (`CONCERT_CORE_LOG_FORMAT=console`). Set `json` in `.env` to have each line
   parsed and linked to its trace by `trace_id`; staging and production always log JSON.

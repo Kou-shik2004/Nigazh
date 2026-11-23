@@ -5,13 +5,18 @@ from collections.abc import AsyncIterator, Iterator
 import asyncpg
 import pytest
 import sentry_sdk
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from redis.asyncio import Redis
 
+from src.core import config, telemetry
 from tests.support import (
     DATABASE,
     MIGRATOR,
+    READER,
+    SPANS,
     connect_as_master,
     connect_as_migrator,
+    core_values,
     empty_stores,
     empty_tables,
     migrate,
@@ -25,6 +30,27 @@ def no_sentry_after_each_test() -> Iterator[None]:
     yield
     sentry_sdk.get_client().close()
     sentry_sdk.get_global_scope().set_client(None)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def telemetry_installed() -> None:
+    """The process's OpenTelemetry providers, with in-memory exporters (low-level 8, fifth outcome).
+
+    The API accepts one provider per process, so every test of a worker shares these; the same for
+    all tests, so no test depends on which ones ran before it.
+    """
+    core = config.CoreSettings.model_validate(core_values())
+    telemetry.install(
+        telemetry.build(
+            core, "api", span_processor=SimpleSpanProcessor(SPANS), metric_reader=READER
+        )
+    )
+
+
+@pytest.fixture(autouse=True)
+def empty_telemetry(telemetry_installed: None) -> None:
+    SPANS.clear()
+    READER.get_metrics_data()
 
 
 @pytest.fixture(scope="session")

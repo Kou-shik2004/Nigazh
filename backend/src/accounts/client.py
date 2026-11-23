@@ -5,11 +5,14 @@ sign-in reads the user here. Retries are off on every call: a route cannot wait,
 through Celery (D25, retries at one layer only).
 """
 
+import re
 from http import HTTPStatus
 
 import httpx
 import structlog
 from clerk_backend_api import Clerk, models
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor, RequestInfo
+from opentelemetry.trace import Span
 
 from src.accounts import models as accounts_models
 
@@ -24,6 +27,30 @@ def build_client(settings: accounts_models.AccountsSettings, http: httpx.AsyncCl
         async_client=http,
         timeout_ms=settings.clerk_timeout_ms,
     )
+
+
+# `/v1/users/user_2abc...`: a Clerk user ID is personal data (low-level 7, Personal data).
+_USER_ID = re.compile(r"/user_\w+")
+
+
+def build_http() -> httpx.AsyncClient:
+    """The SDK's HTTP client (the lifespan closes it), with a span for each call to Clerk.
+
+    The user's ID is left out of the span's URL.
+    """
+    http = httpx.AsyncClient()
+    _instrument(http)
+    return http
+
+
+def _instrument(http: httpx.AsyncClient) -> None:
+
+    # `async def`: on an `httpx.AsyncClient` the instrumentation ignores a plain function.
+    async def request_hook(span: Span, request: RequestInfo) -> None:
+        if span.is_recording():
+            span.set_attribute("http.url", _USER_ID.sub("/{user_id}", str(request.url)))
+
+    HTTPXClientInstrumentor.instrument_client(http, request_hook=request_hook)
 
 
 def log_ready(client: Clerk) -> None:

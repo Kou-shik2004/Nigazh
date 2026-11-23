@@ -13,7 +13,8 @@ from fastapi import Depends, Request
 from pydantic import SecretStr
 from sqlalchemy import URL, Connection, event
 from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext import asyncio as sa_asyncio
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from src.core import config
@@ -61,7 +62,10 @@ def connect_args(core: config.CoreSettings) -> dict[str, Any]:
 
 
 def build_engine(core: config.CoreSettings) -> AsyncEngine:
-    engine = create_async_engine(
+    # Through the module: the instrumentation (`telemetry.instrument`, run at start) replaces the
+    # module's own `create_async_engine`, and a name imported earlier keeps the original, which
+    # makes an engine with no query spans (tried: only the connect span).
+    engine = sa_asyncio.create_async_engine(
         url(core, core.database_user, core.database_password),
         connect_args=connect_args(core),
         pool_size=core.database_pool_size,

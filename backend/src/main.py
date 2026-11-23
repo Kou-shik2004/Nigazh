@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from types import FrameType
 
-import httpx
 import structlog
 from anyio import to_thread
 from fastapi import APIRouter, Depends, FastAPI
@@ -16,7 +15,17 @@ from src.accounts import client as clerk_client
 from src.accounts import router as accounts_router
 from src.accounts import service as accounts_service
 from src.admin import router as admin_router
-from src.core import config, copies, database, errors, health, middleware, ratelimit, stores
+from src.core import (
+    config,
+    copies,
+    database,
+    errors,
+    health,
+    middleware,
+    ratelimit,
+    stores,
+    telemetry,
+)
 from src.core import logging as core_logging
 from src.organizers import router as organizers_router
 from src.reservations import router as reservations_router
@@ -39,6 +48,14 @@ def operation_id(route: APIRoute) -> str:
     return f"{route.tags[0]}-{route.name}"
 
 
+def _open_limits(app: FastAPI, settings: config.Settings) -> None:
+    """The rate limiter, its limits and the Reservation settings: state the routes read."""
+    app.state.limiter = ratelimit.Limiter(app.state.store)
+    app.state.group_limits = ratelimit.group_limits(settings.core)
+    app.state.global_caps = ratelimit.global_caps(settings.core)
+    app.state.reservation_settings = settings.reservations
+
+
 def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Opens every client from the settings and closes them in the reverse order (3.14)."""
     core = settings.core
@@ -52,6 +69,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         # Read back from the limiter, not the settings: proof the setting reached it (P71).
         log.info("thread_pool_ready", size=limiter.total_tokens)
 
+        # First, so every client opened below has its spans recorded; closed last (3.14).
+        providers = telemetry.start(core, "api")
         loop = asyncio.get_running_loop()
         debug_before = loop.get_debug()
         # Coverage 04: in development, log every callback that holds the event loop over 100 ms.
@@ -71,11 +90,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             stores.log_ready(name, client)
         # No line of its own: the limiter counts through the kept store's client, whose line above
         # reads back the timeouts it works under.
-        app.state.limiter = ratelimit.Limiter(app.state.store)
-        app.state.group_limits = ratelimit.group_limits(core)
-        app.state.global_caps = ratelimit.global_caps(core)
-        app.state.reservation_settings = settings.reservations
-        clerk_http = httpx.AsyncClient()
+        _open_limits(app, settings)
+        clerk_http = clerk_client.build_http()
         app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.state.clerk)
         app.state.token_check = accounts_router.build_token_check(settings.accounts)
@@ -127,6 +143,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             loop.set_debug(debug_before)
             limiter.total_tokens = threads_before
             log.info("app_stopped")
+            if providers is not None:
+                await telemetry.stop(providers)
 
     return lifespan
 
@@ -165,6 +183,14 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
         responses=errors.RESPONSES,
         dependencies=[Depends(middleware.bind_route)],
         generate_unique_id_function=operation_id,
+        # FastAPI's own traces and request metrics (`fastapi/`, Telemetry). No logs: its exception
+        # log carries the message and the traceback, and a message can repeat a value (low-level
+        # 7, Personal data). The health probe is left out: Docker asks every 10 s, and a 503
+        # "draining" answer would count as a 5xx in the alert on errors.
+        telemetry={
+            "logs": False,
+            "exclude": lambda scope: scope["path"] == middleware.HEALTH_PATH,
+        },
     )
     errors.install(app)
     # Route order (standard 03, D2): the API, the system routes outside the version prefix, then
