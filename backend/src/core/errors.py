@@ -143,6 +143,13 @@ class ConflictError(AppError):
     status = HTTPStatus.CONFLICT
 
 
+class UnprocessableContentError(AppError):
+    """The request is well formed but cannot be done: an idempotency key sent again with another
+    body (low-level 2; the Idempotency-Key draft says 422)."""
+
+    status = HTTPStatus.UNPROCESSABLE_CONTENT
+
+
 class PreconditionFailedError(AppError):
     """The version the client edited is not the current one: reload and edit again."""
 

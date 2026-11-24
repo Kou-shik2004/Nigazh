@@ -29,6 +29,7 @@ from sqlalchemy import text
 from src import main
 from src.accounts import models as accounts_models
 from src.core import config, database
+from src.payments import models as payments_models
 from src.reservations import models as reservations_models
 from tests import tokens
 
@@ -106,6 +107,8 @@ def core_values(**core: Any) -> dict[str, Any]:
         "seat_map_limit_per_minute": 1_000_000,
         "reserve_limit_per_minute": 1_000_000,
         "reserve_global_limit_per_second": 1_000_000,
+        "start_payment_limit_per_minute": 1_000_000,
+        "start_payment_global_limit_per_second": 1_000_000,
         # httpx's base URL, and the address the process tests call.
         "allowed_hosts": ["test", "127.0.0.1"],
     } | core
@@ -135,6 +138,18 @@ def accounts_settings(**accounts: Any) -> accounts_models.AccountsSettings:
     return accounts_models.AccountsSettings.model_validate(accounts_values(**accounts))
 
 
+def payments_values(**payments: Any) -> dict[str, Any]:
+    """Readable stand-ins for Razorpay's keys, not key-shaped text (a history scan keeps a hit)."""
+    return {
+        "razorpay_key_id": "rzp_test_example-not-a-real-key",
+        "razorpay_key_secret": "example-not-a-real-secret",
+    } | payments
+
+
+def payments_settings(**payments: Any) -> payments_models.PaymentsSettings:
+    return payments_models.PaymentsSettings.model_validate(payments_values(**payments))
+
+
 def reservations_settings(**reservations: Any) -> reservations_models.ReservationSettings:
     """Seconds, and not the defaults (300 and 30): a value the code never read fails."""
     return reservations_models.ReservationSettings.model_validate(
@@ -151,6 +166,7 @@ def make_settings(**core: Any) -> config.Settings:
         core=config.CoreSettings.model_validate(core_values(**core)),
         accounts=accounts_settings(),
         reservations=reservations_settings(),
+        payments=payments_settings(),
     )
 
 
@@ -167,6 +183,8 @@ def settings_env(**core: Any) -> dict[str, str]:
     env = {f"CONCERT_CORE_{name.upper()}": _env_text(v) for name, v in core_values(**core).items()}
     for name, value in accounts_values().items():
         env[f"CONCERT_ACCOUNTS_{name.upper()}"] = _env_text(value)
+    for name, value in payments_values().items():
+        env[f"CONCERT_PAYMENTS_{name.upper()}"] = _env_text(value)
     return env
 
 

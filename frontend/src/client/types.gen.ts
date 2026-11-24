@@ -552,6 +552,35 @@ export type OrganizerShow = {
 };
 
 /**
+ * PaymentStarted
+ *
+ * What the Checkout needs (low-level 2): the order to pay, the key to open it with, the total
+ * the Buyer sees, and how long the Checkout may stay open (the Reservation's seconds left).
+ */
+export type PaymentStarted = {
+    /**
+     * Paymentid
+     */
+    paymentId: string;
+    /**
+     * Orderid
+     */
+    orderId: string;
+    /**
+     * Keyid
+     */
+    keyId: string;
+    /**
+     * Total
+     */
+    total: string;
+    /**
+     * Timeoutseconds
+     */
+    timeoutSeconds: number;
+};
+
+/**
  * ProfileRequest
  *
  * What an Organizer sends: only these four fields (C3: the status and the role are never
@@ -904,6 +933,19 @@ export type ShowRequest = {
 export type ShowStatus = 'published' | 'cancelled';
 
 /**
+ * StartPaymentRequest
+ *
+ * The Show only (3.7): which Seats is the Reservation's, what they cost is ours. Any other
+ * field, a price or a total, is refused (`RequestModel` forbids unknown fields).
+ */
+export type StartPaymentRequest = {
+    /**
+     * Showid
+     */
+    showId: string;
+};
+
+/**
  * Status
  */
 export type Status = 'active' | 'suspended' | 'deleted';
@@ -1047,6 +1089,10 @@ export type OrganizersApplyErrors = {
      * Suspended, or the role may not do this
      */
     403: ErrorBody;
+    /**
+     * ACCOUNT_HAS_PAYMENTS (a Buyer who has paid stays a Buyer)
+     */
+    409: ErrorBody;
     /**
      * Too many requests: RATE_LIMITED
      */
@@ -1923,6 +1969,65 @@ export type ReservationsReadSeatMapResponses = {
 };
 
 export type ReservationsReadSeatMapResponse = ReservationsReadSeatMapResponses[keyof ReservationsReadSeatMapResponses];
+
+export type PaymentsStartPaymentData = {
+    body: StartPaymentRequest;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/payments';
+};
+
+export type PaymentsStartPaymentErrors = {
+    /**
+     * VALIDATION_FAILED (also a missing or malformed Idempotency-Key, or a field the request may not carry)
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * RESERVATION_NOT_FOUND or SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SHOW_CANCELLED, or REQUEST_IN_PROGRESS (Retry-After: 1)
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * PAYMENTS_UNAVAILABLE (Razorpay is slow or down), BOOKING_PAUSED (the kept store is down or full) or SERVICE_BUSY. All carry Retry-After
+     */
+    503: ErrorBody;
+};
+
+export type PaymentsStartPaymentError = PaymentsStartPaymentErrors[keyof PaymentsStartPaymentErrors];
+
+export type PaymentsStartPaymentResponses = {
+    /**
+     * The Reservation already had its payment: the same one, the same order.
+     */
+    200: PaymentStarted;
+    /**
+     * Successful Response
+     */
+    201: PaymentStarted;
+};
+
+export type PaymentsStartPaymentResponse = PaymentsStartPaymentResponses[keyof PaymentsStartPaymentResponses];
 
 export type SystemReadHealthData = {
     body?: never;

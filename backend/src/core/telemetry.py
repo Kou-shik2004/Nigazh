@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+import pybreaker
 import redis
 import structlog
 from anyio import CapacityLimiter, to_thread
@@ -200,7 +201,7 @@ meter = metrics.get_meter("concert")
 
 CopyName = Literal["booked_seats", "show_list", "show_page"]
 LookupResult = Literal["hit", "miss", "not_found", "store_down"]
-DegradedPath = Literal["limiter_store_down", "cache_store_down", "broker_down"]
+DegradedPath = Literal["limiter_store_down", "cache_store_down", "broker_down", "breaker_open"]
 ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
@@ -230,6 +231,9 @@ _WEBHOOK_REFUSED = meter.create_counter(
 )
 _TASKS = meter.create_counter(
     "concert.tasks", description="Task tries that ended, by task and how they ended"
+)
+_BREAKER_CHANGES = meter.create_counter(
+    "concert.breaker.changes", description="Changes of a circuit breaker's state seen by a process"
 )
 _OUTSIDE_CALL_DURATION = meter.create_histogram(
     "concert.outside_call.duration",
@@ -288,7 +292,14 @@ def record_finder_run(job: str, every_seconds: int) -> None:
     _FINDER_EVERY.set(every_seconds, {"job": job})
 
 
-def record_outside_call(client: Literal["clerk"], outcome: CallOutcome, seconds: float) -> None:
+def count_breaker_change(state: str) -> None:
+    """The Razorpay breaker went to `state` (closed, open, half-open), as this process saw it."""
+    _BREAKER_CHANGES.add(1, {"client": "razorpay", "state": state})
+
+
+def record_outside_call(
+    client: Literal["clerk", "razorpay"], outcome: CallOutcome, seconds: float
+) -> None:
     _OUTSIDE_CALL_DURATION.record(seconds, {"client": client, "outcome": outcome})
 
 
@@ -308,6 +319,7 @@ class _Watched[T]:
 _ENGINE: _Watched[AsyncEngine] = _Watched()
 _THREADS: _Watched[CapacityLimiter] = _Watched()
 _JOBS: _Watched[jobs_monitor.JobsMonitor] = _Watched()
+_BREAKER: _Watched[pybreaker.CircuitBreaker] = _Watched()
 
 
 def watch_pool(engine: AsyncEngine) -> None:
@@ -319,6 +331,12 @@ def watch_threads(limiter: CapacityLimiter) -> None:
     """The thread pool the busy gauge reads: the API's own, which only its event loop can look up
     (the metric reader's thread cannot)."""
     _THREADS.watch(limiter)
+
+
+def watch_breaker(breaker: pybreaker.CircuitBreaker) -> None:
+    """The Razorpay breaker the state gauge reads: the process's newest. It reads the shared state
+    from the kept store at each collection, so every process reports the same one."""
+    _BREAKER.watch(breaker)
 
 
 def watch_jobs(monitor: jobs_monitor.JobsMonitor) -> None:
@@ -369,6 +387,15 @@ def _jobs_gauge(
     return observe
 
 
+_BREAKER_STATES = {"closed": 0, "half-open": 1, "open": 2}
+
+
+def _observe_breaker(_options: CallbackOptions) -> Iterable[Observation]:
+    breaker = _BREAKER.get()
+    if breaker is not None:
+        yield Observation(_BREAKER_STATES[breaker.current_state], {"client": "razorpay"})
+
+
 def _observe_threads(_options: CallbackOptions) -> Iterable[Observation]:
     limiter = _THREADS.get()
     if limiter is not None:
@@ -394,6 +421,11 @@ meter.create_observable_gauge(
     callbacks=[_pool_gauge(lambda pool: max(0, pool.overflow()))],
     unit="{connection}",
     description="Connections in use beyond the pool's size",
+)
+meter.create_observable_gauge(
+    "concert.breaker.state",
+    callbacks=[_observe_breaker],
+    description="A circuit breaker's state: 0 closed, 1 half-open, 2 open",
 )
 meter.create_observable_gauge(
     "concert.thread_pool.busy",

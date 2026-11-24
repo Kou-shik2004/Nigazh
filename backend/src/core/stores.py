@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
+import redis
 import structlog
 from fastapi import Depends, Request
 from pydantic import RedisDsn, SecretStr
@@ -18,6 +19,7 @@ from redis.backoff import NoBackoff
 from redis.exceptions import ConnectionError as StoreConnectionError
 from redis.exceptions import OutOfMemoryError, RedisError, ResponseError
 from redis.exceptions import TimeoutError as StoreTimeoutError
+from redis.retry import Retry as SyncRetry
 
 from src.core import config
 from src.reservations import repository as reservations_repository
@@ -58,6 +60,21 @@ def build_client(url: RedisDsn, password: SecretStr, core: config.CoreSettings) 
         # redis-py retries three times by default; a hung store would then cost four timeouts per
         # command. The caller decides what a failed command means (D25: retries at one layer only).
         retry=Retry(NoBackoff(), 0),
+    )
+
+
+def build_sync_kept_client(core: config.CoreSettings) -> redis.Redis:
+    """The kept store with sync calls, for the Razorpay breaker (3.7): pybreaker is synchronous,
+    and the API calls Razorpay from its thread pool. A worker's pool child builds its own after
+    the fork. The same address, password and timeouts as the async client, and no retries."""
+    return redis.Redis(
+        host=core.store_url.host or "localhost",
+        port=core.store_url.port or 6379,
+        db=int((core.store_url.path or "/0").removeprefix("/") or 0),
+        password=core.store_password.get_secret_value(),
+        socket_connect_timeout=core.store_connect_timeout_seconds,
+        socket_timeout=core.store_command_timeout_seconds,
+        retry=SyncRetry(NoBackoff(), 0),
     )
 
 

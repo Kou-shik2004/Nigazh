@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, type Options, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsUpdateOwnShow, organizersReadProfile, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent } from '../sdk.gen';
-import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError } from '../types.gen';
+import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, type Options, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsStartPayment, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent } from '../sdk.gen';
+import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -552,6 +552,23 @@ export const reservationsReadSeatMapOptions = (options: Options<ReservationsRead
     },
     queryKey: reservationsReadSeatMapQueryKey(options)
 });
+
+/**
+ * Start paying for the Seats of the Buyer's Reservation (one order for every try)
+ */
+export const paymentsStartPaymentMutation = (options?: Partial<Options<PaymentsStartPaymentData>>): UseMutationOptions<PaymentsStartPaymentResponse, PaymentsStartPaymentError, Options<PaymentsStartPaymentData>> => {
+    const mutationOptions: UseMutationOptions<PaymentsStartPaymentResponse, PaymentsStartPaymentError, Options<PaymentsStartPaymentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await paymentsStartPayment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const systemReadHealthQueryKey = (options?: Options<SystemReadHealthData>) => createQueryKey('systemReadHealth', options);
 

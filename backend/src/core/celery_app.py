@@ -14,6 +14,7 @@ from kombu import Queue
 from sqlalchemy import Engine
 
 from src.core import config, telemetry
+from src.payments import client as payments_client
 
 # Its own logger name: Sentry's Celery integration already reports a bug in a task, and the logging
 # integration would report this line a second time (`core/logging.py` ignores this name).
@@ -84,13 +85,15 @@ def broker_url(core: config.CoreSettings) -> str:
 class ConcertCelery(Celery):
     """The app, and the clients of the worker child process that runs a task.
 
-    The engine and the Clerk client are made in each child after the fork (`worker_process_init`,
-    `src/worker.py`), so a task reads them as `self.app.sync_engine` and `self.app.sync_clerk` and
-    passes them to the service function it calls.
+    The engine, the Clerk client and the Razorpay client are made in each child after the fork
+    (`worker_process_init`, `src/worker.py`), so a task reads them as `self.app.sync_engine`,
+    `self.app.sync_clerk` and `self.app.razorpay`, and passes them to the service function it
+    calls.
     """
 
     sync_engine: Engine
     sync_clerk: Clerk
+    razorpay: payments_client.RazorpayClient
 
 
 def build_celery(core: config.CoreSettings) -> ConcertCelery:

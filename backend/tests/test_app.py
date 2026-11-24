@@ -118,6 +118,19 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "socket_timeout_seconds": 1,
             "log_level": "info",
         },
+        # 09-01: the Razorpay client, read back from the built objects (test_payments_settings.py).
+        {
+            "event": "razorpay_ready",
+            "api_url": "https://api.razorpay.com",
+            "connect_timeout_seconds": 2.0,
+            "read_timeout_seconds": 8.0,
+            # One connection for each thread of the pool, which this test sets to 17.
+            "connections": 17,
+            "fail_max": 5,
+            "reset_seconds": 30.0,
+            "mode": "test",
+            "log_level": "info",
+        },
         # 02-01: the Clerk client (its values are tested in test_clerk_client.py).
         {
             "event": "clerk_ready",

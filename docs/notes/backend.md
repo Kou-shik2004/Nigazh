@@ -314,3 +314,29 @@ dashboard, the alerts and the code is one string (`test_dashboards.app_metrics()
 
 **A task run with `task.apply()` in the test process fires Celery's signals** (`task_success`, `task_retry`, `task_failure`), so the outcome counter is tested without a worker; the test tasks read their
 settings from the environment (`monkeypatch.setenv(settings_env())`), and the app must be built with `build_celery` so the task is registered.
+
+
+## The Razorpay client and its breaker (ticket 09-01)
+
+**The `razorpay` SDK (2.0.1) hides what a client needs.** Read in full and tried against a local server (24 Nov): it follows redirects; a 429 and a 400 both raise `BadRequestError` with only the
+description, so the HTTP status is lost; an HTML 502 raises a bare `JSONDecodeError` from inside it; it `print`s "Connection failed." and "Request error occurred" on a lost connection or a bad body; and it
+forces `verify=` to its own `ca-bundle.crt`, last changed in July 2016. Its retries are off by default (`retry_enabled=False`), and every keyword it is given (`timeout=`, `allow_redirects=`) goes straight
+to `requests`. `Client(session=...)` takes our own session, so `RazorpaySession` sets the timeout, the redirect rule and the certificates on every call and raises our typed errors before the SDK's own
+`except` blocks (the ones that print) can run.
+
+**pybreaker 1.4.1 and the three things 3.7 asks of it:** `docs/adr/0010-...`. The scratch runs: `call()` serialises 10 threads (10 s against 1 s with `calling()`); `CircuitRedisStorage` never opens with the
+store down; half-open through `calling()` lets every thread try.
+
+**Razorpay's order API** (docs read 24 Nov): `receipt` is "unique", at most 40 characters (a UUID is 36), and "treated as an idempotency key": a second create with the same value is a 400 whose
+description says it was already processed. `GET /v1/orders?receipt=` lists by receipt. Manual capture is `payment.capture = "manual"` with `capture_options.manual_expiry_period` in **minutes** (default and
+maximum 7200); the page that says so is hidden from the docs' menu, so the live suite checks it on the real test account.
+
+**A test module must not be named after a library it imports.** `tests/razorpay.py` shadowed `import razorpay` (pytest puts `tests/` on the path), and the whole run stopped at import. It is
+`tests/fake_razorpay.py`.
+
+**`pytest-httpserver` gives a real server for `requests`:** `HTTPServer(host="127.0.0.1", port=0, threaded=True)` (the fixture's default is not threaded, and a test that sends many calls at once needs
+threads). A test that counts what reached it reads `server.log`.
+
+**The sync `requests` session in a thread pool needs a connection for each thread:** `HTTPAdapter(pool_maxsize=...)` is the thread pool's size in the API (and 1 in a worker's pool child); with the default of
+10, urllib3 logs "Connection pool is full, discarding connection" and rebuilds the others.
+

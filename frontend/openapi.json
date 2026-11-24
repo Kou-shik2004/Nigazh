@@ -232,6 +232,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "ACCOUNT_HAS_PAYMENTS (a Buyer who has paid stays a Buyer)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2077,6 +2087,134 @@
         }
       }
     },
+    "/api/v1/payments": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Start paying for the Seats of the Buyer's Reservation (one order for every try)",
+        "operationId": "payments-start_payment",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartPaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (also a missing or malformed Idempotency-Key, or a field the request may not carry)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PAYMENTS_UNAVAILABLE (Razorpay is slow or down), BOOKING_PAUSED (the kept store is down or full) or SERVICE_BUSY. All carry Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The Reservation already had its payment: the same one, the same order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentStarted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESERVATION_NOT_FOUND or SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SHOW_CANCELLED, or REQUEST_IN_PROGRESS (Retry-After: 1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -3054,6 +3192,41 @@
         "title": "OrganizerShow",
         "description": "A Show as its Organizer sees it: the whole form and its bookkeeping (3.23: never the\nOrganizer's own account ID)."
       },
+      "PaymentStarted": {
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paymentid"
+          },
+          "orderId": {
+            "type": "string",
+            "title": "Orderid"
+          },
+          "keyId": {
+            "type": "string",
+            "title": "Keyid"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "title": "Timeoutseconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paymentId",
+          "orderId",
+          "keyId",
+          "total",
+          "timeoutSeconds"
+        ],
+        "title": "PaymentStarted",
+        "description": "What the Checkout needs (low-level 2): the order to pay, the key to open it with, the total\nthe Buyer sees, and how long the Checkout may stay open (the Reservation's seconds left)."
+      },
       "ProfileRequest": {
         "properties": {
           "organizationName": {
@@ -3666,6 +3839,22 @@
           "cancelled"
         ],
         "title": "ShowStatus"
+      },
+      "StartPaymentRequest": {
+        "properties": {
+          "showId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Showid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "showId"
+        ],
+        "title": "StartPaymentRequest",
+        "description": "The Show only (3.7): which Seats is the Reservation's, what they cost is ours. Any other\nfield, a price or a total, is refused (`RequestModel` forbids unknown fields)."
       },
       "Status": {
         "type": "string",

@@ -322,6 +322,23 @@ async def seats_by_index(
     return [dict(row._mapping) for row in result]
 
 
+# The Seats of a payment (09-02): each one's ID and its Block's price, read from the table (the 60 s
+# copies never decide a price, `coverage-06-b5.md` SC10). A missing index is a missing row.
+PRICED_SEATS = text(
+    "SELECT ss.id, ss.seat_index AS index, sb.price "
+    "FROM show_seat ss JOIN show_block sb ON sb.id = ss.show_block_id "
+    "WHERE ss.show_id = :show_id AND ss.seat_index = ANY(CAST(:indexes AS integer[])) "
+    "ORDER BY ss.seat_index"
+)
+
+
+async def priced_seats(
+    conn: AsyncConnection, *, show_id: UUID, indexes: list[int]
+) -> list[dict[str, Any]]:
+    result = await conn.execute(PRICED_SEATS, {"show_id": show_id, "indexes": indexes})
+    return [dict(row._mapping) for row in result]
+
+
 # The Block a best-available pick walks (05-05): its shape, the index of its first Seat, and the
 # booked Seats inside it. A Block's Seats are numbered after every earlier Block's, row by row
 # (low-level 2; `INSERT_SEATS`), so the first index is the sum of the earlier Blocks' Seats, and the

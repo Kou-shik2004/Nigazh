@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from types import FrameType
 
+import httpx
 import structlog
 from anyio import to_thread
 from fastapi import APIRouter, Depends, FastAPI
@@ -30,6 +31,8 @@ from src.core import (
 )
 from src.core import logging as core_logging
 from src.organizers import router as organizers_router
+from src.payments import client as payments_client
+from src.payments import router as payments_router
 from src.reservations import router as reservations_router
 from src.shows import router as shows_router
 
@@ -81,6 +84,32 @@ def _open_sender(app: FastAPI, core: config.CoreSettings) -> None:
     celery_app.log_ready(app.state.celery)
 
 
+def _open_clerk(app: FastAPI, settings: config.Settings) -> httpx.AsyncClient:
+    """Clerk's client on its own HTTP client, which the lifespan closes."""
+    http = clerk_client.build_http()
+    app.state.clerk = clerk_client.build_client(settings.accounts, http)
+    clerk_client.log_ready(app.state.clerk)
+    return http
+
+
+def _open_razorpay(app: FastAPI, settings: config.Settings) -> Callable[[], None]:
+    """The Razorpay client and the sync kept-store client its breaker uses (pybreaker is
+    synchronous, 3.7). The answer closes both."""
+    store = stores.build_sync_kept_client(settings.core)
+    app.state.razorpay = payments_client.build_client(
+        settings.payments, store, connections=settings.core.thread_pool_size
+    )
+    app.state.payments_settings = settings.payments
+    telemetry.watch_breaker(app.state.razorpay.breaker)
+    payments_client.log_ready(app.state.razorpay)
+
+    def close() -> None:
+        app.state.razorpay.close()
+        store.close()
+
+    return close
+
+
 def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Opens every client from the settings and closes them in the reverse order (3.14)."""
     core = settings.core
@@ -112,9 +141,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         # No line of its own: the limiter counts through the kept store's client, whose line above
         # reads back the timeouts it works under.
         _open_limits(app, settings)
-        clerk_http = clerk_client.build_http()
-        app.state.clerk = clerk_client.build_client(settings.accounts, clerk_http)
-        clerk_client.log_ready(app.state.clerk)
+        close_razorpay = _open_razorpay(app, settings)
+        clerk_http = _open_clerk(app, settings)
         app.state.token_check = accounts_router.build_token_check(settings.accounts)
         app.state.clerk_webhook = Webhook(settings.accounts.clerk_webhook_secret.get_secret_value())
         accounts_router.log_token_check_ready(app.state.token_check)
@@ -158,6 +186,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).
             await clerk_http.aclose()
+            close_razorpay()
             await app.state.copies.close()
             for client in reversed(clients.values()):
                 await client.aclose()
@@ -181,6 +210,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     shows_router.shows_router,
     shows_router.organizer_router,
     reservations_router.router,
+    payments_router.router,
 )
 
 

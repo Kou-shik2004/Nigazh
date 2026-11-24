@@ -19,6 +19,9 @@ class ProfileStatus(StrEnum):
 class ErrorCode(StrEnum):
     ORGANIZER_PROFILE_NOT_FOUND = "ORGANIZER_PROFILE_NOT_FOUND"
     ORGANIZER_PROFILE_ALREADY_DECIDED = "ORGANIZER_PROFILE_ALREADY_DECIDED"
+    # A Buyer who has started a payment cannot become an Organizer: one role for each account
+    # (3.22).
+    ACCOUNT_HAS_PAYMENTS = "ACCOUNT_HAS_PAYMENTS"
 
 
 class ProfileRequest(RequestModel):

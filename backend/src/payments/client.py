@@ -1,0 +1,297 @@
+"""Razorpay, through its official SDK, in one thin client of ours (3.7, low-level 5; D25).
+
+The only way a service or a task reaches Razorpay. The SDK is synchronous (`requests`): the API
+calls this in the thread pool, a worker's pool child calls it directly. What the SDK does not do,
+or does wrongly, is done here (read from its 2.0.1 source, `docs/notes/backend.md`):
+
+- It has no timeout: every call gets ours, from `RazorpaySession`.
+- It follows redirects, throws the HTTP status away (a 429 and a 400 are both `BadRequestError`),
+  breaks on a body that is not JSON, `print`s on a lost connection and checks certificates with a
+  bundle last changed in 2016. `RazorpaySession` is the SDK's own injection point (`session=`): it
+  raises our typed errors before the SDK's code can do any of that.
+- Its retries are off by default and stay off: retries happen at one layer only (D25), in the
+  Celery task or the reconciliation job.
+"""
+
+import re
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from decimal import Decimal
+from http import HTTPStatus
+from typing import Any
+
+import pybreaker
+import razorpay
+import requests
+import structlog
+from opentelemetry import trace
+from pydantic import BaseModel, ValidationError
+from redis import Redis
+from requests.adapters import HTTPAdapter
+
+from src.core import telemetry
+from src.payments import breaker as payments_breaker
+from src.payments import models
+
+log = structlog.get_logger(__name__)
+tracer = trace.get_tracer("concert")
+
+CURRENCY = "INR"
+_WHOLE_SECONDS = re.compile(r"\d{1,9}")
+
+
+def to_paise(rupees: Decimal) -> int:
+    """Razorpay takes an integer in the smallest unit (3.7). A part of a paisa is our bug."""
+    paise = rupees * 100
+    if paise != paise.to_integral_value():
+        raise ValueError(f"{rupees} rupees is not a whole paisa")
+    return int(paise)
+
+
+def from_paise(paise: int) -> Decimal:
+    """Rupees with two decimals, as the column and the Buyer's total are written."""
+    return Decimal(paise).scaleb(-2)
+
+
+class RazorpaySession(requests.Session):
+    """The `requests` session the SDK sends every call through."""
+
+    def __init__(self, timeout: tuple[float, float], connections: int) -> None:
+        super().__init__()
+        self._timeout = timeout
+        self.connections = connections
+        # One connection for each thread that can call at once; the default of 10 would discard
+        # and rebuild the others (urllib3 logs "Connection pool is full").
+        adapter = HTTPAdapter(pool_connections=1, pool_maxsize=connections)
+        self.mount("https://", adapter)
+        self.mount("http://", adapter)
+
+    @property
+    def timeout(self) -> tuple[float, float]:
+        return self._timeout
+
+    def request(  # type: ignore[override]
+        self, method: str, url: str, *args: Any, **kwargs: Any
+    ) -> Any:
+        # The SDK passes `verify=<its 2016 bundle>`; `True` is `requests`' own, current, one.
+        kwargs |= {"timeout": self._timeout, "allow_redirects": False, "verify": True}
+        try:
+            response = super().request(method, url, *args, **kwargs)
+        except requests.exceptions.RequestException as error:
+            # Refused, unreachable or past a timeout.
+            raise models.RazorpayUnavailable(type(error).__name__) from error
+        return _checked(response)
+
+
+def _checked(response: requests.Response) -> requests.Response:
+    status = response.status_code
+    if status == HTTPStatus.TOO_MANY_REQUESTS or status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+        raise models.RazorpayUnavailable(
+            str(status), status=status, retry_after=_retry_after(response)
+        )
+    if status >= HTTPStatus.BAD_REQUEST:
+        error = _error_body(response)
+        raise models.RazorpayRefused(
+            error.get("description"),
+            status=status,
+            code=error.get("code"),
+            reason=error.get("reason"),
+            field=error.get("field"),
+        )
+    if status >= HTTPStatus.MULTIPLE_CHOICES:
+        raise models.RazorpayAnswerInvalid(f"an unexpected {status}: no redirect is followed")
+    if status != HTTPStatus.NO_CONTENT:
+        try:
+            response.json()
+        except ValueError as error:
+            raise models.RazorpayAnswerInvalid("an answer that is not JSON") from error
+    return response
+
+
+def _retry_after(response: requests.Response) -> int | None:
+    """Only whole seconds: a date, or anything else, is read as "not given"."""
+    value = response.headers.get("Retry-After", "")
+    return int(value) if _WHOLE_SECONDS.fullmatch(value) else None
+
+
+def _error_body(response: requests.Response) -> dict[str, str | None]:
+    try:
+        body = response.json()
+    except ValueError:
+        return {}
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return {}
+    # A field Razorpay sends as `null` is not given, not the text "None".
+    return {key: str(value) for key, value in error.items() if value is not None}
+
+
+def _parse[M: BaseModel](model: type[M], data: object) -> M:
+    try:
+        return model.model_validate(data)
+    except ValidationError as error:
+        # The field names only: the answer's values are not logged (no personal data, D25).
+        fields = sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
+        raise models.RazorpayAnswerInvalid(
+            f"a field we use is missing or wrong: {fields}"
+        ) from error
+
+
+class _Call:
+    """What a call learns from Razorpay's answer, for the span and the log line."""
+
+    def __init__(self) -> None:
+        self.order_id: str | None = None
+
+
+class RazorpayClient:
+    def __init__(
+        self,
+        sdk: razorpay.Client,
+        session: RazorpaySession,
+        breaker: pybreaker.CircuitBreaker,
+        key_id: str,
+    ) -> None:
+        self._sdk = sdk
+        self._session = session
+        self.breaker = breaker
+        # Public: the Checkout needs it (3.7 step 1).
+        self.key_id = key_id
+
+    @property
+    def timeout(self) -> tuple[float, float]:
+        return self._session.timeout
+
+    @property
+    def connections(self) -> int:
+        return self._session.connections
+
+    @property
+    def api_url(self) -> str:
+        return str(self._sdk.base_url)
+
+    def close(self) -> None:
+        self._session.close()
+
+    @contextmanager
+    def _call(self, operation: str, payment_id: uuid.UUID) -> Iterator[_Call]:
+        """One call: the breaker, a span, a point of `concert.outside_call.duration`, a line."""
+        call = _Call()
+        reached = False
+        outcome: telemetry.CallOutcome = "error"
+        started = time.perf_counter()
+        with tracer.start_as_current_span(f"razorpay {operation}") as span:
+            span.set_attribute("payment.id", str(payment_id))
+            try:
+                with self.breaker.calling():
+                    reached = True
+                    yield call
+                outcome = "ok"
+            except models.RazorpayUnavailable, models.RazorpayAnswerInvalid:
+                outcome = "unavailable"
+                raise
+            except pybreaker.CircuitBreakerError as error:
+                # The breaker is open: no call was made, so no duration is recorded.
+                telemetry.count_degraded("breaker_open")
+                raise models.PaymentsPausedError("the breaker is open") from error
+            finally:
+                seconds = time.perf_counter() - started
+                if call.order_id is not None:
+                    span.set_attribute("razorpay.order_id", call.order_id)
+                if reached:
+                    telemetry.record_outside_call("razorpay", outcome, seconds)
+                    # Standard 07: a call that did not end well is an operational warning.
+                    (log.info if outcome == "ok" else log.warning)(
+                        "razorpay_call",
+                        operation=operation,
+                        payment_id=str(payment_id),
+                        razorpay_order_id=call.order_id,
+                        outcome=outcome,
+                        seconds=round(seconds, 3),
+                    )
+
+    def create_order(
+        self, *, payment_id: uuid.UUID, amount: Decimal, capture_window_minutes: int
+    ) -> models.Order:
+        """One order for a payment, with manual capture (B6) and our payment ID as `receipt`.
+
+        Razorpay has no idempotency key; it refuses a second order with the same receipt (3.7).
+        """
+        with self._call("create_order", payment_id) as call:
+            answer = _parse(
+                models.OrderAnswer,
+                self._sdk.order.create(
+                    {
+                        "amount": to_paise(amount),
+                        "currency": CURRENCY,
+                        "receipt": str(payment_id),
+                        "payment": {
+                            "capture": "manual",
+                            "capture_options": {
+                                "manual_expiry_period": capture_window_minutes,
+                                "refund_speed": "normal",
+                            },
+                        },
+                    }
+                ),
+            )
+            call.order_id = answer.id
+        return _order(answer)
+
+    def order_by_receipt(self, payment_id: uuid.UUID) -> models.Order | None:
+        """The order made for this payment, if Razorpay has one (a retry after a lost answer)."""
+        with self._call("order_by_receipt", payment_id) as call:
+            listing = _parse(
+                models.OrdersAnswer,
+                self._sdk.order.all({"receipt": str(payment_id), "count": 1}),
+            )
+            found = listing.items[0] if listing.items else None
+            call.order_id = found.id if found else None
+        return _order(found) if found else None
+
+
+def _order(answer: models.OrderAnswer) -> models.Order:
+    return models.Order(
+        id=answer.id,
+        amount=from_paise(answer.amount),
+        currency=answer.currency,
+        receipt=answer.receipt,
+        status=answer.status,
+    )
+
+
+def build_client(
+    settings: models.PaymentsSettings, store: Redis, *, connections: int
+) -> RazorpayClient:
+    """`connections` is how many threads can call at once: the API's thread pool, or 1 in a
+    worker's pool child. `store` is the kept store, sync, for the breaker."""
+    session = RazorpaySession(
+        (settings.razorpay_connect_timeout_seconds, settings.razorpay_read_timeout_seconds),
+        connections,
+    )
+    sdk = razorpay.Client(
+        auth=(settings.razorpay_key_id, settings.razorpay_key_secret.get_secret_value()),
+        session=session,
+        base_url=settings.razorpay_api_url,
+    )
+    return RazorpayClient(
+        sdk, session, payments_breaker.build_breaker(settings, store), settings.razorpay_key_id
+    )
+
+
+def log_ready(client: RazorpayClient) -> None:
+    """The start-up line of D26, read back from the built objects, never the secret."""
+    connect, read = client.timeout
+    log.info(
+        "razorpay_ready",
+        api_url=client.api_url,
+        connect_timeout_seconds=connect,
+        read_timeout_seconds=read,
+        connections=client.connections,
+        fail_max=client.breaker.fail_max,
+        reset_seconds=client.breaker.reset_timeout,
+        # `rzp_test_...` or `rzp_live_...`: which Razorpay this process is talking to.
+        mode=client.key_id.split("_")[1] if client.key_id.startswith("rzp_") else "unknown",
+    )

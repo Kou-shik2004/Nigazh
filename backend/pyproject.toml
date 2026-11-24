@@ -20,8 +20,10 @@ dependencies = [
     "opentelemetry-instrumentation-sqlalchemy>=0.66b2",
     "opentelemetry-sdk>=1.45.2",
     "psycopg[binary]>=3.3",
+    "pybreaker>=1.4.1",
     "pydantic>=2.14.3",
     "pydantic-settings>=2.16.3",
+    "razorpay>=2.0.1",
     "redis>=7",
     "sentry-sdk>=2.75.0",
     "sqlalchemy[asyncio]>=2.1",
@@ -38,12 +40,14 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-httpserver>=1.2.1",
     "pytest-xdist>=3.8",
     "pyyaml>=6.0.3",
     "respx>=0.23.1",
     "ruff>=0.17.5",
     "time-machine>=3.6.0",
     "types-pyyaml>=6.0.12.20261113",
+    "types-requests>=2.33.0.20261030",
 ]
 
 [tool.uv]
@@ -99,6 +103,11 @@ explicit_package_bases = true
 [[tool.mypy.overrides]]
 # asyncpg ships no type hints; its connections are typed Any where we use them directly.
 module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# razorpay's SDK ships no type hints; its client is typed Any where we call it.
+module = ["razorpay", "razorpay.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

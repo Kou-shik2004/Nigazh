@@ -17,8 +17,9 @@ import structlog
 from celery import Celery, signals
 
 from src.accounts import client as clerk_client
-from src.core import celery_app, config, database, jobs_monitor, telemetry
+from src.core import celery_app, config, database, jobs_monitor, stores, telemetry
 from src.core import logging as core_logging
+from src.payments import client as payments_client
 
 log = structlog.get_logger(__name__)
 
@@ -98,6 +99,7 @@ def _wire(
     core = settings.core
     providers: telemetry.Providers | None = None
     clerk_http: httpx.Client | None = None
+    razorpay_store: redis.Redis | None = None
 
     @signals.setup_logging.connect(weak=False)
     def _keep_our_logging(**_: Any) -> None:
@@ -106,7 +108,7 @@ def _wire(
 
     @signals.worker_process_init.connect(weak=False)
     def _open_child(**_: Any) -> None:
-        nonlocal providers, clerk_http
+        nonlocal providers, clerk_http, razorpay_store
         # First: the instrumentation wraps the creation of the engine and the Clerk client's
         # calls, so ones made before it would have no spans (the same order as the API's lifespan).
         providers = telemetry.start(core, service)
@@ -115,12 +117,22 @@ def _wire(
         clerk_http = clerk_client.build_sync_http()
         app.sync_clerk = clerk_client.build_sync_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.sync_clerk)
+        # One task at a time in a child, so one connection (3.7).
+        razorpay_store = stores.build_sync_kept_client(core)
+        app.razorpay = payments_client.build_client(
+            settings.payments, razorpay_store, connections=1
+        )
+        telemetry.watch_breaker(app.razorpay.breaker)
+        payments_client.log_ready(app.razorpay)
 
     @signals.worker_process_shutdown.connect(weak=False)
     def _close_child(**_: Any) -> None:
         app.sync_engine.dispose()
         if clerk_http is not None:
             clerk_http.close()
+        app.razorpay.close()
+        if razorpay_store is not None:
+            razorpay_store.close()
         if providers is not None:
             telemetry.close(providers)
 

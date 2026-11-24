@@ -148,6 +148,8 @@ class Permission(StrEnum):
     RESERVATION_WRITE = "reservation:write"
     # A Buyer reads their own Reservation: the account is in the store key, so it is always theirs.
     RESERVATION_READ_OWN = "reservation:read_own"
+    # A Buyer pays for the Seats they hold (3.23).
+    BOOKING_CREATE = "booking:create"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -160,6 +162,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.ORGANIZER_PROFILE_APPLY,
             Permission.RESERVATION_WRITE,
             Permission.RESERVATION_READ_OWN,
+            Permission.BOOKING_CREATE,
         }
     ),
     Role.ORGANIZER: frozenset(

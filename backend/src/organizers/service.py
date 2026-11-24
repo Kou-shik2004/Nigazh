@@ -12,6 +12,7 @@ from src.admin import service as admin_service
 from src.core import errors, pages
 from src.organizers import models as organizers_models
 from src.organizers import repository as organizers_repository
+from src.payments import service as payments_service
 
 log = structlog.get_logger(__name__)
 
@@ -26,6 +27,12 @@ async def apply(
     The role change goes through the accounts service, which owns the `account` table (low-level 4).
     """
     async with engine.begin() as conn:
+        # A Buyer who has paid stays a Buyer (3.22, 20 Nov): one role for each account.
+        if await payments_service.account_has_payment(conn, account.id):
+            raise errors.ConflictError(
+                organizers_models.ErrorCode.ACCOUNT_HAS_PAYMENTS,
+                "An account that has made a payment cannot become an Organizer.",
+            )
         profile, applied = await organizers_repository.upsert(
             conn, account_id=account.id, request=request
         )

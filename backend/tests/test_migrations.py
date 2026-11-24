@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0012", True, 1)
+    assert await schema_state(empty_database) == ("0013", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0012", True, 1)
+    assert await schema_state(empty_database) == ("0013", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -472,6 +472,83 @@ async def test_0012_up_down_up_makes_and_drops_the_webhook_event_table(
     assert await webhook_event_objects(empty_database) == present
 
 
+async def payment_objects(database: str) -> tuple[list[str], list[str], list[str], list[str]]:
+    """The status labels, the two tables' constraints, their extra indexes and the app user's
+    privileges on `payment`."""
+    conn = await connect_as_migrator(database)
+    try:
+        has_type = await conn.fetchval("SELECT to_regtype('payment_status') IS NOT NULL")
+        labels = (
+            [
+                row["label"]
+                for row in await conn.fetch(
+                    "SELECT enumlabel AS label FROM pg_enum WHERE enumtypid = "
+                    "'payment_status'::regtype ORDER BY enumsortorder"
+                )
+            ]
+            if has_type
+            else []
+        )
+        constraints = await conn.fetch(
+            "SELECT conname FROM pg_constraint WHERE conrelid IN "
+            "(to_regclass('payment'), to_regclass('payment_seat')) "
+            # PostgreSQL 18 lists each NOT NULL as a constraint of type n.
+            "AND contype <> 'n' ORDER BY conname"
+        )
+        indexes = await conn.fetch(
+            "SELECT indexname FROM pg_indexes WHERE tablename IN ('payment', 'payment_seat') "
+            "AND indexname LIKE '%\\_idx' ORDER BY indexname"
+        )
+        privileges = (
+            [
+                kind
+                for kind in ("SELECT", "INSERT", "UPDATE", "DELETE")
+                if await conn.fetchval(
+                    "SELECT has_table_privilege('concert_app', 'payment', $1)", kind
+                )
+            ]
+            if constraints
+            else []
+        )
+    finally:
+        await conn.close()
+    return (
+        labels,
+        [row["conname"] for row in constraints],
+        [row["indexname"] for row in indexes],
+        privileges,
+    )
+
+
+async def test_0013_up_down_up_makes_and_drops_the_payment_tables(empty_database: str) -> None:
+    present = (
+        ["created", "paid", "failed", "refund_pending", "refunded"],
+        [
+            "payment_account_id_fkey",
+            "payment_amount_check",
+            "payment_gateway_order_id_key",
+            "payment_pkey",
+            "payment_reservation_id_key",
+            "payment_seat_amounts_check",
+            "payment_seat_payment_id_fkey",
+            "payment_seat_payment_id_show_seat_id_key",
+            "payment_seat_pkey",
+            "payment_seat_show_seat_id_fkey",
+            "payment_show_id_fkey",
+        ],
+        ["payment_account_id_idx", "payment_seat_show_seat_id_idx"],
+        ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    )
+    await migrate("upgrade", "head", database=empty_database)
+    assert await payment_objects(empty_database) == present
+
+    await migrate("downgrade", "0012", database=empty_database)
+    assert await payment_objects(empty_database) == ([], [], [], [])
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await payment_objects(empty_database) == present
+
+
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
     with capture_logs() as logs:
         await migrate("upgrade", "head", database=empty_database)
@@ -479,9 +556,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0012", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0012", "log_level": "info"},
-        {"event": "migrated", "from_version": "0012", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0013", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0013", "log_level": "info"},
+        {"event": "migrated", "from_version": "0013", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -511,7 +588,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0012"
+    assert migrated["to_version"] == "0013"
     assert migrated["service"] == "migrate"
 
 

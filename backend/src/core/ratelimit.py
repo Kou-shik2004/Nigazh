@@ -38,6 +38,7 @@ class Group(StrEnum):
     SEARCH = "search"
     SEAT_MAP = "seat_map"
     RESERVE = "reserve"
+    START_PAYMENT = "start_payment"
 
 
 class Window(StrEnum):
@@ -156,6 +157,7 @@ def group_limits(core: config.CoreSettings) -> dict[Group, int]:
         Group.SEARCH: core.search_limit_per_minute,
         Group.SEAT_MAP: core.seat_map_limit_per_minute,
         Group.RESERVE: core.reserve_limit_per_minute,
+        Group.START_PAYMENT: core.start_payment_limit_per_minute,
     }
 
 
@@ -163,7 +165,10 @@ def global_caps(core: config.CoreSettings) -> dict[Group, int]:
     """The requests a second all clients together may send to a group's route, read once at
     start-up. Only the routes bots abuse have one (3.9): reserve here, payment and queue join
     when they are built."""
-    return {Group.RESERVE: core.reserve_global_limit_per_second}
+    return {
+        Group.RESERVE: core.reserve_global_limit_per_second,
+        Group.START_PAYMENT: core.start_payment_global_limit_per_second,
+    }
 
 
 def ip_key(address: str | None) -> str:

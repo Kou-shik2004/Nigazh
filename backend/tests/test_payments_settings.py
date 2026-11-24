@@ -1,0 +1,119 @@
+"""The payments settings reach their client, and the app refuses to start without the keys (09-01).
+
+D20 (the keys are required at start), low-level 6 ("Every setting reaches its client").
+"""
+
+import dataclasses
+import json
+
+import pytest
+from asgi_lifespan import LifespanManager
+from structlog.testing import capture_logs
+
+from src import main
+from src.core import config
+from tests.support import (
+    PRODUCTION_READY,
+    make_settings,
+    payments_settings,
+    settings_env,
+)
+from tests.test_production_check import refusal
+
+
+def test_the_app_refuses_to_start_without_the_razorpay_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("CONCERT_PAYMENTS_RAZORPAY_KEY_ID")
+    monkeypatch.delenv("CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET")
+
+    with pytest.raises(config.SettingsError) as caught:
+        config.load_settings()
+
+    assert [line.split(":")[0] for line in caught.value.lines] == [
+        "CONCERT_PAYMENTS_RAZORPAY_KEY_ID",
+        "CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET",
+    ]
+
+
+def test_every_payments_setting_is_read_from_its_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_API_URL", "https://razorpay.example.test")
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_CONNECT_TIMEOUT_SECONDS", "1.5")
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_READ_TIMEOUT_SECONDS", "3.5")
+    monkeypatch.setenv("CONCERT_PAYMENTS_BREAKER_FAIL_MAX", "7")
+    monkeypatch.setenv("CONCERT_PAYMENTS_BREAKER_RESET_SECONDS", "12.5")
+
+    payments = config.load_settings().payments
+
+    assert (
+        payments.razorpay_api_url,
+        payments.razorpay_connect_timeout_seconds,
+        payments.razorpay_read_timeout_seconds,
+        payments.breaker_fail_max,
+        payments.breaker_reset_seconds,
+    ) == ("https://razorpay.example.test", 1.5, 3.5, 7, 12.5)
+
+
+async def test_the_lifespan_builds_the_client_from_the_settings_and_closes_it() -> None:
+    payments = payments_settings(
+        razorpay_api_url="https://razorpay.example.test",
+        razorpay_connect_timeout_seconds=1.5,
+        razorpay_read_timeout_seconds=3.5,
+        breaker_fail_max=7,
+        breaker_reset_seconds=12.5,
+    )
+    app = main.create_app(dataclasses.replace(make_settings(), payments=payments))
+    with capture_logs() as logs:
+        async with LifespanManager(app):
+            client = app.state.razorpay
+            assert client.timeout == (1.5, 3.5)
+            assert client.api_url == "https://razorpay.example.test"
+            assert (client.breaker.fail_max, client.breaker.reset_timeout) == (7, 12.5)
+
+    [ready] = [line for line in logs if line["event"] == "razorpay_ready"]
+    # Read back from the built objects; the thread pool's size is the number of connections.
+    assert ready == {
+        "event": "razorpay_ready",
+        "log_level": "info",
+        "api_url": "https://razorpay.example.test",
+        "connect_timeout_seconds": 1.5,
+        "read_timeout_seconds": 3.5,
+        "connections": 40,
+        "fail_max": 7,
+        "reset_seconds": 12.5,
+        "mode": "test",
+    }
+    assert "example-not-a-real-secret" not in json.dumps(logs)
+
+
+def test_production_takes_the_razorpay_secret_at_the_length_razorpay_issues_it() -> None:
+    # 24 characters, as Razorpay issues it; the 32 of the other secrets would refuse every key.
+    issued = payments_settings(razorpay_key_secret="r" * 24)
+    settings = dataclasses.replace(
+        make_settings(environment="production", **_ready()), payments=issued
+    )
+
+    main.create_app(settings)
+
+
+@pytest.mark.parametrize("secret", ["changethis-dev-razorpay-key-secret-placeholder", "CHANGEME24"])
+def test_production_refuses_a_placeholder_razorpay_secret(secret: str) -> None:
+    weak = payments_settings(razorpay_key_secret=secret)
+    settings = dataclasses.replace(
+        make_settings(environment="production", **_ready()), payments=weak
+    )
+
+    assert refusal(settings) == [
+        "CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET: the secret is a placeholder"
+    ]
+
+
+def _ready() -> dict[str, object]:
+    return PRODUCTION_READY | {
+        "use_sentry": True,
+        "sentry_dsn": "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
+    }

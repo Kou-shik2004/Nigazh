@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses } from './types.gen';
+import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -203,6 +203,19 @@ export const reservationsReadSeatMap = <ThrowOnError extends boolean = false>(op
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/shows/{showId}/seat-map',
     ...options
+});
+
+/**
+ * Start paying for the Seats of the Buyer's Reservation (one order for every try)
+ */
+export const paymentsStartPayment = <ThrowOnError extends boolean = false>(options: Options<PaymentsStartPaymentData, ThrowOnError>): RequestResult<PaymentsStartPaymentResponses, PaymentsStartPaymentErrors, ThrowOnError> => (options.client ?? client).post<PaymentsStartPaymentResponses, PaymentsStartPaymentErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/payments',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

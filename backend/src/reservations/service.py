@@ -220,12 +220,12 @@ async def _reserve_best_available(
     return await _answer_from_store(engine, show_id, held)
 
 
-async def read_reservation(
-    engine: AsyncEngine, store: Redis, buyer: accounts_models.Account, show_id: UUID
-) -> reservations_models.Reservation:
-    """The Buyer's own live Reservation for the Show, in the answer of the `PUT`. The store key
-    holds the account, so it can only ever be theirs: a Show with none and another Buyer's get the
-    same refusal."""
+async def live_reservation(
+    store: Redis, buyer: accounts_models.Account, show_id: UUID
+) -> reservations_repository.Live:
+    """The Buyer's own Reservation for the Show while it lasts, from the store alone. The store key
+    holds the account, so it can only ever be theirs: a Show with none, one that ended and another
+    Buyer's get the same refusal. A payment starts from this (09-02)."""
     live = await _store_step(
         reservations_repository.read(store, show_id=show_id, account_id=buyer.id)
     )
@@ -233,6 +233,14 @@ async def read_reservation(
         raise errors.NotFoundError(
             ErrorCode.RESERVATION_NOT_FOUND, "You have no reservation for this show"
         )
+    return live
+
+
+async def read_reservation(
+    engine: AsyncEngine, store: Redis, buyer: accounts_models.Account, show_id: UUID
+) -> reservations_models.Reservation:
+    """The Buyer's own live Reservation for the Show, in the answer of the `PUT`."""
+    live = await live_reservation(store, buyer, show_id)
     return await _answer_from_store(engine, show_id, live)
 
 

@@ -102,6 +102,20 @@ export const zHealthReport = z.object({
 });
 
 /**
+ * PaymentStarted
+ *
+ * What the Checkout needs (low-level 2): the order to pay, the key to open it with, the total
+ * the Buyer sees, and how long the Checkout may stay open (the Reservation's seconds left).
+ */
+export const zPaymentStarted = z.object({
+    paymentId: z.uuid(),
+    orderId: z.string(),
+    keyId: z.string(),
+    total: z.string(),
+    timeoutSeconds: z.int()
+});
+
+/**
  * ProfileRequest
  *
  * What an Organizer sends: only these four fields (C3: the status and the role are never
@@ -319,6 +333,16 @@ export const zOrganizerShow = z.object({
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
     blocks: z.array(zBlock)
+});
+
+/**
+ * StartPaymentRequest
+ *
+ * The Show only (3.7): which Seats is the Reservation's, what they cost is ours. Any other
+ * field, a price or a total, is refused (`RequestModel` forbids unknown fields).
+ */
+export const zStartPaymentRequest = z.object({
+    showId: z.uuid()
 });
 
 /**
@@ -667,6 +691,17 @@ export const zReservationsReadSeatMapPath = z.object({
  * Successful Response
  */
 export const zReservationsReadSeatMapResponse = zSeatMap;
+
+export const zPaymentsStartPaymentBody = zStartPaymentRequest;
+
+export const zPaymentsStartPaymentHeaders = z.object({
+    'Idempotency-Key': z.uuid()
+});
+
+/**
+ * The Reservation already had its payment: the same one, the same order.
+ */
+export const zPaymentsStartPaymentResponse = zPaymentStarted;
 
 /**
  * Successful Response

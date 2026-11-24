@@ -43,7 +43,16 @@ organizer_router = APIRouter(
 )
 
 
-@organizer_router.put("/profile", summary="Apply to be an Organizer, or send the details again")
+@organizer_router.put(
+    "/profile",
+    summary="Apply to be an Organizer, or send the details again",
+    responses={
+        409: {
+            "model": errors.ErrorBody,
+            "description": "ACCOUNT_HAS_PAYMENTS (a Buyer who has paid stays a Buyer)",
+        }
+    },
+)
 async def apply(
     account: Applicant, body: organizers_models.ProfileRequest, engine: database.Engine
 ) -> organizers_models.OrganizerProfile:

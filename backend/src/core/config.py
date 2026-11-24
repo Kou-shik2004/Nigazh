@@ -9,6 +9,7 @@ from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.accounts import models as accounts_models
+from src.payments import models as payments_models
 from src.reservations import models as reservations_models
 
 
@@ -140,6 +141,10 @@ class CoreSettings(BaseSettings):
     # Twice the 10 to 50 writes a second sized in A3: above it a wave of accounts, each under its
     # own limit, is cut here (3.9, global caps only on the routes bots abuse).
     reserve_global_limit_per_second: int = Field(default=100, ge=1)
+    # Starting a payment (3.9): room to retry a declined card inside the 5-minute Reservation.
+    start_payment_limit_per_minute: int = Field(default=10, ge=1)
+    # Every call holds a thread of the pool while Razorpay answers (3.9, the limits table).
+    start_payment_global_limit_per_second: int = Field(default=50, ge=1)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:
@@ -177,6 +182,7 @@ class Settings:
     core: CoreSettings
     accounts: accounts_models.AccountsSettings
     reservations: reservations_models.ReservationSettings
+    payments: payments_models.PaymentsSettings
 
 
 class SettingsError(Exception):
@@ -201,12 +207,17 @@ def _env_name(settings: BaseSettings, field: str) -> str:
     return f"{settings.model_config.get('env_prefix', '')}{field}".upper()
 
 
-def _secret_problem(value: str) -> str | None:
+# A secret the provider issues has the provider's own length, which we cannot lengthen: only its
+# empty and placeholder rules apply (09-01: Razorpay's key secret is 24 characters).
+PROVIDER_ISSUED = frozenset({"CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET"})
+
+
+def _secret_problem(value: str, *, provider_issued: bool = False) -> str | None:
     if not value:
         return "is empty"
     if any(word in value.lower() for word in PLACEHOLDERS):
         return "is a placeholder"
-    if len(value) < MIN_SECRET_LENGTH:
+    if not provider_issued and len(value) < MIN_SECRET_LENGTH:
         return f"is shorter than {MIN_SECRET_LENGTH} characters"
     return None
 
@@ -226,7 +237,9 @@ def _weak_secrets(areas: list[BaseSettings]) -> list[str]:
             )
             for label, secret in found.items():
                 if isinstance(secret, SecretStr) and (
-                    problem := _secret_problem(secret.get_secret_value())
+                    problem := _secret_problem(
+                        secret.get_secret_value(), provider_issued=label in PROVIDER_ISSUED
+                    )
                 ):
                     lines.append(f"{label}: the secret {problem}")
     return lines
@@ -289,9 +302,10 @@ def load_settings() -> Settings:
     core = _read(CoreSettings, lines)
     accounts = _read(accounts_models.AccountsSettings, lines)
     reservations = _read(reservations_models.ReservationSettings, lines)
-    if core is None or accounts is None or reservations is None:
+    payments = _read(payments_models.PaymentsSettings, lines)
+    if core is None or accounts is None or reservations is None or payments is None:
         raise SettingsError(lines)
-    return Settings(core=core, accounts=accounts, reservations=reservations)
+    return Settings(core=core, accounts=accounts, reservations=reservations, payments=payments)
 
 
 def _read[T: BaseSettings](area: type[T], lines: list[str]) -> T | None:
