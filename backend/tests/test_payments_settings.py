@@ -60,6 +60,44 @@ def test_every_payments_setting_is_read_from_its_variable(monkeypatch: pytest.Mo
     ) == ("https://razorpay.example.test", 1.5, 3.5, 7, 12.5)
 
 
+def test_the_reconciliation_settings_are_read_from_their_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 3.7 step 5 and 3.14 job 2: 2 minutes, Razorpay's 3 days, 500 rows; here other values.
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CONCERT_PAYMENTS_RECONCILE_AFTER_SECONDS", "45")
+    monkeypatch.setenv("CONCERT_PAYMENTS_RECONCILE_GIVE_UP_HOURS", "30")
+    monkeypatch.setenv("CONCERT_PAYMENTS_RECONCILE_BATCH_LIMIT", "40")
+
+    payments = config.load_settings().payments
+
+    assert (
+        payments.reconcile_after_seconds,
+        payments.reconcile_give_up_hours,
+        payments.reconcile_batch_limit,
+    ) == (45, 30, 40)
+
+
+def test_the_reconciliation_settings_default_to_the_designs_numbers() -> None:
+    payments = payments_settings()
+    assert (
+        payments.reconcile_after_seconds,
+        payments.reconcile_give_up_hours,
+        payments.reconcile_batch_limit,
+    ) == (120, 72, 500)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["reconcile_after_seconds", "reconcile_give_up_hours", "reconcile_batch_limit"],
+)
+def test_a_reconciliation_setting_of_zero_is_refused(field: str) -> None:
+    # 0 would mean "every row at once" or "a row with no age": never what is meant.
+    with pytest.raises(ValidationError):
+        payments_settings(**{field: 0})
+
+
 async def test_the_lifespan_builds_the_client_from_the_settings_and_closes_it() -> None:
     payments = payments_settings(
         razorpay_api_url="https://razorpay.example.test",

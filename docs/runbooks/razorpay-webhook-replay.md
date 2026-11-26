@@ -9,9 +9,9 @@ Razorpay sends `payment.authorized`, `payment.captured` and `payment.failed`. Th
 task (job 1) for our payment of that order, stores the event's ID and answers 200 (3.7 step 4). The settle task asks Razorpay
 for the payment itself, so an event only says "look at this payment now".
 
-So nothing is lost when events are: the reconciliation job (3.7 step 5; built in 09-06, until then a replay is the only repair)
-asks Razorpay every minute about every payment still `created` after 2 minutes, and settles it. A replay only makes a payment
-settle sooner than reconciliation would.
+So nothing is lost when events are: the reconciliation job (3.7 step 5) asks Razorpay every minute about every payment still
+`created` after 2 minutes and every booked one whose capture is not confirmed, and settles it (or fails it, once its Reservation's
+Seat locks are gone with nothing authorised). A replay only makes a payment settle sooner than reconciliation would.
 
 ## Check first
 

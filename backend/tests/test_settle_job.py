@@ -31,12 +31,19 @@ from tests.support import within
 NAME = "payments.settle_payment"
 
 
-def worker_app_for(server: HTTPServer, **core: Any) -> celery_app.ConcertCelery:
+def worker_app_for(
+    server: HTTPServer, *, payments: dict[str, Any] | None = None, **core: Any
+) -> celery_app.ConcertCelery:
     """What a pool child holds when a task runs."""
     settings = settings_for(server)
     if core:
         settings = dataclasses.replace(settings, core=settings.core.model_copy(update=core))
+    if payments:
+        settings = dataclasses.replace(
+            settings, payments=settings.payments.model_copy(update=payments)
+        )
     app = celery_app.build_celery(settings.core)
+    app.payments_settings = settings.payments
     app.sync_engine = database.build_sync_engine(settings.core)
     app.kept_store = stores.build_sync_kept_client(settings.core)
     app.razorpay = payments_client.build_client(settings.payments, app.kept_store, connections=1)

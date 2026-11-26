@@ -511,6 +511,93 @@ def test_a_payment_answer_missing_a_field_we_use_is_refused(
         fetch(build(razorpay_server))
 
 
+def list_order(client: payments_client.RazorpayClient, order_id: str = "order_example0001") -> Any:
+    return within(10, lambda: client.order_payments(payment_id=PAYMENT_ID, order_id=order_id))
+
+
+def test_an_orders_payments_are_listed_oldest_first(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    # Reconciliation knows our row, not Razorpay's payment ID (09-06): it lists the order's tries.
+    # The fake lists newest first, so the order comes from the client's own sort.
+    book = PaymentBook(razorpay_server)
+    book.add(id="pay_example0003", status="failed", created_at=1764230300)
+    book.add(id="pay_example0001", status="authorized", created_at=1764230100)
+    book.add(id="pay_example0002", status="created", created_at=1764230200)
+    book.add(id="pay_example0009", order_id="order_example0009", created_at=1764230000)
+
+    with capture_logs() as logs:
+        listed = list_order(build(razorpay_server))
+
+    assert listed == [
+        payments_models.GatewayPayment(
+            id="pay_example0001",
+            order_id="order_example0001",
+            amount=Decimal("1023.60"),
+            currency="INR",
+            status="authorized",
+        ),
+        payments_models.GatewayPayment(
+            id="pay_example0002",
+            order_id="order_example0001",
+            amount=Decimal("1023.60"),
+            currency="INR",
+            status="created",
+        ),
+        payments_models.GatewayPayment(
+            id="pay_example0003",
+            order_id="order_example0001",
+            amount=Decimal("1023.60"),
+            currency="INR",
+            status="failed",
+        ),
+    ]
+    assert book.listed == ["order_example0001"]
+    [line] = [item for item in logs if item["event"] == "razorpay_call"]
+    assert (line["operation"], line["razorpay_order_id"], line["outcome"]) == (
+        "order_payments",
+        "order_example0001",
+        "ok",
+    )
+    assert "asha.rao@example.org" not in json.dumps(logs, default=str)
+
+
+def test_an_order_with_no_payment_lists_none(razorpay_server: HTTPServer) -> None:  # noqa: F811
+    # The real test mode answers an unknown order the same way: 200 and no item (27 Nov).
+    PaymentBook(razorpay_server)
+
+    assert list_order(build(razorpay_server)) == []
+
+
+@pytest.mark.parametrize(
+    "order_id", ["", "pay_example0001", "order_../payments", "order_x/capture", "order_é"]
+)
+def test_an_order_id_that_is_not_razorpays_shape_never_reaches_a_url(
+    razorpay_server: HTTPServer,  # noqa: F811
+    order_id: str,
+) -> None:
+    PaymentBook(razorpay_server)
+
+    with pytest.raises(ValueError, match="not a Razorpay order ID"):
+        list_order(build(razorpay_server), order_id)
+
+    assert hits(razorpay_server) == 0
+
+
+@pytest.mark.parametrize("missing", ["id", "amount", "currency", "status", "created_at"])
+def test_a_listed_payment_missing_a_field_we_use_is_refused(
+    razorpay_server: HTTPServer,  # noqa: F811
+    missing: str,
+) -> None:
+    item = {key: value for key, value in PAYMENT.items() if key != missing}
+    razorpay_server.expect_request("/v1/orders/order_example0001/payments").respond_with_response(
+        json_answer(200, {"entity": "collection", "count": 1, "items": [item]})
+    )
+
+    with pytest.raises(payments_models.RazorpayAnswerInvalid, match=missing):
+        list_order(build(razorpay_server))
+
+
 def test_a_capture_with_a_payment_id_of_the_wrong_shape_never_reaches_a_url(
     razorpay_server: HTTPServer,  # noqa: F811
 ) -> None:

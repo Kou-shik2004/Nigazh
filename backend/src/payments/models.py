@@ -13,6 +13,9 @@ from src.core.models import RequestModel, ResponseModel
 # Job 1 (3.14), sent by name: the API never imports a worker's code. Its route is `critical`
 # (`core/celery_app.py`).
 SETTLE_PAYMENT = "payments.settle_payment"
+# Job 2 (3.14): the reconciliation finder, sent every minute by the scheduler, also to `critical`.
+RECONCILE_PAYMENTS = "payments.reconcile_payments"
+RECONCILE_EVERY_SECONDS = 60
 
 
 class PaymentStatus(StrEnum):
@@ -88,6 +91,14 @@ class PaymentsSettings(BaseSettings):
     # 3.7: uncaptured money returns only after this, so it must outlast a long Razorpay or app
     # outage; Razorpay's own limits are 12 minutes and 7,200 (5 days).
     capture_window_minutes: int = Field(default=24 * 60, ge=12, le=7200)
+    # The reconciliation finder (3.7 step 5, 3.14 job 2). A `created` row is left alone this
+    # long, so a Buyer still in the Checkout is not asked about (3.7: "older than 2 minutes").
+    reconcile_after_seconds: int = Field(default=120, ge=1)
+    # Razorpay's late-authorisation window, 3 days (3.7, B6): a row still `created` after it
+    # fails with no call, since no payment of it can be booked any more.
+    reconcile_give_up_hours: int = Field(default=72, ge=1)
+    # 3.14 job 2: the rows one run queues; the oldest marker goes first, so every row is reached.
+    reconcile_batch_limit: int = Field(default=500, ge=1)
 
     @model_validator(mode="after")
     def _previous_secret_with_its_end(self) -> Self:
@@ -299,6 +310,18 @@ class PaymentAnswer(BaseModel):
     # status from Razorpay is a payment settle leaves alone, not an answer to refuse (and count
     # toward the breaker).
     status: str
+
+
+class ListedPaymentAnswer(PaymentAnswer):
+    """A payment in an order's list (09-06): also when it was made, to take the oldest try."""
+
+    created_at: int
+
+
+class ListedPaymentsAnswer(BaseModel):
+    """`GET /v1/orders/{id}/payments`: a collection of the order's tries (read 27 Nov)."""
+
+    items: list[ListedPaymentAnswer]
 
 
 class GatewayPayment(BaseModel):

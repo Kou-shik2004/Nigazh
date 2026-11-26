@@ -63,9 +63,12 @@ async def test_the_same_settle_twice_at_once_books_once_and_captures_once(
     razorpay_server: HTTPServer,  # noqa: F811
     two_workers: tuple[Worker, Worker],
 ) -> None:
-    # Each fetch answers after 0.5 s, so both racers are past it before either one writes.
+    # Each fetch answers only once both have arrived, so both racers read the row as `created`
+    # and are past the fetch before either one writes. (A 0.5 s delay stood here until 09-06: in
+    # a loaded parallel run the second thread started later than that, read the row as `paid`
+    # and took the capture path, so the race this test is about never happened.)
     OrderBook(razorpay_server)
-    book = PaymentBook(razorpay_server, slow_fetch=0.5)
+    book = PaymentBook(razorpay_server, fetch_together=2)
     sale = await make_sale(razorpay_server)
     book.add(amount=PAISE)
     barrier = threading.Barrier(2)
@@ -138,6 +141,14 @@ async def sale_on_seats_in_reverse_id_order(server: HTTPServer) -> tuple[Sale, A
     return sale, second["id"], first["id"]
 
 
+async def paise_of(sale: Sale) -> int:
+    """The row's own amount in paise. The pair of Seats is chosen by their random IDs, so it can
+    span two Blocks and two prices: a fixed amount made settle refuse it (`amount_mismatch`)
+    before it reached the lock, about once in three runs (found in 09-06)."""
+    [found] = await query("SELECT amount FROM payment WHERE id = $1", sale.payment_id)
+    return int(found["amount"] * 100)
+
+
 async def wait_for_a_lock_wait() -> None:
     for _ in range(200):
         (waiting,) = await query(
@@ -183,7 +194,7 @@ async def test_the_seats_are_locked_in_id_order(
     OrderBook(razorpay_server)
     book = PaymentBook(razorpay_server)
     sale, lower_id, higher_id = await sale_on_seats_in_reverse_id_order(razorpay_server)
-    book.add(amount=PAISE)
+    book.add(amount=await paise_of(sale))
     rival, transaction = await holding(lower_id)
     try:
         settling = asyncio.create_task(settle_in_thread(two_workers[0], sale))
@@ -208,7 +219,7 @@ async def test_a_seat_booked_while_settle_waits_for_its_lock_books_nothing(
     OrderBook(razorpay_server)
     book = PaymentBook(razorpay_server)
     sale, lower_id, _ = await sale_on_seats_in_reverse_id_order(razorpay_server)
-    book.add(amount=PAISE)
+    book.add(amount=await paise_of(sale))
     rival, transaction = await holding(lower_id)
     try:
         settling = asyncio.create_task(settle_in_thread(two_workers[0], sale))

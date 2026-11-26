@@ -394,3 +394,26 @@ order (not one of ours), answers 200; only an event of ours that cannot be read 
 
 **httpx sends only ASCII header text.** A test of a non-ASCII header sends the bytes (`headers=[(b"name", b"\xc3\xa9")]`),
 as a client that is not Razorpay could.
+
+## Reconciliation (ticket 09-06)
+
+**`GET /v1/orders/{id}/payments` answers 200 with no item for an order Razorpay does not know** (test mode, 27 Nov): the
+same `{"entity": "collection", "count": 0, "items": []}` as an order nobody paid. So an empty list is an answer, not an
+error, and the client has no "not found" branch. Each item is a whole payment entity with `created_at`; a try still in
+progress has status `created`. The docs give no order for the items, so the client sorts them by `created_at` itself.
+
+**Postgres uses a partial index whose condition is wider than the query's.** The index of the finder is
+`WHERE status = 'created' OR (status = 'paid' AND captured_at IS NULL)`; the finder's own condition adds an age to the
+first half. A scratch `EXPLAIN` showed a bitmap scan of the index with the age as a recheck filter (27 Nov), so the index
+needs no age in it (an age in an index condition cannot use `now()` anyway).
+
+**`FOR UPDATE` refuses window functions, so the claim's order comes out through `RETURNING`.** The finder marks its rows
+in one statement (`WITH due AS (SELECT ... FOR UPDATE SKIP LOCKED) UPDATE ... RETURNING`); an update's `RETURNING` keeps
+no order, so it returns each row's old marker and age and the outer `SELECT` sorts by them.
+
+**A test that sends from a worker's code logs `KeyError('visibility_timeout')` from the OpenTelemetry Celery
+instrumentation** (09-06). Its `before_publish` receiver looks the task up in Celery's *current* app; in the test process
+that is Celery's default app, and building it binds the app's `shared_task`s, whose `JobTask.bind` reads a setting the
+default app does not have. Celery catches the error and logs it; the send still goes out. Production never meets it: the
+API never imports task code, and a real worker and the scheduler run with our app as the current one (the 09-06 app
+run's worker and scheduler logs had no such line). It shows only in tests that import `src.payments.tasks`.

@@ -99,6 +99,8 @@ def _wire(
     core = settings.core
     providers: telemetry.Providers | None = None
     clerk_http: httpx.Client | None = None
+    # Plain data, no connection: set here, before the fork, so every child has it.
+    app.payments_settings = settings.payments
 
     @signals.setup_logging.connect(weak=False)
     def _keep_our_logging(**_: Any) -> None:

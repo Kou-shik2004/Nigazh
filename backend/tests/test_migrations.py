@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0015", True, 1)
+    assert await schema_state(empty_database) == ("0016", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0015", True, 1)
+    assert await schema_state(empty_database) == ("0016", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -584,6 +584,48 @@ async def test_0015_up_down_up_makes_and_drops_the_razorpay_event_table(
     assert await webhook_event_objects(empty_database, "razorpay_webhook_event") == present
 
 
+async def reconcile_objects(database: str) -> tuple[list[str], list[str]]:
+    """The reconciliation marker column of `payment` and the finder's partial index (09-06)."""
+    conn = await connect_as_migrator(database)
+    try:
+        columns = await conn.fetch(
+            "SELECT column_name || ' ' || data_type || ' ' || is_nullable AS col "
+            "FROM information_schema.columns WHERE table_name = 'payment' "
+            "AND column_name = 'reconciled_at'"
+        )
+        indexes = await conn.fetch(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'payment_reconcile_idx'"
+        )
+    finally:
+        await conn.close()
+    return (
+        [row["col"] for row in columns],
+        [f"{row['indexname']}: {row['indexdef'].split(' USING ')[1]}" for row in indexes],
+    )
+
+
+async def test_0016_up_down_up_makes_and_drops_the_reconcile_marker_and_index(
+    empty_database: str,
+) -> None:
+    # The finder reads only the rows in the middle of a payment, oldest marker first (3.14 job 2).
+    present = (
+        ["reconciled_at timestamp with time zone YES"],
+        [
+            "payment_reconcile_idx: btree (reconciled_at NULLS FIRST, created_at, id) "
+            "WHERE ((status = 'created'::payment_status) OR "
+            "((status = 'paid'::payment_status) AND (captured_at IS NULL)))"
+        ],
+    )
+    await migrate("upgrade", "head", database=empty_database)
+    assert await reconcile_objects(empty_database) == present
+
+    await migrate("downgrade", "0015", database=empty_database)
+    assert await reconcile_objects(empty_database) == ([], [])
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await reconcile_objects(empty_database) == present
+
+
 async def booking_objects(database: str) -> tuple[list[str], list[str], list[str], list[str]]:
     """The `booking_status` labels, the constraints of `booking` and `ticket` and the ones 0014
     adds to `payment`, their `_idx` indexes, and the new `payment` columns."""
@@ -658,9 +700,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0015", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0015", "log_level": "info"},
-        {"event": "migrated", "from_version": "0015", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0016", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0016", "log_level": "info"},
+        {"event": "migrated", "from_version": "0016", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -690,7 +732,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0015"
+    assert migrated["to_version"] == "0016"
     assert migrated["service"] == "migrate"
 
 

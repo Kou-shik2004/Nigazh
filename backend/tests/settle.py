@@ -23,7 +23,7 @@ from src.payments import service as payments_service
 from tests.fake_razorpay import razorpay_server  # noqa: F401
 from tests.payments import buyer_with_seats, pay, settings_for
 from tests.shows import query
-from tests.support import serving, within
+from tests.support import serving, store_client, within
 
 GATEWAY_ID = "pay_example0001"
 PAISE = 307080
@@ -84,6 +84,32 @@ def settle(worker: Worker, sale: Sale, gateway_id: str = GATEWAY_ID) -> None:
             gateway_payment_id=gateway_id,
         ),
     )
+
+
+def settle_by_order(worker: Worker, sale: Sale) -> None:
+    """Settle as reconciliation sends it (09-06): our payment only, no Razorpay payment ID."""
+    within(
+        20,
+        lambda: payments_service.settle(
+            worker.engine,
+            worker.store,
+            worker.razorpay,
+            payment_id=sale.payment_id,
+            gateway_payment_id=None,
+        ),
+    )
+
+
+async def the_locks_are_gone(sale: Sale) -> None:
+    """Past the Reservation's end and its lock grace (3.7): its keys expired. Only this sale's
+    keys: the tests' job queue shares the store database (`lessons/testing.md`, 09-05)."""
+    store = store_client("kept")
+    await store.delete(
+        f"reservations:lock:{sale.show_id}:0",
+        f"reservations:lock:{sale.show_id}:1",
+        f"reservations:account:{sale.account_id}:show:{sale.show_id}",
+    )
+    await store.aclose()
 
 
 async def row(sale: Sale) -> dict[str, Any]:

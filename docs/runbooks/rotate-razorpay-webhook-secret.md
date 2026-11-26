@@ -33,6 +33,6 @@ Anyone with it can send events that pass the check. The harm is small (settle as
 
 1. Make a new secret (step 1 above). Set only `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET` to it; leave both previous values empty.
 2. Deploy, then paste it into Razorpay's dashboard (step 4) straight away. Events Razorpay sends in between are refused and retried;
-   any that end up refused for good are found by reconciliation within a minute or two (3.7 step 5, built in 09-06), and can be replayed
+   any that end up refused for good are found by reconciliation within a minute or two (3.7 step 5), and can be replayed
    (`razorpay-webhook-replay.md`).
 3. Find how it leaked and fix that.

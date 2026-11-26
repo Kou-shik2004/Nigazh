@@ -35,6 +35,6 @@ Most Buyers notice nothing: the limits refuse a client that sends too many reque
   nothing failing, the requests are not Clerk's: nothing is stored or queued for them, so the harm is only the noise; block the address at the edge.
 - Razorpay's: if its dashboard shows real deliveries failing with 400, `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET` is not the one typed into the endpoint, or a
   change of it was half done: follow `rotate-razorpay-webhook-secret.md`. Razorpay retries for 24 hours and then switches the webhook off, so fix it within
-  the day; payments are not lost meanwhile (reconciliation asks Razorpay every minute, 3.7 step 5, built in 09-06), and Razorpay's dashboard can replay the failed events
+  the day; payments are not lost meanwhile (reconciliation asks Razorpay every minute, 3.7 step 5), and Razorpay's dashboard can replay the failed events
   (`razorpay-webhook-replay.md`). If Razorpay shows nothing failing, the requests are forged: nothing is stored or queued for them; block the address at the edge.
 

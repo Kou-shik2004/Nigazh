@@ -43,6 +43,7 @@ tracer = trace.get_tracer("concert")
 CURRENCY = "INR"
 _WHOLE_SECONDS = re.compile(r"\d{1,9}")
 _PAYMENT_ID = re.compile(models.PAYMENT_ID_PATTERN)
+_ORDER_ID = re.compile(models.ORDER_ID_PATTERN)
 _SIGNATURE = re.compile(models.SIGNATURE_PATTERN)
 
 
@@ -291,6 +292,22 @@ class RazorpayClient:
             answer = _parse(models.PaymentAnswer, self._sdk.payment.fetch(gateway_payment_id))
             call.order_id = answer.order_id
         return _payment(answer)
+
+    def order_payments(
+        self, *, payment_id: uuid.UUID, order_id: str
+    ) -> list[models.GatewayPayment]:
+        """Every try of an order, oldest first: what reconciliation asks when it knows our row
+        but not Razorpay's payment ID (3.7 step 5, 09-06). The real test mode answers an order it
+        does not know with no item and a 200, so an empty list is an answer, not an error
+        (scratch run, 27 Nov). Sorted here by Razorpay's own `created_at`: its docs give no
+        order."""
+        if not _ORDER_ID.fullmatch(order_id):
+            raise ValueError(f"{order_id!r} is not a Razorpay order ID")
+        with self._call("order_payments", payment_id) as call:
+            call.order_id = order_id
+            listing = _parse(models.ListedPaymentsAnswer, self._sdk.order.payments(order_id))
+        oldest_first = sorted(listing.items, key=lambda item: item.created_at)
+        return [_payment(item) for item in oldest_first]
 
     def capture_payment(
         self, *, payment_id: uuid.UUID, gateway_payment_id: str, amount: Decimal

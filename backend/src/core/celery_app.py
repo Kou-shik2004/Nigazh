@@ -90,13 +90,16 @@ class ConcertCelery(Celery):
     The engine, the Clerk client, the kept store and the Razorpay client are made in each child
     after the fork (`worker_process_init`, `src/worker.py`), so a task reads them as
     `self.app.sync_engine`, `self.app.sync_clerk`, `self.app.kept_store` and `self.app.razorpay`,
-    and passes them to the service function it calls.
+    and passes them to the service function it calls. `payments_settings` is plain data, set
+    once before the fork.
     """
 
     sync_engine: Engine
     sync_clerk: Clerk
     kept_store: redis.Redis
     razorpay: payments_client.RazorpayClient
+    # The reconciliation finder's numbers (09-06); set before the fork, the same in every child.
+    payments_settings: payments_models.PaymentsSettings
 
 
 def build_celery(core: config.CoreSettings) -> ConcertCelery:
@@ -111,7 +114,21 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
         task_default_queue="default",
         # A task's queue is its route by name, never an attribute of the task (Celery 5.7
         # deprecates that, 08-02): the API sends by name and never imports the task.
-        task_routes={payments_models.SETTLE_PAYMENT: {"queue": "critical"}},
+        task_routes={
+            payments_models.SETTLE_PAYMENT: {"queue": "critical"},
+            # Job 2 (3.14) runs beside the settles it queues, on the workers no queue can delay.
+            payments_models.RECONCILE_PAYMENTS: {"queue": "critical"},
+        },
+        # The scheduler's entries (3.12, 3.14). `expires`: a run that waited a whole period
+        # (the `critical` worker down) is dropped by the worker, so a worker back after an hour
+        # finds the newest run, not sixty (Celery 5.7 docs, periodic tasks and `expires`).
+        beat_schedule={
+            "reconcile-payments": {
+                "task": payments_models.RECONCILE_PAYMENTS,
+                "schedule": float(payments_models.RECONCILE_EVERY_SECONDS),
+                "options": {"expires": payments_models.RECONCILE_EVERY_SECONDS},
+            },
+        },
         # A task is acknowledged after it ran, and one whose worker died goes back on the queue.
         task_acks_late=True,
         task_reject_on_worker_lost=True,

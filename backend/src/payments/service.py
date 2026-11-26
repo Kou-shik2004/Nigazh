@@ -1,5 +1,6 @@
 """Starting a payment (09-02; 3.7 step 1, low-level 2 "Idempotency keys")."""
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -387,12 +388,13 @@ def settle(
     razorpay: payments_client.RazorpayClient,
     *,
     payment_id: UUID,
-    gateway_payment_id: str,
+    gateway_payment_id: str | None,
 ) -> None:
     """Turn an authorised payment into a Booking exactly once, then take the money (3.7 step 3).
 
     Idempotent: it reads the row and Razorpay's state each time, so the browser's return, the
     webhook and reconciliation can all send it, in any order and any number of times (3.14).
+    Reconciliation knows no Razorpay payment ID (`None`): the order's tries are asked instead.
     """
     with engine.connect() as conn:
         row = payments_repository.settle_row(conn, payment_id=payment_id)
@@ -404,18 +406,16 @@ def settle(
     if row.status != Status.CREATED:
         log.info("payment_already_settled", payment_id=str(row.id), status=row.status)
         return
-    # Never what the caller said: Razorpay's own word (3.7 step 2, standard 03).
-    gateway = razorpay.fetch_payment(payment_id=row.id, gateway_payment_id=gateway_payment_id)
+    found = _gateway_payment(engine, store, razorpay, row, seats, gateway_payment_id)
+    if found is None:
+        return
+    row, gateway = found
     mismatch = _mismatch(row, gateway)
     if mismatch is not None:
         _fail(engine, row, mismatch, "payment_not_captured")
         return
     if gateway.status == "failed":
-        # The Buyer may try again (another card, UPI) while the Reservation runs (3.7).
-        if _reservation_runs(store, row):
-            log.info("payment_attempt_failed", payment_id=str(row.id))
-            return
-        _fail(engine, row, Reason.PAYMENT_FAILED, "payment_failed")
+        _take_failed_try(engine, store, row)
         return
     if gateway.status != "authorized":
         # Not yet authorised, or a state settle never makes (`captured` with the row `created`):
@@ -424,12 +424,7 @@ def settle(
             "payment_not_authorized", payment_id=str(row.id), razorpay_status=gateway.status
         )
         return
-    holders = reservations_repository.seat_holders(
-        store, show_id=row.show_id, seat_indexes=[seat.seat_index for seat in seats]
-    )
-    # The Reservation's own ID, not only the Buyer: a Buyer who released and reserved again holds
-    # a new one, and an old payment must not settle against it (09-02).
-    if any(holder != str(row.reservation_id) for holder in holders):
+    if not _holds_seats(store, row, seats):
         _fail(engine, row, Reason.RESERVATION_GONE, "payment_not_captured")
         return
     try:
@@ -473,6 +468,119 @@ def _mismatch(
     if gateway.currency != payments_client.CURRENCY:
         return Reason.CURRENCY_MISMATCH
     return None
+
+
+def _holds_seats(
+    store: redis.Redis,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
+) -> bool:
+    """Every Seat lock still holds this payment's Reservation. The Reservation's own ID, not only
+    the Buyer: a Buyer who released and reserved again holds a new one, and an old payment must
+    not settle against it (09-02). The locks outlive the end time by the grace (3.7)."""
+    holders = reservations_repository.seat_holders(
+        store, show_id=row.show_id, seat_indexes=[seat.seat_index for seat in seats]
+    )
+    return all(holder == str(row.reservation_id) for holder in holders)
+
+
+def _gateway_payment(
+    engine: Engine,
+    store: redis.Redis,
+    razorpay: payments_client.RazorpayClient,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
+    gateway_payment_id: str | None,
+) -> tuple[payments_repository.SettleRow, payments_models.GatewayPayment] | None:
+    """The Razorpay payment this run settles, with the row as it now stands; None when there is
+    none to settle (the row waited or was failed here).
+
+    Never what the caller said: Razorpay's own word (3.7 step 2, standard 03). With no payment ID
+    (reconciliation) the order's tries are asked instead, and the row may get its order stored.
+    """
+    if gateway_payment_id is not None:
+        return row, razorpay.fetch_payment(payment_id=row.id, gateway_payment_id=gateway_payment_id)
+    row, tries = _order_tries(engine, razorpay, row)
+    chosen = _chosen_try(tries)
+    if chosen is None:
+        _close_if_abandoned(engine, store, row, seats, tries)
+        return None
+    if chosen.status == "captured":
+        # Money taken with no Booking: settle leaves it (below), and the row keeps the try, so
+        # the 3-day give-up never fails it (B6). It stays due, so its warning keeps showing.
+        with engine.begin() as conn:
+            payments_repository.note_captured_try(
+                conn, payment_id=row.id, gateway_payment_id=chosen.id
+            )
+    return row, chosen
+
+
+def _order_tries(
+    engine: Engine, razorpay: payments_client.RazorpayClient, row: payments_repository.SettleRow
+) -> tuple[payments_repository.SettleRow, list[payments_models.GatewayPayment]]:
+    """The tries of the payment's order, oldest first (09-06, reconciliation).
+
+    A row with no stored order is one of the first two cuts of 3.14: the order is asked for by
+    `receipt` (our payment ID) and stored if Razorpay has one, the first stored winning (09-02).
+    No Buyer was ever given an order that was not stored, so such an order has no try yet; it is
+    still listed, so the row reads the same as any other.
+    """
+    order_id = row.gateway_order_id
+    if order_id is None:
+        found = razorpay.orders_by_receipt(row.id)
+        if not found:
+            return row, []
+        with engine.begin() as conn:
+            order_id = payments_repository.store_order(
+                conn, payment_id=row.id, order_id=found[0].id
+            )
+        row = dataclasses.replace(row, gateway_order_id=order_id)
+    return row, razorpay.order_payments(payment_id=row.id, order_id=order_id)
+
+
+def _chosen_try(
+    tries: list[payments_models.GatewayPayment],
+) -> payments_models.GatewayPayment | None:
+    """The oldest authorised try; else a captured one, which settle leaves alone (only our own
+    capture after a Booking takes money, so it was a hand in the dashboard): a row must never end
+    `failed` with its money taken. None when no try was authorised."""
+    for status in ("authorized", "captured"):
+        for item in tries:
+            if item.status == status:
+                return item
+    return None
+
+
+def _close_if_abandoned(
+    engine: Engine,
+    store: redis.Redis,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
+    tries: list[payments_models.GatewayPayment],
+) -> None:
+    """No try was authorised. While the Reservation holds its Seat locks the Buyer may still pay
+    (or a bank answer may still come inside the grace), so the row waits. Once the locks are gone
+    no payment of it can be booked (B6), so the row fails now rather than after the 3-day window:
+    the Buyer's page ends, and a late authorisation is never captured and goes back by itself
+    (09-06, Decisions)."""
+    if _holds_seats(store, row, seats):
+        log.info("payment_still_open", payment_id=str(row.id), tries=len(tries))
+        return
+    if any(item.status == "failed" for item in tries):
+        _fail(engine, row, Reason.PAYMENT_FAILED, "payment_failed")
+    else:
+        _fail(engine, row, Reason.RESERVATION_GONE, "payment_not_captured")
+
+
+def _take_failed_try(
+    engine: Engine, store: redis.Redis, row: payments_repository.SettleRow
+) -> None:
+    """Razorpay says the try the caller named failed. The Buyer may try again (another card,
+    UPI) while the Reservation runs, so the row stays open; after its end it fails (3.7)."""
+    if _reservation_runs(store, row):
+        log.info("payment_attempt_failed", payment_id=str(row.id))
+        return
+    _fail(engine, row, Reason.PAYMENT_FAILED, "payment_failed")
 
 
 def _reservation_runs(store: redis.Redis, row: payments_repository.SettleRow) -> bool:
@@ -519,15 +627,24 @@ def _fail(
     with engine.begin() as conn:
         changed = payments_repository.mark_failed(conn, payment_id=row.id, reason=reason)
     if changed:
-        telemetry.count_payment("failed")
-        log.info(
-            event,
-            payment_id=str(row.id),
-            show_id=str(row.show_id),
-            account_id=str(row.account_id),
-            reason=reason.value,
-            amount=str(row.amount),
-        )
+        _report_failed(row, reason, event)
+
+
+def _report_failed(
+    row: payments_repository.SettleRow | payments_repository.GivenUp,
+    reason: payments_models.FailureReason,
+    event: str,
+) -> None:
+    """The count and the business event of a payment that became `failed` (low-level 7)."""
+    telemetry.count_payment("failed")
+    log.info(
+        event,
+        payment_id=str(row.id),
+        show_id=str(row.show_id),
+        account_id=str(row.account_id),
+        reason=reason.value,
+        amount=str(row.amount),
+    )
 
 
 def _capture(
@@ -570,3 +687,61 @@ def _capture(
             razorpay_payment_id=gateway.id,
             amount=str(row.amount),
         )
+
+
+# Reconciliation (09-06; 3.7 step 5, job 2 of 3.14): find, then enqueue (standard 06). It never
+# settles a row itself; every repair goes through the one idempotent settle task.
+
+# The finder's `job` label on its last-run gauge, which the Jobs dashboard and the "a finder
+# missed three runs" alert read (low-level 7); the task's own name is `RECONCILE_PAYMENTS`.
+RECONCILE_FINDER_LABEL = "reconcile_payments"
+
+
+@dataclass(frozen=True)
+class Reconciled:
+    # In the order they were queued: oldest marker first.
+    queued: list[UUID]
+    failed: list[UUID]
+
+
+def reconcile(
+    engine: Engine, celery: Celery, settings: payments_models.PaymentsSettings
+) -> Reconciled:
+    """One run. The rows past Razorpay's 3-day late window fail first, with no call: no payment
+    of them can be authorised any more (3.7), and a row with a try on it is left (`GIVE_UP`).
+    Then each due row gets a new marker and one settle task, after the commit, so a fast worker
+    finds the row as marked.
+
+    A send that fails leaves the row marked: it is reached again within a few runs, and with
+    fewer due rows than the batch limit on the very next one. No retries (3.14): the next run
+    repairs.
+    """
+    with engine.begin() as conn:
+        given_up = payments_repository.give_up(
+            conn,
+            give_up_hours=settings.reconcile_give_up_hours,
+            reason=Reason.RESERVATION_GONE,
+        )
+        due = payments_repository.claim_due(
+            conn,
+            after_seconds=settings.reconcile_after_seconds,
+            capture_window_minutes=settings.capture_window_minutes,
+            limit=settings.reconcile_batch_limit,
+        )
+    for row in given_up:
+        _report_failed(row, Reason.RESERVATION_GONE, "payment_not_captured")
+    queued = [
+        payment_id
+        for payment_id in due
+        if jobs.send_sync(celery, payments_models.SETTLE_PAYMENT, str(payment_id))
+    ]
+    for _ in queued:
+        telemetry.count_degraded("reconcile_queued")
+    telemetry.record_finder_run(RECONCILE_FINDER_LABEL, payments_models.RECONCILE_EVERY_SECONDS)
+    log.info(
+        "payments_reconciled",
+        queued=len(queued),
+        failed=len(given_up),
+        not_sent=len(due) - len(queued),
+    )
+    return Reconciled(queued=queued, failed=[row.id for row in given_up])

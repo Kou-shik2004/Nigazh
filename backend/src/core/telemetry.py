@@ -201,7 +201,12 @@ meter = metrics.get_meter("concert")
 
 CopyName = Literal["booked_seats", "show_list", "show_page"]
 LookupResult = Literal["hit", "miss", "not_found", "store_down"]
-DegradedPath = Literal["limiter_store_down", "cache_store_down", "broker_down", "breaker_open"]
+# `reconcile_queued`: a payment the reconciliation finder had to queue a settle for (3.7 step 5,
+# 09-06): neither the browser's return nor the webhook ended it within 2 minutes, or it was
+# booked and its capture is not confirmed.
+DegradedPath = Literal[
+    "limiter_store_down", "cache_store_down", "broker_down", "breaker_open", "reconcile_queued"
+]
 ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]

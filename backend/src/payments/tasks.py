@@ -1,6 +1,7 @@
 """Job 1: settle a payment (3.7 steps 2 and 3, 3.14). Sent by the browser's return (09-04), the
 webhook (09-05) and reconciliation (09-06), all by name (`payments_models.SETTLE_PAYMENT`); the
-route sends it to `critical` (`core/celery_app.py`).
+route sends it to `critical` (`core/celery_app.py`). Job 2: the reconciliation finder, sent every
+minute by the scheduler (`beat_schedule`), also on `critical`.
 
 A worker loads this module; the API never imports it.
 """
@@ -42,7 +43,12 @@ from src.payments import service as payments_service
     # one more fetch after a refused capture) and the database.
     time_limit=30,
 )
-def settle_payment(self: Task[Any, Any], payment_id: str, gateway_payment_id: str) -> None:
+def settle_payment(
+    self: Task[Any, Any], payment_id: str, gateway_payment_id: str | None = None
+) -> None:
+    """`gateway_payment_id` is Razorpay's payment, from the browser's return or the webhook;
+    reconciliation sends none (09-06). A default, so a task sent before a deploy still runs and a
+    task sent after one reads the same (3.14, a payload is a contract between two deploys)."""
     app = cast(ConcertCelery, self.app)
     try:
         payments_service.settle(
@@ -61,3 +67,17 @@ def settle_payment(self: Task[Any, Any], payment_id: str, gateway_payment_id: st
         visibility = app.conf.broker_transport_options["visibility_timeout"]
         countdown = min(error.retry_after, visibility - self.time_limit)
         raise self.retry(exc=error, countdown=countdown) from error
+
+
+@shared_task(
+    base=JobTask,
+    name=payments_models.RECONCILE_PAYMENTS,
+    bind=True,
+    # None (3.14 job 2): the next run, a minute later, repairs whatever this one did not.
+    max_retries=0,
+    # 3.14: two statements and at most the batch limit of sends to the broker.
+    time_limit=30,
+)
+def reconcile_payments(self: Task[Any, Any]) -> None:
+    app = cast(ConcertCelery, self.app)
+    payments_service.reconcile(app.sync_engine, app, app.payments_settings)

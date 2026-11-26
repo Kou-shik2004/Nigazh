@@ -220,9 +220,93 @@ def mark_failed(conn: Connection, *, payment_id: UUID, reason: str) -> bool:
     return changed is not None
 
 
+def store_order(conn: Connection, *, payment_id: UUID, order_id: str) -> str:
+    """`set_order` on the worker's sync connection (09-06): the order reconciliation found by
+    receipt, unless one was stored meanwhile. Answers the order stored after the call."""
+    stored: str = conn.execute(
+        SET_ORDER, {"payment_id": payment_id, "order_id": order_id}
+    ).scalar_one()
+    return stored
+
+
 def mark_captured(conn: Connection, *, payment_id: UUID) -> bool:
     changed = conn.execute(MARK_CAPTURED, {"payment_id": payment_id}).scalar_one_or_none()
     return changed is not None
+
+
+# Reconciliation (09-06; 3.7 step 5, 3.14 job 2). Both conditions lie inside the partial index
+# `payment_reconcile_idx` (migration 0016).
+#
+# Razorpay's late window is over: no payment of the row can be authorised any more. A row with
+# a Razorpay payment on it is left: settle writes a try Razorpay holds as captured there, and
+# failing it would end as money taken, no ticket (B6). `SKIP LOCKED`, as the claim below.
+GIVE_UP = text(
+    "UPDATE payment SET status = 'failed', failure_reason = :reason WHERE id IN ("
+    " SELECT id FROM payment WHERE status = 'created' AND gateway_payment_id IS NULL"
+    " AND created_at < now() - make_interval(hours => :give_up_hours)"
+    " FOR UPDATE SKIP LOCKED"
+    ") RETURNING id, account_id, show_id, amount"
+)
+# The due rows, oldest marker first (never reconciled first), at most the limit; each gets a new
+# marker in the same statement. `SKIP LOCKED`: a row a settle is booking right now is left for
+# the next run instead of waited on. `FOR UPDATE` allows no window function, so the order is
+# carried out through the update's `RETURNING` and applied at the end.
+#
+# A `paid` row is due while its capture can still work: the capture window runs from the
+# authorisation, which comes after the row, inside the Reservation's 5 minutes, so an hour is
+# added. Past that Razorpay has returned the money and asking again changes nothing.
+CLAIM_DUE = text(
+    "WITH due AS ("
+    " SELECT id, reconciled_at, created_at FROM payment"
+    " WHERE (status = 'created' AND created_at < now() - make_interval(secs => :after_seconds))"
+    " OR (status = 'paid' AND captured_at IS NULL"
+    " AND created_at > now() - make_interval(mins => :capture_window_minutes + 60))"
+    " ORDER BY reconciled_at NULLS FIRST, created_at, id LIMIT :limit"
+    " FOR UPDATE SKIP LOCKED"
+    "), marked AS ("
+    " UPDATE payment p SET reconciled_at = now() FROM due WHERE p.id = due.id"
+    " RETURNING p.id, due.reconciled_at AS was, due.created_at"
+    ") SELECT id FROM marked ORDER BY was NULLS FIRST, created_at, id"
+)
+# A try Razorpay holds as captured on a row still `created` (only a hand in the dashboard does
+# that): its ID is written, so the give-up above never fails the row.
+NOTE_CAPTURED_TRY = text(
+    "UPDATE payment SET gateway_payment_id = :gateway_payment_id "
+    "WHERE id = :payment_id AND status = 'created' AND gateway_payment_id IS NULL"
+)
+
+
+@dataclass(frozen=True)
+class GivenUp:
+    id: UUID
+    account_id: UUID
+    show_id: UUID
+    amount: Decimal
+
+
+def give_up(conn: Connection, *, give_up_hours: int, reason: str) -> list[GivenUp]:
+    rows = conn.execute(GIVE_UP, {"give_up_hours": give_up_hours, "reason": reason})
+    return [GivenUp(**row._mapping) for row in rows]
+
+
+def claim_due(
+    conn: Connection, *, after_seconds: int, capture_window_minutes: int, limit: int
+) -> list[UUID]:
+    rows = conn.execute(
+        CLAIM_DUE,
+        {
+            "after_seconds": after_seconds,
+            "capture_window_minutes": capture_window_minutes,
+            "limit": limit,
+        },
+    )
+    return [row.id for row in rows]
+
+
+def note_captured_try(conn: Connection, *, payment_id: UUID, gateway_payment_id: str) -> None:
+    conn.execute(
+        NOTE_CAPTURED_TRY, {"payment_id": payment_id, "gateway_payment_id": gateway_payment_id}
+    )
 
 
 # The webhook's events (3.7 step 4): each `x-razorpay-event-id` once.

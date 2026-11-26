@@ -45,12 +45,29 @@ async def send(celery: Celery, name: str, *args: Argument) -> bool:
     and a hung port): a payload JSON cannot hold is a bug and raises. The log line names the task
     and never its arguments, which can hold a Clerk user ID (low-level 7).
     """
+    # The headers are read here, in the caller's context: the request ID is a context variable.
+    return await run_in_threadpool(partial(_publish, celery, name, args, _headers()))
+
+
+def send_sync(celery: Celery, name: str, *args: Argument) -> bool:
+    """`send` for code that runs in a worker's pool child, where there is no event loop: a
+    finder that runs as a task and queues one task per row (09-06). Same message, same warning."""
+    return _publish(celery, name, args, _headers())
+
+
+def _headers() -> dict[str, str]:
     headers = {"enqueued_at": datetime.now(UTC).isoformat()}
     request_id = structlog.contextvars.get_contextvars().get("request_id")
     if request_id is not None:
         headers["request_id"] = request_id
+    return headers
+
+
+def _publish(
+    celery: Celery, name: str, args: tuple[Argument, ...], headers: dict[str, str]
+) -> bool:
     try:
-        await run_in_threadpool(partial(celery.send_task, name, args=args, headers=headers))
+        celery.send_task(name, args=args, headers=headers)
     except OperationalError as error:
         log.warning("task_send_failed", task=name, error_type=type(error).__name__)
         telemetry.count_degraded("broker_down")

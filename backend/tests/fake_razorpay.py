@@ -169,6 +169,7 @@ PAYMENT: dict[str, Any] = {
     "email": "asha.rao@example.org",
     "contact": "+919000090000",
     "error_code": None,
+    "created_at": 1764230000,
 }
 
 
@@ -179,7 +180,9 @@ class PaymentBook:
     call answer that status (with `retry_after`); `fail_captures` makes the first that many captures
     answer 503 without capturing; `lose_capture_answer` captures and then answers a 502, as a lost
     answer looks; `captured_by_another` makes the first capture find the payment just captured by
-    another caller (refused, and `captured` from then on); `slow_fetch` delays every fetch's
+    another caller (refused, and `captured` from then on); `fetch_together` holds each fetch until
+    that many have arrived; `hold_first_capture` holds the first capture until
+    `release_capture`, then refuses it with nothing taken; `slow_fetch` delays every fetch's
     answer."""
 
     def __init__(
@@ -192,9 +195,13 @@ class PaymentBook:
         lose_capture_answer: bool = False,
         captured_by_another: bool = False,
         slow_fetch: float = 0.0,
+        fetch_together: int = 0,
+        hold_first_capture: bool = False,
     ) -> None:
         self.payments: dict[str, dict[str, Any]] = {}
         self.fetches: list[str] = []
+        # The orders whose payments were listed (reconciliation, 09-06).
+        self.listed: list[str] = []
         self.captures: list[tuple[str, dict[str, Any]]] = []
         self._fail_with = fail_with
         self._retry_after = retry_after
@@ -202,6 +209,14 @@ class PaymentBook:
         self._lose = lose_capture_answer
         self._another = captured_by_another
         self._slow = slow_fetch
+        # Each fetch waits until this many fetches have arrived: two racers are then both past
+        # their read of the row before either writes, whatever the threads' timing (09-06).
+        self._together = threading.Barrier(fetch_together) if fetch_together else None
+        # The first capture waits in Razorpay until `release_capture` is set, then answers 503
+        # having taken nothing: a test kills the caller while it waits (09-06).
+        self._hold = hold_first_capture
+        self.capture_held = threading.Event()
+        self.release_capture = threading.Event()
         self._lock = threading.Lock()
         server.expect_request(
             re.compile(r"^/v1/payments/[^/]+$"), method="GET"
@@ -209,10 +224,14 @@ class PaymentBook:
         server.expect_request(
             re.compile(r"^/v1/payments/[^/]+/capture$"), method="POST"
         ).respond_with_handler(self._capture)
+        server.expect_request(
+            re.compile(r"^/v1/orders/[^/]+/payments$"), method="GET"
+        ).respond_with_handler(self._list)
 
     def add(self, **fields: Any) -> dict[str, Any]:
-        """A payment as `PAYMENT`, with these fields changed."""
-        payment = PAYMENT | fields
+        """A payment as `PAYMENT`, with these fields changed; each one added is a second younger
+        than the one before unless its `created_at` is given."""
+        payment = PAYMENT | {"created_at": PAYMENT["created_at"] + len(self.payments)} | fields
         self.payments[payment["id"]] = payment
         return payment
 
@@ -229,6 +248,8 @@ class PaymentBook:
             self.fetches.append(payment_id)
             failure = self._failure()
             payment = self.payments.get(payment_id)
+        if self._together is not None:
+            self._together.wait(timeout=10)
         time.sleep(self._slow)
         if failure is not None:
             return failure
@@ -236,11 +257,33 @@ class PaymentBook:
             return refused("The id provided does not exist")
         return json_answer(200, payment)
 
+    def _list(self, request: Request) -> Response:
+        """The order's payments, newest first (so a caller that needs the oldest sorts them); an
+        order with none, or unknown, answers 200 and no item, as the real test mode does."""
+        order_id = request.path.split("/")[3]
+        with self._lock:
+            self.listed.append(order_id)
+            failure = self._failure()
+            items = sorted(
+                (dict(item) for item in self.payments.values() if item["order_id"] == order_id),
+                key=lambda item: item["created_at"],
+                reverse=True,
+            )
+        if failure is not None:
+            return failure
+        return json_answer(200, {"entity": "collection", "count": len(items), "items": items})
+
     def _capture(self, request: Request) -> Response:
         payment_id = request.path.split("/")[3]
         body = json.loads(request.data)
         with self._lock:
             self.captures.append((payment_id, body))
+            hold, self._hold = self._hold, False
+        if hold:
+            self.capture_held.set()
+            self.release_capture.wait(timeout=60)
+            return json_answer(503, {"error": {"code": "SERVER_ERROR"}})
+        with self._lock:
             failure = self._failure()
             if failure is not None:
                 return failure

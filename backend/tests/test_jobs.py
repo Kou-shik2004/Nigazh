@@ -119,6 +119,41 @@ async def test_a_payload_json_cannot_hold_is_a_bug_and_raises_not_a_broker_down(
     assert queued("default") == []
 
 
+def test_a_sync_send_from_a_worker_queues_the_same_message() -> None:
+    # A finder that runs as a task (09-06) sends from a worker's pool child: no event loop there.
+    sender = celery_app.build_celery(make_settings().core)
+
+    with time_machine.travel(datetime(2026, 11, 27, 9, 30, 0, tzinfo=UTC), tick=False):
+        sent = jobs.send_sync(sender, "tests.record", "a-key", 7)
+
+    assert sent is True
+    [message] = queued("default")
+    assert (message["headers"]["task"], args_of(message)) == ("tests.record", ["a-key", 7])
+    assert message["headers"]["enqueued_at"] == "2026-11-27T09:30:00+00:00"
+    assert "request_id" not in message["headers"]
+
+
+def test_a_sync_send_to_a_closed_broker_answers_false_with_one_warning_and_count(
+    closed_port: int,
+) -> None:
+    sender = broker_on(closed_port)
+
+    with capture_logs() as logs:
+        sent = jobs.send_sync(sender, "payments.settle_payment", "a-payment")
+
+    assert sent is False
+    assert logs == [
+        {
+            "event": "task_send_failed",
+            "log_level": "warning",
+            "task": "payments.settle_payment",
+            "error_type": "OperationalError",
+        }
+    ]
+    [point] = metric_points("concert.degraded")
+    assert (dict(point.attributes), point.value) == ({"path": "broker_down"}, 1)
+
+
 # A broker that is down
 
 
