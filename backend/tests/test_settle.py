@@ -30,6 +30,7 @@ from tests.settle import (  # noqa: F401
     no_booking_rows,
     row,
     settle,
+    the_locks_are_gone,
     worker,
 )
 from tests.shows import query
@@ -293,15 +294,13 @@ async def end_the_reservation(sale: Sale) -> None:
     await store.aclose()
 
 
-async def replace_the_reservation(sale: Sale) -> None:
-    store = store_client("kept")
-    key = f"reservations:account:{sale.account_id}:show:{sale.show_id}"
-    await store.hset(key, "id", str(uuid.uuid4()))
-    await store.aclose()
-
-
-@pytest.mark.parametrize("change", [end_the_reservation, replace_the_reservation, lose_the_store])
-async def test_a_failed_payment_ends_the_row_once_its_reservation_has_ended(
+# A failed try ends the row once the Seat locks are gone (Koushik, 27 Nov: one rule with
+# reconciliation, 3.7 step 3): the lock expired with the grace, the store lost it, or another
+# Reservation holds a Seat.
+@pytest.mark.parametrize(
+    "change", [the_locks_are_gone, lose_the_store, another_reservation_holds_seat_1]
+)
+async def test_a_failed_payment_ends_the_row_once_the_seat_locks_are_gone(
     razorpay_server: HTTPServer,  # noqa: F811
     worker: Worker,  # noqa: F811
     change: Any,
@@ -321,24 +320,25 @@ async def test_a_failed_payment_ends_the_row_once_its_reservation_has_ended(
     assert line["payment_id"] == str(sale.payment_id)
 
 
-async def test_the_reservation_still_runs_one_moment_before_its_end(
+async def test_a_failed_try_past_the_end_time_keeps_the_row_open_in_the_grace(
     razorpay_server: HTTPServer,  # noqa: F811
     worker: Worker,  # noqa: F811
 ) -> None:
+    # The end time has passed, but the lock grace still holds the Seats: a Buyer who retried at
+    # 4:59 may still be authorised now, and that try must be booked, not lost (Koushik, 27 Nov).
     OrderBook(razorpay_server)
     book = PaymentBook(razorpay_server)
     sale = await make_sale(razorpay_server)
     book.add(amount=PAISE, status="failed")
-    store = store_client("kept")
-    seconds, micros = await store.time()
-    key = f"reservations:account:{sale.account_id}:show:{sale.show_id}"
-    # Two seconds of margin for the call itself: the end is still ahead when settle reads it.
-    await store.hset(key, "ends_ms", seconds * 1000 + micros // 1000 + 2000)
-    await store.aclose()
+    await end_the_reservation(sale)
 
-    settle(worker, sale)
+    with capture_logs() as logs:
+        settle(worker, sale)
 
-    assert (await row(sale))["status"] == "created"
+    found = await row(sale)
+    assert (found["status"], found["failure_reason"]) == ("created", None)
+    [line] = events(logs, "payment_attempt_failed")
+    assert line["payment_id"] == str(sale.payment_id)
 
 
 @pytest.mark.parametrize("status", ["created", "captured", "refunded", "a_new_status"])

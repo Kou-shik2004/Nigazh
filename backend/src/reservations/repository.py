@@ -161,16 +161,7 @@ async def read(store: Redis, *, show_id: UUID, account_id: UUID) -> Live | None:
     return _live(clock, fields)
 
 
-# The worker's reads (settle, 09-03): the same keys through the sync client of a pool child.
-
-
-def read_sync(store: SyncRedis, *, show_id: UUID, account_id: UUID) -> Live | None:
-    """`read`, for a task."""
-    with store.pipeline(transaction=False) as pipe:
-        pipe.time()
-        pipe.hmget(account_key(account_id, show_id), _RESERVATION_FIELDS)
-        clock, fields = pipe.execute()
-    return _live(clock, fields)
+# The worker's read (settle, 09-03): the Seat locks through the sync client of a pool child.
 
 
 def seat_holders(store: SyncRedis, *, show_id: UUID, seat_indexes: list[int]) -> list[str | None]:

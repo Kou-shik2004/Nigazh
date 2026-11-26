@@ -415,7 +415,7 @@ def settle(
         _fail(engine, row, mismatch, "payment_not_captured")
         return
     if gateway.status == "failed":
-        _take_failed_try(engine, store, row)
+        _take_failed_try(engine, store, row, seats)
         return
     if gateway.status != "authorized":
         # Not yet authorised, or a state settle never makes (`captured` with the row `created`):
@@ -573,20 +573,19 @@ def _close_if_abandoned(
 
 
 def _take_failed_try(
-    engine: Engine, store: redis.Redis, row: payments_repository.SettleRow
+    engine: Engine,
+    store: redis.Redis,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
 ) -> None:
     """Razorpay says the try the caller named failed. The Buyer may try again (another card,
-    UPI) while the Reservation runs, so the row stays open; after its end it fails (3.7)."""
-    if _reservation_runs(store, row):
+    UPI) while the Reservation holds the Seat locks, so the row stays open; once the locks are
+    gone it fails (3.7 step 3). The locks, not the end time: a try authorised in the grace is
+    still booked, and reconciliation uses the same rule (Koushik, 27 Nov)."""
+    if _holds_seats(store, row, seats):
         log.info("payment_attempt_failed", payment_id=str(row.id))
         return
     _fail(engine, row, Reason.PAYMENT_FAILED, "payment_failed")
-
-
-def _reservation_runs(store: redis.Redis, row: payments_repository.SettleRow) -> bool:
-    """This payment's Reservation is still the Buyer's and still before its end time."""
-    live = reservations_repository.read_sync(store, show_id=row.show_id, account_id=row.account_id)
-    return live is not None and live.id == row.reservation_id
 
 
 def _book(
