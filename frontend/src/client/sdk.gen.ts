@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses } from './types.gen';
+import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsReadPaymentData, PaymentsReadPaymentErrors, PaymentsReadPaymentResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultErrors, PaymentsTakeCheckoutResultResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -211,6 +211,28 @@ export const reservationsReadSeatMap = <ThrowOnError extends boolean = false>(op
 export const paymentsStartPayment = <ThrowOnError extends boolean = false>(options: Options<PaymentsStartPaymentData, ThrowOnError>): RequestResult<PaymentsStartPaymentResponses, PaymentsStartPaymentErrors, ThrowOnError> => (options.client ?? client).post<PaymentsStartPaymentResponses, PaymentsStartPaymentErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/payments',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read the Buyer's payment until it is final: paid (with its Booking) or failed
+ */
+export const paymentsReadPayment = <ThrowOnError extends boolean = false>(options: Options<PaymentsReadPaymentData, ThrowOnError>): RequestResult<PaymentsReadPaymentResponses, PaymentsReadPaymentErrors, ThrowOnError> => (options.client ?? client).get<PaymentsReadPaymentResponses, PaymentsReadPaymentErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/payments/{paymentId}',
+    ...options
+});
+
+/**
+ * Hand back Checkout's result: the server checks its signature and settles the payment in the background
+ */
+export const paymentsTakeCheckoutResult = <ThrowOnError extends boolean = false>(options: Options<PaymentsTakeCheckoutResultData, ThrowOnError>): RequestResult<PaymentsTakeCheckoutResultResponses, PaymentsTakeCheckoutResultErrors, ThrowOnError> => (options.client ?? client).put<PaymentsTakeCheckoutResultResponses, PaymentsTakeCheckoutResultErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/payments/{paymentId}/checkout-result',
     ...options,
     headers: {
         'Content-Type': 'application/json',

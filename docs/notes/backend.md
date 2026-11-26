@@ -363,3 +363,15 @@ function and the arguments that rebuild it; `RazorpayUnavailable` already pickle
 
 **`FOR NO KEY UPDATE` on a few rows is planned as a scan in physical order.** Without its `ORDER BY id`, the Seat lock took the rows in insertion order (the index order of the Seats), not by
 ID: the test that holds the lower-ID Seat and checks the higher one is still free is the one that sees it.
+
+## The checkout result and the status read (ticket 09-04)
+
+**The SDK's `utility.verify_payment_signature` raises `TypeError` on a non-ASCII signature.** It compares two `str` with `hmac.compare_digest`, which takes only ASCII text (scratch run, 27 Nov:
+"comparing strings with non-ASCII characters is not supported"), so a hostile value would be a 500. The request model allows only 64 lowercase hex digits, and the check never sees anything else.
+A mismatch raises `SignatureVerificationError`; the client turns it into `False`.
+
+**The signature is checked over the order we stored, never the browser's.** Razorpay's integration steps say so ("Retrieve the `order_id` from your server. Do not use the `razorpay_order_id`
+returned by Checkout"). Their worked example (order `order_IEIaMR65cu6nz3`, payment `pay_IH4NVgf4Dreq1l`, the example secret) verifies with plain `hmac` and with the SDK, and is a test.
+
+**In Python's `re`, `$` also matches before a trailing newline.** The shared payment-ID pattern is anchored with `^...$` for Pydantic, so the client keeps `fullmatch`; `match` would accept
+`"pay_x\n"`. Pydantic's own pattern check runs after `str_strip_whitespace`, so a trailing newline in a body is stripped before it is checked.

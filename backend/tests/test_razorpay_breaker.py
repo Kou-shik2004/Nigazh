@@ -200,8 +200,17 @@ def test_ten_threads_in_two_processes_send_one_test_call_between_them(
     razorpay_server: HTTPServer,  # noqa: F811
 ) -> None:
     fail(razorpay_server)
+    # A read timeout past the 20 s hold below: with the default 4 s, a full run's slow thread
+    # starts let the held test call time out, which counts as a failure and lets a second test
+    # call out (seen once in 09-04's full run, then made to happen with a 20 ms timeout).
     clients = [
-        build(razorpay_server, breaker_fail_max=2, breaker_reset_seconds=0.5) for _ in range(2)
+        build(
+            razorpay_server,
+            breaker_fail_max=2,
+            breaker_reset_seconds=0.5,
+            razorpay_read_timeout_seconds=30,
+        )
+        for _ in range(2)
     ]
     fail_until_open(clients[0], 2)
     razorpay_server.clear()

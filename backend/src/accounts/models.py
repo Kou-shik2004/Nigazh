@@ -150,6 +150,8 @@ class Permission(StrEnum):
     RESERVATION_READ_OWN = "reservation:read_own"
     # A Buyer pays for the Seats they hold (3.23).
     BOOKING_CREATE = "booking:create"
+    # A Buyer reads their own payments and Bookings (3.23; the owner filter is in the query).
+    BOOKING_READ_OWN = "booking:read_own"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -163,6 +165,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.RESERVATION_WRITE,
             Permission.RESERVATION_READ_OWN,
             Permission.BOOKING_CREATE,
+            Permission.BOOKING_READ_OWN,
         }
     ),
     Role.ORGANIZER: frozenset(

@@ -40,10 +40,7 @@ tracer = trace.get_tracer("concert")
 
 CURRENCY = "INR"
 _WHOLE_SECONDS = re.compile(r"\d{1,9}")
-# A Razorpay payment ID, `pay_` and letters and digits (14 in every one seen). The SDK puts it in
-# the URL's path as it is, so anything else (a `/`, a `..`) never reaches a request. The length
-# bound is ours, wide of Razorpay's.
-_PAYMENT_ID = re.compile(r"pay_[A-Za-z0-9]{1,40}")
+_PAYMENT_ID = re.compile(models.PAYMENT_ID_PATTERN)
 
 
 def to_paise(rupees: Decimal) -> int:
@@ -287,6 +284,27 @@ class RazorpayClient:
             )
             call.order_id = answer.order_id
         return _payment(answer)
+
+    def checkout_signature_valid(
+        self, order_id: str, gateway_payment_id: str, signature: str
+    ) -> bool:
+        """Whether Checkout's signature is Razorpay's over this order and payment (3.7 step 2).
+
+        A local HMAC with the key secret: no call, so no breaker. The SDK compares with
+        `hmac.compare_digest` (H5); it raises on a mismatch, which is an answer here, not an error.
+        `order_id` is the order this payment stored, never the one the browser names.
+        """
+        try:
+            self._sdk.utility.verify_payment_signature(
+                {
+                    "razorpay_order_id": order_id,
+                    "razorpay_payment_id": gateway_payment_id,
+                    "razorpay_signature": signature,
+                }
+            )
+        except razorpay.errors.SignatureVerificationError:
+            return False
+        return True
 
 
 def _check_payment_id(gateway_payment_id: str) -> None:

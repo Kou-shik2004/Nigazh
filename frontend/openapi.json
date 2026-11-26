@@ -2215,6 +2215,210 @@
         }
       }
     },
+    "/api/v1/payments/{paymentId}": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Read the Buyer's payment until it is final: paid (with its Booking) or failed",
+        "operationId": "payments-read_payment",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Paymentid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentStatusRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PAYMENT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{paymentId}/checkout-result": {
+      "put": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Hand back Checkout's result: the server checks its signature and settles the payment in the background",
+        "operationId": "payments-take_checkout_result",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Paymentid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutResult"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Settling: read the payment at `Location` until it is final.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (also a field the request may not carry), or CHECKOUT_SIGNATURE_INVALID (the values are not Razorpay's for this payment's order)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PAYMENT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2627,6 +2831,37 @@
         ],
         "title": "Check"
       },
+      "CheckoutResult": {
+        "properties": {
+          "razorpayOrderId": {
+            "type": "string",
+            "maxLength": 46,
+            "pattern": "^order_[A-Za-z0-9]{1,40}$",
+            "title": "Razorpayorderid"
+          },
+          "razorpayPaymentId": {
+            "type": "string",
+            "maxLength": 44,
+            "pattern": "^pay_[A-Za-z0-9]{1,40}$",
+            "title": "Razorpaypaymentid"
+          },
+          "razorpaySignature": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Razorpaysignature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "razorpayOrderId",
+          "razorpayPaymentId",
+          "razorpaySignature"
+        ],
+        "title": "CheckoutResult",
+        "description": "The three values Razorpay's Checkout hands its `handler` (3.7 step 2). The order ID is only\ncompared with ours: the signature is checked over the order this payment stored, never the one\nthe browser names (Razorpay's integration steps)."
+      },
       "CursorPage_AdminAction_": {
         "properties": {
           "data": {
@@ -2724,6 +2959,20 @@
         ],
         "title": "ErrorBody",
         "description": "Standard 03: `action` is left out unless the client must do something next."
+      },
+      "FailureReason": {
+        "type": "string",
+        "enum": [
+          "amount_mismatch",
+          "order_mismatch",
+          "currency_mismatch",
+          "show_cancelled",
+          "reservation_gone",
+          "seat_taken",
+          "payment_failed"
+        ],
+        "title": "FailureReason",
+        "description": "Why a payment ended `failed` (3.7 step 3): the check that failed, or Razorpay's own `failed`\nafter the Reservation ended. The same list is the column's check (migration 0014)."
       },
       "FieldError": {
         "properties": {
@@ -3226,6 +3475,54 @@
         ],
         "title": "PaymentStarted",
         "description": "What the Checkout needs (low-level 2): the order to pay, the key to open it with, the total\nthe Buyer sees, and how long the Checkout may stay open (the Reservation's seconds left)."
+      },
+      "PaymentStatus": {
+        "type": "string",
+        "enum": [
+          "created",
+          "paid",
+          "failed",
+          "refund_pending",
+          "refunded"
+        ],
+        "title": "PaymentStatus"
+      },
+      "PaymentStatusRead": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/PaymentStatus"
+          },
+          "bookingId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookingid"
+          },
+          "failureReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "bookingId",
+          "failureReason"
+        ],
+        "title": "PaymentStatusRead",
+        "description": "What the \"Confirming your payment\" page reads (low-level 2, 3.7 step 6): our row only. The\nreason is the check that failed, so the page can tell \"the Seats were lost\" apart (frontend\npart 4)."
       },
       "ProfileRequest": {
         "properties": {

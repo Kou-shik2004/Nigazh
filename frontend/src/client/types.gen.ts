@@ -197,6 +197,28 @@ export type Check = {
 };
 
 /**
+ * CheckoutResult
+ *
+ * The three values Razorpay's Checkout hands its `handler` (3.7 step 2). The order ID is only
+ * compared with ours: the signature is checked over the order this payment stored, never the one
+ * the browser names (Razorpay's integration steps).
+ */
+export type CheckoutResult = {
+    /**
+     * Razorpayorderid
+     */
+    razorpayOrderId: string;
+    /**
+     * Razorpaypaymentid
+     */
+    razorpayPaymentId: string;
+    /**
+     * Razorpaysignature
+     */
+    razorpaySignature: string;
+};
+
+/**
  * CursorPage[AdminAction]
  */
 export type CursorPageAdminAction = {
@@ -256,6 +278,14 @@ export type ErrorBody = {
     errors: Array<FieldError>;
     action?: ErrorAction | null;
 };
+
+/**
+ * FailureReason
+ *
+ * Why a payment ended `failed` (3.7 step 3): the check that failed, or Razorpay's own `failed`
+ * after the Reservation ended. The same list is the column's check (migration 0014).
+ */
+export type FailureReason = 'amount_mismatch' | 'order_mismatch' | 'currency_mismatch' | 'show_cancelled' | 'reservation_gone' | 'seat_taken' | 'payment_failed';
 
 /**
  * FieldError
@@ -578,6 +608,27 @@ export type PaymentStarted = {
      * Timeoutseconds
      */
     timeoutSeconds: number;
+};
+
+/**
+ * PaymentStatus
+ */
+export type PaymentStatus = 'created' | 'paid' | 'failed' | 'refund_pending' | 'refunded';
+
+/**
+ * PaymentStatusRead
+ *
+ * What the "Confirming your payment" page reads (low-level 2, 3.7 step 6): our row only. The
+ * reason is the check that failed, so the page can tell "the Seats were lost" apart (frontend
+ * part 4).
+ */
+export type PaymentStatusRead = {
+    status: PaymentStatus;
+    /**
+     * Bookingid
+     */
+    bookingId: string | null;
+    failureReason: FailureReason | null;
 };
 
 /**
@@ -2028,6 +2079,104 @@ export type PaymentsStartPaymentResponses = {
 };
 
 export type PaymentsStartPaymentResponse = PaymentsStartPaymentResponses[keyof PaymentsStartPaymentResponses];
+
+export type PaymentsReadPaymentData = {
+    body?: never;
+    path: {
+        /**
+         * Paymentid
+         */
+        paymentId: string;
+    };
+    query?: never;
+    url: '/api/v1/payments/{paymentId}';
+};
+
+export type PaymentsReadPaymentErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * PAYMENT_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type PaymentsReadPaymentError = PaymentsReadPaymentErrors[keyof PaymentsReadPaymentErrors];
+
+export type PaymentsReadPaymentResponses = {
+    /**
+     * Successful Response
+     */
+    200: PaymentStatusRead;
+};
+
+export type PaymentsReadPaymentResponse = PaymentsReadPaymentResponses[keyof PaymentsReadPaymentResponses];
+
+export type PaymentsTakeCheckoutResultData = {
+    body: CheckoutResult;
+    path: {
+        /**
+         * Paymentid
+         */
+        paymentId: string;
+    };
+    query?: never;
+    url: '/api/v1/payments/{paymentId}/checkout-result';
+};
+
+export type PaymentsTakeCheckoutResultErrors = {
+    /**
+     * VALIDATION_FAILED (also a field the request may not carry), or CHECKOUT_SIGNATURE_INVALID (the values are not Razorpay's for this payment's order)
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * PAYMENT_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type PaymentsTakeCheckoutResultError = PaymentsTakeCheckoutResultErrors[keyof PaymentsTakeCheckoutResultErrors];
+
+export type PaymentsTakeCheckoutResultResponses = {
+    /**
+     * Settling: read the payment at `Location` until it is final.
+     */
+    202: unknown;
+};
 
 export type SystemReadHealthData = {
     body?: never;

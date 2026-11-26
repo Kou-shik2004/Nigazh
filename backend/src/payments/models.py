@@ -45,6 +45,11 @@ class ErrorCode(StrEnum):
     # The same idempotency key sent again with another body (low-level 2).
     IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED"
     SHOW_CANCELLED = "SHOW_CANCELLED"
+    # Not the caller's and not there are one answer (3.23).
+    PAYMENT_NOT_FOUND = "PAYMENT_NOT_FOUND"
+    # Checkout's values are not Razorpay's for this payment's order: sending them again cannot
+    # work, so it is a 400, not a 409 (3.7 step 2).
+    CHECKOUT_SIGNATURE_INVALID = "CHECKOUT_SIGNATURE_INVALID"
 
 
 class PaymentsSettings(BaseSettings):
@@ -81,6 +86,27 @@ class StartPaymentRequest(RequestModel):
     show_id: UUID
 
 
+# A Razorpay payment ID, `pay_` and letters and digits (14 in every one seen). The SDK puts it in
+# a URL's path as it is, so anything else (a `/`, a `..`) never reaches a request. The length
+# bound is ours, wide of Razorpay's. An order ID is the same with `order_`.
+PAYMENT_ID_PATTERN = r"^pay_[A-Za-z0-9]{1,40}$"
+ORDER_ID_PATTERN = r"^order_[A-Za-z0-9]{1,40}$"
+# HMAC-SHA256 as lowercase hex, as Razorpay sends it. Nothing else reaches the comparison: the
+# SDK's `hmac.compare_digest` on two `str` raises `TypeError` for a non-ASCII one (a 500).
+SIGNATURE_PATTERN = r"^[0-9a-f]{64}$"
+
+
+class CheckoutResult(RequestModel):
+    """The three values Razorpay's Checkout hands its `handler` (3.7 step 2). The order ID is only
+    compared with ours: the signature is checked over the order this payment stored, never the one
+    the browser names (Razorpay's integration steps)."""
+
+    # Each length is its pattern's longest: the prefix and 40 characters, or 64 hex digits.
+    razorpay_order_id: str = Field(max_length=46, pattern=ORDER_ID_PATTERN)
+    razorpay_payment_id: str = Field(max_length=44, pattern=PAYMENT_ID_PATTERN)
+    razorpay_signature: str = Field(max_length=64, pattern=SIGNATURE_PATTERN)
+
+
 class PaymentStarted(ResponseModel):
     """What the Checkout needs (low-level 2): the order to pay, the key to open it with, the total
     the Buyer sees, and how long the Checkout may stay open (the Reservation's seconds left)."""
@@ -90,6 +116,16 @@ class PaymentStarted(ResponseModel):
     key_id: str
     total: Decimal
     timeout_seconds: int
+
+
+class PaymentStatusRead(ResponseModel):
+    """What the "Confirming your payment" page reads (low-level 2, 3.7 step 6): our row only. The
+    reason is the check that failed, so the page can tell "the Seats were lost" apart (frontend
+    part 4)."""
+
+    status: PaymentStatus
+    booking_id: UUID | None
+    failure_reason: FailureReason | None
 
 
 class RazorpayUnavailable(Exception):

@@ -12,7 +12,7 @@ from src.core import config
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.reservations import open_show, reserve
 from tests.shows import add_venue
-from tests.support import make_settings, payments_settings, reservations_settings
+from tests.support import make_settings, payments_settings, reservations_settings, store_client
 
 
 def settings_for(server: HTTPServer, **payments: Any) -> config.Settings:
@@ -37,6 +37,18 @@ async def pay(
             headers=headers | {"Idempotency-Key": key or str(uuid.uuid4())},
             json={"showId": show_id} if body is None else body,
         )
+
+
+async def browse_count(clerk_user_id: str) -> int:
+    """This account's requests in the Browse group so far (3.9), from the limiter's counters."""
+    store = store_client("kept")
+    try:
+        total = 0
+        async for key in store.scan_iter(f"ratelimit:{{LIMITER/browse/account/{clerk_user_id}/*"):
+            total += int(await store.get(key) or 0)
+        return total
+    finally:
+        await store.aclose()
 
 
 async def buyer_with_seats(

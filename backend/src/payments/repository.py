@@ -34,6 +34,17 @@ SET_ORDER = text(
     "UPDATE payment SET gateway_order_id = COALESCE(gateway_order_id, :order_id) "
     "WHERE id = :payment_id RETURNING gateway_order_id"
 )
+# The checkout result's row (09-04), with the owner filter in the query (3.23).
+GET_FOR_CHECKOUT = text(
+    "SELECT gateway_order_id FROM payment WHERE id = :payment_id AND account_id = :account_id"
+)
+# The status read (09-04): the row and its Booking, if settle made one; the owner filter in the
+# query (3.23). One payment has at most one Booking (`booking_payment_id_key`).
+GET_STATUS = text(
+    "SELECT p.status::text AS status, p.failure_reason, b.id AS booking_id FROM payment p "
+    "LEFT JOIN booking b ON b.payment_id = p.id "
+    "WHERE p.id = :payment_id AND p.account_id = :account_id"
+)
 HAS_PAYMENT = text("SELECT EXISTS (SELECT 1 FROM payment WHERE account_id = :account_id)")
 
 
@@ -102,6 +113,36 @@ async def set_order(conn: AsyncConnection, *, payment_id: UUID, order_id: str) -
         await conn.execute(SET_ORDER, {"payment_id": payment_id, "order_id": order_id})
     ).scalar_one()
     return stored
+
+
+@dataclass(frozen=True)
+class CheckoutRow:
+    gateway_order_id: str | None
+
+
+async def get_for_checkout(
+    conn: AsyncConnection, *, payment_id: UUID, account_id: UUID
+) -> CheckoutRow | None:
+    row = (
+        await conn.execute(GET_FOR_CHECKOUT, {"payment_id": payment_id, "account_id": account_id})
+    ).one_or_none()
+    return CheckoutRow(**row._mapping) if row else None
+
+
+@dataclass(frozen=True)
+class StatusRow:
+    status: str
+    failure_reason: str | None
+    booking_id: UUID | None
+
+
+async def get_status(
+    conn: AsyncConnection, *, payment_id: UUID, account_id: UUID
+) -> StatusRow | None:
+    row = (
+        await conn.execute(GET_STATUS, {"payment_id": payment_id, "account_id": account_id})
+    ).one_or_none()
+    return StatusRow(**row._mapping) if row else None
 
 
 async def has_payment(conn: AsyncConnection, *, account_id: UUID) -> bool:

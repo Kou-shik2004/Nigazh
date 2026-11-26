@@ -401,6 +401,10 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "GET /api/v1/shows/{showId}/seat-map": "seat_map",
         # 09-02: starting a payment has its own group (3.9).
         "POST /api/v1/payments": "start_payment",
+        # 09-04: the payment's read and the checkout result count in Browse (3.9, the line under
+        # the table).
+        "GET /api/v1/payments/{paymentId}": "browse",
+        "PUT /api/v1/payments/{paymentId}/checkout-result": "browse",
     }
 
 
@@ -498,6 +502,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "reservations-release_reservation",
         "reservations-read_seat_map",
         "payments-start_payment",
+        "payments-read_payment",
+        "payments-take_checkout_result",
         "things-list_things",
         "system-read_health",
         "webhooks-receive_clerk_event",

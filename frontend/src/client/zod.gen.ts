@@ -54,6 +54,19 @@ export const zCheck = z.object({
 });
 
 /**
+ * CheckoutResult
+ *
+ * The three values Razorpay's Checkout hands its `handler` (3.7 step 2). The order ID is only
+ * compared with ours: the signature is checked over the order this payment stored, never the one
+ * the browser names (Razorpay's integration steps).
+ */
+export const zCheckoutResult = z.object({
+    razorpayOrderId: z.string().max(46).regex(/^order_[A-Za-z0-9]{1,40}$/),
+    razorpayPaymentId: z.string().max(44).regex(/^pay_[A-Za-z0-9]{1,40}$/),
+    razorpaySignature: z.string().max(64).regex(/^[0-9a-f]{64}$/)
+});
+
+/**
  * ErrorAction
  */
 export const zErrorAction = z.object({
@@ -61,6 +74,22 @@ export const zErrorAction = z.object({
     message: z.string(),
     value: z.string()
 });
+
+/**
+ * FailureReason
+ *
+ * Why a payment ended `failed` (3.7 step 3): the check that failed, or Razorpay's own `failed`
+ * after the Reservation ended. The same list is the column's check (migration 0014).
+ */
+export const zFailureReason = z.enum([
+    'amount_mismatch',
+    'order_mismatch',
+    'currency_mismatch',
+    'show_cancelled',
+    'reservation_gone',
+    'seat_taken',
+    'payment_failed'
+]);
 
 /**
  * FieldError
@@ -113,6 +142,30 @@ export const zPaymentStarted = z.object({
     keyId: z.string(),
     total: z.string(),
     timeoutSeconds: z.int()
+});
+
+/**
+ * PaymentStatus
+ */
+export const zPaymentStatus = z.enum([
+    'created',
+    'paid',
+    'failed',
+    'refund_pending',
+    'refunded'
+]);
+
+/**
+ * PaymentStatusRead
+ *
+ * What the "Confirming your payment" page reads (low-level 2, 3.7 step 6): our row only. The
+ * reason is the check that failed, so the page can tell "the Seats were lost" apart (frontend
+ * part 4).
+ */
+export const zPaymentStatusRead = z.object({
+    status: zPaymentStatus,
+    bookingId: z.uuid().nullable(),
+    failureReason: zFailureReason.nullable()
 });
 
 /**
@@ -702,6 +755,21 @@ export const zPaymentsStartPaymentHeaders = z.object({
  * The Reservation already had its payment: the same one, the same order.
  */
 export const zPaymentsStartPaymentResponse = zPaymentStarted;
+
+export const zPaymentsReadPaymentPath = z.object({
+    paymentId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zPaymentsReadPaymentResponse = zPaymentStatusRead;
+
+export const zPaymentsTakeCheckoutResultBody = zCheckoutResult;
+
+export const zPaymentsTakeCheckoutResultPath = z.object({
+    paymentId: z.uuid()
+});
 
 /**
  * Successful Response

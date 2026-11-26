@@ -11,13 +11,14 @@ from uuid import UUID
 import redis
 import structlog
 from anyio import to_thread
+from celery import Celery
 from redis.asyncio import Redis
 from sqlalchemy import Engine
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.accounts import models as accounts_models
 from src.bookings import service as bookings_service
-from src.core import errors, stores, telemetry
+from src.core import errors, jobs, stores, telemetry
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 from src.payments import pricing
@@ -247,6 +248,68 @@ async def _find_or_create(
             amount=payment.amount,
             capture_window_minutes=settings.capture_window_minutes,
         )
+    )
+
+
+def payment_not_found() -> errors.NotFoundError:
+    return errors.NotFoundError(payments_models.ErrorCode.PAYMENT_NOT_FOUND, "No such payment")
+
+
+async def take_checkout_result(
+    engine: AsyncEngine,
+    celery: Celery,
+    razorpay: payments_client.RazorpayClient,
+    buyer: accounts_models.Account,
+    payment_id: UUID,
+    result: payments_models.CheckoutResult,
+) -> None:
+    """The browser's return from Checkout (3.7 step 2): the signature proves the values came from
+    Razorpay, then the settle task is queued; it still asks Razorpay itself, so nothing here marks
+    anything paid.
+
+    The signature is checked over the order this payment stored (Razorpay's integration steps: "do
+    not use the `razorpay_order_id` returned by Checkout"); the browser's order ID must also be
+    that one. A payment with no stored order was never given to a browser. A send that fails is
+    logged and counted by `jobs.send` and the answer is the same: the row is the truth and
+    reconciliation (09-06) queues it again (3.14).
+    """
+    async with engine.connect() as conn:
+        row = await payments_repository.get_for_checkout(
+            conn, payment_id=payment_id, account_id=buyer.id
+        )
+    if row is None:
+        raise payment_not_found()
+    order_id = row.gateway_order_id
+    if (
+        order_id is None
+        or result.razorpay_order_id != order_id
+        or not razorpay.checkout_signature_valid(
+            order_id, result.razorpay_payment_id, result.razorpay_signature
+        )
+    ):
+        # The payment ID only: the values the browser sent are not logged.
+        log.warning("checkout_signature_refused", payment_id=str(payment_id))
+        raise errors.BadRequestError(
+            payments_models.ErrorCode.CHECKOUT_SIGNATURE_INVALID,
+            "This payment result is not valid.",
+        )
+    await jobs.send(
+        celery, payments_models.SETTLE_PAYMENT, str(payment_id), result.razorpay_payment_id
+    )
+
+
+async def payment_status(
+    engine: AsyncEngine, buyer: accounts_models.Account, payment_id: UUID
+) -> payments_models.PaymentStatusRead:
+    async with engine.connect() as conn:
+        row = await payments_repository.get_status(conn, payment_id=payment_id, account_id=buyer.id)
+    if row is None:
+        raise payment_not_found()
+    reason = row.failure_reason
+    return payments_models.PaymentStatusRead(
+        status=payments_models.PaymentStatus(row.status),
+        booking_id=row.booking_id,
+        failure_reason=payments_models.FailureReason(reason) if reason is not None else None,
     )
 
 
