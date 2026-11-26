@@ -128,9 +128,12 @@ jobs:
         env:
           CONCERT_PAYMENTS_RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
           CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
+          # Required by the settings since 09-05; the live suite verifies no webhook, so no real secret.
+          CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: live-suite-checks-no-webhook-placeholder
         run: >-
           $COMPOSE --profile test run --rm --no-deps -e CONCERT_LIVE=1
           -e CONCERT_PAYMENTS_RAZORPAY_KEY_ID -e CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET
+          -e CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET
           tests pytest tests/live -n0 -p no:cacheprovider
       - name: Service logs
         if: failure()
