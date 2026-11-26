@@ -138,14 +138,15 @@ async def non_json_below_api_routes(app: FastAPI) -> list[str]:
     return problems
 
 
-# The only routes open without a permission (3.22, 3.23): health, the docs, the Clerk webhook (its
-# signature is its authentication, 08-03) and the catch-all, which answers 404 or 405 for anything
-# else. The payment webhook joins with B8.
+# The only routes open without a permission (3.22, 3.23): health, the docs, the two webhooks (each
+# one's signature is its authentication, 08-03 and 09-05) and the catch-all, which answers 404 or
+# 405 for anything else.
 PUBLIC = {
     "/api/health",
     "/api/docs",
     "/api/openapi.json",
     "/api/webhooks/auth-provider",
+    "/api/webhooks/payment-gateway",
     "/api/{path:path}",
 }
 
@@ -338,11 +339,21 @@ def test_every_api_operation_shows_bearer_security() -> None:
                 "Svix's signature over the raw body (`svix-id`, `svix-timestamp`, 5-minute window)"
             ),
         },
+        # And Razorpay's (09-05).
+        "RazorpaySignature": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-Razorpay-Signature",
+            "description": "HMAC-SHA256 of the raw body with the webhook secret, lowercase hex",
+        },
     }
     webhook = document["paths"]["/api/webhooks/auth-provider"]["post"]
     assert webhook["security"] == [{"SvixSignature": []}]
     # (The app-wide 429 is on every route, the health route too, although neither is limited.)
     assert set(webhook["responses"]) >= {"200", "400", "503"}
+    payment_webhook = document["paths"]["/api/webhooks/payment-gateway"]["post"]
+    assert payment_webhook["security"] == [{"RazorpaySignature": []}]
+    assert set(payment_webhook["responses"]) >= {"200", "400", "503"}
     assert ("GET", "/api/v1/me") in [(m, p) for m, p, _ in operations(real_app())]
     assert operations_without_bearer(real_app()) == []
 
@@ -507,6 +518,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "things-list_things",
         "system-read_health",
         "webhooks-receive_clerk_event",
+        "webhooks-receive_razorpay_event",
     ]
 
 

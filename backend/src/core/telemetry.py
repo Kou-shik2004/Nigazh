@@ -205,7 +205,7 @@ DegradedPath = Literal["limiter_store_down", "cache_store_down", "broker_down", 
 ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
-WebhookProvider = Literal["clerk"]
+WebhookProvider = Literal["clerk", "razorpay"]
 TaskOutcome = Literal["succeeded", "failed", "retried"]
 PaymentResult = Literal["paid", "failed"]
 

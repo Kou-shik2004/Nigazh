@@ -1,16 +1,22 @@
 """`POST /payments` (low-level 2; 3.7 step 1), the checkout result and the status read (3.7 steps
-2 and 6)."""
+2 and 6), and Razorpay's webhook (3.7 step 4)."""
 
+import re
 from typing import Annotated
 from uuid import UUID
 
+import structlog
 from fastapi import APIRouter, Depends, Header, Path, Request, Response
+from fastapi.security import APIKeyHeader
+from pydantic import ValidationError
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database, errors, jobs, ratelimit, stores
+from src.core import database, errors, jobs, ratelimit, stores, telemetry
 from src.payments import models as payments_models
 from src.payments import service as payments_service
+
+log = structlog.get_logger(__name__)
 
 PaymentStarter = Annotated[
     accounts_models.Account,
@@ -126,3 +132,90 @@ async def take_checkout_result(
     )
     location = request.url.path.removesuffix("/checkout-result")
     return Response(status_code=202, headers={"Location": location})
+
+
+# Razorpay's webhook (3.7 step 4): outside the version prefix, public, and its signature is its
+# authentication. The scheme puts the signature header in the API docs; the route reads it itself.
+webhook_signature = APIKeyHeader(
+    name="X-Razorpay-Signature",
+    auto_error=False,
+    scheme_name="RazorpaySignature",
+    description="HMAC-SHA256 of the raw body with the webhook secret, lowercase hex",
+)
+
+webhooks = APIRouter(
+    tags=["webhooks"],
+    dependencies=[Depends(webhook_signature)],
+    responses={
+        400: {
+            "model": errors.ErrorBody,
+            "description": "INVALID_SIGNATURE, or INVALID_EVENT (a signed event we cannot read)",
+        },
+        503: {"model": errors.ErrorBody, "description": "The job queue is down: send it again"},
+    },
+)
+
+RAZORPAY_WEBHOOK_PATH = "/api/webhooks/payment-gateway"
+_EVENT_ID = re.compile(payments_models.EVENT_ID_PATTERN)
+
+
+def invalid_event(message: str) -> errors.BadRequestError:
+    return errors.BadRequestError(payments_models.ErrorCode.INVALID_EVENT, message)
+
+
+@webhooks.post(
+    RAZORPAY_WEBHOOK_PATH,
+    status_code=200,
+    summary="Razorpay's payment events (`payment.authorized`, `payment.captured`, "
+    "`payment.failed`)",
+)
+async def receive_razorpay_event(
+    request: Request, engine: database.Engine, celery: jobs.Sender
+) -> None:
+    # The raw bytes: the signature is over the body as sent, so nothing is parsed before the check.
+    body = await request.body()
+    razorpay = request.app.state.razorpay
+    signature = request.headers.get("x-razorpay-signature", "")
+    if not razorpay.webhook_signature_valid(body, signature):
+        # A security event (low-level 7): the request ID and IP are bound, never the body.
+        log.warning("webhook_signature_refused", provider="razorpay")
+        telemetry.count_webhook_refused("razorpay")
+        raise errors.BadRequestError(
+            payments_models.ErrorCode.INVALID_SIGNATURE, "The signature is not valid"
+        )
+    event_id = request.headers.get("x-razorpay-event-id", "")
+    if not _EVENT_ID.fullmatch(event_id):
+        log.warning("webhook_event_unreadable", provider="razorpay")
+        raise invalid_event("The event has no usable ID")
+    try:
+        kind = payments_models.RazorpayEventType.model_validate_json(body).event
+    except ValidationError as error:
+        log.warning("webhook_event_unreadable", provider="razorpay", event_id=event_id)
+        raise invalid_event("The event cannot be read") from error
+    if kind not in payments_models.HANDLED_RAZORPAY_EVENTS:
+        # A 400 would make Razorpay retry it for 24 hours and then switch the webhook off.
+        log.warning(
+            "webhook_event_ignored", provider="razorpay", event_id=event_id, event_type=kind
+        )
+        return
+    try:
+        event = payments_models.RazorpayPaymentEvent.model_validate_json(body)
+    except ValidationError as error:
+        log.warning(
+            "webhook_event_unreadable", provider="razorpay", event_id=event_id, event_type=kind
+        )
+        raise invalid_event("The event has no usable payment") from error
+    if event.order_id is None:
+        # Every payment of ours has its order (3.7 step 1): this one is not ours.
+        log.warning(
+            "webhook_event_ignored", provider="razorpay", event_id=event_id, event_type=kind
+        )
+        return
+    await payments_service.take_razorpay_event(
+        engine,
+        celery,
+        event_id=event_id,
+        event_type=kind,
+        order_id=event.order_id,
+        gateway_payment_id=event.gateway_payment_id,
+    )

@@ -298,6 +298,52 @@ async def take_checkout_result(
     )
 
 
+async def take_razorpay_event(
+    engine: AsyncEngine,
+    celery: Celery,
+    *,
+    event_id: str,
+    event_type: str,
+    order_id: str,
+    gateway_payment_id: str,
+) -> None:
+    """A verified payment event, in the order of 3.7 step 4: an ID already stored does nothing;
+    otherwise queue the settle task, then store the ID.
+
+    The job queue down raises the 503 and stores nothing, so Razorpay's resend finds no ID and is
+    handled. Sending first is safe: settle asks Razorpay for the payment and stops on a final row,
+    so a crash between the two only runs it twice, with the same result. An order with no payment
+    of ours has nothing to settle; its ID is stored so its retries do no work.
+    """
+    async with engine.connect() as conn:
+        if await payments_repository.event_stored(conn, event_id=event_id):
+            log.info("webhook_event_repeated", provider="razorpay", event_id=event_id)
+            return
+        payment_id = await payments_repository.payment_by_order(conn, order_id=order_id)
+    if payment_id is None:
+        log.warning(
+            "webhook_order_unknown", provider="razorpay", event_id=event_id, event_type=event_type
+        )
+    elif not await jobs.send(
+        celery, payments_models.SETTLE_PAYMENT, str(payment_id), gateway_payment_id
+    ):
+        raise errors.ServiceUnavailableError(
+            errors.ErrorCode.SERVICE_UNAVAILABLE,
+            "We will be back in a few minutes",
+            headers={"Retry-After": str(errors.UNAVAILABLE_RETRY_AFTER_SECONDS)},
+        )
+    async with engine.begin() as conn:
+        await payments_repository.store_event(conn, event_id=event_id, event_type=event_type)
+    if payment_id is not None:
+        log.info(
+            "webhook_event_received",
+            provider="razorpay",
+            event_id=event_id,
+            event_type=event_type,
+            payment_id=str(payment_id),
+        )
+
+
 async def payment_status(
     engine: AsyncEngine, buyer: accounts_models.Account, payment_id: UUID
 ) -> payments_models.PaymentStatusRead:

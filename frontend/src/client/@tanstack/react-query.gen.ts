@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, type Options, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent } from '../sdk.gen';
-import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError } from '../types.gen';
+import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, type Options, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
+import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -630,6 +630,23 @@ export const webhooksReceiveClerkEventMutation = (options?: Partial<Options<Webh
     const mutationOptions: UseMutationOptions<unknown, WebhooksReceiveClerkEventError, Options<WebhooksReceiveClerkEventData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await webhooksReceiveClerkEvent({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Razorpay's payment events (`payment.authorized`, `payment.captured`, `payment.failed`)
+ */
+export const webhooksReceiveRazorpayEventMutation = (options?: Partial<Options<WebhooksReceiveRazorpayEventData>>): UseMutationOptions<unknown, WebhooksReceiveRazorpayEventError, Options<WebhooksReceiveRazorpayEventData>> => {
+    const mutationOptions: UseMutationOptions<unknown, WebhooksReceiveRazorpayEventError, Options<WebhooksReceiveRazorpayEventData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await webhooksReceiveRazorpayEvent({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

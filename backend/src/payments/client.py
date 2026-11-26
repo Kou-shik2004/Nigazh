@@ -18,6 +18,8 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from http import HTTPStatus
 from typing import Any
@@ -41,6 +43,7 @@ tracer = trace.get_tracer("concert")
 CURRENCY = "INR"
 _WHOLE_SECONDS = re.compile(r"\d{1,9}")
 _PAYMENT_ID = re.compile(models.PAYMENT_ID_PATTERN)
+_SIGNATURE = re.compile(models.SIGNATURE_PATTERN)
 
 
 def to_paise(rupees: Decimal) -> int:
@@ -148,6 +151,27 @@ class _Call:
         self.gateway_payment_id = gateway_payment_id
 
 
+@dataclass(frozen=True)
+class WebhookSecrets:
+    """The secrets a webhook's signature may be made with (3.7): the current one, and while it is
+    being changed the old one, until its end. Past the end the old one is refused with no
+    redeploy."""
+
+    current: str
+    previous: str | None = None
+    previous_until: datetime | None = None
+
+    def valid_now(self) -> list[str]:
+        secrets = [self.current]
+        if (
+            self.previous is not None
+            and self.previous_until is not None
+            and datetime.now(UTC) < self.previous_until
+        ):
+            secrets.append(self.previous)
+        return secrets
+
+
 class RazorpayClient:
     def __init__(
         self,
@@ -155,10 +179,12 @@ class RazorpayClient:
         session: RazorpaySession,
         breaker: pybreaker.CircuitBreaker,
         key_id: str,
+        webhook_secrets: WebhookSecrets,
     ) -> None:
         self._sdk = sdk
         self._session = session
         self.breaker = breaker
+        self._webhook_secrets = webhook_secrets
         # Public: the Checkout needs it (3.7 step 1).
         self.key_id = key_id
 
@@ -306,6 +332,29 @@ class RazorpayClient:
             return False
         return True
 
+    def webhook_signature_valid(self, body: bytes, signature: str) -> bool:
+        """Whether `X-Razorpay-Signature` is Razorpay's over this raw body (3.7 step 4): HMAC-SHA256
+        with the webhook secret, or during a change of it with the old one until its end.
+
+        A local HMAC: no call, so no breaker. The SDK takes the body as text and compares with
+        `hmac.compare_digest` on two `str`, which raises `TypeError` for a non-ASCII signature, so
+        only lowercase hex of 64 reaches it; a body that is not UTF-8 is not Razorpay's JSON. A
+        strict UTF-8 decode gives back the same bytes when the SDK encodes it again.
+        """
+        if not _SIGNATURE.fullmatch(signature):
+            return False
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            return False
+        for secret in self._webhook_secrets.valid_now():
+            try:
+                self._sdk.utility.verify_webhook_signature(text, signature, secret)
+            except razorpay.errors.SignatureVerificationError:
+                continue
+            return True
+        return False
+
 
 def _check_payment_id(gateway_payment_id: str) -> None:
     if not _PAYMENT_ID.fullmatch(gateway_payment_id):
@@ -346,8 +395,17 @@ def build_client(
         session=session,
         base_url=settings.razorpay_api_url,
     )
+    previous = settings.razorpay_webhook_previous_secret
     return RazorpayClient(
-        sdk, session, payments_breaker.build_breaker(settings, store), settings.razorpay_key_id
+        sdk,
+        session,
+        payments_breaker.build_breaker(settings, store),
+        settings.razorpay_key_id,
+        WebhookSecrets(
+            current=settings.razorpay_webhook_secret.get_secret_value(),
+            previous=previous.get_secret_value() if previous is not None else None,
+            previous_until=settings.razorpay_webhook_previous_secret_until,
+        ),
     )
 
 

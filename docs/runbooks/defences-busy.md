@@ -4,8 +4,8 @@ Warning. In the last 5 minutes the rate limits refused ten times more requests a
 A quiet system going from 0 to 2 refusals does not fire it.
 
 It also fires when more than 10 webhook requests a minute (the rate over the last 5 minutes) had a signature that did not match (`concert_webhook_refused_total`,
-Clerk's endpoint `POST /api/webhooks/auth-provider`; "Check first" 4 and "Recover" say what to do). Real events from Clerk are never refused,
-so a burst means a wrong signing secret or someone sending forged events.
+both endpoints together: Clerk's `POST /api/webhooks/auth-provider` and Razorpay's `POST /api/webhooks/payment-gateway`; "Check first" 4 and "Recover" say what
+to do). Real events from Clerk or Razorpay are never refused, so a burst means a wrong secret or someone sending forged events.
 
 ## What Buyers notice
 
@@ -19,9 +19,10 @@ Most Buyers notice nothing: the limits refuse a client that sends too many reque
 2. **Is the service hurt.** The Overview: request rate, "Many errors", latency. A refusal is cheap; the limits doing their job is the good case.
 3. **Who it is.** IP-limit refusals write no log line (a flood must not fill the logs). The edge's access log has the address: `docker compose logs edge | tail`; in production CloudFront's logs.
    Account and device refusals are warnings with the request ID in Loki.
-4. **Is it the webhook.** `sum(increase(concert_webhook_refused_total[5m]))` by `provider`. Each refusal is a `webhook_signature_refused` warning
-   with the request ID and address in Loki; the body is never logged. Clerk's dashboard (Webhooks, the endpoint, Message Attempts) shows the same
-   messages as failed with 400 when the cause is our secret.
+4. **Is it a webhook, and whose.** `sum by (provider) (increase(concert_webhook_refused_total[5m]))`: `clerk` or `razorpay`. Each refusal is a
+   `webhook_signature_refused` warning with its `provider`, the request ID and address in Loki; the body is never logged. Clerk's dashboard (Webhooks,
+   the endpoint, Message Attempts) or Razorpay's (Test or Live mode, Account & Settings, Webhooks, the endpoint's delivery log) shows the same requests
+   as failed with 400 when the cause is our secret.
 
 ## Recover
 
@@ -32,4 +33,8 @@ Most Buyers notice nothing: the limits refuse a client that sends too many reque
 - Webhook signatures: if Clerk's dashboard shows its own messages failing with 400, the signing secret in `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET` is not the
   endpoint's (rotated, or copied from another endpoint): copy it again, redeploy, and replay the failed messages (`clerk-webhook-replay.md`). If Clerk shows
   nothing failing, the requests are not Clerk's: nothing is stored or queued for them, so the harm is only the noise; block the address at the edge.
+- Razorpay's: if its dashboard shows real deliveries failing with 400, `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET` is not the one typed into the endpoint, or a
+  change of it was half done: follow `rotate-razorpay-webhook-secret.md`. Razorpay retries for 24 hours and then switches the webhook off, so fix it within
+  the day; payments are not lost meanwhile (reconciliation asks Razorpay every minute, 3.7 step 5, built in 09-06), and Razorpay's dashboard can replay the failed events
+  (`razorpay-webhook-replay.md`). If Razorpay shows nothing failing, the requests are forged: nothing is stored or queued for them; block the address at the edge.
 

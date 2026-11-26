@@ -96,6 +96,34 @@ and only the sign-in page at http://localhost:5173 uses it):
 The Admin account is made in the dashboard and given its role by the seed command; its password rule is in
 `docs/runbooks/admin-account.md`.
 
+## Payments (Razorpay, test mode)
+
+Payments run on [Razorpay](https://razorpay.com) in test mode, with manual capture: the money is taken only after the
+Seats are booked. Its values go only into the ignored `.env`:
+
+- `CONCERT_PAYMENTS_RAZORPAY_KEY_ID` and `CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET`: dashboard (Test Mode), Account & Settings,
+  API Keys. The ID is public (Checkout needs it); the secret is backend only.
+- `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET`: text we choose (`openssl rand -hex 24`) and type into the webhook below.
+  Changing it later: `docs/runbooks/rotate-razorpay-webhook-secret.md`.
+
+Razorpay sends its webhooks only to a public HTTPS address (it refuses `localhost` and `ngrok.io`), so the dev API gets
+one from [zrok](https://zrok.io)'s free hosted service:
+
+```sh
+task tunnel               # after `task up`: share the API at https://<ZROK2_SHARE_NAME>.<zrok's domain>
+```
+
+It needs `ZROK2_ENABLE_TOKEN` (myzrok.io, the API console, "get started") and `ZROK2_SHARE_NAME` (a name you pick, lowercase
+letters and digits) in `.env`. The name is reserved once, so the address never changes. If the API answers 400
+`HOST_NOT_ALLOWED` through the tunnel, add the tunnel's host to `CONCERT_CORE_ALLOWED_HOSTS`.
+
+| Where (Razorpay dashboard, Test Mode) | Setting |
+|---|---|
+| Account & Settings, Webhooks, Add New Webhook | URL `https://<tunnel host>/api/webhooks/payment-gateway`; Secret = `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET`; events `payment.authorized`, `payment.captured` and `payment.failed` only |
+
+The tests never need the tunnel: they sign their own events with a test secret. A failed delivery is retried by Razorpay
+for 24 hours; `docs/runbooks/razorpay-webhook-replay.md` says how to replay one.
+
 ## Without Docker
 
 From `backend/`:

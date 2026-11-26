@@ -251,6 +251,7 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
         app.include_router(router, prefix=API_V1)
     app.include_router(health.router)
     app.include_router(accounts_router.webhooks)
+    app.include_router(payments_router.webhooks)
     app.include_router(errors.catch_all)
     # Low-level 3, Middleware order (D12), outermost first: security headers, host check, IP limits,
     # request context, access log, body limit, 500 safety net. Each `add_middleware` wraps the ones

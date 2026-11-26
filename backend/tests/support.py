@@ -138,11 +138,16 @@ def accounts_settings(**accounts: Any) -> accounts_models.AccountsSettings:
     return accounts_models.AccountsSettings.model_validate(accounts_values(**accounts))
 
 
+# Razorpay's webhook secret is text we choose (3.7): a readable stand-in, not key-shaped.
+WEBHOOK_TEST_SECRET = "example-not-a-real-webhook-secret"  # noqa: S105
+
+
 def payments_values(**payments: Any) -> dict[str, Any]:
     """Readable stand-ins for Razorpay's keys, not key-shaped text (a history scan keeps a hit)."""
     return {
         "razorpay_key_id": "rzp_test_example-not-a-real-key",
         "razorpay_key_secret": "example-not-a-real-secret",
+        "razorpay_webhook_secret": WEBHOOK_TEST_SECRET,
     } | payments
 
 

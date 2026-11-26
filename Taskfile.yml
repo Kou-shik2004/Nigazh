@@ -12,9 +12,17 @@ tasks:
       - docker compose --profile observability up --build --detach --wait
 
   down:
-    desc: Stop the development stack (data volumes are kept)
+    desc: Stop the development stack and the tunnel (data volumes are kept)
     cmds:
-      - docker compose --profile observability down
+      - docker compose --profile observability --profile tunnel down
+
+  tunnel:
+    desc: Give the dev API its public HTTPS address for Razorpay's webhooks (zrok); `task up` first
+    preconditions:
+      - sh: grep -q '^ZROK2_SHARE_NAME=.' .env
+        msg: "No tunnel set up: run the tunnel wizard first (.env.example, ZROK2_ENABLE_TOKEN)"
+    cmds:
+      - docker compose --profile tunnel up --detach tunnel
 
   migrate:
     desc: Apply every new migration to the development database (asks first, standard 05)

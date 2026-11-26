@@ -375,3 +375,22 @@ returned by Checkout"). Their worked example (order `order_IEIaMR65cu6nz3`, paym
 
 **In Python's `re`, `$` also matches before a trailing newline.** The shared payment-ID pattern is anchored with `^...$` for Pydantic, so the client keeps `fullmatch`; `match` would accept
 `"pay_x\n"`. Pydantic's own pattern check runs after `str_strip_whitespace`, so a trailing newline in a body is stripped before it is checked.
+
+
+## The Razorpay webhook (ticket 09-05)
+
+**The SDK's `verify_webhook_signature(body, signature, secret)` takes the body as text.** Its 2.0.1 source encodes the text
+again as UTF-8 and compares with `hmac.compare_digest` on two `str`, which raises `TypeError` for a non-ASCII signature (a
+500). So the client checks the signature is 64 lowercase hex digits first, and decodes the raw body strictly as UTF-8 (the
+same bytes come back when the SDK encodes it); a body that is not UTF-8 is not Razorpay's JSON and is refused.
+
+**Razorpay's docs do not give the shape of `x-razorpay-event-id`**, only that it is unique per event and the same on every
+retry and replay ("Replay Webhook Events", read 27 Nov). The header is not signed, so its check only keeps junk out of the
+table and the logs (`EVENT_ID_PATTERN`, `payments/models.py`).
+
+**A signed event we answer with 400 is retried for 24 hours, then Razorpay switches the whole webhook off** (its "Set Up and
+Edit Payments Webhooks" page; an email goes to the alert address). So an event type we do not handle, or a payment with no
+order (not one of ours), answers 200; only an event of ours that cannot be read answers 400.
+
+**httpx sends only ASCII header text.** A test of a non-ASCII header sends the bytes (`headers=[(b"name", b"\xc3\xa9")]`),
+as a client that is not Razorpay could.

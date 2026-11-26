@@ -2523,6 +2523,60 @@
           }
         ]
       }
+    },
+    "/api/webhooks/payment-gateway": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Razorpay's payment events (`payment.authorized`, `payment.captured`, `payment.failed`)",
+        "operationId": "webhooks-receive_razorpay_event",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_SIGNATURE, or INVALID_EVENT (a signed event we cannot read)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The job queue is down: send it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "RazorpaySignature": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4215,6 +4269,12 @@
         "description": "Svix's signature over the raw body (`svix-id`, `svix-timestamp`, 5-minute window)",
         "in": "header",
         "name": "svix-signature"
+      },
+      "RazorpaySignature": {
+        "type": "apiKey",
+        "description": "HMAC-SHA256 of the raw body with the webhook secret, lowercase hex",
+        "in": "header",
+        "name": "X-Razorpay-Signature"
       }
     }
   }

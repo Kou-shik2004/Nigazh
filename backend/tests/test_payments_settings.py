@@ -5,9 +5,11 @@ D20 (the keys are required at start), low-level 6 ("Every setting reaches its cl
 
 import dataclasses
 import json
+from datetime import UTC, datetime
 
 import pytest
 from asgi_lifespan import LifespanManager
+from pydantic import ValidationError
 from structlog.testing import capture_logs
 
 from src import main
@@ -117,3 +119,115 @@ def _ready() -> dict[str, object]:
         "use_sentry": True,
         "sentry_dsn": "https://0123456789abcdef0123456789abcdef@o1.ingest.example.invalid/42",
     }
+
+
+# The webhook's secret (09-05; 3.7, 3.24 D20 and rotation)
+
+OLD_SECRET = "the-old-one"  # noqa: S105
+UNTIL_TEXT = "2026-11-28T04:00:00Z"
+NO_OFFSET = "2026-11-28T04:00:00"
+
+
+def test_the_app_refuses_to_start_without_the_webhook_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET")
+
+    with pytest.raises(config.SettingsError) as caught:
+        config.load_settings()
+
+    assert [line.split(":")[0] for line in caught.value.lines] == [
+        "CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET"
+    ]
+
+
+def test_the_webhook_secrets_are_read_from_their_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET", "the-new-webhook-secret")
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_PREVIOUS_SECRET", "the-old-one")
+    monkeypatch.setenv(
+        "CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_PREVIOUS_SECRET_UNTIL", "2026-11-28T09:30:00+05:30"
+    )
+
+    payments = config.load_settings().payments
+
+    assert payments.razorpay_webhook_secret.get_secret_value() == "the-new-webhook-secret"
+    assert payments.razorpay_webhook_previous_secret is not None
+    assert payments.razorpay_webhook_previous_secret.get_secret_value() == "the-old-one"
+    assert payments.razorpay_webhook_previous_secret_until == datetime(
+        2026, 11, 28, 4, 0, tzinfo=UTC
+    )
+
+
+def test_with_no_rotation_both_previous_values_are_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `.env.example` leaves both empty: no rotation in progress.
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_PREVIOUS_SECRET", "")
+    monkeypatch.setenv("CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_PREVIOUS_SECRET_UNTIL", "")
+
+    payments = config.load_settings().payments
+
+    assert payments.razorpay_webhook_previous_secret is None
+    assert payments.razorpay_webhook_previous_secret_until is None
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"razorpay_webhook_previous_secret": "the-old-one"},
+        {"razorpay_webhook_previous_secret_until": "2026-11-28T04:00:00Z"},
+    ],
+    ids=["secret-without-time", "time-without-secret"],
+)
+def test_the_previous_secret_and_its_end_come_together(values: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="come together"):
+        payments_settings(**values)
+
+
+def test_the_end_of_the_previous_secret_needs_its_offset() -> None:
+    # A time with no offset is read in nobody knows which zone: hours of overlap gained or lost.
+    with pytest.raises(ValidationError):
+        payments_settings(
+            razorpay_webhook_previous_secret=OLD_SECRET,
+            razorpay_webhook_previous_secret_until=NO_OFFSET,
+        )
+
+
+@pytest.mark.parametrize(
+    ("secret", "problem"),
+    [
+        ("changethis-dev-razorpay-webhook-secret-placeholder", "is a placeholder"),
+        # We choose this secret (unlike the key secret Razorpay issues), so the 32 apply.
+        ("w" * 31, "is shorter than 32 characters"),
+    ],
+)
+def test_production_refuses_a_weak_webhook_secret(secret: str, problem: str) -> None:
+    weak = payments_settings(razorpay_key_secret="r" * 24, razorpay_webhook_secret=secret)
+    settings = dataclasses.replace(
+        make_settings(environment="production", **_ready()), payments=weak
+    )
+
+    assert refusal(settings) == [f"CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: the secret {problem}"]
+
+
+def test_production_refuses_a_weak_previous_webhook_secret() -> None:
+    weak = payments_settings(
+        razorpay_key_secret="r" * 24,
+        razorpay_webhook_secret="w" * 32,
+        razorpay_webhook_previous_secret="w" * 31,
+        razorpay_webhook_previous_secret_until=UNTIL_TEXT,
+    )
+    settings = dataclasses.replace(
+        make_settings(environment="production", **_ready()), payments=weak
+    )
+
+    assert refusal(settings) == [
+        "CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_PREVIOUS_SECRET: "
+        "the secret is shorter than 32 characters"
+    ]

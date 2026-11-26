@@ -316,6 +316,66 @@ services:
       lgtm:
         condition: service_healthy
 
+  # The webhook tunnel (3.7, 3.26, ticket 09-05): Razorpay sends its webhooks only to a public HTTPS address and refuses
+  # `localhost` and `ngrok.io`, so zrok's hosted service gives the dev API one. `task tunnel` starts it; the address is
+  # fixed (a reserved name, `ZROK2_SHARE_NAME`), so it is typed into Razorpay's test dashboard once
+  # (`.env.example` says how). The three steps are zrok's own "self-contained" Docker setup (zrok 2.0.11 docs, "Run the
+  # zrok agent in Docker"): give the volume to zrok's user, enable the environment once with the account token, then
+  # share. The share runs `--headless` (no terminal screen) and is the container's only process. Images pinned by version
+  # and digest (standard 12).
+  tunnel-volume:
+    profiles: [tunnel]
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    command: ["chown", "-R", "2171:2171", "/mnt"]
+    user: root
+    volumes:
+      - zrok:/mnt
+
+  tunnel-enable:
+    profiles: [tunnel]
+    image: openziti/zrok2:2.0.11@sha256:d1d606fe9e09f4d7e38ba7173ce1077bba609eb2eacc4e30e93ee670f8692bad
+    logging: *logging
+    # zrok's script: enables the environment with the token, or does nothing when it is already enabled. The values are
+    # checked here, not with Compose's `:?`: that would stop every Compose command on a machine with no tunnel (CI).
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        test -n "$$ZROK2_SHARE_NAME" || { echo "set ZROK2_SHARE_NAME in .env (the tunnel wizard does it)"; exit 1; };
+        test -n "$$ZROK2_ENABLE_TOKEN" || { echo "set ZROK2_ENABLE_TOKEN in .env (the tunnel wizard does it)"; exit 1; };
+        exec zrok2-enable
+    environment:
+      HOME: /mnt
+      ZROK2_ENABLE_TOKEN: ${ZROK2_ENABLE_TOKEN:-}
+      ZROK2_SHARE_NAME: ${ZROK2_SHARE_NAME:-}
+    volumes:
+      - zrok:/mnt
+    depends_on:
+      tunnel-volume:
+        condition: service_completed_successfully
+
+  tunnel:
+    profiles: [tunnel]
+    image: openziti/zrok2:2.0.11@sha256:d1d606fe9e09f4d7e38ba7173ce1077bba609eb2eacc4e30e93ee670f8692bad
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      HOME: /mnt
+    entrypoint: ["zrok2"]
+    # `ZROK2_TUNNEL_TARGET` is the API by default; a run that records Razorpay's real events points it elsewhere.
+    command:
+      - share
+      - public
+      - --headless
+      - ${ZROK2_TUNNEL_TARGET:-http://api:8000}
+      - -n
+      - public:${ZROK2_SHARE_NAME:-}
+    volumes:
+      - zrok:/mnt
+    depends_on:
+      tunnel-enable:
+        condition: service_completed_successfully
+
   # `docker compose --profile test run --rm tests`: the quality gates inside the dev image, against
   # the real services (low-level 8). Tests build their own settings from these TEST_ variables only:
   # each test worker makes its own database and uses its own store database numbers.
@@ -356,3 +416,5 @@ services:
 
 volumes:
   postgres-18:
+  # zrok's enabled environment and its reserved name: kept, so the tunnel's address never changes.
+  zrok:

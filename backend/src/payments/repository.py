@@ -223,3 +223,29 @@ def mark_failed(conn: Connection, *, payment_id: UUID, reason: str) -> bool:
 def mark_captured(conn: Connection, *, payment_id: UUID) -> bool:
     changed = conn.execute(MARK_CAPTURED, {"payment_id": payment_id}).scalar_one_or_none()
     return changed is not None
+
+
+# The webhook's events (3.7 step 4): each `x-razorpay-event-id` once.
+EVENT_STORED = text("SELECT 1 FROM razorpay_webhook_event WHERE event_id = :event_id")
+# A second delivery that passed the check at the same moment stores nothing and is not an error.
+STORE_EVENT = text(
+    "INSERT INTO razorpay_webhook_event (event_id, event_type) VALUES (:event_id, :event_type) "
+    "ON CONFLICT (event_id) DO NOTHING"
+)
+# The payment of an order (`payment_gateway_order_id_key` makes it one, and the look-up indexed).
+PAYMENT_BY_ORDER = text("SELECT id FROM payment WHERE gateway_order_id = :order_id")
+
+
+async def event_stored(conn: AsyncConnection, *, event_id: str) -> bool:
+    return (await conn.execute(EVENT_STORED, {"event_id": event_id})).one_or_none() is not None
+
+
+async def store_event(conn: AsyncConnection, *, event_id: str, event_type: str) -> None:
+    await conn.execute(STORE_EVENT, {"event_id": event_id, "event_type": event_type})
+
+
+async def payment_by_order(conn: AsyncConnection, *, order_id: str) -> UUID | None:
+    payment_id: UUID | None = (
+        await conn.execute(PAYMENT_BY_ORDER, {"order_id": order_id})
+    ).scalar_one_or_none()
+    return payment_id

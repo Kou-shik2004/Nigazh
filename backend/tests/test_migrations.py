@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0014", True, 1)
+    assert await schema_state(empty_database) == ("0015", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0014", True, 1)
+    assert await schema_state(empty_database) == ("0015", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -413,25 +413,27 @@ async def test_0011_the_app_user_may_call_the_wrapper_and_it_survives_an_empty_s
         await conn.close()
 
 
-async def webhook_event_objects(database: str) -> tuple[list[str], bool, list[str], list[str]]:
+async def webhook_event_objects(
+    database: str, table: str = "clerk_webhook_event"
+) -> tuple[list[str], bool, list[str], list[str]]:
     """The table's columns, its trigger, the app user's privileges and the primary key's columns."""
     conn = await connect_as_migrator(database)
     try:
         columns = await conn.fetch(
             "SELECT column_name || ' ' || data_type || ' ' || is_nullable AS spec "
-            "FROM information_schema.columns WHERE table_name = 'clerk_webhook_event' "
-            "ORDER BY column_name"
+            "FROM information_schema.columns WHERE table_name = $1 ORDER BY column_name",
+            table,
         )
         trigger = await conn.fetchval(
-            "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = "
-            "'clerk_webhook_event_set_updated_at' AND NOT tgisinternal)"
+            "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = $1 AND NOT tgisinternal)",
+            f"{table}_set_updated_at",
         )
         privileges = (
             [
                 kind
                 for kind in ("SELECT", "INSERT", "UPDATE", "DELETE")
                 if await conn.fetchval(
-                    "SELECT has_table_privilege('concert_app', 'clerk_webhook_event', $1)", kind
+                    "SELECT has_table_privilege('concert_app', $1, $2)", table, kind
                 )
             ]
             if columns
@@ -439,8 +441,8 @@ async def webhook_event_objects(database: str) -> tuple[list[str], bool, list[st
         )
         key = await conn.fetch(
             "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid "
-            "AND a.attnum = ANY (i.indkey) WHERE i.indrelid = to_regclass('clerk_webhook_event') "
-            "AND i.indisprimary"
+            "AND a.attnum = ANY (i.indkey) WHERE i.indrelid = to_regclass($1) AND i.indisprimary",
+            table,
         )
     finally:
         await conn.close()
@@ -550,6 +552,38 @@ async def test_0013_up_down_up_makes_and_drops_the_payment_tables(empty_database
     assert await payment_objects(empty_database) == present
 
 
+async def test_0015_up_down_up_makes_and_drops_the_razorpay_event_table(
+    empty_database: str,
+) -> None:
+    # Razorpay's events have their own table, like Clerk's (0012): one area owns each table.
+    present = (
+        [
+            "created_at timestamp with time zone NO",
+            "event_id text NO",
+            "event_type text NO",
+            "updated_at timestamp with time zone NO",
+        ],
+        True,
+        ["SELECT", "INSERT", "UPDATE", "DELETE"],
+        ["event_id"],
+    )
+    await migrate("upgrade", "head", database=empty_database)
+    assert await webhook_event_objects(empty_database, "razorpay_webhook_event") == present
+
+    await migrate("downgrade", "0014", database=empty_database)
+    assert await webhook_event_objects(empty_database, "razorpay_webhook_event") == (
+        [],
+        False,
+        [],
+        [],
+    )
+    # Clerk's table is not touched by this one's way down.
+    assert (await webhook_event_objects(empty_database))[3] == ["event_id"]
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await webhook_event_objects(empty_database, "razorpay_webhook_event") == present
+
+
 async def booking_objects(database: str) -> tuple[list[str], list[str], list[str], list[str]]:
     """The `booking_status` labels, the constraints of `booking` and `ticket` and the ones 0014
     adds to `payment`, their `_idx` indexes, and the new `payment` columns."""
@@ -624,9 +658,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0014", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0014", "log_level": "info"},
-        {"event": "migrated", "from_version": "0014", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0015", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0015", "log_level": "info"},
+        {"event": "migrated", "from_version": "0015", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -656,7 +690,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0014"
+    assert migrated["to_version"] == "0015"
     assert migrated["service"] == "migrate"
 
 

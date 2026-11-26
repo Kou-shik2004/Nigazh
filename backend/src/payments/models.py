@@ -2,10 +2,10 @@
 
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import AwareDatetime, BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import RequestModel, ResponseModel
@@ -50,6 +50,9 @@ class ErrorCode(StrEnum):
     # Checkout's values are not Razorpay's for this payment's order: sending them again cannot
     # work, so it is a 400, not a 409 (3.7 step 2).
     CHECKOUT_SIGNATURE_INVALID = "CHECKOUT_SIGNATURE_INVALID"
+    # The webhook (3.7 step 4): the signature did not match, or a signed event cannot be read.
+    INVALID_SIGNATURE = "INVALID_SIGNATURE"
+    INVALID_EVENT = "INVALID_EVENT"
 
 
 class PaymentsSettings(BaseSettings):
@@ -60,6 +63,14 @@ class PaymentsSettings(BaseSettings):
     # characters do not apply to it (`core/config.py`), only its placeholder and empty rules.
     razorpay_key_id: str = Field(min_length=1)
     razorpay_key_secret: SecretStr = Field(min_length=1)
+    # The webhook's secret (3.7, 09-05): text we choose and type into Razorpay's dashboard, so the
+    # production check's 32 characters apply. Razorpay signs each event's raw body with it.
+    razorpay_webhook_secret: SecretStr = Field(min_length=1)
+    # Only while the secret is being changed (3.7, 3.24 rotation; the runbook
+    # `rotate-razorpay-webhook-secret.md`): the old secret still verifies until this time, then
+    # is refused with no redeploy. Both empty, or both set; the time carries its offset.
+    razorpay_webhook_previous_secret: SecretStr | None = None
+    razorpay_webhook_previous_secret_until: AwareDatetime | None = None
     # Razorpay's API (its SDK's own default); tests point it at their fake.
     razorpay_api_url: str = "https://api.razorpay.com"
     # Low-level 5 and 3.7, from the first live run (26 Nov, 50 creates and 50 fetches, the dev Mac):
@@ -77,6 +88,19 @@ class PaymentsSettings(BaseSettings):
     # 3.7: uncaptured money returns only after this, so it must outlast a long Razorpay or app
     # outage; Razorpay's own limits are 12 minutes and 7,200 (5 days).
     capture_window_minutes: int = Field(default=24 * 60, ge=12, le=7200)
+
+    @model_validator(mode="after")
+    def _previous_secret_with_its_end(self) -> Self:
+        # One without the other is a half-done rotation: an old secret valid for ever, or an end
+        # time for nothing.
+        if (self.razorpay_webhook_previous_secret is None) != (
+            self.razorpay_webhook_previous_secret_until is None
+        ):
+            raise ValueError(
+                "the previous webhook secret and its end time come together: both set, or both "
+                "empty"
+            )
+        return self
 
 
 class StartPaymentRequest(RequestModel):
@@ -105,6 +129,54 @@ class CheckoutResult(RequestModel):
     razorpay_order_id: str = Field(max_length=46, pattern=ORDER_ID_PATTERN)
     razorpay_payment_id: str = Field(max_length=44, pattern=PAYMENT_ID_PATTERN)
     razorpay_signature: str = Field(max_length=64, pattern=SIGNATURE_PATTERN)
+
+
+# The payment events the webhook subscribes to and handles (3.7 step 4; standard 03, subscribe
+# only to what is handled). Refund events join with the refund job (B12).
+HANDLED_RAZORPAY_EVENTS = frozenset({"payment.authorized", "payment.captured", "payment.failed"})
+# `x-razorpay-event-id`: Razorpay's docs give no format, only "unique per event". The header is
+# not signed, so this only keeps junk out of the events table and the logs: a bounded token with
+# no space, slash or non-ASCII character. The real ones are 14 letters and digits (`U4wSrT0VrTTzXg`,
+# 09-05 app run); the check stays loose, as a refused real event stops the webhook (3.7).
+EVENT_ID_PATTERN = r"^[A-Za-z0-9_.:-]{1,255}$"
+
+
+class RazorpayEventType(BaseModel):
+    """The one field read from every signed event, to know whether it is ours to handle."""
+
+    event: str = Field(max_length=100)
+
+
+class _PaymentEntity(BaseModel):
+    # Only these two fields of Razorpay's payment entity are read (standard 04, Data from other
+    # APIs): the settle task asks Razorpay for the rest, never this copy (3.7, events come out of
+    # order). The payer's email and phone are in the body and never read.
+    id: str = Field(max_length=44, pattern=PAYMENT_ID_PATTERN)
+    # Every payment of ours has its order (3.7 step 1); Razorpay's entity allows none.
+    order_id: Annotated[str, Field(max_length=46, pattern=ORDER_ID_PATTERN)] | None
+
+
+class _PaymentHolder(BaseModel):
+    entity: _PaymentEntity
+
+
+class _PaymentPayload(BaseModel):
+    payment: _PaymentHolder
+
+
+class RazorpayPaymentEvent(BaseModel):
+    """A signed `payment.*` event: which payment, of which order."""
+
+    event: str
+    payload: _PaymentPayload
+
+    @property
+    def gateway_payment_id(self) -> str:
+        return self.payload.payment.entity.id
+
+    @property
+    def order_id(self) -> str | None:
+        return self.payload.payment.entity.order_id
 
 
 class PaymentStarted(ResponseModel):

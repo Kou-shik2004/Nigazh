@@ -2241,3 +2241,34 @@ export type WebhooksReceiveClerkEventResponses = {
      */
     200: unknown;
 };
+
+export type WebhooksReceiveRazorpayEventData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/webhooks/payment-gateway';
+};
+
+export type WebhooksReceiveRazorpayEventErrors = {
+    /**
+     * INVALID_SIGNATURE, or INVALID_EVENT (a signed event we cannot read)
+     */
+    400: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * The job queue is down: send it again
+     */
+    503: ErrorBody;
+};
+
+export type WebhooksReceiveRazorpayEventError = WebhooksReceiveRazorpayEventErrors[keyof WebhooksReceiveRazorpayEventErrors];
+
+export type WebhooksReceiveRazorpayEventResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};

@@ -184,6 +184,13 @@ def test_defences_busy_also_reads_the_webhook_signature_refusals_per_minute_over
     )
 
 
+def test_defences_busy_counts_every_webhook_provider_together() -> None:
+    # Razorpay's refusals (09-05) fire it as Clerk's do: no `provider` filter on the counter.
+    [webhook_query] = [q for q in queries(rule("defences-busy")) if "webhook" in q]
+    assert "provider" not in webhook_query
+    assert "Razorpay" in rule("defences-busy")["annotations"]["description"]
+
+
 def test_the_stack_gets_the_data_source_variable_and_the_rules_file_read_only() -> None:
     lgtm = service("lgtm")
 
