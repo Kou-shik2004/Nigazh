@@ -122,8 +122,8 @@ async def test_start_up_and_shutdown_are_logged() -> None:
         {
             "event": "razorpay_ready",
             "api_url": "https://api.razorpay.com",
-            "connect_timeout_seconds": 2.0,
-            "read_timeout_seconds": 8.0,
+            "connect_timeout_seconds": 1.0,
+            "read_timeout_seconds": 4.0,
             # One connection for each thread of the pool, which this test sets to 17.
             "connections": 17,
             "fail_max": 5,

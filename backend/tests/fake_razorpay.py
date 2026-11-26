@@ -87,11 +87,13 @@ def build(
 
 
 class OrderBook:
-    """A Razorpay that remembers its orders, as the real one does: a second create with the same
-    receipt is refused with a 400, and the orders can be listed by receipt (checked against the
-    API reference, 24 Nov). `lose_answer_for` makes the first create keep its order and answer too
-    late for the client, the "answer lost" case; `fail_with` makes every create answer that
-    status; `amount_offset` keeps orders for that many paise more than asked."""
+    """A Razorpay that remembers its orders as the real test mode does (live run, 26 Nov): a second
+    create with the same receipt makes a second order, and the list by receipt shows an order only
+    `list_lag` seconds after it was made (the real one showed none a second after).
+    `lose_answer_for`
+    makes the first create keep its order and answer too late for the client; `fail_with` makes
+    every create answer that status (with `retry_after`); `amount_offset` keeps orders for that many
+    paise more than asked; `slow` delays every create's answer."""
 
     def __init__(
         self,
@@ -102,14 +104,18 @@ class OrderBook:
         slow: float = 0.0,
         amount_offset: int = 0,
         retry_after: int | None = None,
+        list_lag: float = 0.0,
     ) -> None:
-        self.orders: dict[str, dict[str, Any]] = {}
+        self.orders: list[dict[str, Any]] = []
         self.attempts: list[dict[str, Any]] = []
+        self.lookups = 0
+        self._made_at: dict[str, float] = {}
         self._lose = lose_answer_for
         self._fail_with = fail_with
         self._slow = slow
         self._offset = amount_offset
         self._retry_after = retry_after
+        self._lag = list_lag
         self._lock = threading.Lock()
         server.expect_request("/v1/orders", method="POST").respond_with_handler(self._create)
         server.expect_request("/v1/orders", method="GET").respond_with_handler(self._list)
@@ -119,32 +125,30 @@ class OrderBook:
         with self._lock:
             self.attempts.append(body)
             if self._fail_with is not None:
-                headers = (
-                    None if self._retry_after is None else {"Retry-After": str(self._retry_after)}
-                )
+                wait = self._retry_after
+                headers = None if wait is None else {"Retry-After": str(wait)}
                 return json_answer(self._fail_with, {"error": {"code": "SERVER_ERROR"}}, headers)
-            if body["receipt"] in self.orders:
-                return json_answer(
-                    400,
-                    {
-                        "error": {
-                            "code": "BAD_REQUEST_ERROR",
-                            "description": "Duplicate request. Already processed.",
-                        }
-                    },
-                )
-            order = ORDER | {
-                "id": f"order_example{len(self.orders) + 1:04d}",
+            order_id = f"order_example{len(self.orders) + 1:04d}"
+            order: dict[str, Any] = ORDER | {
+                "id": order_id,
                 "amount": body["amount"] + self._offset,
                 "receipt": body["receipt"],
             }
-            self.orders[body["receipt"]] = order
+            self.orders.append(order)
+            self._made_at[order_id] = time.monotonic()
             lose, self._lose = self._lose, 0.0
         time.sleep(lose or self._slow)
         return json_answer(200, order)
 
     def _list(self, request: Request) -> Response:
+        receipt = request.args.get("receipt", "")
         with self._lock:
-            order = self.orders.get(request.args.get("receipt", ""))
-        items = [order] if order else []
+            self.lookups += 1
+            now = time.monotonic()
+            # Newest first, as Razorpay lists.
+            items = [
+                order
+                for order in reversed(self.orders)
+                if order["receipt"] == receipt and now - self._made_at[order["id"]] >= self._lag
+            ]
         return json_answer(200, {"entity": "collection", "count": len(items), "items": items})

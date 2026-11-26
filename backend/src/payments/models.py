@@ -31,9 +31,11 @@ class PaymentsSettings(BaseSettings):
     razorpay_key_secret: SecretStr = Field(min_length=1)
     # Razorpay's API (its SDK's own default); tests point it at their fake.
     razorpay_api_url: str = "https://api.razorpay.com"
-    # Low-level 5 and 3.7: starting values until the first live runs measure Razorpay's p99.
-    razorpay_connect_timeout_seconds: float = Field(default=2.0, gt=0)
-    razorpay_read_timeout_seconds: float = Field(default=8.0, gt=0)
+    # Low-level 5 and 3.7, from the first live run (26 Nov, 50 creates and 50 fetches, the dev Mac):
+    # connect and TLS p99 0.13 s, a whole create p99 0.25 s, a whole fetch p99 0.64 s. About eight
+    # and six times those, so a slow moment passes and a dead Razorpay fails a Buyer in seconds.
+    razorpay_connect_timeout_seconds: float = Field(default=1.0, gt=0)
+    razorpay_read_timeout_seconds: float = Field(default=4.0, gt=0)
     # 3.7: starting values, checked in the failure runs. pybreaker's own default is 5 failures in
     # a row and 60 s open; 30 s costs a Buyer at most a tenth of a 5-minute Reservation.
     breaker_fail_max: int = Field(default=5, ge=1)

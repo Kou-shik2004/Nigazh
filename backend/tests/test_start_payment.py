@@ -196,10 +196,10 @@ async def test_asking_again_for_the_same_reservation_gives_the_same_payment_and_
     assert len(book.attempts) == 1
 
 
-async def test_two_presses_at_once_make_one_payment_and_one_order(
+async def test_two_presses_at_once_make_one_payment_and_answer_one_order(
     razorpay_server: HTTPServer,  # noqa: F811
 ) -> None:
-    # A slow Razorpay, so both requests are inside the order call together.
+    # A slow Razorpay, so both requests are inside the order step together.
     book = OrderBook(razorpay_server, slow=0.5)
     async with serving(main.create_app(settings_for(razorpay_server))) as http:
         show_id, headers, _ = await buyer_with_seats(http, [0])
@@ -207,9 +207,24 @@ async def test_two_presses_at_once_make_one_payment_and_one_order(
 
     assert sorted(r.status_code for r in results) == [200, 201]
     assert len({r.json()["paymentId"] for r in results}) == 1
+    # Both are given the one order stored first. The second press may have made an order of its
+    # own before the first was listed (Razorpay keeps no receipt unique): nobody is given it.
     assert len({r.json()["orderId"] for r in results}) == 1
-    assert len(await payments()) == 1
-    assert len(book.orders) == 1
+    [row] = await payments()
+    assert row["gateway_order_id"] == results[0].json()["orderId"]
+    assert 1 <= len(book.orders) <= 2
+
+
+async def test_a_first_try_makes_the_order_without_a_look_up(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    book = OrderBook(razorpay_server)
+    async with serving(main.create_app(settings_for(razorpay_server))) as http:
+        show_id, headers, _ = await buyer_with_seats(http, [0])
+        response = await pay(http, headers, show_id)
+
+    assert response.status_code == 201, response.text
+    assert (len(book.attempts), book.lookups) == (1, 0)
 
 
 # The idempotency key (low-level 2)
@@ -321,12 +336,31 @@ async def test_an_order_made_but_its_answer_lost_is_found_by_its_receipt_not_mad
 
     assert_error(lost, 503, "PAYMENTS_UNAVAILABLE")
     assert retry.status_code == 200, retry.text
-    # Razorpay refused the second create (same receipt); we took the order it already had.
-    assert len(book.attempts) == 2
-    assert len(book.orders) == 1
+    # The retry asked Razorpay by receipt and took the order the first try made.
+    assert (len(book.attempts), book.lookups, len(book.orders)) == (1, 1, 1)
     assert retry.json()["orderId"] == "order_example0001"
     [row] = await payments()
     assert row["gateway_order_id"] == "order_example0001"
+
+
+async def test_a_retry_razorpay_has_not_listed_yet_makes_a_second_order_and_gives_the_stored_one(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    # The cost Koushik accepted (26 Nov): Razorpay's list lags, so a quick retry finds nothing and
+    # makes a second order. The Buyer is given the one stored; the first is never given to anyone.
+    book = OrderBook(razorpay_server, lose_answer_for=1.0, list_lag=60)
+    settings = settings_for(razorpay_server, razorpay_read_timeout_seconds=0.5)
+    async with serving(main.create_app(settings)) as http:
+        show_id, headers, _ = await buyer_with_seats(http, [0])
+        await pay(http, headers, show_id)
+        retry = await pay(http, headers, show_id)
+        again = await pay(http, headers, show_id)
+
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["orderId"] == again.json()["orderId"] == "order_example0002"
+    assert (len(book.orders), book.lookups) == (2, 1)
+    [row] = await payments()
+    assert row["gateway_order_id"] == "order_example0002"
 
 
 async def test_an_open_breaker_answers_503_at_once_and_the_buyer_keeps_the_seats(

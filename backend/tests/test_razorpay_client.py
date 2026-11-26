@@ -74,7 +74,7 @@ def test_an_order_is_created_with_manual_capture_and_the_receipt(
     assert sent[0].headers["Authorization"] == f"Basic {basic.decode()}"
 
 
-def test_an_order_is_found_by_its_receipt(razorpay_server: HTTPServer) -> None:  # noqa: F811
+def test_the_orders_are_found_by_their_receipt(razorpay_server: HTTPServer) -> None:  # noqa: F811
     query: list[dict[str, str]] = []
 
     def listing(request: Request) -> Response:
@@ -83,11 +83,10 @@ def test_an_order_is_found_by_its_receipt(razorpay_server: HTTPServer) -> None: 
 
     razorpay_server.expect_request("/v1/orders", method="GET").respond_with_handler(listing)
 
-    found = within(10, lambda: build(razorpay_server).order_by_receipt(PAYMENT_ID))
+    found = within(10, lambda: build(razorpay_server).orders_by_receipt(PAYMENT_ID))
 
-    assert found is not None
-    assert found.id == "order_example0001"
-    assert query == [{"receipt": "5b1a4f0e-6c9d-4a39-9d27-0a5e2d3b7c11", "count": "1"}]
+    assert [order.id for order in found] == ["order_example0001"]
+    assert query == [{"receipt": "5b1a4f0e-6c9d-4a39-9d27-0a5e2d3b7c11"}]
 
 
 def test_no_order_with_that_receipt_is_none(razorpay_server: HTTPServer) -> None:  # noqa: F811
@@ -95,7 +94,7 @@ def test_no_order_with_that_receipt_is_none(razorpay_server: HTTPServer) -> None
         json_answer(200, {"entity": "collection", "count": 0, "items": []})
     )
 
-    assert within(10, lambda: build(razorpay_server).order_by_receipt(PAYMENT_ID)) is None
+    assert within(10, lambda: build(razorpay_server).orders_by_receipt(PAYMENT_ID)) == []
 
 
 @pytest.mark.parametrize(
@@ -324,7 +323,7 @@ def test_the_settings_reach_the_session_the_sdk_uses(
 
     assert client.timeout == (1.5, 3.5)
     assert client.api_url == razorpay_server.url_for("").rstrip("/")
-    assert payments_settings().razorpay_connect_timeout_seconds == 2
+    assert payments_settings().razorpay_connect_timeout_seconds == 1
 
 
 def test_the_session_sets_the_timeout_the_certificates_and_no_redirect_whatever_the_sdk_passes(

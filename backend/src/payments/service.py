@@ -132,7 +132,7 @@ async def _start(
         payment, created = await _payment_row(conn, settings, buyer, request.show_id, live)
     order_id = payment.gateway_order_id
     if order_id is None:
-        order_id = await _order(engine, razorpay, settings, payment)
+        order_id = await _order(engine, razorpay, settings, payment, retry=not created)
     seconds_left = max(1, math.ceil((live.ends_ms - time.time() * 1000) / 1000))
     log.info(
         "payment_started",
@@ -193,11 +193,12 @@ async def _order(
     razorpay: payments_client.RazorpayClient,
     settings: payments_models.PaymentsSettings,
     payment: payments_repository.Payment,
+    *,
+    retry: bool,
 ) -> str:
-    """Razorpay's order for the payment, made or found by its receipt, and stored. Outside any
-    transaction."""
+    """Razorpay's order for the payment, found or made, and stored. Outside any transaction."""
     try:
-        order = await _create_or_find(razorpay, settings, payment)
+        order = await _find_or_create(razorpay, settings, payment, retry=retry)
     except (payments_models.PaymentsPausedError, payments_models.RazorpayUnavailable) as error:
         retry_after = getattr(error, "retry_after", None) or math.ceil(
             settings.breaker_reset_seconds
@@ -208,29 +209,41 @@ async def _order(
             headers={"Retry-After": str(retry_after)},
         ) from error
     async with engine.begin() as conn:
+        # The first order stored wins: two tries that each made one both answer with it.
         return await payments_repository.set_order(conn, payment_id=payment.id, order_id=order.id)
 
 
-async def _create_or_find(
+class OrderAmountMismatchError(RuntimeError):
+    """Razorpay holds an order with our receipt for another amount: a bug, never shown a Buyer."""
+
+
+async def _find_or_create(
     razorpay: payments_client.RazorpayClient,
     settings: payments_models.PaymentsSettings,
     payment: payments_repository.Payment,
+    *,
+    retry: bool,
 ) -> payments_models.Order:
-    try:
-        return await to_thread.run_sync(
-            lambda: razorpay.create_order(
-                payment_id=payment.id,
-                amount=payment.amount,
-                capture_window_minutes=settings.capture_window_minutes,
-            )
+    """A first try creates the order. A retry of a payment with no stored order (an answer lost,
+    a crash) first asks Razorpay for an order with our receipt: Razorpay does not refuse a second
+    order with one receipt (Koushik, 26 Nov: look up, then create). Its list lags a create by
+    seconds, so a very quick retry can still make a second order; nobody can pay it, because a
+    Buyer is only given the stored order and settle checks that order (3.7)."""
+    if retry:
+        found = await to_thread.run_sync(lambda: razorpay.orders_by_receipt(payment.id))
+        if found:
+            # None of them was ever given to a Buyer (no order is stored yet), so any one will do.
+            order = found[0]
+            if order.amount != payment.amount or order.currency != payments_client.CURRENCY:
+                raise OrderAmountMismatchError(f"order {order.id} of payment {payment.id}")
+            return order
+    return await to_thread.run_sync(
+        lambda: razorpay.create_order(
+            payment_id=payment.id,
+            amount=payment.amount,
+            capture_window_minutes=settings.capture_window_minutes,
         )
-    except payments_models.RazorpayRefused:
-        # Razorpay treats the receipt as an idempotency key and refuses a second order with it:
-        # an earlier try made the order and the answer was lost. Take that order (3.7).
-        found = await to_thread.run_sync(lambda: razorpay.order_by_receipt(payment.id))
-        if found is None or found.amount != payment.amount:
-            raise
-        return found
+    )
 
 
 async def account_has_payment(conn: AsyncConnection, account_id: UUID) -> bool:

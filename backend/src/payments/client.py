@@ -240,16 +240,14 @@ class RazorpayClient:
             call.order_id = answer.id
         return _order(answer)
 
-    def order_by_receipt(self, payment_id: uuid.UUID) -> models.Order | None:
-        """The order made for this payment, if Razorpay has one (a retry after a lost answer)."""
-        with self._call("order_by_receipt", payment_id) as call:
-            listing = _parse(
-                models.OrdersAnswer,
-                self._sdk.order.all({"receipt": str(payment_id), "count": 1}),
-            )
-            found = listing.items[0] if listing.items else None
-            call.order_id = found.id if found else None
-        return _order(found) if found else None
+    def orders_by_receipt(self, payment_id: uuid.UUID) -> list[models.Order]:
+        """The orders Razorpay holds for this payment, newest first. Razorpay does not keep a
+        receipt unique (live run, 26 Nov: a second create with one receipt made a second order),
+        and its list lags a create by seconds, so this may hold none, one or several."""
+        with self._call("orders_by_receipt", payment_id) as call:
+            listing = _parse(models.OrdersAnswer, self._sdk.order.all({"receipt": str(payment_id)}))
+            call.order_id = listing.items[0].id if listing.items else None
+        return [_order(item) for item in listing.items]
 
 
 def _order(answer: models.OrderAnswer) -> models.Order:

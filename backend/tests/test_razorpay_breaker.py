@@ -303,7 +303,7 @@ def test_a_breaker_built_while_the_store_is_down_does_not_stop_the_start(
 ) -> None:
     client = within(5, lambda: build(api_url="http://127.0.0.1:9", store=dead_store(closed_port)))
 
-    assert client.timeout == (2, 8)
+    assert client.timeout == (1, 4)
 
 
 def test_the_trial_gate_lets_one_taker_in_and_a_release_lets_the_next_in() -> None:

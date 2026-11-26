@@ -120,3 +120,5 @@ asyncio_default_test_loop_scope = "session"
 # 16 numbers, 0 and 1 are the app's and Celery's, so at most 8 workers use 2 to 9 and the client tests
 # use 13 to 15.
 addopts = "--strict-markers -n auto --maxprocesses 8"
+# The Razorpay live suite (tests/live) runs only when asked: `task test-live`, and on main in CI.
+markers = ["live: calls the real Razorpay test mode (CONCERT_LIVE=1)"]

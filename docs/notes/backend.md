@@ -327,6 +327,10 @@ to `requests`. `Client(session=...)` takes our own session, so `RazorpaySession`
 **pybreaker 1.4.1 and the three things 3.7 asks of it:** `docs/adr/0010-...`. The scratch runs: `call()` serialises 10 threads (10 s against 1 s with `calling()`); `CircuitRedisStorage` never opens with the
 store down; half-open through `calling()` lets every thread try.
 
+**Razorpay keeps no receipt unique, whatever its docs say** (live run, 26 Nov, test mode): a second create with the same receipt answered 200 with a new order. The list by receipt
+(`GET /v1/orders?receipt=`) was empty one second after a create and listed both orders minutes later. Razorpay's idempotency headers are for payouts, refunds and transfers, not orders. 3.7 and 09-02 were
+changed with Koushik; `tests/live/` keeps the fact checked.
+
 **Razorpay's order API** (docs read 24 Nov): `receipt` is "unique", at most 40 characters (a UUID is 36), and "treated as an idempotency key": a second create with the same value is a 400 whose
 description says it was already processed. `GET /v1/orders?receipt=` lists by receipt. Manual capture is `payment.capture = "manual"` with `capture_options.manual_expiry_period` in **minutes** (default and
 maximum 7200); the page that says so is hidden from the docs' menu, so the live suite checks it on the real test account.
