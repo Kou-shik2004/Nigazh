@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
+from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
 from src.reservations import models as reservations_models
@@ -38,8 +39,10 @@ REFUSAL_RESULTS: dict[str, telemetry.ReservationResult] = {
 }
 
 
-def check_show(show: dict[str, Any], *, seat_count: int, now: datetime) -> None:
-    """The Show's own rules, cheapest first (low-level 1, 2; C9): each refusal has its own code."""
+def check_show(show: dict[str, Any], *, seat_count: int, now: datetime, booked_count: int) -> None:
+    """The Show's own rules, cheapest first (low-level 1, 2; C9): each refusal has its own code.
+    `booked_count` is the Seats the Buyer already holds in `confirmed` Bookings of the Show: they
+    count toward the ticket limit with the ones asked for (low-level 1, RS18)."""
     if show["status"] == shows_models.ShowStatus.CANCELLED:
         raise errors.ConflictError(ErrorCode.SHOW_CANCELLED, "This show has been cancelled")
     if now < show["booking_opens_at"]:
@@ -53,7 +56,7 @@ def check_show(show: dict[str, Any], *, seat_count: int, now: datetime) -> None:
         raise errors.ForbiddenError(
             ErrorCode.QUEUE_PASS_REQUIRED, "This show uses a queue: join it to book"
         )
-    if seat_count > show["ticket_limit"]:
+    if booked_count + seat_count > show["ticket_limit"]:
         raise errors.ConflictError(
             ErrorCode.TICKET_LIMIT_EXCEEDED,
             f"You can book at most {show['ticket_limit']} seats for this show",
@@ -155,7 +158,10 @@ async def _reserve_by_index(
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
         if show is None:
             raise shows_service.show_not_found()
-        check_show(show, seat_count=len(indexes), now=datetime.now(UTC))
+        booked_count = await bookings_repository.confirmed_seat_count(
+            conn, account_id=buyer.id, show_id=show_id
+        )
+        check_show(show, seat_count=len(indexes), now=datetime.now(UTC), booked_count=booked_count)
         rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=indexes)
     check_seats(rows, indexes)
     seats = [reservations_models.ReservedSeat.model_validate(row) for row in rows]
@@ -191,7 +197,10 @@ async def _reserve_best_available(
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
         if show is None:
             raise shows_service.show_not_found()
-        check_show(show, seat_count=count, now=datetime.now(UTC))
+        booked_count = await bookings_repository.confirmed_seat_count(
+            conn, account_id=buyer.id, show_id=show_id
+        )
+        check_show(show, seat_count=count, now=datetime.now(UTC), booked_count=booked_count)
         block = await shows_repository.block_for_pick(conn, show_id=show_id, block_id=block_id)
     if block is None:
         raise errors.BadRequestError(
@@ -284,6 +293,9 @@ async def read_seat_map(
     except stores.STORE_UNAVAILABLE as error:
         log.warning("seat_map_store_unavailable", reason=type(error).__name__)
         telemetry.count_store_error("kept", error)
+    # Settle keeps a booked Seat's lock until it ends by itself (09-03), so a Seat can be booked in
+    # Postgres and still reserved in the store for a few minutes: it is listed once, as booked.
+    taken = set(booked)
     return reservations_models.SeatMap(
         booked_seats=booked,
         reserved_seats=[
@@ -291,6 +303,7 @@ async def read_seat_map(
                 index=index, ends_at=datetime.fromtimestamp(ends_ms / 1000, UTC)
             )
             for index, ends_ms in reserved
+            if index not in taken
         ],
         version=version,
     )

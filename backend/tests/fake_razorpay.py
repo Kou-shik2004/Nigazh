@@ -4,6 +4,7 @@ Timeouts, redirects and bodies that are not JSON go through the same code as the
 """
 
 import json
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -152,3 +153,118 @@ class OrderBook:
                 if order["receipt"] == receipt and now - self._made_at[order["id"]] >= self._lag
             ]
         return json_answer(200, {"entity": "collection", "count": len(items), "items": items})
+
+
+# A worked example of Razorpay's payment entity (its capture page, 26 Nov): the fields we read, and
+# others. Rs 1,023.60 is the 3.7 example (one Rs 1,000 ticket with its fee and GST).
+PAYMENT: dict[str, Any] = {
+    "id": "pay_example0001",
+    "entity": "payment",
+    "amount": 102360,
+    "currency": "INR",
+    "status": "authorized",
+    "order_id": "order_example0001",
+    "method": "card",
+    "captured": False,
+    "email": "asha.rao@example.org",
+    "contact": "+919000090000",
+    "error_code": None,
+}
+
+
+class PaymentBook:
+    """A Razorpay that keeps each payment's state as the real one does: a capture of the exact
+    authorised amount moves `authorized` to `captured`; any other capture is refused with 400 and
+    one of Razorpay's own texts (they differ, so our code never reads them). `fail_with` makes every
+    call answer that status (with `retry_after`); `fail_captures` makes the first that many captures
+    answer 503 without capturing; `lose_capture_answer` captures and then answers a 502, as a lost
+    answer looks; `captured_by_another` makes the first capture find the payment just captured by
+    another caller (refused, and `captured` from then on); `slow_fetch` delays every fetch's
+    answer."""
+
+    def __init__(
+        self,
+        server: HTTPServer,
+        *,
+        fail_with: int | None = None,
+        retry_after: int | None = None,
+        fail_captures: int = 0,
+        lose_capture_answer: bool = False,
+        captured_by_another: bool = False,
+        slow_fetch: float = 0.0,
+    ) -> None:
+        self.payments: dict[str, dict[str, Any]] = {}
+        self.fetches: list[str] = []
+        self.captures: list[tuple[str, dict[str, Any]]] = []
+        self._fail_with = fail_with
+        self._retry_after = retry_after
+        self._fail_captures = fail_captures
+        self._lose = lose_capture_answer
+        self._another = captured_by_another
+        self._slow = slow_fetch
+        self._lock = threading.Lock()
+        server.expect_request(
+            re.compile(r"^/v1/payments/[^/]+$"), method="GET"
+        ).respond_with_handler(self._fetch)
+        server.expect_request(
+            re.compile(r"^/v1/payments/[^/]+/capture$"), method="POST"
+        ).respond_with_handler(self._capture)
+
+    def add(self, **fields: Any) -> dict[str, Any]:
+        """A payment as `PAYMENT`, with these fields changed."""
+        payment = PAYMENT | fields
+        self.payments[payment["id"]] = payment
+        return payment
+
+    def _failure(self) -> Response | None:
+        if self._fail_with is None:
+            return None
+        wait = self._retry_after
+        headers = None if wait is None else {"Retry-After": str(wait)}
+        return json_answer(self._fail_with, {"error": {"code": "SERVER_ERROR"}}, headers)
+
+    def _fetch(self, request: Request) -> Response:
+        payment_id = request.path.split("/")[3]
+        with self._lock:
+            self.fetches.append(payment_id)
+            failure = self._failure()
+            payment = self.payments.get(payment_id)
+        time.sleep(self._slow)
+        if failure is not None:
+            return failure
+        if payment is None:
+            return refused("The id provided does not exist")
+        return json_answer(200, payment)
+
+    def _capture(self, request: Request) -> Response:
+        payment_id = request.path.split("/")[3]
+        body = json.loads(request.data)
+        with self._lock:
+            self.captures.append((payment_id, body))
+            failure = self._failure()
+            if failure is not None:
+                return failure
+            if self._fail_captures > 0:
+                self._fail_captures -= 1
+                return json_answer(503, {"error": {"code": "SERVER_ERROR"}})
+            payment = self.payments[payment_id]
+            if self._another:
+                self._another = False
+                payment |= {"status": "captured", "captured": True}
+            if payment["status"] == "captured":
+                return refused("This payment has already been captured")
+            if payment["status"] != "authorized":
+                return refused("Payment is not in authorized state")
+            if body.get("amount") != payment["amount"]:
+                return refused("Capture amount must be equal to the amount authorized")
+            if body.get("currency") != payment["currency"]:
+                return refused("Capture request currency must be same as payment currency.")
+            payment |= {"status": "captured", "captured": True}
+            lose, self._lose = self._lose, False
+        if lose:
+            return json_answer(502, {"error": {"code": "SERVER_ERROR"}})
+        return json_answer(200, payment)
+
+
+def refused(description: str) -> Response:
+    return json_answer(400, {"error": {"code": "BAD_REQUEST_ERROR", "description": description}})

@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
+from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 
 # The script is a file of its own: Lua is easier to read and review there than in a Python string.
@@ -134,13 +135,14 @@ async def best_available(
     return _held(await script(keys=keys, args=args))
 
 
-async def read(store: Redis, *, show_id: UUID, account_id: UUID) -> Live | None:
-    """The Buyer's Reservation for the Show while it lasts (until its end time, not the lock
-    grace), or None. The store's clock decides, the one the reserve script wrote the end with."""
-    async with store.pipeline(transaction=False) as pipe:
-        pipe.time()
-        pipe.hmget(account_key(account_id, show_id), ["id", "ends_ms", "seats"])
-        (seconds, microseconds), (reservation_id, ends_ms, seats) = await pipe.execute()
+_RESERVATION_FIELDS = ["id", "ends_ms", "seats"]
+
+
+def _live(clock: list[Any], fields: list[Any]) -> Live | None:
+    """The Reservation from the store's `TIME` and the hash's fields, while it lasts (until its
+    end time, not the lock grace). The store's clock decides, the one the reserve script wrote the
+    end with."""
+    (seconds, microseconds), (reservation_id, ends_ms, seats) = clock, fields
     if reservation_id is None or int(ends_ms) <= seconds * 1000 + microseconds // 1000:
         return None
     return Live(
@@ -148,6 +150,36 @@ async def read(store: Redis, *, show_id: UUID, account_id: UUID) -> Live | None:
         ends_ms=int(ends_ms),
         seats=[int(seat) for seat in seats.decode().split(",")],
     )
+
+
+async def read(store: Redis, *, show_id: UUID, account_id: UUID) -> Live | None:
+    """The Buyer's Reservation for the Show while it lasts, or None."""
+    async with store.pipeline(transaction=False) as pipe:
+        pipe.time()
+        pipe.hmget(account_key(account_id, show_id), _RESERVATION_FIELDS)
+        clock, fields = await pipe.execute()
+    return _live(clock, fields)
+
+
+# The worker's reads (settle, 09-03): the same keys through the sync client of a pool child.
+
+
+def read_sync(store: SyncRedis, *, show_id: UUID, account_id: UUID) -> Live | None:
+    """`read`, for a task."""
+    with store.pipeline(transaction=False) as pipe:
+        pipe.time()
+        pipe.hmget(account_key(account_id, show_id), _RESERVATION_FIELDS)
+        clock, fields = pipe.execute()
+    return _live(clock, fields)
+
+
+def seat_holders(store: SyncRedis, *, show_id: UUID, seat_indexes: list[int]) -> list[str | None]:
+    """The Reservation ID in each Seat's lock, in the order asked; None for a Seat with no lock.
+    A lock lives the Reservation's length and its grace (3.7), so a payment that arrives in the
+    grace still finds it."""
+    # The client does not decode answers, so each value is bytes (the stubs allow str too).
+    values = cast(list[bytes | None], store.mget([lock_key(show_id, i) for i in seat_indexes]))
+    return [None if value is None else value.decode() for value in values]
 
 
 async def release(store: Redis, *, show_id: UUID, account_id: UUID) -> list[int] | None:

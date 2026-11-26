@@ -29,7 +29,7 @@ PING_TIMEOUT_SECONDS = 5
 
 # The modules with the tasks, which only a worker loads: the API sends a task by its name and never
 # imports its code (`core/jobs.py`). Each area adds its `tasks.py` here when it gets its first task.
-TASK_MODULES = ("src.accounts.tasks",)
+TASK_MODULES = ("src.accounts.tasks", "src.payments.tasks")
 
 # An option of ours, not Celery's: a worker without the app's tasks. Only the tests of the runner
 # itself use it, with a visibility timeout (6 s) shorter than any real task's time limit allows:
@@ -99,7 +99,6 @@ def _wire(
     core = settings.core
     providers: telemetry.Providers | None = None
     clerk_http: httpx.Client | None = None
-    razorpay_store: redis.Redis | None = None
 
     @signals.setup_logging.connect(weak=False)
     def _keep_our_logging(**_: Any) -> None:
@@ -108,7 +107,7 @@ def _wire(
 
     @signals.worker_process_init.connect(weak=False)
     def _open_child(**_: Any) -> None:
-        nonlocal providers, clerk_http, razorpay_store
+        nonlocal providers, clerk_http
         # First: the instrumentation wraps the creation of the engine and the Clerk client's
         # calls, so ones made before it would have no spans (the same order as the API's lifespan).
         providers = telemetry.start(core, service)
@@ -117,10 +116,11 @@ def _wire(
         clerk_http = clerk_client.build_sync_http()
         app.sync_clerk = clerk_client.build_sync_client(settings.accounts, clerk_http)
         clerk_client.log_ready(app.sync_clerk)
-        # One task at a time in a child, so one connection (3.7).
-        razorpay_store = stores.build_sync_kept_client(core)
+        # The kept store for the Razorpay breaker (3.7) and for settle's reads of the
+        # Reservation's locks (09-03). One task at a time in a child, so one connection.
+        app.kept_store = stores.build_sync_kept_client(core)
         app.razorpay = payments_client.build_client(
-            settings.payments, razorpay_store, connections=1
+            settings.payments, app.kept_store, connections=1
         )
         telemetry.watch_breaker(app.razorpay.breaker)
         payments_client.log_ready(app.razorpay)
@@ -131,8 +131,7 @@ def _wire(
         if clerk_http is not None:
             clerk_http.close()
         app.razorpay.close()
-        if razorpay_store is not None:
-            razorpay_store.close()
+        app.kept_store.close()
         if providers is not None:
             telemetry.close(providers)
 

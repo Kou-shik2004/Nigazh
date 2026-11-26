@@ -2,12 +2,38 @@
 
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import RequestModel, ResponseModel
+
+# Job 1 (3.14), sent by name: the API never imports a worker's code. Its route is `critical`
+# (`core/celery_app.py`).
+SETTLE_PAYMENT = "payments.settle_payment"
+
+
+class PaymentStatus(StrEnum):
+    CREATED = "created"
+    PAID = "paid"
+    FAILED = "failed"
+    REFUND_PENDING = "refund_pending"
+    REFUNDED = "refunded"
+
+
+class FailureReason(StrEnum):
+    """Why a payment ended `failed` (3.7 step 3): the check that failed, or Razorpay's own `failed`
+    after the Reservation ended. The same list is the column's check (migration 0014)."""
+
+    AMOUNT_MISMATCH = "amount_mismatch"
+    ORDER_MISMATCH = "order_mismatch"
+    CURRENCY_MISMATCH = "currency_mismatch"
+    SHOW_CANCELLED = "show_cancelled"
+    RESERVATION_GONE = "reservation_gone"
+    SEAT_TAKEN = "seat_taken"
+    PAYMENT_FAILED = "payment_failed"
 
 
 class ErrorCode(StrEnum):
@@ -98,6 +124,21 @@ class RazorpayRefused(Exception):
         self.field = field
         self.description = description
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        # Pickle rebuilds an error as `cls(*args)`, which the keyword-only fields above refuse;
+        # Celery then hands the task's failure on as an `UnpickleableExceptionWrapper`, so the
+        # `task_failed` line and Sentry would name the wrapper, not this error (09-03).
+        return (
+            _refused,
+            (self.description, self.status, self.code, self.reason, self.field),
+        )
+
+
+def _refused(
+    description: str | None, status: int, code: str | None, reason: str | None, field: str | None
+) -> RazorpayRefused:
+    return RazorpayRefused(description, status=status, code=code, reason=reason, field=field)
+
 
 class RazorpayAnswerInvalid(Exception):
     """An answer that is not what Razorpay's API promises: not JSON, a field we use missing, a
@@ -106,6 +147,11 @@ class RazorpayAnswerInvalid(Exception):
 
 class PaymentsPausedError(Exception):
     """The breaker is open (or another caller holds the one test call): no call was made."""
+
+
+class CaptureNotConfirmedError(RuntimeError):
+    """After a capture Razorpay holds the payment in a state that is not `captured`: our bug, or
+    Razorpay's. The task fails, and reconciliation (09-06) finds the `paid` row again."""
 
 
 class OrderAnswer(BaseModel):
@@ -129,4 +175,29 @@ class Order(BaseModel):
     amount: Decimal
     currency: str
     receipt: str | None
+    status: str
+
+
+class PaymentAnswer(BaseModel):
+    """The fields of Razorpay's payment entity that settle checks (3.7 step 3). Razorpay also sends
+    the payer's email and phone; they are not read, so they are never logged."""
+
+    id: str
+    # A payment made through the Checkout always has its order; Razorpay's entity allows none.
+    order_id: str | None = None
+    amount: int
+    currency: str
+    # `created`, `authorized`, `captured`, `refunded`, `failed`. Not a closed list here: a new
+    # status from Razorpay is a payment settle leaves alone, not an answer to refuse (and count
+    # toward the breaker).
+    status: str
+
+
+class GatewayPayment(BaseModel):
+    """A Razorpay payment as we use it: the amount in rupees."""
+
+    id: str
+    order_id: str | None
+    amount: Decimal
+    currency: str
     status: str

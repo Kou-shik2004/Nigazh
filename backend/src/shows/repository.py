@@ -5,7 +5,7 @@ import json
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import TextClause, text
+from sqlalchemy import Connection, TextClause, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.shows import models as shows_models
@@ -469,3 +469,34 @@ async def list_browse(
         values.pop("score", None)
         cards.append(shows_models.BrowseCard.model_validate(_with_venue(values)))
     return cards
+
+
+# Settle's writes and read (09-03), on the worker's sync connection, inside the payments
+# service's transaction (low-level 4, D15). The Seat rows are locked in ID order, so two settles
+# that share a Seat take their locks in one order and never wait on each other in a circle.
+# `FOR NO KEY UPDATE` is enough (the key does not change) and leaves foreign-key checks on
+# `show_seat` free (low-level 1).
+LOCK_SEATS = text(
+    "SELECT id FROM show_seat WHERE id = ANY(CAST(:seat_ids AS uuid[])) "
+    "ORDER BY id FOR NO KEY UPDATE"
+)
+# 3.1's final guard: only an available Seat becomes booked; the caller compares the row count.
+BOOK_SEATS = text(
+    "UPDATE show_seat SET status = 'booked' "
+    "WHERE id = ANY(CAST(:seat_ids AS uuid[])) AND status = 'available'"
+)
+SHOW_STATUS = text("SELECT status::text FROM show WHERE id = :show_id")
+
+
+def lock_seats(conn: Connection, *, seat_ids: list[UUID]) -> None:
+    conn.execute(LOCK_SEATS, {"seat_ids": seat_ids})
+
+
+def book_seats(conn: Connection, *, seat_ids: list[UUID]) -> int:
+    """How many of the Seats changed from available to booked."""
+    return conn.execute(BOOK_SEATS, {"seat_ids": seat_ids}).rowcount
+
+
+def show_status(conn: Connection, *, show_id: UUID) -> str:
+    status: str = conn.execute(SHOW_STATUS, {"show_id": show_id}).scalar_one()
+    return status

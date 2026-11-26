@@ -11,7 +11,6 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-import httpx
 import pytest
 from pytest_httpserver import HTTPServer
 from redis.exceptions import ConnectionError as StoreConnectionError
@@ -19,56 +18,21 @@ from redis.exceptions import OutOfMemoryError
 from structlog.testing import capture_logs
 
 from src import main
-from src.core import config, stores
+from src.core import stores
 from tests.assertions import assert_error
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.fake_razorpay import OrderBook, hits, razorpay_server  # noqa: F401
-from tests.reservations import field_at, open_show, reserve
-from tests.shows import add_venue, query
+from tests.payments import buyer_with_seats, pay, settings_for
+from tests.reservations import field_at, reserve
+from tests.shows import query
 from tests.support import (
     make_settings,
-    payments_settings,
     reservations_settings,
     serving,
     store_client,
 )
 
 KEY_ID = "rzp_test_example-not-a-real-key"
-
-
-def settings_for(server: HTTPServer, **payments: Any) -> config.Settings:
-    return dataclasses.replace(
-        make_settings(),
-        payments=payments_settings(razorpay_api_url=server.url_for("").rstrip("/"), **payments),
-        reservations=reservations_settings(length_seconds=60, lock_grace_seconds=2),
-    )
-
-
-async def pay(
-    http: httpx.AsyncClient,
-    headers: dict[str, str],
-    show_id: str,
-    *,
-    key: str | None = None,
-    body: dict[str, Any] | None = None,
-) -> httpx.Response:
-    with clerk_refuses_every_call():
-        return await http.post(
-            "/api/v1/payments",
-            headers=headers | {"Idempotency-Key": key or str(uuid.uuid4())},
-            json={"showId": show_id} if body is None else body,
-        )
-
-
-async def buyer_with_seats(
-    http: httpx.AsyncClient, seats: list[int], show_id: str | None = None
-) -> tuple[str, dict[str, str], dict[str, Any]]:
-    venue_id = await add_venue(f"Palace {uuid.uuid4().hex[:6]}", "Bengaluru")
-    show_id = show_id or await open_show(http, venue_id)
-    account, headers = await signed_in("buyer")
-    held = await reserve(http, headers, show_id, seats)
-    assert held.status_code == 200, held.text
-    return show_id, headers, account
 
 
 async def payments() -> list[dict[str, Any]]:

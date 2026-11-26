@@ -7,6 +7,7 @@ their own, and tasks are declared with `shared_task`, which binds to whichever a
 from typing import Any
 from urllib.parse import quote
 
+import redis
 import structlog
 from celery import Celery, Task, signals
 from clerk_backend_api import Clerk
@@ -15,6 +16,7 @@ from sqlalchemy import Engine
 
 from src.core import config, telemetry
 from src.payments import client as payments_client
+from src.payments import models as payments_models
 
 # Its own logger name: Sentry's Celery integration already reports a bug in a task, and the logging
 # integration would report this line a second time (`core/logging.py` ignores this name).
@@ -85,14 +87,15 @@ def broker_url(core: config.CoreSettings) -> str:
 class ConcertCelery(Celery):
     """The app, and the clients of the worker child process that runs a task.
 
-    The engine, the Clerk client and the Razorpay client are made in each child after the fork
-    (`worker_process_init`, `src/worker.py`), so a task reads them as `self.app.sync_engine`,
-    `self.app.sync_clerk` and `self.app.razorpay`, and passes them to the service function it
-    calls.
+    The engine, the Clerk client, the kept store and the Razorpay client are made in each child
+    after the fork (`worker_process_init`, `src/worker.py`), so a task reads them as
+    `self.app.sync_engine`, `self.app.sync_clerk`, `self.app.kept_store` and `self.app.razorpay`,
+    and passes them to the service function it calls.
     """
 
     sync_engine: Engine
     sync_clerk: Clerk
+    kept_store: redis.Redis
     razorpay: payments_client.RazorpayClient
 
 
@@ -106,6 +109,9 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
         result_serializer="json",
         task_queues=tuple(Queue(name) for name in QUEUES),
         task_default_queue="default",
+        # A task's queue is its route by name, never an attribute of the task (Celery 5.7
+        # deprecates that, 08-02): the API sends by name and never imports the task.
+        task_routes={payments_models.SETTLE_PAYMENT: {"queue": "critical"}},
         # A task is acknowledged after it ran, and one whose worker died goes back on the queue.
         task_acks_late=True,
         task_reject_on_worker_lost=True,

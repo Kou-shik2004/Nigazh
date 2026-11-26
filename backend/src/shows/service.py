@@ -11,6 +11,7 @@ from uuid import UUID
 import structlog
 from cashews import Cache
 from pydantic.alias_generators import to_camel
+from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
@@ -364,3 +365,12 @@ async def browse_shows(
     return await copies_module.read_through(
         copies, _list_copy_key(query), SHOW_COPY_SECONDS, LIST_COPY, read, cache="show_list"
     )
+
+
+def book_seats(conn: Connection, seat_ids: list[UUID]) -> None:
+    """Book the Seats of a paid payment, all or none, inside the caller's transaction (settle,
+    09-03; low-level 4, writes via owner). 3.1's final guard: a Seat that is already booked makes
+    the update change fewer rows than asked, and the whole transaction is rolled back."""
+    shows_repository.lock_seats(conn, seat_ids=seat_ids)
+    if shows_repository.book_seats(conn, seat_ids=seat_ids) != len(seat_ids):
+        raise shows_models.SeatTakenError

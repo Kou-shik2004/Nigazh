@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0013", True, 1)
+    assert await schema_state(empty_database) == ("0014", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0013", True, 1)
+    assert await schema_state(empty_database) == ("0014", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -539,14 +539,82 @@ async def test_0013_up_down_up_makes_and_drops_the_payment_tables(empty_database
         ["payment_account_id_idx", "payment_seat_show_seat_id_idx"],
         ["SELECT", "INSERT", "UPDATE", "DELETE"],
     )
-    await migrate("upgrade", "head", database=empty_database)
+    # To 0013 itself: 0014 adds two constraints to `payment` (its own test).
+    await migrate("upgrade", "0013", database=empty_database)
     assert await payment_objects(empty_database) == present
 
     await migrate("downgrade", "0012", database=empty_database)
     assert await payment_objects(empty_database) == ([], [], [], [])
 
-    await migrate("upgrade", "head", database=empty_database)
+    await migrate("upgrade", "0013", database=empty_database)
     assert await payment_objects(empty_database) == present
+
+
+async def booking_objects(database: str) -> tuple[list[str], list[str], list[str], list[str]]:
+    """The `booking_status` labels, the constraints of `booking` and `ticket` and the ones 0014
+    adds to `payment`, their `_idx` indexes, and the new `payment` columns."""
+    conn = await connect_as_migrator(database)
+    try:
+        labels = [
+            row["label"]
+            for row in await conn.fetch(
+                "SELECT e.enumlabel AS label FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+                "WHERE t.typname = 'booking_status' ORDER BY e.enumsortorder"
+            )
+        ]
+        constraints = await conn.fetch(
+            "SELECT conname FROM pg_constraint WHERE (conrelid IN "
+            "(to_regclass('booking'), to_regclass('ticket')) "
+            "OR conname IN ('payment_gateway_payment_id_key', 'payment_failure_reason_check')) "
+            "AND contype <> 'n' ORDER BY conname"
+        )
+        indexes = await conn.fetch(
+            "SELECT indexname FROM pg_indexes WHERE tablename IN ('booking', 'ticket') "
+            "AND indexname LIKE '%\\_idx' ORDER BY indexname"
+        )
+        columns = await conn.fetch(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'payment' "
+            "AND column_name IN ('gateway_payment_id', 'captured_at', 'failure_reason') "
+            "ORDER BY column_name"
+        )
+    finally:
+        await conn.close()
+    return (
+        labels,
+        [row["conname"] for row in constraints],
+        [row["indexname"] for row in indexes],
+        [row["column_name"] for row in columns],
+    )
+
+
+async def test_0014_up_down_up_makes_and_drops_the_booking_tables(empty_database: str) -> None:
+    present = (
+        ["confirmed", "refunded", "cancelled"],
+        [
+            "booking_account_id_fkey",
+            "booking_code_check",
+            "booking_code_key",
+            "booking_payment_id_fkey",
+            "booking_payment_id_key",
+            "booking_pkey",
+            "payment_failure_reason_check",
+            "payment_gateway_payment_id_key",
+            "ticket_booking_id_fkey",
+            "ticket_pkey",
+            "ticket_show_seat_id_fkey",
+            "ticket_show_seat_id_key",
+        ],
+        ["booking_account_id_idx", "ticket_booking_id_idx"],
+        ["captured_at", "failure_reason", "gateway_payment_id"],
+    )
+    await migrate("upgrade", "head", database=empty_database)
+    assert await booking_objects(empty_database) == present
+
+    await migrate("downgrade", "0013", database=empty_database)
+    assert await booking_objects(empty_database) == ([], [], [], [])
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await booking_objects(empty_database) == present
 
 
 async def test_each_run_logs_the_versions(empty_database: str) -> None:
@@ -556,9 +624,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0013", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0013", "log_level": "info"},
-        {"event": "migrated", "from_version": "0013", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0014", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0014", "log_level": "info"},
+        {"event": "migrated", "from_version": "0014", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -588,7 +656,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0013"
+    assert migrated["to_version"] == "0014"
     assert migrated["service"] == "migrate"
 
 

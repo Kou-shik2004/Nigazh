@@ -50,6 +50,10 @@ class ErrorCode(StrEnum):
     SHOW_NOT_FOUND = "SHOW_NOT_FOUND"
 
 
+class SeatTakenError(Exception):
+    """A Seat settle meant to book was already booked (3.1's final guard): nothing is booked."""
+
+
 class ShowStatus(StrEnum):
     PUBLISHED = "published"
     CANCELLED = "cancelled"

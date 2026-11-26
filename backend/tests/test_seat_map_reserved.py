@@ -261,3 +261,26 @@ async def test_reserved_seats_are_in_index_order_not_the_order_of_the_store_or_o
 
     assert held.status_code == 200, held.text
     assert [seat["index"] for seat in response.json()["reservedSeats"]] == [2, 3, 10]
+
+
+async def test_a_seat_booked_while_its_lock_still_lives_is_listed_as_booked_only() -> None:
+    # Settle keeps a booked Seat's lock until it ends by itself (09-03, Decisions), so the store
+    # still holds the Seat as reserved for up to the Reservation's length and grace. A Seat is
+    # never both (the risk list): the map lists it once, as booked.
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    async with serving(main.create_app(make_settings())) as http:
+        show_id = await open_show(http, venue_id)
+        _, headers = await signed_in("buyer")
+        held = await reserve(http, headers, show_id, [1, 3])
+        await query(
+            "UPDATE show_seat SET status = 'booked' WHERE show_id = $1::uuid AND seat_index = 3",
+            show_id,
+        )
+        response = await seat_map(http, headers, show_id)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["bookedSeats"] == [3]
+    assert body["reservedSeats"] == [{"index": 1, "endsAt": held.json()["endsAt"]}]
+    # The store is not changed by the read: the member is the sweep's to remove (11-03).
+    assert await reserved_members(store_client("kept"), show_id) == [1, 3]

@@ -19,7 +19,15 @@ from werkzeug import Request, Response
 
 from src.payments import client as payments_client
 from src.payments import models as payments_models
-from tests.fake_razorpay import ORDER, build, hits, json_answer, razorpay_server  # noqa: F401
+from tests.fake_razorpay import (  # noqa: F401
+    ORDER,
+    PAYMENT,
+    PaymentBook,
+    build,
+    hits,
+    json_answer,
+    razorpay_server,
+)
 from tests.support import finished_spans, metric_points, payments_settings, within
 
 PAYMENT_ID = uuid.UUID("5b1a4f0e-6c9d-4a39-9d27-0a5e2d3b7c11")
@@ -354,3 +362,166 @@ def test_a_refusal_field_that_is_null_is_not_given(
         create(build(razorpay_server))
 
     assert (caught.value.code, caught.value.field) == ("BAD_REQUEST_ERROR", None)
+
+
+# Fetch and capture a payment (09-03, 3.7 steps 2 and 3)
+
+
+def fetch(client: payments_client.RazorpayClient, gateway_id: str = "pay_example0001") -> Any:
+    return within(
+        10, lambda: client.fetch_payment(payment_id=PAYMENT_ID, gateway_payment_id=gateway_id)
+    )
+
+
+def capture(
+    client: payments_client.RazorpayClient, amount: str = "1023.60"
+) -> payments_models.GatewayPayment:
+    return within(
+        10,
+        lambda: client.capture_payment(
+            payment_id=PAYMENT_ID, gateway_payment_id="pay_example0001", amount=Decimal(amount)
+        ),
+    )
+
+
+def test_a_payment_is_fetched_with_the_fields_settle_checks(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    book = PaymentBook(razorpay_server)
+    book.add()
+
+    payment = fetch(build(razorpay_server))
+
+    assert payment == payments_models.GatewayPayment(
+        id="pay_example0001",
+        order_id="order_example0001",
+        amount=Decimal("1023.60"),
+        currency="INR",
+        status="authorized",
+    )
+    assert book.fetches == ["pay_example0001"]
+
+
+def test_a_capture_sends_the_paise_and_the_currency_and_answers_the_captured_payment(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    book = PaymentBook(razorpay_server)
+    book.add()
+
+    payment = capture(build(razorpay_server))
+
+    assert book.captures == [("pay_example0001", {"amount": 102360, "currency": "INR"})]
+    assert (payment.status, payment.amount) == ("captured", Decimal("1023.60"))
+
+
+def test_two_captures_each_send_only_their_own_body(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    # The SDK writes `amount` into a default dict that every call shares (2.0.1 source): our client
+    # passes its own each time, so the second body is not the first one's.
+    book = PaymentBook(razorpay_server)
+    book.add()
+    book.add(id="pay_example0002", amount=81888)
+    client = build(razorpay_server)
+
+    capture(client)
+    within(
+        10,
+        lambda: client.capture_payment(
+            payment_id=PAYMENT_ID, gateway_payment_id="pay_example0002", amount=Decimal("818.88")
+        ),
+    )
+
+    assert book.captures == [
+        ("pay_example0001", {"amount": 102360, "currency": "INR"}),
+        ("pay_example0002", {"amount": 81888, "currency": "INR"}),
+    ]
+
+
+def test_a_second_capture_is_a_refusal_not_an_outage(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    book = PaymentBook(razorpay_server)
+    book.add(status="captured")
+
+    with pytest.raises(payments_models.RazorpayRefused) as refused:
+        capture(build(razorpay_server))
+
+    assert refused.value.status == 400
+
+
+@pytest.mark.parametrize(
+    "gateway_id",
+    ["", "order_example0001", "pay_../orders", "pay_example0001/capture", "pay_ex ample", "pay_é"],
+)
+def test_a_payment_id_that_is_not_razorpays_shape_never_reaches_a_url(
+    razorpay_server: HTTPServer,  # noqa: F811
+    gateway_id: str,
+) -> None:
+    PaymentBook(razorpay_server)
+
+    with pytest.raises(ValueError, match="not a Razorpay payment ID"):
+        fetch(build(razorpay_server), gateway_id)
+
+    assert hits(razorpay_server) == 0
+
+
+def test_a_payment_call_leaves_its_ids_on_the_span_and_the_log_line(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    PaymentBook(razorpay_server).add()
+    client = build(razorpay_server)
+
+    with capture_logs() as logs:
+        fetch(client)
+        capture(client)
+
+    spans = {item.name: item for item in finished_spans()}
+    for operation in ("fetch_payment", "capture_payment"):
+        attributes = spans[f"razorpay {operation}"].attributes
+        assert attributes is not None
+        assert attributes["payment.id"] == str(PAYMENT_ID)
+        assert attributes["razorpay.payment_id"] == "pay_example0001"
+        assert attributes["razorpay.order_id"] == "order_example0001"
+    lines = [item for item in logs if item["event"] == "razorpay_call"]
+    assert [
+        (line["operation"], line["razorpay_payment_id"], line["razorpay_order_id"])
+        for line in lines
+    ] == [
+        ("fetch_payment", "pay_example0001", "order_example0001"),
+        ("capture_payment", "pay_example0001", "order_example0001"),
+    ]
+    # The payer's email and phone, which Razorpay sends, are never logged.
+    everything = json.dumps(logs, default=str)
+    assert "asha.rao@example.org" not in everything
+    assert "+919000090000" not in everything
+
+
+@pytest.mark.parametrize("missing", ["id", "amount", "currency", "status"])
+def test_a_payment_answer_missing_a_field_we_use_is_refused(
+    razorpay_server: HTTPServer,  # noqa: F811
+    missing: str,
+) -> None:
+    body = {key: value for key, value in PAYMENT.items() if key != missing}
+    razorpay_server.expect_request("/v1/payments/pay_example0001").respond_with_response(
+        json_answer(200, body)
+    )
+
+    with pytest.raises(payments_models.RazorpayAnswerInvalid, match=missing):
+        fetch(build(razorpay_server))
+
+
+def test_a_capture_with_a_payment_id_of_the_wrong_shape_never_reaches_a_url(
+    razorpay_server: HTTPServer,  # noqa: F811
+) -> None:
+    PaymentBook(razorpay_server)
+
+    with pytest.raises(ValueError, match="not a Razorpay payment ID"):
+        within(
+            10,
+            lambda: build(razorpay_server).capture_payment(
+                payment_id=PAYMENT_ID, gateway_payment_id="pay_x/../refunds", amount=Decimal(1)
+            ),
+        )
+
+    assert hits(razorpay_server) == 0

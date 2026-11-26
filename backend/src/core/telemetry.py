@@ -207,6 +207,7 @@ StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
 WebhookProvider = Literal["clerk"]
 TaskOutcome = Literal["succeeded", "failed", "retried"]
+PaymentResult = Literal["paid", "failed"]
 
 _CACHE_LOOKUPS = meter.create_counter(
     "concert.cache.lookups", description="Reads of a copy, by which copy and what the read found"
@@ -232,6 +233,10 @@ _WEBHOOK_REFUSED = meter.create_counter(
 _TASKS = meter.create_counter(
     "concert.tasks", description="Task tries that ended, by task and how they ended"
 )
+_PAYMENTS = meter.create_counter(
+    "concert.payments", description="Payments that settle ended, by the status it gave them"
+)
+_SEATS_BOOKED = meter.create_counter("concert.seats.booked", description="Seats booked by settle")
 _BREAKER_CHANGES = meter.create_counter(
     "concert.breaker.changes", description="Changes of a circuit breaker's state seen by a process"
 )
@@ -290,6 +295,15 @@ def record_finder_run(job: str, every_seconds: int) -> None:
     tell three missed runs from a slow one (low-level 7)."""
     _FINDER_LAST_RUN.set(time.time(), {"job": job})
     _FINDER_EVERY.set(every_seconds, {"job": job})
+
+
+def count_payment(status: PaymentResult) -> None:
+    """A payment settle moved to `paid` or `failed` (low-level 7, Business)."""
+    _PAYMENTS.add(1, {"status": status})
+
+
+def count_seats_booked(seats: int) -> None:
+    _SEATS_BOOKED.add(seats)
 
 
 def count_breaker_change(state: str) -> None:

@@ -40,6 +40,10 @@ tracer = trace.get_tracer("concert")
 
 CURRENCY = "INR"
 _WHOLE_SECONDS = re.compile(r"\d{1,9}")
+# A Razorpay payment ID, `pay_` and letters and digits (14 in every one seen). The SDK puts it in
+# the URL's path as it is, so anything else (a `/`, a `..`) never reaches a request. The length
+# bound is ours, wide of Razorpay's.
+_PAYMENT_ID = re.compile(r"pay_[A-Za-z0-9]{1,40}")
 
 
 def to_paise(rupees: Decimal) -> int:
@@ -142,8 +146,9 @@ def _parse[M: BaseModel](model: type[M], data: object) -> M:
 class _Call:
     """What a call learns from Razorpay's answer, for the span and the log line."""
 
-    def __init__(self) -> None:
+    def __init__(self, gateway_payment_id: str | None) -> None:
         self.order_id: str | None = None
+        self.gateway_payment_id = gateway_payment_id
 
 
 class RazorpayClient:
@@ -176,9 +181,11 @@ class RazorpayClient:
         self._session.close()
 
     @contextmanager
-    def _call(self, operation: str, payment_id: uuid.UUID) -> Iterator[_Call]:
+    def _call(
+        self, operation: str, payment_id: uuid.UUID, gateway_payment_id: str | None = None
+    ) -> Iterator[_Call]:
         """One call: the breaker, a span, a point of `concert.outside_call.duration`, a line."""
-        call = _Call()
+        call = _Call(gateway_payment_id)
         reached = False
         outcome: telemetry.CallOutcome = "error"
         started = time.perf_counter()
@@ -200,6 +207,8 @@ class RazorpayClient:
                 seconds = time.perf_counter() - started
                 if call.order_id is not None:
                     span.set_attribute("razorpay.order_id", call.order_id)
+                if call.gateway_payment_id is not None:
+                    span.set_attribute("razorpay.payment_id", call.gateway_payment_id)
                 if reached:
                     telemetry.record_outside_call("razorpay", outcome, seconds)
                     # Standard 07: a call that did not end well is an operational warning.
@@ -208,6 +217,7 @@ class RazorpayClient:
                         operation=operation,
                         payment_id=str(payment_id),
                         razorpay_order_id=call.order_id,
+                        razorpay_payment_id=call.gateway_payment_id,
                         outcome=outcome,
                         seconds=round(seconds, 3),
                     )
@@ -248,6 +258,50 @@ class RazorpayClient:
             listing = _parse(models.OrdersAnswer, self._sdk.order.all({"receipt": str(payment_id)}))
             call.order_id = listing.items[0].id if listing.items else None
         return [_order(item) for item in listing.items]
+
+    def fetch_payment(
+        self, *, payment_id: uuid.UUID, gateway_payment_id: str
+    ) -> models.GatewayPayment:
+        """Razorpay's own word on a payment: settle never trusts what it was told (3.7 step 2)."""
+        _check_payment_id(gateway_payment_id)
+        with self._call("fetch_payment", payment_id, gateway_payment_id) as call:
+            answer = _parse(models.PaymentAnswer, self._sdk.payment.fetch(gateway_payment_id))
+            call.order_id = answer.order_id
+        return _payment(answer)
+
+    def capture_payment(
+        self, *, payment_id: uuid.UUID, gateway_payment_id: str, amount: Decimal
+    ) -> models.GatewayPayment:
+        """Take the authorised money (3.7 step 3, after the Booking's commit). Razorpay refuses a
+        second capture with a 400, so a refusal here does not say whether the money was taken:
+        the caller asks the payment's state again."""
+        _check_payment_id(gateway_payment_id)
+        with self._call("capture_payment", payment_id, gateway_payment_id) as call:
+            # A new dict on every call: the SDK writes `amount` into the one it is given, and its
+            # default is shared by every call (2.0.1 source).
+            answer = _parse(
+                models.PaymentAnswer,
+                self._sdk.payment.capture(
+                    gateway_payment_id, to_paise(amount), {"currency": CURRENCY}
+                ),
+            )
+            call.order_id = answer.order_id
+        return _payment(answer)
+
+
+def _check_payment_id(gateway_payment_id: str) -> None:
+    if not _PAYMENT_ID.fullmatch(gateway_payment_id):
+        raise ValueError(f"{gateway_payment_id!r} is not a Razorpay payment ID")
+
+
+def _payment(answer: models.PaymentAnswer) -> models.GatewayPayment:
+    return models.GatewayPayment(
+        id=answer.id,
+        order_id=answer.order_id,
+        amount=from_paise(answer.amount),
+        currency=answer.currency,
+        status=answer.status,
+    )
 
 
 def _order(answer: models.OrderAnswer) -> models.Order:

@@ -344,3 +344,22 @@ threads). A test that counts what reached it reads `server.log`.
 **The sync `requests` session in a thread pool needs a connection for each thread:** `HTTPAdapter(pool_maxsize=...)` is the thread pool's size in the API (and 1 in a worker's pool child); with the default of
 10, urllib3 logs "Connection pool is full, discarding connection" and rebuilds the others.
 
+
+## Settle and Bookings (ticket 09-03)
+
+**The SDK's `payment.capture` writes into a dict every call shares.** Its 2.0.1 source is `def capture(self, payment_id, amount, data={}, **kwargs): data['amount'] = amount`, so a call that
+passes no dict changes the default for the next one. Our client passes a new `{"currency": "INR"}` on every call; a test captures two payments and reads both bodies.
+
+**Razorpay's capture refusals have several texts for one fact.** Its capture page (read 26 Nov) lists "This payment has already been captured", "The payment has already been either captured or
+voided" and "Payment already done for this order", all 400s. Settle never reads them: after any refused capture it fetches the payment and trusts its `status`. Razorpay itself refuses a second
+capture, so two runs at once take the money once.
+
+**An exception Celery cannot pickle reaches the logs as `UnpickleableExceptionWrapper`.** Celery 5.7 makes a task's error picklable before it calls the `task_failure` signal, so `RazorpayRefused`
+(its `__init__` has required keyword-only arguments, and pickle rebuilds an error as `cls(*args)`) became the wrapper in our `task_failed` line and would in Sentry. `__reduce__` returns the
+function and the arguments that rebuild it; `RazorpayUnavailable` already pickled (its keywords have defaults). A test checks the error the task ends with.
+
+**A Redis broker hands a waiting retry to a second worker after the visibility timeout.** A retry with a countdown is a message the worker holds unacknowledged until its time (Celery's docs,
+"Visibility timeout"), so settle waits for Razorpay's `Retry-After` but at most the visibility timeout minus its own 30 s limit (3.14: retry waits stay under it).
+
+**`FOR NO KEY UPDATE` on a few rows is planned as a scan in physical order.** Without its `ORDER BY id`, the Seat lock took the rows in insertion order (the index order of the Seats), not by
+ID: the test that holds the lower-ID Seat and checks the higher one is still free is the one that sees it.

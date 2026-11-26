@@ -8,12 +8,15 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from uuid import UUID
 
+import redis
 import structlog
 from anyio import to_thread
 from redis.asyncio import Redis
+from sqlalchemy import Engine
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.accounts import models as accounts_models
+from src.bookings import service as bookings_service
 from src.core import errors, stores, telemetry
 from src.payments import client as payments_client
 from src.payments import models as payments_models
@@ -21,6 +24,7 @@ from src.payments import pricing
 from src.payments import repository as payments_repository
 from src.reservations import repository as reservations_repository
 from src.reservations import service as reservations_service
+from src.shows import models as shows_models
 from src.shows import repository as shows_repository
 from src.shows import service as shows_service
 
@@ -250,3 +254,210 @@ async def account_has_payment(conn: AsyncConnection, account_id: UUID) -> bool:
     """Whether the account ever started a payment: one that has is a Buyer for good (3.22), so an
     Organizer application is refused."""
     return await payments_repository.has_payment(conn, account_id=account_id)
+
+
+# Settle (09-03; 3.7 steps 2 and 3, job 1 of 3.14). Synchronous: a worker's pool child runs it
+# with its own engine, kept store and Razorpay client, one task at a time, one connection at a time
+# (the child's pool holds one).
+
+Status = payments_models.PaymentStatus
+Reason = payments_models.FailureReason
+
+
+class _CheckFailed(Exception):
+    """A check inside the settle transaction failed: it rolls back, then the row is failed."""
+
+    def __init__(self, reason: payments_models.FailureReason) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def settle(
+    engine: Engine,
+    store: redis.Redis,
+    razorpay: payments_client.RazorpayClient,
+    *,
+    payment_id: UUID,
+    gateway_payment_id: str,
+) -> None:
+    """Turn an authorised payment into a Booking exactly once, then take the money (3.7 step 3).
+
+    Idempotent: it reads the row and Razorpay's state each time, so the browser's return, the
+    webhook and reconciliation can all send it, in any order and any number of times (3.14).
+    """
+    with engine.connect() as conn:
+        row = payments_repository.settle_row(conn, payment_id=payment_id)
+        seats = payments_repository.payment_seats(conn, payment_id=payment_id)
+    if row.status == Status.PAID and row.captured_at is None:
+        # The cut of 3.14 "booked, before capture": a later run takes the money.
+        _capture(engine, razorpay, row, None)
+        return
+    if row.status != Status.CREATED:
+        log.info("payment_already_settled", payment_id=str(row.id), status=row.status)
+        return
+    # Never what the caller said: Razorpay's own word (3.7 step 2, standard 03).
+    gateway = razorpay.fetch_payment(payment_id=row.id, gateway_payment_id=gateway_payment_id)
+    mismatch = _mismatch(row, gateway)
+    if mismatch is not None:
+        _fail(engine, row, mismatch, "payment_not_captured")
+        return
+    if gateway.status == "failed":
+        # The Buyer may try again (another card, UPI) while the Reservation runs (3.7).
+        if _reservation_runs(store, row):
+            log.info("payment_attempt_failed", payment_id=str(row.id))
+            return
+        _fail(engine, row, Reason.PAYMENT_FAILED, "payment_failed")
+        return
+    if gateway.status != "authorized":
+        # Not yet authorised, or a state settle never makes (`captured` with the row `created`):
+        # nothing to book and nothing to take. The webhook or reconciliation comes again.
+        log.warning(
+            "payment_not_authorized", payment_id=str(row.id), razorpay_status=gateway.status
+        )
+        return
+    holders = reservations_repository.seat_holders(
+        store, show_id=row.show_id, seat_indexes=[seat.seat_index for seat in seats]
+    )
+    # The Reservation's own ID, not only the Buyer: a Buyer who released and reserved again holds
+    # a new one, and an old payment must not settle against it (09-02).
+    if any(holder != str(row.reservation_id) for holder in holders):
+        _fail(engine, row, Reason.RESERVATION_GONE, "payment_not_captured")
+        return
+    try:
+        booking = _book(engine, row, seats, gateway.id)
+    except _CheckFailed as failed:
+        _fail(engine, row, failed.reason, "payment_not_captured")
+        return
+    if booking is None:
+        log.info("payment_already_settled", payment_id=str(row.id), status=Status.PAID.value)
+        return
+    telemetry.count_payment("paid")
+    telemetry.count_seats_booked(len(seats))
+    log.info(
+        "payment_settled",
+        payment_id=str(row.id),
+        show_id=str(row.show_id),
+        account_id=str(row.account_id),
+        razorpay_payment_id=gateway.id,
+        razorpay_order_id=gateway.order_id,
+        amount=str(row.amount),
+        seat_count=len(seats),
+    )
+    log.info(
+        "booking_confirmed",
+        booking_id=str(booking.id),
+        payment_id=str(row.id),
+        show_id=str(row.show_id),
+        account_id=str(row.account_id),
+    )
+    _capture(engine, razorpay, row, gateway)
+
+
+def _mismatch(
+    row: payments_repository.SettleRow, gateway: payments_models.GatewayPayment
+) -> payments_models.FailureReason | None:
+    """Standard 04: the payment must be for this row's order, amount and currency."""
+    if gateway.order_id is None or gateway.order_id != row.gateway_order_id:
+        return Reason.ORDER_MISMATCH
+    if gateway.amount != row.amount:
+        return Reason.AMOUNT_MISMATCH
+    if gateway.currency != payments_client.CURRENCY:
+        return Reason.CURRENCY_MISMATCH
+    return None
+
+
+def _reservation_runs(store: redis.Redis, row: payments_repository.SettleRow) -> bool:
+    """This payment's Reservation is still the Buyer's and still before its end time."""
+    live = reservations_repository.read_sync(store, show_id=row.show_id, account_id=row.account_id)
+    return live is not None and live.id == row.reservation_id
+
+
+def _book(
+    engine: Engine,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
+    gateway_payment_id: str,
+) -> bookings_service.NewBooking | None:
+    """One transaction across three areas (low-level 4, D15): the payment `paid`, every Seat
+    `booked`, the Booking and its Tickets. None when another run settled the row first."""
+    with engine.begin() as conn:
+        if not payments_repository.mark_paid(
+            conn, payment_id=row.id, gateway_payment_id=gateway_payment_id
+        ):
+            return None
+        # No Show lock: a Booking made while its Show is being cancelled is refunded by the
+        # cancel finder (low-level 1, D37).
+        if shows_repository.show_status(conn, show_id=row.show_id) == "cancelled":
+            raise _CheckFailed(Reason.SHOW_CANCELLED)
+        seat_ids = [seat.show_seat_id for seat in seats]
+        try:
+            shows_service.book_seats(conn, seat_ids)
+        except shows_models.SeatTakenError as error:
+            raise _CheckFailed(Reason.SEAT_TAKEN) from error
+        return bookings_service.add_booking(
+            conn, payment_id=row.id, account_id=row.account_id, show_seat_ids=seat_ids
+        )
+
+
+def _fail(
+    engine: Engine,
+    row: payments_repository.SettleRow,
+    reason: payments_models.FailureReason,
+    event: str,
+) -> None:
+    """Nothing booked, never captured (B6): Razorpay returns the money by itself after the capture
+    window. The row says why, so the status read ends (3.13)."""
+    with engine.begin() as conn:
+        changed = payments_repository.mark_failed(conn, payment_id=row.id, reason=reason)
+    if changed:
+        telemetry.count_payment("failed")
+        log.info(
+            event,
+            payment_id=str(row.id),
+            show_id=str(row.show_id),
+            account_id=str(row.account_id),
+            reason=reason.value,
+            amount=str(row.amount),
+        )
+
+
+def _capture(
+    engine: Engine,
+    razorpay: payments_client.RazorpayClient,
+    row: payments_repository.SettleRow,
+    gateway: payments_models.GatewayPayment | None,
+) -> None:
+    """Take the money of a `paid` row, once (3.7, after the commit; 3.14).
+
+    `gateway` is the state this run fetched a moment ago; a later run of a `paid` row asks
+    Razorpay's state first, so a capture whose answer was lost is never made again. Razorpay itself
+    refuses a second capture, so two runs at once take the money once: the refusal is followed by
+    one more fetch, and its texts (they differ, its capture page) are never read.
+    """
+    if gateway is None:
+        assert row.gateway_payment_id is not None  # noqa: S101 (written with `paid`)
+        gateway = razorpay.fetch_payment(
+            payment_id=row.id, gateway_payment_id=row.gateway_payment_id
+        )
+    if gateway.status == "authorized":
+        try:
+            gateway = razorpay.capture_payment(
+                payment_id=row.id, gateway_payment_id=gateway.id, amount=row.amount
+            )
+        except payments_models.RazorpayRefused:
+            gateway = razorpay.fetch_payment(payment_id=row.id, gateway_payment_id=gateway.id)
+    if gateway.status != "captured":
+        raise payments_models.CaptureNotConfirmedError(
+            f"payment {row.id}: Razorpay holds it as {gateway.status}"
+        )
+    with engine.begin() as conn:
+        changed = payments_repository.mark_captured(conn, payment_id=row.id)
+    if changed:
+        log.info(
+            "payment_captured",
+            payment_id=str(row.id),
+            show_id=str(row.show_id),
+            account_id=str(row.account_id),
+            razorpay_payment_id=gateway.id,
+            amount=str(row.amount),
+        )
