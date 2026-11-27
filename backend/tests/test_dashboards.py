@@ -167,6 +167,10 @@ def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> Non
         "concert_jobs_workers_answering",
         "concert_jobs_finder_last_run_seconds",
         "concert_jobs_finder_every_seconds",
+        # The Razorpay panels of Server and stores (09-09).
+        "concert_breaker_state",
+        "concert_outside_call_duration_seconds_bucket",
+        "concert_outside_call_duration_seconds_count",
     } <= known
 
 
@@ -274,3 +278,34 @@ def test_each_workers_panel_reads_its_own_kind() -> None:
 
     assert 'workers_answering{group="general"}' in general
     assert 'workers_answering{group="critical"}' in critical
+
+
+def test_server_and_stores_shows_the_razorpay_breaker_and_its_calls() -> None:
+    """Low-level 7 (Server and stores: breaker state) and 09-09: the state, and Razorpay's
+    call duration and outcome, each read for Razorpay only."""
+    found = {panel["title"]: panel for panel in panels("server-and-stores")}
+    state = found["Razorpay breaker"]
+    duration = found["Razorpay call duration"]
+    outcome = found["Razorpay calls by outcome"]
+
+    assert [t["expr"] for t in state["targets"]] == [
+        'max(last_over_time(concert_breaker_state{client="razorpay"}[2m]))'
+    ]
+    mappings = state["fieldConfig"]["defaults"]["mappings"][0]["options"]
+    assert {key: item["text"] for key, item in mappings.items()} == {
+        "0": "closed",
+        "1": "half-open",
+        "2": "open: payments paused",
+    }
+    assert [t["expr"] for t in duration["targets"]] == [
+        f"histogram_quantile({q}, sum by (le) (rate("
+        'concert_outside_call_duration_seconds_bucket{client="razorpay"}[$__rate_interval])))'
+        for q in ("0.5", "0.95")
+    ]
+    assert [t["expr"] for t in outcome["targets"]] == [
+        "sum by (outcome) (increase("
+        'concert_outside_call_duration_seconds_count{client="razorpay"}[$__rate_interval]))'
+    ]
+    # A fresh start has made no call yet: the panels say so instead of drawing nothing.
+    assert duration["fieldConfig"]["defaults"]["noValue"] == "No Razorpay call yet"
+    assert outcome["fieldConfig"]["defaults"]["noValue"] == "No Razorpay call yet"

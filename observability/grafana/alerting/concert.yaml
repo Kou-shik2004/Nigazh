@@ -592,3 +592,136 @@ groups:
             A task other than a payment's has waited more than 10 minutes, or a finder is more than three of its intervals past its
             last run, or no queue reading arrived (the scheduler stopped). Tickets and refunds are late; booking and paying are not affected.
           runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/background-work-late.md
+      - uid: concert-payments-stuck
+        title: Payments stuck
+        condition: E
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              # No `or vector(0)`: the scheduler reports the queue every 30 seconds, an empty one as 0, so no data means
+              # the scheduler stopped. It also runs reconciliation, so then nothing repairs a payment (`noDataState`).
+              expr: 'max(last_over_time(concert_jobs_queue_oldest_age_seconds{queue="critical"}[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: B
+              # Critical workers that answered the scheduler's ping (0 when none did).
+              expr: 'max(last_over_time(concert_jobs_workers_answering{group="critical"}[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: reduce
+              expression: B
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: E
+            datasourceUid: __expr__
+            model:
+              refId: E
+              type: math
+              expression: '$C > 120 || $D < 1'
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: Alerting
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: A payment's task has waited over 2 minutes, or no critical worker answers
+          description: >-
+            The critical queue's oldest task is older than 2 minutes, or no worker on the critical queue answered the scheduler's
+            ping, or the scheduler stopped reporting. Buyers who paid wait on "Confirming your payment" and get no ticket yet.
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/payments-stuck.md
+      - uid: concert-payments-paused
+        title: Payments paused
+        condition: E
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              # Each process reports the breaker's shared state: 0 closed, 1 half-open, 2 open.
+              expr: 'max(last_over_time(concert_breaker_state{client="razorpay"}[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: E
+            datasourceUid: __expr__
+            model:
+              refId: E
+              type: math
+              expression: '$C > 1'
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Razorpay's circuit breaker has been open for 5 minutes
+          description: >-
+            Razorpay failed or timed out often enough that the app stopped calling it. New payments answer 503 PAYMENTS_UNAVAILABLE
+            with Retry-After; Reservations still end on time and nothing is charged.
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/payments-paused.md

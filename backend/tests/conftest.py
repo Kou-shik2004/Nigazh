@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Iterator
 import asyncpg
 import pytest
 import sentry_sdk
+from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from redis.asyncio import Redis
 
@@ -22,6 +23,16 @@ from tests.support import (
     migrate,
     store_client,
 )
+
+
+@pytest.fixture(autouse=True)
+def no_span_left_current() -> Iterator[None]:
+    """A span left current leaks into the next test of the worker: once (group 19) the start-up
+    lines of `test_a_line_outside_a_request_has_no_trace` carried another test's trace. The test
+    that leaves one fails here, by name, instead of a later test by chance."""
+    yield
+    left = trace.get_current_span().get_span_context()
+    assert not left.is_valid, f"a span is still current after the test: {left.trace_id:032x}"
 
 
 @pytest.fixture(autouse=True)

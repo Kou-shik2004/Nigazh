@@ -2,7 +2,7 @@
   "id": null,
   "uid": "concert-server-and-stores",
   "title": "Server and stores",
-  "description": "The host and its containers, the API's database pool and threads, and each store's memory, evictions, refused writes and errors.",
+  "description": "The host and its containers, the API's database pool and threads, and each store's memory, evictions, refused writes and errors, and Razorpay's breaker and calls.",
   "tags": [
     "concert"
   ],
@@ -747,6 +747,167 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Razorpay breaker",
+      "description": "The circuit breaker in front of Razorpay, as the processes report its shared state. Open: no call goes out and new payments answer 503 (\"Payments paused\" alert after 5 minutes).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "max(last_over_time(concert_breaker_state{client=\"razorpay\"}[2m]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "closed",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "half-open",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "open: payments paused",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Razorpay call duration",
+      "description": "How long Razorpay's API took, median and 95th percentile; the read timeout is 4 s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 36,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(concert_outside_call_duration_seconds_bucket{client=\"razorpay\"}[$__rate_interval])))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(concert_outside_call_duration_seconds_bucket{client=\"razorpay\"}[$__rate_interval])))",
+          "legendFormat": "p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No Razorpay call yet"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Razorpay calls by outcome",
+      "description": "Calls that reached Razorpay: ok, unavailable (refused, timed out, 429 or 5xx) or error (Razorpay refused our request). Calls the open breaker stopped are not here.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 36,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "sum by (outcome) (increase(concert_outside_call_duration_seconds_count{client=\"razorpay\"}[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No Razorpay call yet"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "drawStyle": "bars"
     }
   ]
 }

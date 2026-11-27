@@ -41,6 +41,11 @@ EXPECTED = {
         "($C > 10 * $D && $C > 0.01667) || $G > 10",
     ),
     "background-work-late": ("Background work late", "warning", "2m", "$C > 600 || $D > 0"),
+    # 09-09: the design's lines (2 minutes; no worker; open for 5 minutes). Payments stuck waits
+    # one more rule run, so one late reading (they come every 30 s) does not page.
+    "payments-stuck": ("Payments stuck", "critical", "1m", "$C > 120 || $D < 1"),
+    # The breaker's gauge is 0 closed, 1 half-open (trying again), 2 open.
+    "payments-paused": ("Payments paused", "critical", "5m", "$C > 1"),
 }
 RUNBOOK_HEADINGS = ["## What Buyers notice", "## Check first", "## Recover"]
 
@@ -71,7 +76,7 @@ def queries(item: dict[str, Any]) -> list[str]:
     return [step["model"]["expr"] for step in item["data"] if "expr" in step["model"]]
 
 
-def test_there_are_exactly_the_eight_alerts_so_far() -> None:
+def test_there_are_exactly_the_ten_alerts_so_far() -> None:
     assert sorted(item["uid"] for item in rules()) == sorted(f"concert-{slug}" for slug in EXPECTED)
 
 
@@ -160,7 +165,9 @@ def test_a_quiet_system_is_ok_not_an_alert_except_where_silence_is_the_symptom(s
     # No traffic or no store in the window means no data: that is not the symptom an alert names.
     # The exception: the scheduler reports every queue every 30 s, an empty one as 0, so no data
     # means the scheduler stopped, and the late-work alert fires on it (low-level 7).
-    expected = "Alerting" if slug == "background-work-late" else "OK"
+    # Payments stuck too: its readings come from the scheduler, which also runs reconciliation,
+    # so silence means nothing repairs a payment (09-09).
+    expected = "Alerting" if slug in {"background-work-late", "payments-stuck"} else "OK"
     assert rule(slug)["noDataState"] == expected
 
 
@@ -203,3 +210,21 @@ def test_the_rules_are_checked_every_minute_the_metrics_arrive() -> None:
 
     # The metrics are sent every 60 s (07-03): a faster check would read the same point twice.
     assert [group["interval"] for group in groups] == ["1m"]
+
+
+def test_payments_stuck_reads_the_critical_queue_and_the_critical_workers() -> None:
+    queue_query, workers_query = queries(rule("payments-stuck"))
+
+    assert queue_query == (
+        'max(last_over_time(concert_jobs_queue_oldest_age_seconds{queue="critical"}[2m]))'
+    )
+    assert workers_query == (
+        'max(last_over_time(concert_jobs_workers_answering{group="critical"}[2m]))'
+    )
+
+
+def test_payments_paused_reads_the_razorpay_breaker_of_any_process() -> None:
+    [query] = queries(rule("payments-paused"))
+
+    # Each process reports the shared state; the highest is the one to page on.
+    assert query == 'max(last_over_time(concert_breaker_state{client="razorpay"}[2m]))'
