@@ -517,3 +517,8 @@ on a path that holds a secret or personal data gets one run at `DEBUG` with its 
 - `ImageOps.exif_transpose` writes the EXIF block again, and a damaged one raises `struct.error`, `TypeError` or
   `AttributeError`, none of them an `OSError`.
 - One 5000 x 5000 upload peaked at 234 MB (RGB) and 330 MB (RGBA) with a copy per size; in place, 139 and 234 MB.
+
+**A streamed answer that fails halfway reaches the client as a broken download, not a short file** (11-05, 28 Nov
+2026). The status and headers are already sent, so the 500 safety net only logs and returns; the server then closes the
+connection without ending the chunked body, and `httpx` raises `RemoteProtocolError`
+(`tests/test_organizer_buyers.py`, on a real Uvicorn).
