@@ -476,7 +476,7 @@ def _observe_threads(_options: CallbackOptions) -> Iterable[Observation]:
 
 
 # One live stream route each (low-level 9).
-Stream = Literal["seat_map"]
+Stream = Literal["seat_map", "sales"]
 
 # A gauge the app moves itself: up when a stream opens, down when it ends (low-level 7).
 _CONNECTIONS = meter.create_up_down_counter(

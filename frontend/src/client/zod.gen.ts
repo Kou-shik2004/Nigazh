@@ -41,6 +41,21 @@ export const zBlockRequest = z.object({
 });
 
 /**
+ * BlockSales
+ *
+ * One Block's numbers (low-level 9, "Sales numbers"): `sold` is its booked Seats, `left` the
+ * rest, `revenue` the ticket price parts of the Seats whose payment is `paid` (no GST or fee), so
+ * a refund is not counted and a cancel after the refund deadline is.
+ */
+export const zBlockSales = z.object({
+    blockId: z.uuid(),
+    name: z.string(),
+    sold: z.int(),
+    left: z.int(),
+    revenue: z.string()
+});
+
+/**
  * BookingPeriod
  *
  * "My tickets" has two tabs (3.17, frontend part 2): Shows still to come, and Shows that
@@ -393,6 +408,15 @@ export const zShowRequest = z.object({
     ticketLimit: z.int().gte(1).lte(20).optional().default(4),
     queueEnabled: z.boolean().optional().default(false),
     blocks: z.array(zBlockRequest).min(1).max(20)
+});
+
+/**
+ * ShowSales
+ *
+ * Every Block of the Show, in its order: the read's answer and the stream's `sales` data.
+ */
+export const zShowSales = z.object({
+    blocks: z.array(zBlockSales)
 });
 
 /**
@@ -921,6 +945,19 @@ export const zBookingsDownloadTicketPath = z.object({
  * The ticket as a PDF file.
  */
 export const zBookingsDownloadTicketResponse = z.string();
+
+export const zOrganizerSalesReadSalesPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zOrganizerSalesReadSalesResponse = zShowSales;
+
+export const zOrganizerSalesStreamSalesPath = z.object({
+    showId: z.uuid()
+});
 
 /**
  * Successful Response

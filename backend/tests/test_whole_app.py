@@ -209,7 +209,10 @@ def routes_without_a_limit(app: FastAPI) -> list[str]:
 
 
 # The routes signed in by Clerk's cookie instead of the Bearer header (3.22): the live streams.
-COOKIE_PATHS = {"/api/v1/shows/{showId}/seat-map/stream"}
+COOKIE_PATHS = {
+    "/api/v1/shows/{showId}/seat-map/stream",
+    "/api/v1/organizer/shows/{showId}/sales/stream",
+}
 
 
 def operations_without_bearer(app: FastAPI) -> list[str]:
@@ -371,10 +374,11 @@ def test_every_api_operation_shows_bearer_security() -> None:
     assert ("GET", "/api/v1/me") in [(m, p) for m, p, _ in operations(real_app())]
     assert operations_without_bearer(real_app()) == []
     # An error of a stream route is JSON, not an event stream.
-    stream = document["paths"]["/api/v1/shows/{showId}/seat-map/stream"]["get"]["responses"]
-    assert list(stream["200"]["content"]) == ["text/event-stream"]
-    for status in ("400", "401", "403", "404", "429", "503"):
-        assert list(stream[status]["content"]) == ["application/json"], status
+    for path in sorted(COOKIE_PATHS):
+        stream = document["paths"][path]["get"]["responses"]
+        assert list(stream["200"]["content"]) == ["text/event-stream"], path
+        for status in ("400", "401", "403", "404", "429", "503"):
+            assert list(stream[status]["content"]) == ["application/json"], (path, status)
 
 
 async def test_every_route_is_counted_by_the_ip_limits_except_health_and_the_webhooks() -> None:
@@ -432,6 +436,9 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "GET /api/v1/shows/{showId}/seat-map": "seat_map",
         # 11-01: a stream is opened once per page, so its opens count in Browse (3.9).
         "GET /api/v1/shows/{showId}/seat-map/stream": "browse",
+        # 11-04: the Organizer's sales read and stream opens count in Browse (3.9).
+        "GET /api/v1/organizer/shows/{showId}/sales": "browse",
+        "GET /api/v1/organizer/shows/{showId}/sales/stream": "browse",
         # 09-02: starting a payment has its own group (3.9).
         "POST /api/v1/payments": "start_payment",
         # 09-04: the payment's read and the checkout result count in Browse (3.9, the line under
@@ -547,6 +554,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "bookings-list_bookings",
         "bookings-read_booking",
         "bookings-download_ticket",
+        "organizer-sales-read_sales",
+        "organizer-sales-stream_sales",
         "things-list_things",
         "system-read_health",
         "webhooks-receive_clerk_event",

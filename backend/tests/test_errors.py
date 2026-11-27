@@ -655,8 +655,9 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     # the reserve route (05-04), the Reservation's read and release (05-06) and Clerk's webhook
     # (08-03), `POST /payments` (09-02), the payment's read and checkout result (09-04), and
     # Razorpay's webhook (09-05), the Buyer's list and read of Bookings (09-07), and the ticket
-    # PDF (09-08), and the seat map's stream (11-01).
-    assert len(operations) == 33
+    # PDF (09-08), the seat map's stream (11-01), and the Organizer's sales and their stream
+    # (11-04).
+    assert len(operations) == 35
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

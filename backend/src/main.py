@@ -287,6 +287,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     reservations_router.router,
     payments_router.router,
     bookings_router.router,
+    bookings_router.organizer_router,
 )
 
 

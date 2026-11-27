@@ -408,6 +408,7 @@ def settle(
         # The run that booked may have stopped before it told the seat map.
         _show_sold(store, row, seats)
         _capture(engine, razorpay, row, None)
+        bookings_service.publish_sales(engine, store, show_id=row.show_id)
         return
     if row.status != Status.CREATED:
         log.info("payment_already_settled", payment_id=str(row.id), status=row.status)
@@ -467,6 +468,8 @@ def settle(
     # A capture that raised sends no email now: the row is committed `ready`, so the re-send
     # finder sends it (3.14, "Captured, before the email"), as it does when this send fails.
     jobs.send_sync(celery, notifications_models.QUEUE_EMAIL, str(booked.email_id))
+    # Last: a read of the numbers that fails must hold back neither the money nor the email.
+    bookings_service.publish_sales(engine, store, show_id=row.show_id)
 
 
 def _show_sold(

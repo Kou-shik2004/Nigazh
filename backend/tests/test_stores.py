@@ -1,6 +1,7 @@
 """The three store clients: each reaches its own server and database number (ticket 01-05)."""
 
 import time
+from collections.abc import Mapping
 
 import pytest
 from asgi_lifespan import LifespanManager
@@ -9,7 +10,7 @@ from redis.exceptions import AuthenticationError, TimeoutError
 from structlog.testing import capture_logs
 
 from src import main
-from src.core import config, stores
+from src.core import config, health, stores
 from tests.support import (
     PRODUCTION_READY,
     SERVICES,
@@ -177,25 +178,40 @@ async def test_the_clean_start_empties_this_workers_number_in_both_stores() -> N
         await cache.aclose()
 
 
-async def test_three_hung_stores_cost_one_timeout_at_start(hung_port: int) -> None:
+async def test_three_hung_stores_cost_one_timeout_at_start(
+    hung_port: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
     hung = f"redis://127.0.0.1:{hung_port}/0"
     settings = make_settings(
         store_url=hung,
         broker_url=hung,
         cache_url=hung,
-        store_connect_timeout_seconds=1,
-        store_command_timeout_seconds=1,
+        store_connect_timeout_seconds=3,
+        store_command_timeout_seconds=3,
     )
+    # Only the start-up check is timed: the rest of the start (building the S3 client alone) took
+    # seconds on a loaded machine.
+    took: list[float] = []
+    check = health.check_at_start
+
+    async def timed(clients: Mapping[str, object]) -> dict[str, health.Check]:
+        started = time.monotonic()
+        try:
+            return await check(clients)
+        finally:
+            took.append(time.monotonic() - started)
+
+    monkeypatch.setattr(health, "check_at_start", timed)
     app = main.create_app(settings)
     with capture_logs() as logs:
-        started = time.monotonic()
-        async with LifespanManager(app):
-            start_up = time.monotonic() - started
+        async with LifespanManager(app, startup_timeout=30):
+            pass
 
     unreachable = [line["dependency"] for line in logs if line["event"] == "dependency_unreachable"]
     assert sorted(unreachable) == ["broker", "cache", "kept"]
-    # Checked together: about 1 s. One by one would take at least 3 s.
-    assert start_up < 2.5
+    # Checked together, each cut at its own 2 s limit: about 2 s. One by one: at least 6 s.
+    assert len(took) == 1
+    assert took[0] < 5
 
 
 @pytest.mark.parametrize(

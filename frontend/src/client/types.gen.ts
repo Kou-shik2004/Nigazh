@@ -149,6 +149,36 @@ export type BlockRequest = {
 };
 
 /**
+ * BlockSales
+ *
+ * One Block's numbers (low-level 9, "Sales numbers"): `sold` is its booked Seats, `left` the
+ * rest, `revenue` the ticket price parts of the Seats whose payment is `paid` (no GST or fee), so
+ * a refund is not counted and a cancel after the refund deadline is.
+ */
+export type BlockSales = {
+    /**
+     * Blockid
+     */
+    blockId: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sold
+     */
+    sold: number;
+    /**
+     * Left
+     */
+    left: number;
+    /**
+     * Revenue
+     */
+    revenue: string;
+};
+
+/**
  * BookingPeriod
  *
  * "My tickets" has two tabs (3.17, frontend part 2): Shows still to come, and Shows that
@@ -1113,6 +1143,18 @@ export type ShowRequest = {
      * Blocks
      */
     blocks: Array<BlockRequest>;
+};
+
+/**
+ * ShowSales
+ *
+ * Every Block of the Show, in its order: the read's answer and the stream's `sales` data.
+ */
+export type ShowSales = {
+    /**
+     * Blocks
+     */
+    blocks: Array<BlockSales>;
 };
 
 /**
@@ -2599,6 +2641,104 @@ export type BookingsDownloadTicketResponses = {
 };
 
 export type BookingsDownloadTicketResponse = BookingsDownloadTicketResponses[keyof BookingsDownloadTicketResponses];
+
+export type OrganizerSalesReadSalesData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/organizer/shows/{showId}/sales';
+};
+
+export type OrganizerSalesReadSalesErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type OrganizerSalesReadSalesError = OrganizerSalesReadSalesErrors[keyof OrganizerSalesReadSalesErrors];
+
+export type OrganizerSalesReadSalesResponses = {
+    /**
+     * Successful Response
+     */
+    200: ShowSales;
+};
+
+export type OrganizerSalesReadSalesResponse = OrganizerSalesReadSalesResponses[keyof OrganizerSalesReadSalesResponses];
+
+export type OrganizerSalesStreamSalesData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/organizer/shows/{showId}/sales/stream';
+};
+
+export type OrganizerSalesStreamSalesErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type OrganizerSalesStreamSalesError = OrganizerSalesStreamSalesErrors[keyof OrganizerSalesStreamSalesErrors];
+
+export type OrganizerSalesStreamSalesResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type SystemReadHealthData = {
     body?: never;

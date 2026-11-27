@@ -89,15 +89,48 @@ class Viewer:
 
 
 class _Channel:
-    """A store channel this copy's viewers watch."""
+    """A store channel this copy's viewers watch.
 
-    def __init__(self, render: Render) -> None:
+    With an `interval`, its messages are whole states: at most one goes out per interval, and a
+    newer one replaces one still waiting (low-level 9, sales). The first after a quiet interval
+    goes at once; one that comes sooner is held until the interval is over, so the last state is
+    always sent."""
+
+    def __init__(self, render: Render, interval: float | None) -> None:
         self.render = render
+        self._interval = interval
+        self._sent_at = float("-inf")
+        self._held: ServerSentEvent | None = None
         self.viewers: set[Viewer] = set()
         # Set while the store has confirmed the subscription.
         self.ready = asyncio.Event()
         # A message may have passed these viewers by: the next confirmation tells them.
         self.missed = False
+
+    def offer(self, event: ServerSentEvent) -> None:
+        """A message from the store, for every viewer now or when the interval allows."""
+        if self._interval is None:
+            self.send(event)
+            return
+        loop = asyncio.get_running_loop()
+        if self._held is None:
+            wait = self._sent_at + self._interval - loop.time()
+            if wait <= 0:
+                self._sent_at = loop.time()
+                self.send(event)
+                return
+            loop.call_later(wait, self._send_held)
+        self._held = event
+
+    def _send_held(self) -> None:
+        held, self._held = self._held, None
+        if held is not None:
+            self._sent_at = asyncio.get_running_loop().time()
+            self.send(held)
+
+    def send(self, event: ServerSentEvent) -> None:
+        for viewer in self.viewers:
+            viewer.send(event)
 
 
 class StreamHub:
@@ -113,13 +146,19 @@ class StreamHub:
 
     @asynccontextmanager
     async def viewer(
-        self, stream: telemetry.Stream, account_id: UUID, channel: str, render: Render
+        self,
+        stream: telemetry.Stream,
+        account_id: UUID,
+        channel: str,
+        render: Render,
+        *,
+        interval: float | None = None,
     ) -> AsyncIterator[Viewer]:
         """One stream, fed by the channel from the moment this yields: enter it before the answer
         starts, so no message published after the browser's own full read is lost to a
         subscription still on its way."""
         viewer = Viewer(stream, account_id, channel)
-        watched = self._channels.setdefault(channel, _Channel(render))
+        watched = self._channels.setdefault(channel, _Channel(render, interval))
         watched.viewers.add(viewer)
         telemetry.count_connection(stream, 1)
         try:
@@ -209,14 +248,11 @@ class StreamHub:
         if kind == "subscribe":
             # A second confirmation is redis-py subscribing again on a new connection.
             if channel.missed or channel.ready.is_set():
-                for viewer in channel.viewers:
-                    viewer.send(resync())
+                channel.send(resync())
             channel.missed = False
             channel.ready.set()
         elif kind == "message":
-            event = channel.render(data)
-            for viewer in channel.viewers:
-                viewer.send(event)
+            channel.offer(channel.render(data))
 
 
 def get_hub(request: Request) -> StreamHub:

@@ -203,8 +203,12 @@ async def _until(connections: int) -> None:
     # An up-down counter is read as the number now, not as the change since the last read.
     seen = None
     for _ in range(200):
-        points = metric_points("concert.sse.connections")
-        assert [dict(point.attributes) for point in points] in ([], [{"stream": "seat_map"}])
+        # The other stream's point may be there at 0, left by a test run before in this process.
+        points = [
+            point
+            for point in metric_points("concert.sse.connections")
+            if dict(point.attributes) == {"stream": "seat_map"}
+        ]
         seen = points[0].value if points else 0
         if seen == connections:
             return

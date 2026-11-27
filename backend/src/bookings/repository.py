@@ -1,12 +1,13 @@
 """The `booking` and `ticket` tables' SQL (low-level 4: hand-written, bound parameters)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, TextClause, text
+from sqlalchemy import Connection, Row, TextClause, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.bookings import models as bookings_models
@@ -271,3 +272,36 @@ def get_booking_show(conn: Connection, *, booking_id: UUID) -> BookingShow:
 def list_booking_tickets(conn: Connection, *, booking_id: UUID) -> list[PrintedTicket]:
     params = {"booking_id": booking_id, "code_prefix": bookings_models.CODE_PREFIX}
     return [PrintedTicket(**row._mapping) for row in conn.execute(LIST_BOOKING_TICKETS, params)]
+
+
+# Low-level 9, "Sales numbers". One text for the Organizer's read (async) and the publish after a
+# settle (sync). A booked Seat has at most one `paid` payment, so the join adds no rows.
+SALES = text(
+    "SELECT sb.id AS block_id, sb.name, "
+    "count(*) FILTER (WHERE ss.status = 'booked') AS sold, "
+    "count(*) FILTER (WHERE ss.status <> 'booked') AS \"left\", "
+    "COALESCE(sum(paid.ticket_price), 0.00) AS revenue "
+    "FROM show_block sb JOIN show_seat ss ON ss.show_block_id = sb.id "
+    "LEFT JOIN (SELECT ps.show_seat_id, ps.ticket_price FROM payment p "
+    "JOIN payment_seat ps ON ps.payment_id = p.id "
+    "WHERE p.show_id = :show_id AND p.status = 'paid') paid ON paid.show_seat_id = ss.id "
+    "WHERE sb.show_id = :show_id GROUP BY sb.id ORDER BY sb.position"
+)
+
+
+def _sales(rows: Sequence[Row[Any]]) -> bookings_models.ShowSales:
+    return bookings_models.ShowSales(
+        blocks=[bookings_models.BlockSales.model_validate(dict(row._mapping)) for row in rows]
+    )
+
+
+def sales_channel(show_id: UUID) -> str:
+    return f"bookings:show:{show_id}:sales"
+
+
+def sales_after_commit(conn: Connection, *, show_id: UUID) -> bookings_models.ShowSales:
+    return _sales(conn.execute(SALES, {"show_id": show_id}).all())
+
+
+async def sales(conn: AsyncConnection, *, show_id: UUID) -> bookings_models.ShowSales:
+    return _sales((await conn.execute(SALES, {"show_id": show_id})).all())

@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0018", True, 1)
+    assert await schema_state(empty_database) == ("0019", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0018", True, 1)
+    assert await schema_state(empty_database) == ("0019", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -820,9 +820,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0018", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0018", "log_level": "info"},
-        {"event": "migrated", "from_version": "0018", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0019", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0019", "log_level": "info"},
+        {"event": "migrated", "from_version": "0019", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -852,7 +852,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0018"
+    assert migrated["to_version"] == "0019"
     assert migrated["service"] == "migrate"
 
 
@@ -975,3 +975,30 @@ async def test_the_trigger_sets_updated_at_and_keeps_created_at() -> None:
     assert row["created_at"] == past
     # Postgres's now(), not Python's clock (testing.md): the update ran in an earlier transaction.
     assert past < row["updated_at"] <= row["now"]
+
+
+async def payment_show_index(database: str) -> list[str]:
+    """The index of a Show's payments: its name and columns, when it exists."""
+    conn = await connect_as_migrator(database)
+    try:
+        rows = await conn.fetch(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'payment_show_id_idx'"
+        )
+    finally:
+        await conn.close()
+    return [f"{row['indexname']}: {row['indexdef'].split(' USING ')[1]}" for row in rows]
+
+
+async def test_0019_up_down_up_makes_and_drops_the_index_of_a_shows_payments(
+    empty_database: str,
+) -> None:
+    # The Organizer's sales and Buyer list read one Show's payments (11-04, 11-05).
+    expected = ["payment_show_id_idx: btree (show_id)"]
+    await migrate("upgrade", "head", database=empty_database)
+    assert await payment_show_index(empty_database) == expected
+
+    await migrate("downgrade", "0018", database=empty_database)
+    assert await payment_show_index(empty_database) == []
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await payment_show_index(empty_database) == expected

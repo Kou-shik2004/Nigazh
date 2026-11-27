@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, BookingsDownloadTicketData, BookingsDownloadTicketErrors, BookingsDownloadTicketResponses, BookingsListBookingsData, BookingsListBookingsErrors, BookingsListBookingsResponses, BookingsReadBookingData, BookingsReadBookingErrors, BookingsReadBookingResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterErrors, OrganizerShowsReplaceShowPosterResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsReadPaymentData, PaymentsReadPaymentErrors, PaymentsReadPaymentResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultErrors, PaymentsTakeCheckoutResultResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ReservationsStreamSeatMapData, ReservationsStreamSeatMapErrors, ReservationsStreamSeatMapResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventErrors, WebhooksReceiveRazorpayEventResponses } from './types.gen';
+import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, BookingsDownloadTicketData, BookingsDownloadTicketErrors, BookingsDownloadTicketResponses, BookingsListBookingsData, BookingsListBookingsErrors, BookingsListBookingsResponses, BookingsReadBookingData, BookingsReadBookingErrors, BookingsReadBookingResponses, OrganizerSalesReadSalesData, OrganizerSalesReadSalesErrors, OrganizerSalesReadSalesResponses, OrganizerSalesStreamSalesData, OrganizerSalesStreamSalesErrors, OrganizerSalesStreamSalesResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterErrors, OrganizerShowsReplaceShowPosterResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsReadPaymentData, PaymentsReadPaymentErrors, PaymentsReadPaymentResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultErrors, PaymentsTakeCheckoutResultResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ReservationsStreamSeatMapData, ReservationsStreamSeatMapErrors, ReservationsStreamSeatMapResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventErrors, WebhooksReceiveRazorpayEventResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -294,6 +294,31 @@ export const bookingsReadBooking = <ThrowOnError extends boolean = false>(option
 export const bookingsDownloadTicket = <ThrowOnError extends boolean = false>(options: Options<BookingsDownloadTicketData, ThrowOnError>): RequestResult<BookingsDownloadTicketResponses, BookingsDownloadTicketErrors, ThrowOnError> => (options.client ?? client).get<BookingsDownloadTicketResponses, BookingsDownloadTicketErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/tickets/{ticketId}/pdf',
+    ...options
+});
+
+/**
+ * Sold, left and revenue of each Block of the Organizer's own Show
+ */
+export const organizerSalesReadSales = <ThrowOnError extends boolean = false>(options: Options<OrganizerSalesReadSalesData, ThrowOnError>): RequestResult<OrganizerSalesReadSalesResponses, OrganizerSalesReadSalesErrors, ThrowOnError> => (options.client ?? client).get<OrganizerSalesReadSalesResponses, OrganizerSalesReadSalesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/organizer/shows/{showId}/sales',
+    ...options
+});
+
+/**
+ * Live sales of the Organizer's own Show (server-sent events)
+ *
+ * Open it first, then read the sales; read them again after every reconnect and `resync`.
+ * The stream holds no database connection while it is open.
+ */
+export const organizerSalesStreamSales = <ThrowOnError extends boolean = false>(options: Options<OrganizerSalesStreamSalesData, ThrowOnError, unknown>): Promise<ServerSentEventsResult<OrganizerSalesStreamSalesResponses>> => (options.client ?? client).sse.get<OrganizerSalesStreamSalesResponses, OrganizerSalesStreamSalesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/organizer/shows/{showId}/sales/stream',
     ...options
 });
 

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from tests import tokens
 from tests.auth import add_account
 from tests.shows import add_venue, query
 
@@ -36,6 +37,8 @@ class Show:
     id: str
     venue_id: str
     seat_ids: list[str]
+    # Bearer headers of the Organizer who owns it.
+    organizer_headers: dict[str, str]
 
 
 async def show_with_seats(
@@ -50,7 +53,8 @@ async def show_with_seats(
 ) -> Show:
     """A Show with its two Blocks and six Seats. Its refund deadline is 5 days before the start
     unless given; booking opened 60 days before the start and closes at it."""
-    organizer = await add_account(f"user_bookings_organizer_{uuid.uuid4().hex}", role="organizer")
+    clerk_user_id = f"user_bookings_organizer_{uuid.uuid4().hex}"
+    organizer = await add_account(clerk_user_id, role="organizer")
     venue_id = await add_venue(f"{venue[0]} {uuid.uuid4().hex[:6]}", venue[1])
     deadline = refund_deadline if refund_deadline is not None else starts_at - timedelta(days=5)
     [show] = await query(
@@ -91,7 +95,8 @@ async def show_with_seats(
             index,
         )
         seat_ids.append(seat["id"])
-    return Show(show["id"], venue_id, seat_ids)
+    headers = tokens.bearer(tokens.sign_token(clerk_user_id))
+    return Show(show["id"], venue_id, seat_ids, headers)
 
 
 # 3.21's alphabet (no 0, O, 1, I, L); each test Booking gets its own code.

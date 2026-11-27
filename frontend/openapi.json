@@ -2982,6 +2982,218 @@
         }
       }
     },
+    "/api/v1/organizer/shows/{showId}/sales": {
+      "get": {
+        "tags": [
+          "organizer-sales"
+        ],
+        "summary": "Sold, left and revenue of each Block of the Organizer's own Show",
+        "operationId": "organizer-sales-read_sales",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowSales"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizer/shows/{showId}/sales/stream": {
+      "get": {
+        "tags": [
+          "organizer-sales"
+        ],
+        "summary": "Live sales of the Organizer's own Show (server-sent events)",
+        "description": "Open it first, then read the sales; read them again after every reconnect and `resync`.\nThe stream holds no database connection while it is open.",
+        "operationId": "organizer-sales-stream_sales",
+        "security": [
+          {
+            "ClerkSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -3367,6 +3579,41 @@
         ],
         "title": "BlockRequest",
         "description": "One Block of the form: a rectangle of rows and seats per row, with its price (low-level 2).\n\nThe limits are plain ones picked at build time, each with its reason (03-05, Decisions)."
+      },
+      "BlockSales": {
+        "properties": {
+          "blockId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Blockid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sold": {
+            "type": "integer",
+            "title": "Sold"
+          },
+          "left": {
+            "type": "integer",
+            "title": "Left"
+          },
+          "revenue": {
+            "type": "string",
+            "title": "Revenue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blockId",
+          "name",
+          "sold",
+          "left",
+          "revenue"
+        ],
+        "title": "BlockSales",
+        "description": "One Block's numbers (low-level 9, \"Sales numbers\"): `sold` is its booked Seats, `left` the\nrest, `revenue` the ticket price parts of the Seats whose payment is `paid` (no GST or fee), so\na refund is not counted and a cancel after the refund deadline is."
       },
       "BookingPeriod": {
         "type": "string",
@@ -4980,6 +5227,23 @@
         ],
         "title": "ShowRequest",
         "description": "The Show form (`POST /organizer/shows`). Only what the Organizer sets: the owner, the status,\nthe version and every date the server sets are never the body's (C3)."
+      },
+      "ShowSales": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockSales"
+            },
+            "type": "array",
+            "title": "Blocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocks"
+        ],
+        "title": "ShowSales",
+        "description": "Every Block of the Show, in its order: the read's answer and the stream's `sales` data."
       },
       "ShowStatus": {
         "type": "string",

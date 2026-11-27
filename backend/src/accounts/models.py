@@ -144,6 +144,8 @@ class Permission(StrEnum):
     # An Organizer reads and edits only their own Shows (the owner filter is in the query, 3.23).
     SHOW_READ_OWN = "show:read_own"
     SHOW_EDIT_OWN = "show:edit_own"
+    # An Organizer reads the sales and the Buyer list of their own Shows (3.23).
+    SALES_READ_OWN = "sales:read_own"
     # Only a Buyer holds Seats (3.23); a suspended account is refused before this is asked.
     RESERVATION_WRITE = "reservation:write"
     # A Buyer reads their own Reservation: the account is in the store key, so it is always theirs.
@@ -178,6 +180,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.SHOW_CREATE,
             Permission.SHOW_READ_OWN,
             Permission.SHOW_EDIT_OWN,
+            Permission.SALES_READ_OWN,
         }
     ),
     Role.ADMIN: frozenset(

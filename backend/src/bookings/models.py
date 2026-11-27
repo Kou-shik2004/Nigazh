@@ -164,3 +164,21 @@ class BookingRead(ResponseModel):
     refund_status: RefundStatus
     refund_request_ends_at: datetime | None
     cancel_refund: Decimal | None
+
+
+class BlockSales(ResponseModel):
+    """One Block's numbers (low-level 9, "Sales numbers"): `sold` is its booked Seats, `left` the
+    rest, `revenue` the ticket price parts of the Seats whose payment is `paid` (no GST or fee), so
+    a refund is not counted and a cancel after the refund deadline is."""
+
+    block_id: UUID
+    name: str
+    sold: int
+    left: int
+    revenue: Decimal
+
+
+class ShowSales(ResponseModel):
+    """Every Block of the Show, in its order: the read's answer and the stream's `sales` data."""
+
+    blocks: list[BlockSales]

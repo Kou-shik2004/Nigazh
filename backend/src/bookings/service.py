@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import redis
 import structlog
+from fastapi.sse import ServerSentEvent
 from sqlalchemy import Connection, Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.concurrency import run_in_threadpool
@@ -17,9 +19,10 @@ from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
 from src.bookings import pdf as bookings_pdf
 from src.bookings import repository as bookings_repository
-from src.core import errors, pages
+from src.core import errors, pages, stores, telemetry
 from src.payments import pricing
 from src.shows import models as shows_models
+from src.shows import service as shows_service
 
 log = structlog.get_logger(__name__)
 
@@ -59,6 +62,47 @@ async def list_bookings(
     return pages.CursorPage.of(
         rows, limit=query.limit, position=lambda row: (row.show.starts_at, row.id)
     )
+
+
+def publish_sales(engine: Engine, store: redis.Redis, *, show_id: UUID) -> None:
+    """The Show's numbers to its Organizer's open streams (low-level 9), for the settle task after
+    its commit. Only a hint: each message is the whole state, so the next one or a re-read makes
+    up a lost one, and a store that does not take it fails nothing."""
+    with engine.connect() as conn:
+        numbers = bookings_repository.sales_after_commit(conn, show_id=show_id)
+    try:
+        store.publish(bookings_repository.sales_channel(show_id), numbers.model_dump_json())
+    except stores.STORE_UNAVAILABLE as error:
+        telemetry.count_store_error("kept", error)
+        log.warning("sales_not_published", show_id=str(show_id), reason=type(error).__name__)
+
+
+# Low-level 9: an Organizer's stream gets the newest numbers at most once a second.
+SALES_INTERVAL_SECONDS = 1.0
+
+
+def sales_channel(show_id: UUID) -> str:
+    return bookings_repository.sales_channel(show_id)
+
+
+def sales_event(message: bytes) -> ServerSentEvent:
+    """The published numbers as the `sales` event of low-level 9: the whole state, no version."""
+    return ServerSentEvent(event="sales", raw_data=message.decode())
+
+
+async def owned_show(
+    engine: AsyncEngine, organizer: accounts_models.Account, show_id: UUID
+) -> None:
+    """The owner check (3.23): another Organizer's Show is `SHOW_NOT_FOUND`."""
+    await shows_service.get_own_show(engine, organizer, show_id)
+
+
+async def read_sales(
+    engine: AsyncEngine, organizer: accounts_models.Account, show_id: UUID
+) -> bookings_models.ShowSales:
+    await owned_show(engine, organizer, show_id)
+    async with engine.connect() as conn:
+        return await bookings_repository.sales(conn, show_id=show_id)
 
 
 def booking_not_found() -> errors.NotFoundError:

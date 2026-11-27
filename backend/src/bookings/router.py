@@ -1,15 +1,18 @@
-"""The Buyer's Bookings: "My tickets" and the Booking page (09-07; low-level 2, Tickets)."""
+"""The Buyer's Bookings: "My tickets" and the Booking page (09-07; low-level 2, Tickets). And the
+Organizer's views of their own Show's Bookings: the live sales (11-04) and the Buyers (11-05)."""
 
-from typing import Annotated
+from collections.abc import AsyncIterable, AsyncIterator
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.bookings import models as bookings_models
 from src.bookings import service as bookings_service
-from src.core import database, errors, pages
+from src.core import database, errors, pages, ratelimit, sse
 
 BookingReader = Annotated[
     accounts_models.Account,
@@ -21,6 +24,74 @@ router = APIRouter(
     responses=accounts_router.AUTH_RESPONSES,
     dependencies=[accounts_router.BROWSE],
 )
+
+SalesReader = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SALES_READ_OWN)),
+]
+
+# No router-wide limit: the sales stream signs in by the cookie, so each route names its own.
+organizer_router = APIRouter(
+    prefix="/organizer", tags=["organizer-sales"], responses=accounts_router.AUTH_RESPONSES
+)
+NOT_THEIR_SHOW: dict[int | str, dict[str, Any]] = {
+    404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}
+}
+
+
+@organizer_router.get(
+    "/shows/{showId}/sales",
+    summary="Sold, left and revenue of each Block of the Organizer's own Show",
+    dependencies=[accounts_router.BROWSE],
+    responses=NOT_THEIR_SHOW,
+)
+async def read_sales(
+    organizer: SalesReader,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+) -> bookings_models.ShowSales:
+    return await bookings_service.read_sales(engine, organizer, show_id)
+
+
+SalesViewer = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.RequireStreamPermission(accounts_models.Permission.SALES_READ_OWN)),
+]
+
+
+async def sales_viewer(
+    organizer: SalesViewer,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+    hub: sse.Hub,
+) -> AsyncIterator[sse.Viewer]:
+    """A dependency, so another Organizer's Show is a 404 and the subscription is there before the
+    answer starts: the page reads the numbers as soon as its stream is open (3.3)."""
+    await bookings_service.owned_show(engine, organizer, show_id)
+    async with hub.viewer(
+        "sales",
+        organizer.id,
+        bookings_service.sales_channel(show_id),
+        bookings_service.sales_event,
+        interval=bookings_service.SALES_INTERVAL_SECONDS,
+    ) as viewer:
+        yield viewer
+
+
+@organizer_router.get(
+    "/shows/{showId}/sales/stream",
+    summary="Live sales of the Organizer's own Show (server-sent events)",
+    response_class=EventSourceResponse,
+    dependencies=[Depends(accounts_router.CheckStreamLimit(ratelimit.Group.BROWSE))],
+    responses=NOT_THEIR_SHOW,
+)
+async def stream_sales(
+    viewer: Annotated[sse.Viewer, Depends(sales_viewer)],
+) -> AsyncIterable[ServerSentEvent]:
+    """Open it first, then read the sales; read them again after every reconnect and `resync`.
+    The stream holds no database connection while it is open."""
+    async for event in viewer.events():
+        yield event
 
 
 @router.get("/bookings", summary="The Buyer's Bookings, soonest Show first, a page at a time")
