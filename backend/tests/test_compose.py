@@ -113,3 +113,12 @@ def test_autoheal_is_pinned_by_version_and_digest_and_is_the_only_job_helper_wit
     }
     # The collector reads the container metrics through it too (low-level 7).
     assert holders == {"autoheal", "collector"}
+
+
+def test_the_one_shot_bucket_service_is_not_part_of_up() -> None:
+    # `up --wait` exits 1 for a container that ran and ended with 0 when nothing depends on it
+    # (docker/compose#10596), and the app never depends on the Poster store (3.14). So the service
+    # sits behind a profile and `task up` runs it as a step of its own, as it does `task migrate`.
+    assert service("posters-bucket")["profiles"] == ["setup"]
+    up = yaml.safe_load((COMPOSE.parent / "Taskfile.yml").read_text())["tasks"]["up"]["cmds"]
+    assert up[-1] == "docker compose run --rm posters-bucket"

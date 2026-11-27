@@ -187,7 +187,10 @@ services:
 
   # Makes the Poster bucket once, then exits; production's bucket is made with the rest of AWS (D). `weed shell` talks to
   # the store's master, so it needs no key. A second create fails ("already exists"), so it looks first.
+  # Behind a profile, so `up` leaves it out and `task up` runs it as a step: `up --wait` exits 1 for a one-shot that
+  # ended with 0 unless a service depends on it (docker/compose#10596), and the app never waits for this store (3.14).
   posters-bucket:
+    profiles: [setup]
     image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
     logging: *logging
     entrypoint: ["sh", "-c"]
@@ -473,6 +476,8 @@ services:
       - ./.env.example:/app/.env.example:ro
       # Read by tests/test_compose.py: the stores' privacy is a property of this file (3.11).
       - ./docker-compose.yml:/app/docker-compose.yml:ro
+      # Read by tests/test_compose.py too: `task up` runs the bucket step.
+      - ./Taskfile.yml:/app/Taskfile.yml:ro
       # Read by tests/test_observability_files.py: the collector's config is data, like the Compose file.
       - ./observability:/app/observability:ro
       # Read by tests/test_alerts.py: every alert links a runbook page that must exist (standard 12).

@@ -480,3 +480,8 @@ Tried against SeaweedFS 4.55 with boto3 1.44.7 (27 Nov 2026).
   8 pairs ran at once and filled Docker's 7.7 GB; the container store was OOM-killed and tests failed on DNS errors. Such a
   module carries one `xdist_group`. Building a boto3 client costs about 40 MB a process, so only the `general` worker's
   children build one.
+
+**`docker compose up --wait` exits 1 for a one-shot container that ended with 0** ([docker/compose#10596](https://github.com/docker/compose/issues/10596),
+Compose 5.6.0, 28 Nov 2026), unless a started service depends on it with `service_completed_successfully`. The app must
+not wait for the Poster store, so `posters-bucket` is in the Compose profile `setup`: `up` leaves it out and `task up`
+runs it with `docker compose run --rm`.

@@ -10,6 +10,7 @@ tasks:
         msg: "No .env file: run `cp .env.example .env` first"
     cmds:
       - docker compose --profile observability up --build --detach --wait
+      - docker compose run --rm posters-bucket
 
   down:
     desc: Stop the development stack and the tunnel (data volumes are kept)
