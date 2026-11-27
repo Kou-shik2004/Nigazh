@@ -475,6 +475,19 @@ def _observe_threads(_options: CallbackOptions) -> Iterable[Observation]:
         yield Observation(limiter.borrowed_tokens)
 
 
+# One live stream route each (low-level 9).
+Stream = Literal["seat_map"]
+
+# A gauge the app moves itself: up when a stream opens, down when it ends (low-level 7).
+_CONNECTIONS = meter.create_up_down_counter(
+    "concert.sse.connections", unit="{connection}", description="Open live streams of this copy"
+)
+
+
+def count_connection(stream: Stream, change: Literal[1, -1]) -> None:
+    _CONNECTIONS.add(change, {"stream": stream})
+
+
 meter.create_observable_gauge(
     "concert.db.pool.size",
     callbacks=[_pool_gauge(lambda pool: pool.size())],

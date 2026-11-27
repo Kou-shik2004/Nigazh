@@ -69,6 +69,8 @@ def clerk_answers(
 def clerk_refuses_every_call() -> Iterator[respx.MockRouter]:
     """No call to Clerk is expected: any one fails the test with respx's error."""
     with respx.mock(assert_all_mocked=True, assert_all_called=False) as mock:
+        # The test's own real server (the live stream tests); Clerk is never at this address.
+        mock.route(host="127.0.0.1").pass_through()
         yield mock
 
 

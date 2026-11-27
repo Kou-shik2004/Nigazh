@@ -15,8 +15,9 @@ from clerk_backend_api import Clerk
 from clerk_backend_api.security import TokenVerificationError, VerifyTokenOptions, verify_token
 from clerk_backend_api.security.machine import is_machine_token
 from fastapi import APIRouter, Depends, Request
-from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyCookie, APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncEngine
 from svix.webhooks import Webhook, WebhookVerificationError
 
 from src.accounts import models as accounts_models
@@ -70,7 +71,11 @@ async def verified_claims(
     """A passing check logs nothing at info (low-level 7); a refusal is the access line's 401."""
     if credentials is None:
         raise accounts_service.unauthorized()
-    token = credentials.credentials
+    return _session_claims(request, credentials.credentials)
+
+
+def _session_claims(request: Request, token: str) -> accounts_models.SessionClaims:
+    """The one token check, for the header's token and the cookie's."""
     # Clerk's SDK sends a token with a machine prefix (`mt_`, `ak_`, `oat_`) to a blocking network
     # check; only session tokens are accepted here.
     if is_machine_token(token):
@@ -85,6 +90,41 @@ async def verified_claims(
         log.debug("token_refused", reason="issuer")
         raise accounts_service.unauthorized()
     return claims
+
+
+# The live streams only (3.22, D19): the browser's `EventSource` sends cookies and no header.
+# Clerk sets `__session` on our own domain. Never a token in the URL.
+session_cookie = APIKeyCookie(
+    name="__session",
+    auto_error=False,
+    scheme_name="ClerkSessionCookie",
+    description="Clerk's session token, in its cookie (the live streams only)",
+)
+
+
+def _check_origin(request: Request) -> None:
+    """A stream is read with a cookie, which a browser also sends for another site's page, so the
+    page asking must be ours (D19). A browser sends no `Origin` on a GET to its own site; it then
+    says so in `Sec-Fetch-Site`, which no page can set (the Fetch standard)."""
+    origin = request.headers.get("origin")
+    check: TokenCheck = request.app.state.token_check
+    if origin is None:
+        if request.headers.get("sec-fetch-site") == "same-origin":
+            return
+    elif origin in (check.options.authorized_parties or []):
+        return
+    # A security event (low-level 7). The header is the client's text, so it is cut.
+    log.warning("stream_origin_refused", origin=None if origin is None else origin[:200])
+    raise errors.ForbiddenError(accounts_models.ErrorCode.FORBIDDEN, "You may not do this")
+
+
+async def stream_claims(
+    request: Request, token: Annotated[str | None, Depends(session_cookie)]
+) -> accounts_models.SessionClaims:
+    _check_origin(request)
+    if token is None:
+        raise accounts_service.unauthorized()
+    return _session_claims(request, token)
 
 
 def get_clerk(request: Request) -> Clerk:
@@ -146,6 +186,18 @@ def check_limit(group: ratelimit.Group | Callable[[Request], ratelimit.Group]) -
     return CheckLimit(group)
 
 
+@dataclass(frozen=True)
+class CheckStreamLimit(CheckLimit):
+    """The same limit for a stream route, which is signed in by the cookie."""
+
+    async def __call__(
+        self,
+        request: Request,
+        claims: Annotated[accounts_models.SessionClaims, Depends(stream_claims)],
+    ) -> None:
+        await super().__call__(request, claims)
+
+
 # Declared once: the routers whose routes all count in Browse (3.9) share it.
 BROWSE = Depends(check_limit(ratelimit.Group.BROWSE))
 
@@ -155,6 +207,24 @@ async def current_account(
     claims: Annotated[accounts_models.SessionClaims, Depends(verified_claims)],
     engine: database.Engine,
     clerk: Annotated[Clerk, Depends(get_clerk)],
+) -> accounts_models.Account:
+    return await _active_account(request, claims, engine, clerk)
+
+
+async def stream_account(
+    request: Request,
+    claims: Annotated[accounts_models.SessionClaims, Depends(stream_claims)],
+    engine: database.Engine,
+    clerk: Annotated[Clerk, Depends(get_clerk)],
+) -> accounts_models.Account:
+    return await _active_account(request, claims, engine, clerk)
+
+
+async def _active_account(
+    request: Request,
+    claims: accounts_models.SessionClaims,
+    engine: AsyncEngine,
+    clerk: Clerk,
 ) -> accounts_models.Account:
     account = await accounts_service.caller_account(engine, clerk, claims.sub)
     # Every later line of this request carries them (3.22, Logs and traces; low-level 7), and its
@@ -182,6 +252,9 @@ class RequirePermission:
     permission: accounts_models.Permission
 
     async def __call__(self, account: CurrentAccount) -> accounts_models.Account:
+        return self._allow(account)
+
+    def _allow(self, account: accounts_models.Account) -> accounts_models.Account:
         if self.permission not in accounts_models.PERMISSIONS[account.role]:
             # A security event (low-level 7): the request ID, IP, account and role are bound.
             log.warning("permission_refused", permission=self.permission.value)
@@ -191,6 +264,16 @@ class RequirePermission:
 
 def require_permission(permission: accounts_models.Permission) -> RequirePermission:
     return RequirePermission(permission)
+
+
+@dataclass(frozen=True)
+class RequireStreamPermission(RequirePermission):
+    """The same permission for a stream route, which is signed in by the cookie."""
+
+    async def __call__(
+        self, account: Annotated[accounts_models.Account, Depends(stream_account)]
+    ) -> accounts_models.Account:
+        return self._allow(account)
 
 
 AUTH_RESPONSES: dict[int | str, dict[str, object]] = {

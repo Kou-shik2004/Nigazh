@@ -2240,6 +2240,54 @@ export type ReservationsReadSeatMapResponses = {
 
 export type ReservationsReadSeatMapResponse = ReservationsReadSeatMapResponses[keyof ReservationsReadSeatMapResponses];
 
+export type ReservationsStreamSeatMapData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/seat-map/stream';
+};
+
+export type ReservationsStreamSeatMapErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type ReservationsStreamSeatMapError = ReservationsStreamSeatMapErrors[keyof ReservationsStreamSeatMapErrors];
+
+export type ReservationsStreamSeatMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type PaymentsStartPaymentData = {
     body: StartPaymentRequest;
     headers: {

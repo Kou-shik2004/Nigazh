@@ -326,3 +326,13 @@ def test_server_and_stores_shows_the_razorpay_breaker_and_its_calls() -> None:
     # A fresh start has made no call yet: the panels say so instead of drawing nothing.
     assert duration["fieldConfig"]["defaults"]["noValue"] == "No Razorpay call yet"
     assert outcome["fieldConfig"]["defaults"]["noValue"] == "No Razorpay call yet"
+
+
+def test_no_request_time_panel_counts_the_live_streams() -> None:
+    # A stream is one request for as long as the page is open: an hour in a p95 would hide every
+    # real answer time (11-01).
+    timed = [
+        expr for expr in every_expression() if "http_server_request_duration_seconds_bucket" in expr
+    ]
+    assert timed
+    assert [expr for expr in timed if 'http_route!~".*/stream"' not in expr] == []

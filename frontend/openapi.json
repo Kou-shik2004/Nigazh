@@ -2218,6 +2218,120 @@
         }
       }
     },
+    "/api/v1/shows/{showId}/seat-map/stream": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Live changes of one Show's seat map (server-sent events)",
+        "description": "Open it first, then read the seat map; read it again after every reconnect (3.3). The\nstream holds no database connection while it is open.",
+        "operationId": "reservations-stream_seat_map",
+        "security": [
+          {
+            "ClerkSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/payments": {
       "post": {
         "tags": [
@@ -4982,6 +5096,12 @@
         "type": "http",
         "description": "Clerk's session token",
         "scheme": "bearer"
+      },
+      "ClerkSessionCookie": {
+        "type": "apiKey",
+        "description": "Clerk's session token, in its cookie (the live streams only)",
+        "in": "cookie",
+        "name": "__session"
       },
       "SvixSignature": {
         "type": "apiKey",

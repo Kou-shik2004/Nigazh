@@ -1,15 +1,17 @@
 """`PUT`, `GET` and `DELETE /shows/{showId}/reservation` and the seat map read (low-level 2, 4; 3.1,
 3.2)."""
 
+from collections.abc import AsyncIterable
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Request
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.core import copies as copies_module
-from src.core import database, errors, ratelimit, stores
+from src.core import database, errors, ratelimit, sse, stores
 from src.reservations import models as reservations_models
 from src.reservations import service as reservations_service
 
@@ -27,6 +29,11 @@ ReservationReader = Annotated[
 ShowViewer = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_READ)),
+]
+
+StreamViewer = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.RequireStreamPermission(accounts_models.Permission.SHOW_READ)),
 ]
 
 router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONSES)
@@ -118,3 +125,32 @@ async def read_seat_map(
     copies: copies_module.Copies,
 ) -> reservations_models.SeatMap:
     return await reservations_service.read_seat_map(engine, store, copies, show_id)
+
+
+async def watched_show(
+    show_id: Annotated[UUID, Path(alias="showId")],
+    engine: database.Engine,
+    copies: copies_module.Copies,
+) -> UUID:
+    """A dependency, so an unknown Show is a 404 before the stream's answer has started."""
+    await reservations_service.booked_seats(engine, copies, show_id)
+    return show_id
+
+
+@router.get(
+    "/shows/{showId}/seat-map/stream",
+    summary="Live changes of one Show's seat map (server-sent events)",
+    response_class=EventSourceResponse,
+    dependencies=[Depends(accounts_router.CheckStreamLimit(ratelimit.Group.BROWSE))],
+    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
+)
+async def stream_seat_map(
+    _caller: StreamViewer,
+    _show_id: Annotated[UUID, Depends(watched_show)],
+    hub: sse.Hub,
+) -> AsyncIterable[ServerSentEvent]:
+    """Open it first, then read the seat map; read it again after every reconnect (3.3). The
+    stream holds no database connection while it is open."""
+    with hub.viewer("seat_map") as viewer:
+        async for event in viewer.events():
+            yield event

@@ -208,12 +208,19 @@ def routes_without_a_limit(app: FastAPI) -> list[str]:
     return problems
 
 
+# The routes signed in by Clerk's cookie instead of the Bearer header (3.22): the live streams.
+COOKIE_PATHS = {"/api/v1/shows/{showId}/seat-map/stream"}
+
+
 def operations_without_bearer(app: FastAPI) -> list[str]:
-    """Every API operation shows Bearer security in the docs (low-level 2, API docs)."""
+    """Every API operation shows its sign-in in the docs: Bearer, and on the live streams the
+    cookie (low-level 2, API docs)."""
     return [
         f"{method} {path}"
         for method, path, operation in operations(app)
-        if path.startswith("/api/v1/") and operation.get("security") != [{"ClerkSession": []}]
+        if path.startswith("/api/v1/")
+        and operation.get("security")
+        != [{"ClerkSessionCookie" if path in COOKIE_PATHS else "ClerkSession": []}]
     ]
 
 
@@ -330,6 +337,13 @@ def test_every_api_operation_shows_bearer_security() -> None:
             "scheme": "bearer",
             "description": "Clerk's session token",
         },
+        # The live streams' (11-01): the browser's `EventSource` sends only cookies.
+        "ClerkSessionCookie": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "__session",
+            "description": "Clerk's session token, in its cookie (the live streams only)",
+        },
         # The Clerk webhook shows its signature as its security (low-level 2, API docs; 08-03).
         "SvixSignature": {
             "type": "apiKey",
@@ -356,6 +370,11 @@ def test_every_api_operation_shows_bearer_security() -> None:
     assert set(payment_webhook["responses"]) >= {"200", "400", "503"}
     assert ("GET", "/api/v1/me") in [(m, p) for m, p, _ in operations(real_app())]
     assert operations_without_bearer(real_app()) == []
+    # An error of a stream route is JSON, not an event stream.
+    stream = document["paths"]["/api/v1/shows/{showId}/seat-map/stream"]["get"]["responses"]
+    assert list(stream["200"]["content"]) == ["text/event-stream"]
+    for status in ("400", "401", "403", "404", "429", "503"):
+        assert list(stream[status]["content"]) == ["application/json"], status
 
 
 async def test_every_route_is_counted_by_the_ip_limits_except_health_and_the_webhooks() -> None:
@@ -411,6 +430,8 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "GET /api/v1/shows/{showId}/reservation": "browse",
         "DELETE /api/v1/shows/{showId}/reservation": "browse",
         "GET /api/v1/shows/{showId}/seat-map": "seat_map",
+        # 11-01: a stream is opened once per page, so its opens count in Browse (3.9).
+        "GET /api/v1/shows/{showId}/seat-map/stream": "browse",
         # 09-02: starting a payment has its own group (3.9).
         "POST /api/v1/payments": "start_payment",
         # 09-04: the payment's read and the checkout result count in Browse (3.9, the line under
@@ -519,6 +540,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "reservations-read_reservation",
         "reservations-release_reservation",
         "reservations-read_seat_map",
+        "reservations-stream_seat_map",
         "payments-start_payment",
         "payments-read_payment",
         "payments-take_checkout_result",

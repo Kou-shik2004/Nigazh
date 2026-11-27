@@ -863,6 +863,10 @@ export const zReservationsReadSeatMapPath = z.object({
  */
 export const zReservationsReadSeatMapResponse = zSeatMap;
 
+export const zReservationsStreamSeatMapPath = z.object({
+    showId: z.uuid()
+});
+
 export const zPaymentsStartPaymentBody = zStartPaymentRequest;
 
 export const zPaymentsStartPaymentHeaders = z.object({

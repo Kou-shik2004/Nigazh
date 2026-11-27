@@ -5,6 +5,7 @@ import signal
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from types import FrameType
+from typing import Any
 
 import httpx
 import structlog
@@ -28,6 +29,7 @@ from src.core import (
     health,
     middleware,
     ratelimit,
+    sse,
     stores,
     telemetry,
 )
@@ -130,6 +132,31 @@ def _open_payments_and_posters(app: FastAPI, settings: config.Settings) -> Calla
     return close
 
 
+def _drain_on_sigterm(
+    app: FastAPI, loop: asyncio.AbstractEventLoop
+) -> tuple[Any, Callable[[int, FrameType | None], None]]:
+    """The draining state and this copy's live streams, with the SIGTERM handler that drains them.
+
+    3.14: Uvicorn installs its SIGTERM handler with `signal.signal` before the lifespan starts
+    (0.54, `Server.capture_signals`). Ours sets the draining flag, so health answers 503, closes
+    the streams, then hands the signal on, so Uvicorn's graceful shutdown still runs. The answer
+    is Uvicorn's handler, which the lifespan puts back, and ours, which it installs."""
+    app.state.draining = False
+    app.state.streams = sse.StreamHub()
+    uvicorn_handler = signal.getsignal(signal.SIGTERM)
+
+    def on_sigterm(signum: int, frame: FrameType | None) -> None:
+        app.state.draining = True
+        # Here, not at the lifespan's end: Uvicorn waits for every open answer before it runs
+        # that, and a stream never ends by itself. Handed to the loop, which may be in the middle
+        # of writing an event.
+        loop.call_soon_threadsafe(app.state.streams.close_all)
+        if callable(uvicorn_handler):
+            uvicorn_handler(signum, frame)
+
+    return uvicorn_handler, on_sigterm
+
+
 def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Opens every client from the settings and closes them in the reverse order (3.14)."""
     core = settings.core
@@ -167,16 +194,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         app.state.clerk_webhook = Webhook(settings.accounts.clerk_webhook_secret.get_secret_value())
         accounts_router.log_token_check_ready(app.state.token_check)
         app.state.environment = core.environment.value
-        app.state.draining = False
-        # 3.14: Uvicorn installs its SIGTERM handler with `signal.signal` before the lifespan
-        # starts (0.54, `Server.capture_signals`). Ours sets the draining flag, so health answers
-        # 503, then hands the signal on, so Uvicorn's graceful shutdown still runs.
-        uvicorn_handler = signal.getsignal(signal.SIGTERM)
-
-        def on_sigterm(signum: int, frame: FrameType | None) -> None:
-            app.state.draining = True
-            if callable(uvicorn_handler):
-                uvicorn_handler(signum, frame)
+        uvicorn_handler, on_sigterm = _drain_on_sigterm(app, loop)
 
         try:
             # The same list the health route checks (3.14, D39): the database stops the start.

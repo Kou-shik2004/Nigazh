@@ -453,13 +453,19 @@ async def unhandled_error(_request: Request, error: Exception) -> JSONResponse:
 
 
 def _openapi_with_400(app: FastAPI) -> dict[str, Any]:
-    """FastAPI documents its 422 on every route; ours answer 400 `ErrorBody` (`fastapi/api.md`)."""
+    """FastAPI documents its 422 on every route; ours answer 400 `ErrorBody` (`fastapi/api.md`).
+    It also writes an error's model under the route's own media type, so on a stream route the
+    errors, which are JSON, are moved back to `application/json`."""
     if app.openapi_schema:
         return app.openapi_schema
     document = get_openapi(title=app.title, version=app.version, routes=app.routes)
     for path in document.get("paths", {}).values():
         for operation in path.values():
             operation["responses"].pop("422", None)
+            for status, response in operation["responses"].items():
+                content = response.get("content", {})
+                if status >= "400" and "text/event-stream" in content:
+                    content["application/json"] = content.pop("text/event-stream")
     schemas = document.get("components", {}).get("schemas", {})
     for name in ("HTTPValidationError", "ValidationError"):
         schemas.pop(name, None)

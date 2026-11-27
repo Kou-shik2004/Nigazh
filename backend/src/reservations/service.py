@@ -262,14 +262,9 @@ async def release_reservation(store: Redis, buyer: accounts_models.Account, show
         log.info("reservation_released", show_id=str(show_id), seat_count=len(seats))
 
 
-async def read_seat_map(
-    engine: AsyncEngine, store: Redis, copies: Cache, show_id: UUID
-) -> reservations_models.SeatMap:
-    """The booked Seats (Postgres, a copy kept 1 s), the reserved Seats with their end times and the
-    map's version (the kept store, 3.2). The reserved Seats are never part of the copy, so a Seat
-    reserved or released shows at once; the copy decides nothing, the reserve step does (3.1). With
-    the kept store down the map still answers, as browsing does (3.13): nothing can be reserved
-    then, and the version is its starting value."""
+async def booked_seats(engine: AsyncEngine, copies: Cache, show_id: UUID) -> list[int]:
+    """The booked Seats (Postgres, a copy kept 1 s). A Show nobody may see is `SHOW_NOT_FOUND`,
+    which is also how the seat map and its stream refuse it."""
 
     async def read() -> list[int] | None:
         async with engine.connect() as conn:
@@ -285,6 +280,19 @@ async def read_seat_map(
     )
     if booked is None:
         raise shows_models.show_not_found()
+    return booked
+
+
+async def read_seat_map(
+    engine: AsyncEngine, store: Redis, copies: Cache, show_id: UUID
+) -> reservations_models.SeatMap:
+    """The booked Seats, the reserved Seats with their end times and the
+    map's version (the kept store, 3.2). The reserved Seats are never part of the copy, so a Seat
+    reserved or released shows at once; the copy decides nothing, the reserve step does (3.1). With
+    the kept store down the map still answers, as browsing does (3.13): nothing can be reserved
+    then, and the version is its starting value."""
+
+    booked = await booked_seats(engine, copies, show_id)
     reserved: list[tuple[int, int]] = []
     version = 0
     try:
