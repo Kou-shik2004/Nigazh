@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0016", True, 1)
+    assert await schema_state(empty_database) == ("0017", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0016", True, 1)
+    assert await schema_state(empty_database) == ("0017", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -626,6 +626,126 @@ async def test_0016_up_down_up_makes_and_drops_the_reconcile_marker_and_index(
     assert await reconcile_objects(empty_database) == present
 
 
+async def email_objects(database: str) -> tuple[list[str], list[str], list[str], list[str]]:
+    """The two types' labels, the `email` table's constraints, indexes and triggers."""
+    conn = await connect_as_migrator(database)
+    try:
+        labels = await conn.fetch(
+            "SELECT t.typname || ': ' || string_agg(e.enumlabel, ', ' ORDER BY e.enumsortorder) "
+            "AS line FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+            "WHERE t.typname IN ('email_kind', 'email_status') GROUP BY t.typname ORDER BY 1"
+        )
+        constraints = await conn.fetch(
+            "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass('email') "
+            "AND contype <> 'n' ORDER BY conname"
+        )
+        indexes = await conn.fetch(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'email' "
+            "AND indexname LIKE '%\\_idx' ORDER BY indexname"
+        )
+        triggers = await conn.fetch(
+            "SELECT tgname FROM pg_trigger WHERE tgrelid = to_regclass('email') "
+            "AND NOT tgisinternal ORDER BY tgname"
+        )
+    finally:
+        await conn.close()
+    return (
+        [row["line"] for row in labels],
+        [row["conname"] for row in constraints],
+        [f"{row['indexname']}: {row['indexdef'].split(' USING ')[1]}" for row in indexes],
+        [row["tgname"] for row in triggers],
+    )
+
+
+async def test_0017_up_down_up_makes_and_drops_the_email_outbox(empty_database: str) -> None:
+    present = (
+        [
+            "email_kind: ticket, organizer_decision, reminder",
+            "email_status: ready, sending, sent, failed, cancelled",
+        ],
+        [
+            "email_account_id_fkey",
+            "email_booking_id_fkey",
+            "email_dedupe_key_key",
+            "email_failure_reason_check",
+            "email_organizer_profile_id_fkey",
+            "email_pkey",
+            "email_priority_check",
+            "email_sent_at_check",
+            "email_subject_check",
+            "email_tries_check",
+        ],
+        [
+            "email_account_id_idx: btree (account_id)",
+            "email_booking_id_idx: btree (booking_id) WHERE (booking_id IS NOT NULL)",
+            "email_organizer_profile_id_idx: btree (organizer_profile_id) "
+            "WHERE (organizer_profile_id IS NOT NULL)",
+            "email_priority_next_attempt_at_idx: btree (priority, next_attempt_at) WHERE "
+            "(status = ANY (ARRAY['ready'::email_status, 'sending'::email_status, "
+            "'failed'::email_status]))",
+            "email_sent_at_idx: btree (sent_at) WHERE (status = 'sent'::email_status)",
+        ],
+        ["email_set_updated_at"],
+    )
+    await migrate("upgrade", "head", database=empty_database)
+    assert await email_objects(empty_database) == present
+
+    await migrate("downgrade", "0016", database=empty_database)
+    assert await email_objects(empty_database) == ([], [], [], [])
+
+    await migrate("upgrade", "head", database=empty_database)
+    assert await email_objects(empty_database) == present
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject", "status", "sent_at", "reason", "refused_by"),
+    [
+        # A ticket names its Booking, a decision its profile, and only that.
+        ("ticket", None, "ready", False, None, "email_subject_check"),
+        ("organizer_decision", None, "ready", False, None, "email_subject_check"),
+        ("ticket", "organizer_profile_id", "ready", False, None, "email_subject_check"),
+        ("organizer_decision", "booking_id", "ready", False, None, "email_subject_check"),
+        # `sent` and its time come together.
+        ("ticket", "booking_id", "sent", False, None, "email_sent_at_check"),
+        ("ticket", "booking_id", "ready", True, None, "email_sent_at_check"),
+        # A reason only on `failed` and `cancelled`, and always there.
+        ("ticket", "booking_id", "failed", False, None, "email_failure_reason_check"),
+        ("ticket", "booking_id", "cancelled", False, None, "email_failure_reason_check"),
+        ("ticket", "booking_id", "ready", False, "unavailable", "email_failure_reason_check"),
+    ],
+)
+async def test_0017_refuses_a_row_that_breaks_a_rule(
+    empty_database: str,
+    kind: str,
+    subject: str | None,
+    status: str,
+    sent_at: bool,
+    reason: str | None,
+    refused_by: str,
+) -> None:
+    await migrate("upgrade", "head", database=empty_database)
+    conn = await connect_as_migrator(empty_database)
+    try:
+        # The checks run before the foreign keys (Postgres checks a row, then runs the key
+        # triggers), so made-up IDs reach the rule under test.
+        with pytest.raises(asyncpg.CheckViolationError) as refused:
+            await conn.execute(
+                "INSERT INTO email (kind, account_id, booking_id, organizer_profile_id, "
+                "dedupe_key, priority, status, sent_at, failure_reason) VALUES ($1::email_kind, "
+                "gen_random_uuid(), CASE WHEN $2 = 'booking_id' THEN gen_random_uuid() END, "
+                "CASE WHEN $2 = 'organizer_profile_id' THEN gen_random_uuid() END, 'k', 1, "
+                "$3::email_status, CASE WHEN $4 THEN now() END, $5)",
+                kind,
+                subject or "",
+                status,
+                sent_at,
+                reason,
+            )
+    finally:
+        await conn.close()
+    assert refused.value.constraint_name == refused_by
+
+
 async def booking_objects(database: str) -> tuple[list[str], list[str], list[str], list[str]]:
     """The `booking_status` labels, the constraints of `booking` and `ticket` and the ones 0014
     adds to `payment`, their `_idx` indexes, and the new `payment` columns."""
@@ -700,9 +820,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0016", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0016", "log_level": "info"},
-        {"event": "migrated", "from_version": "0016", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0017", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0017", "log_level": "info"},
+        {"event": "migrated", "from_version": "0017", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -732,7 +852,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0016"
+    assert migrated["to_version"] == "0017"
     assert migrated["service"] == "migrate"
 
 

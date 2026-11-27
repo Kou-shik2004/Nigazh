@@ -213,6 +213,8 @@ CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
 WebhookProvider = Literal["clerk", "razorpay"]
 TaskOutcome = Literal["succeeded", "failed", "retried"]
 PaymentResult = Literal["paid", "failed"]
+# How a send of job 5 ended (10-02): `unavailable` is a round of tries that never sent.
+EmailResult = Literal["sent", "refused", "unavailable", "cancelled"]
 
 _CACHE_LOOKUPS = meter.create_counter(
     "concert.cache.lookups", description="Reads of a copy, by which copy and what the read found"
@@ -242,6 +244,9 @@ _PAYMENTS = meter.create_counter(
     "concert.payments", description="Payments that settle ended, by the status it gave them"
 )
 _SEATS_BOOKED = meter.create_counter("concert.seats.booked", description="Seats booked by settle")
+_EMAILS = meter.create_counter(
+    "concert.emails", description="Emails whose send ended, by kind and how it ended"
+)
 _BREAKER_CHANGES = meter.create_counter(
     "concert.breaker.changes", description="Changes of a circuit breaker's state seen by a process"
 )
@@ -305,6 +310,11 @@ def record_finder_run(job: str, every_seconds: int) -> None:
 def count_payment(status: PaymentResult) -> None:
     """A payment settle moved to `paid` or `failed` (low-level 7, Business)."""
     _PAYMENTS.add(1, {"status": status})
+
+
+def count_email(kind: str, result: EmailResult) -> None:
+    """Low-level 7, Business: the kind and the result only, never the person."""
+    _EMAILS.add(1, {"kind": kind, "result": result})
 
 
 def count_seats_booked(seats: int) -> None:

@@ -1,0 +1,240 @@
+"""The email outbox's service (10-02; 3.20, 3.14 jobs 5 and 6, standard 06 "A side effect that
+must happen once" and "A table as the queue").
+
+1. A writer adds the row in its own transaction (`add_email`), then sends `QUEUE_EMAIL` after its
+   commit (`core/jobs.py`). A rollback leaves no row and sends nothing.
+2. `queue_email` claims that row (`ready` -> `sending`) while today's count is under the cap, and
+   sends job 5. At the cap the row stays `ready` and the finder takes it.
+3. Job 5 (`send_email`) sends only a `sending` row, then marks it `sent`; a permanent refusal is
+   `failed` for good; temporary errors are retried by the task, and a round that never sent is
+   `failed` with a doubling wait (`give_up_round`, its failure handler).
+4. Job 6 (`find_unsent`) claims what was left in the order of 3.20, and at the cap moves the rest
+   to the next India day.
+
+Every claim takes the cap's lock first (`repository.LOCK_CAP`), so two claimers never both take
+the last place. Log lines carry the row, the kind and the Booking, never the address (C6).
+"""
+
+from dataclasses import dataclass
+from typing import cast
+from uuid import UUID
+
+import structlog
+from celery import Celery
+from sqlalchemy import Connection, Engine
+
+from src.core import jobs, telemetry
+from src.notifications import client as notifications_client
+from src.notifications import emails
+from src.notifications import models as notifications_models
+from src.notifications import repository as notifications_repository
+
+log = structlog.get_logger(__name__)
+
+Kind = notifications_models.EmailKind
+Status = notifications_models.EmailStatus
+Reason = notifications_models.FailureReason
+
+# The cap's advisory lock: one number for the whole app, which has no other advisory lock.
+CAP_LOCK_KEY = 320_001
+# How long a claim holds its row. One round is 5 tries with backoff, at most about 5 minutes
+# (3.14 job 5), so a row still `sending` after 10 is taken as lost and claimed again.
+LEASE_SECONDS = 600
+# 3.14 job 6: a row nobody sent after a minute is the finder's.
+UNSENT_AFTER_SECONDS = 60
+FINDER_LABEL = "emails"
+
+
+@dataclass(frozen=True)
+class Found:
+    # The rows this run claimed and sent to job 5, in the order of 3.20.
+    claimed: list[UUID]
+    # The rows moved to the next India day because the cap was reached.
+    deferred: int
+
+
+def add_email(
+    conn: Connection,
+    *,
+    kind: notifications_models.EmailKind,
+    account_id: UUID,
+    dedupe_key: str,
+    booking_id: UUID | None = None,
+    organizer_profile_id: UUID | None = None,
+) -> UUID | None:
+    """Write the row in the caller's transaction. `None` when `dedupe_key` was written before:
+    the same logical email is written once (OB1)."""
+    return notifications_repository.add(
+        conn,
+        kind=kind,
+        account_id=account_id,
+        dedupe_key=dedupe_key,
+        booking_id=booking_id,
+        organizer_profile_id=organizer_profile_id,
+    )
+
+
+def _room(conn: Connection, settings: notifications_models.NotificationsSettings) -> int:
+    notifications_repository.lock_cap(conn, key=CAP_LOCK_KEY)
+    return settings.daily_cap - notifications_repository.used_today(conn)
+
+
+def queue_email(
+    engine: Engine,
+    celery: Celery,
+    settings: notifications_models.NotificationsSettings,
+    email_id: UUID,
+) -> bool:
+    """Claim the row just written and send job 5 for it; `True` when it was claimed. A row that
+    is not `ready` (a second delivery of this task) or no place under the cap leaves it as it is.
+
+    A send to the broker that fails leaves the row `sending`: its lease lapses and the finder
+    claims it again (3.14, "Sending a task").
+    """
+    with engine.begin() as conn:
+        claimed = _room(conn, settings) > 0 and notifications_repository.claim_one(
+            conn, email_id=email_id, lease_seconds=LEASE_SECONDS
+        )
+    if claimed:
+        jobs.send_sync(celery, notifications_models.SEND_EMAIL, str(email_id))
+    return claimed
+
+
+def _content(row: notifications_repository.ToSend) -> emails.Content | None:
+    """The email as its subject is now (3.14: a task reads current state); `None` when it no
+    longer applies."""
+    match Kind(row.kind):
+        case Kind.ORGANIZER_DECISION:
+            # Applied again since the decision: the profile waits for a new one.
+            if row.profile_status not in ("approved", "rejected"):
+                return None
+            # A decision row names its profile (`email_subject_check`), so the join found it.
+            return emails.OrganizerDecisionEmail(
+                organizer_name=cast(str, row.organization_name),
+                approved=row.profile_status == "approved",
+            )
+        case Kind.TICKET | Kind.REMINDER:
+            # Their content comes with their tickets (10-03, 10-04); nothing writes them before.
+            raise NotImplementedError(f"no content for {row.kind} emails yet")
+
+
+def _about(row_id: UUID, kind: str, booking_id: UUID | None) -> dict[str, str | None]:
+    """What every email log line names (low-level 7): never the address."""
+    return {
+        "email_id": str(row_id),
+        "kind": kind,
+        "booking_id": str(booking_id) if booking_id else None,
+    }
+
+
+def _end(
+    engine: Engine,
+    row: notifications_repository.ToSend,
+    status: notifications_models.EmailStatus,
+    reason: notifications_models.FailureReason,
+    result: telemetry.EmailResult,
+    **extra: object,
+) -> None:
+    """Mark a send that ended without an email (cancelled, or refused for good), log it, count
+    it. The event is `email_cancelled` or `email_failed` (low-level 7)."""
+    with engine.begin() as conn:
+        notifications_repository.mark_ended(conn, email_id=row.id, status=status, reason=reason)
+    event = "email_cancelled" if status == Status.CANCELLED else "email_failed"
+    (log.info if status == Status.CANCELLED else log.warning)(
+        event, **_about(row.id, row.kind, row.booking_id), reason=reason.value, **extra
+    )
+    telemetry.count_email(row.kind, result)
+
+
+def send_email(engine: Engine, client: notifications_client.EmailClient, email_id: UUID) -> None:
+    """Job 5's work: send the row's email once, and mark how it ended.
+
+    Raises `EmailNotSending` for a row it does not hold, and lets `EmailUnavailable` out for the
+    task to retry. The row is read and marked in short transactions: none is held open while the
+    SMTP server answers.
+    """
+    with engine.connect() as conn:
+        row = notifications_repository.get_for_send(conn, email_id=email_id)
+    if row.status != Status.SENDING:
+        raise notifications_models.EmailNotSending(email_id, row.status)
+    if row.address is None:
+        _end(engine, row, Status.CANCELLED, Reason.NO_ADDRESS, "cancelled")
+        return
+    content = _content(row)
+    if content is None:
+        _end(engine, row, Status.CANCELLED, Reason.NO_LONGER_APPLIES, "cancelled")
+        return
+    try:
+        client.send(content, to=emails.Recipient(row.address, row.account_name))
+    except notifications_models.EmailRefused as error:
+        # Never sent again (3.20): a 5xx says the same the next time.
+        _end(engine, row, Status.FAILED, Reason.REFUSED, "refused", code=error.code)
+        return
+    # A database error here is retried by the task, which sends the email again: SMTP has no
+    # key that makes a second send the same one, so a send and its mark cannot be one step.
+    # The window is a database failure between the server's 250 and this write (10-02).
+    with engine.begin() as conn:
+        notifications_repository.mark_sent(conn, email_id=row.id)
+    log.info("email_sent", **_about(row.id, row.kind, row.booking_id))
+    telemetry.count_email(row.kind, "sent")
+
+
+def give_up_round(
+    engine: Engine, settings: notifications_models.NotificationsSettings, email_id: UUID
+) -> None:
+    """Job 5's failure handler: the round ended without a send. The row is `failed` with a wait
+    that doubles each round; the finder takes it again while rounds are left. A row that is not
+    `sending` (sent, refused, or never claimed) is left as it is."""
+    with engine.begin() as conn:
+        failed = notifications_repository.fail_round(
+            conn, email_id=email_id, wait_seconds=settings.round_wait_seconds
+        )
+    if failed is None:
+        return
+    log.warning(
+        "email_failed",
+        **_about(email_id, failed.kind, failed.booking_id),
+        reason=Reason.UNAVAILABLE.value,
+        tries=failed.tries,
+        last_round=failed.tries >= settings.max_rounds,
+    )
+    telemetry.count_email(failed.kind, "unavailable")
+
+
+def find_unsent(
+    engine: Engine, celery: Celery, settings: notifications_models.NotificationsSettings
+) -> Found:
+    """Job 6, one run: claim the due rows under the cap, at most the batch limit; when the cap is
+    reached, move the rest to the next India day (3.20). Job 5 is sent for each claimed row after
+    the commit. No retries (3.14): the next run, a minute later, repairs."""
+    with engine.begin() as conn:
+        room = _room(conn, settings)
+        claimed = (
+            notifications_repository.claim_due(
+                conn,
+                limit=min(settings.finder_batch_limit, room),
+                lease_seconds=LEASE_SECONDS,
+                unsent_after_seconds=UNSENT_AFTER_SECONDS,
+                max_rounds=settings.max_rounds,
+            )
+            if room > 0
+            else []
+        )
+        deferred = 0
+        # Every place is taken: what is still due waits for tomorrow. Below it, rows past the
+        # batch limit wait for the next run.
+        if len(claimed) >= room:
+            deferred = notifications_repository.defer_to_tomorrow(
+                conn, unsent_after_seconds=UNSENT_AFTER_SECONDS, max_rounds=settings.max_rounds
+            )
+    if deferred:
+        log.warning("email_daily_cap_reached", cap=settings.daily_cap, deferred=deferred)
+    queued = sum(
+        jobs.send_sync(celery, notifications_models.SEND_EMAIL, str(email_id))
+        for email_id in claimed
+    )
+    telemetry.record_finder_run(FINDER_LABEL, notifications_models.FIND_UNSENT_EVERY_SECONDS)
+    log.info(
+        "emails_found", claimed=len(claimed), deferred=deferred, not_sent=len(claimed) - queued
+    )
+    return Found(claimed=claimed, deferred=deferred)

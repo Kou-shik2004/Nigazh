@@ -16,6 +16,7 @@ from sqlalchemy import Engine
 
 from src.core import config, telemetry
 from src.notifications import client as notifications_client
+from src.notifications import models as notifications_models
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 
@@ -105,6 +106,8 @@ class ConcertCelery(Celery):
     email: notifications_client.EmailClient
     # The reconciliation finder's numbers (09-06); set before the fork, the same in every child.
     payments_settings: payments_models.PaymentsSettings
+    # The cap, the batch and the rounds of jobs 5 and 6 (10-02); set the same way.
+    notifications_settings: notifications_models.NotificationsSettings
 
 
 def build_celery(core: config.CoreSettings) -> ConcertCelery:
@@ -123,6 +126,9 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
             payments_models.SETTLE_PAYMENT: {"queue": "critical"},
             # Job 2 (3.14) runs beside the settles it queues, on the workers no queue can delay.
             payments_models.RECONCILE_PAYMENTS: {"queue": "critical"},
+            # Jobs 5, 6 and 8 (3.14): every email task on the `email` queue, which the general
+            # worker's fixed concurrency serves (D33; tried: the pattern routes by Celery's glob).
+            "notifications.*": {"queue": "email"},
         },
         # The scheduler's entries (3.12, 3.14). `expires`: a run that waited a whole period
         # (the `critical` worker down) is dropped by the worker, so a worker back after an hour
@@ -132,6 +138,12 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "task": payments_models.RECONCILE_PAYMENTS,
                 "schedule": float(payments_models.RECONCILE_EVERY_SECONDS),
                 "options": {"expires": payments_models.RECONCILE_EVERY_SECONDS},
+            },
+            # Job 6: one statement batch and at most the batch limit of sends a run.
+            "find-unsent-emails": {
+                "task": notifications_models.FIND_UNSENT,
+                "schedule": float(notifications_models.FIND_UNSENT_EVERY_SECONDS),
+                "options": {"expires": notifications_models.FIND_UNSENT_EVERY_SECONDS},
             },
         },
         # A task is acknowledged after it ran, and one whose worker died goes back on the queue.

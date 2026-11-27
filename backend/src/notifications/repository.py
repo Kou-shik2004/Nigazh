@@ -1,0 +1,222 @@
+"""The `email` table (migration 0017): written in the caller's transaction, claimed under the daily
+cap, marked by the send (3.20, 3.14 jobs 5 and 6, low-level 1). Sync: only a worker's pool child
+and the settle (a task) write and claim rows; the API's writers get an async form when the first
+one comes (10-05).
+"""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+
+from src.notifications import models as notifications_models
+
+# 3.20: the daily cap is counted by the India day (the app's people and its provider's day).
+INDIA = "Asia/Kolkata"
+_DAY_START = "date_trunc('day', now() AT TIME ZONE :zone) AT TIME ZONE :zone"
+_NEXT_DAY = "(date_trunc('day', now() AT TIME ZONE :zone) + interval '1 day') AT TIME ZONE :zone"
+
+ADD = text(
+    "INSERT INTO email (kind, account_id, booking_id, organizer_profile_id, dedupe_key, priority) "
+    "VALUES (CAST(:kind AS email_kind), :account_id, :booking_id, :organizer_profile_id, "
+    ":dedupe_key, :priority) "
+    # A second write of the same logical email adds nothing (OB1).
+    "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
+)
+
+# Every claimer takes this lock first, as its own statement, and holds it to its commit. Postgres
+# reads a new snapshot for each statement, so the count after it sees the rows the last holder
+# claimed. Without it two claimers count the same rows and both take the last place (scratch run,
+# 27 Nov: a cap of 1 ended with 2 rows `sending`).
+LOCK_CAP = text("SELECT pg_advisory_xact_lock(:key)")
+
+# The places taken today: sent since the India day began, and sends a task holds now. A `sending`
+# row whose lease has lapsed is taken as lost and is not counted (the finder claims it again).
+USED_TODAY = text(
+    "SELECT count(*) FROM email WHERE (status = 'sent' AND sent_at >= "  # noqa: S608
+    f"{_DAY_START}) OR (status = 'sending' AND next_attempt_at > now())"
+)
+
+# The claim: `sending`, one more round, and the lease as `next_attempt_at`.
+_CLAIM_SET = (
+    "status = 'sending', tries = e.tries + 1, failure_reason = NULL, "
+    "next_attempt_at = now() + make_interval(secs => :lease_seconds)"
+)
+
+# One row right after its write commits (job 5's enqueuing code, OB4). `SKIP LOCKED`: a row a
+# finder holds right now is its to send.
+CLAIM_ONE = text(
+    f"UPDATE email e SET {_CLAIM_SET} WHERE e.id = ("  # noqa: S608
+    " SELECT id FROM email WHERE id = :email_id AND status = 'ready' FOR UPDATE SKIP LOCKED"
+    ") RETURNING e.id"
+)
+
+# What the finder takes (3.14 job 6): a row nobody sent after a minute, a round that failed on
+# temporary errors with rounds left and its wait over, and a send whose lease has lapsed (its task
+# was lost). A row deferred to tomorrow is not due until then.
+_DUE = (
+    "next_attempt_at <= now() AND ("
+    "(status = 'ready' AND created_at <= now() - make_interval(secs => :unsent_after_seconds))"
+    " OR (status = 'failed' AND failure_reason = 'unavailable' AND tries < :max_rounds)"
+    " OR status = 'sending')"
+)
+
+# The due rows in the order of 3.20 (priority, then the longest waiting), at most `limit`.
+# `FOR UPDATE` allows no window function, so the order is carried out through `RETURNING`.
+CLAIM_DUE = text(
+    "WITH due AS ("  # noqa: S608
+    f" SELECT id, priority, next_attempt_at FROM email WHERE {_DUE}"
+    " ORDER BY priority, next_attempt_at, id LIMIT :limit FOR UPDATE SKIP LOCKED"
+    f"), claimed AS (UPDATE email e SET {_CLAIM_SET} FROM due WHERE e.id = due.id"
+    " RETURNING e.id, due.priority, due.next_attempt_at AS was"
+    ") SELECT id FROM claimed ORDER BY priority, was, id"
+)
+
+# At the cap the rest wait for the next India day (3.20). A lapsed send goes back to `ready`, so
+# it is not counted as a live one while it waits; a failed round keeps its reason.
+DEFER_TO_TOMORROW = text(
+    f"UPDATE email SET next_attempt_at = {_NEXT_DAY}, "  # noqa: S608
+    "status = CASE WHEN status = 'sending' THEN 'ready'::email_status ELSE status END "
+    f"WHERE id IN (SELECT id FROM email WHERE {_DUE} FOR UPDATE SKIP LOCKED)"
+)
+
+# What the send needs, read as it is now (3.14: every task reads current state): the person's
+# address and name, and for a decision the profile's name and its current status.
+GET_FOR_SEND = text(
+    "SELECT e.id, e.kind::text AS kind, e.status::text AS status, e.booking_id, "
+    "e.organizer_profile_id, a.email AS address, a.name AS account_name, "
+    "p.organization_name, p.status::text AS profile_status "
+    "FROM email e JOIN account a ON a.id = e.account_id "
+    "LEFT JOIN organizer_profile p ON p.id = e.organizer_profile_id WHERE e.id = :email_id"
+)
+
+# Every mark after a claim holds only while the row is `sending`: a late or second task never
+# writes over a row another task has already ended.
+MARK_SENT = text(
+    "UPDATE email SET status = 'sent', sent_at = now() WHERE id = :email_id AND status = 'sending'"
+)
+MARK_ENDED = text(
+    "UPDATE email SET status = CAST(:status AS email_status), failure_reason = :reason "
+    "WHERE id = :email_id AND status = 'sending'"
+)
+# A round that ended on temporary errors: the wait doubles each round (`round_wait_seconds`,
+# then twice that, ...), counted from the round just ended (`tries` is that round's number).
+FAIL_ROUND = text(
+    "UPDATE email SET status = 'failed', failure_reason = 'unavailable', next_attempt_at = "
+    "now() + make_interval(secs => :wait_seconds * power(2, tries - 1)) "
+    "WHERE id = :email_id AND status = 'sending' "
+    "RETURNING kind::text AS kind, booking_id, tries"
+)
+
+
+@dataclass(frozen=True)
+class ToSend:
+    id: UUID
+    kind: str
+    status: str
+    booking_id: UUID | None
+    organizer_profile_id: UUID | None
+    address: str | None
+    account_name: str | None
+    organization_name: str | None
+    profile_status: str | None
+
+
+@dataclass(frozen=True)
+class FailedRound:
+    kind: str
+    booking_id: UUID | None
+    tries: int
+
+
+def add(
+    conn: Connection,
+    *,
+    kind: notifications_models.EmailKind,
+    account_id: UUID,
+    dedupe_key: str,
+    booking_id: UUID | None,
+    organizer_profile_id: UUID | None,
+) -> UUID | None:
+    row = conn.execute(
+        ADD,
+        {
+            "kind": kind.value,
+            "account_id": account_id,
+            "booking_id": booking_id,
+            "organizer_profile_id": organizer_profile_id,
+            "dedupe_key": dedupe_key,
+            "priority": notifications_models.PRIORITY[kind],
+        },
+    ).one_or_none()
+    return row.id if row else None
+
+
+def lock_cap(conn: Connection, *, key: int) -> None:
+    conn.execute(LOCK_CAP, {"key": key})
+
+
+def used_today(conn: Connection) -> int:
+    used: int = conn.execute(USED_TODAY, {"zone": INDIA}).scalar_one()
+    return used
+
+
+def claim_one(conn: Connection, *, email_id: UUID, lease_seconds: int) -> bool:
+    row = conn.execute(
+        CLAIM_ONE, {"email_id": email_id, "lease_seconds": lease_seconds}
+    ).one_or_none()
+    return row is not None
+
+
+def claim_due(
+    conn: Connection,
+    *,
+    limit: int,
+    lease_seconds: int,
+    unsent_after_seconds: int,
+    max_rounds: int,
+) -> list[UUID]:
+    rows = conn.execute(
+        CLAIM_DUE,
+        {
+            "limit": limit,
+            "lease_seconds": lease_seconds,
+            "unsent_after_seconds": unsent_after_seconds,
+            "max_rounds": max_rounds,
+        },
+    )
+    return [row.id for row in rows]
+
+
+def defer_to_tomorrow(conn: Connection, *, unsent_after_seconds: int, max_rounds: int) -> int:
+    result = conn.execute(
+        DEFER_TO_TOMORROW,
+        {"zone": INDIA, "unsent_after_seconds": unsent_after_seconds, "max_rounds": max_rounds},
+    )
+    return result.rowcount
+
+
+def get_for_send(conn: Connection, *, email_id: UUID) -> ToSend:
+    row = conn.execute(GET_FOR_SEND, {"email_id": email_id}).one()
+    return ToSend(**row._mapping)
+
+
+def mark_sent(conn: Connection, *, email_id: UUID) -> None:
+    conn.execute(MARK_SENT, {"email_id": email_id})
+
+
+def mark_ended(
+    conn: Connection,
+    *,
+    email_id: UUID,
+    status: notifications_models.EmailStatus,
+    reason: notifications_models.FailureReason,
+) -> None:
+    conn.execute(MARK_ENDED, {"email_id": email_id, "status": status.value, "reason": reason.value})
+
+
+def fail_round(conn: Connection, *, email_id: UUID, wait_seconds: int) -> FailedRound | None:
+    row = conn.execute(
+        FAIL_ROUND, {"email_id": email_id, "wait_seconds": wait_seconds}
+    ).one_or_none()
+    return FailedRound(**row._mapping) if row else None

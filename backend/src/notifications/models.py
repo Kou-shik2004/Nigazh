@@ -27,6 +27,35 @@ PRIORITY: dict[EmailKind, int] = {
     EmailKind.REMINDER: 3,
 }
 
+# The tasks, sent by name (3.14 jobs 5 and 6); every `notifications.*` task runs on the `email`
+# queue (`core/celery_app.py`). `QUEUE_EMAIL` claims one row after its write and sends job 5.
+QUEUE_EMAIL = "notifications.queue_email"
+SEND_EMAIL = "notifications.send_email"
+FIND_UNSENT = "notifications.find_unsent"
+FIND_UNSENT_EVERY_SECONDS = 60
+
+
+class EmailStatus(StrEnum):
+    """Standard 06, "A side effect that must happen once": `ready` until claimed, `sending` while
+    a send task holds it, then `sent`, `failed` or `cancelled` (migration 0017)."""
+
+    READY = "ready"
+    SENDING = "sending"
+    SENT = "sent"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class FailureReason(StrEnum):
+    # `failed`: a round of tries ended on temporary errors; the finder takes it again.
+    UNAVAILABLE = "unavailable"
+    # `failed`: the server refused it for good (an SMTP 5xx), never sent again (3.20).
+    REFUSED = "refused"
+    # `cancelled`: the person has no address any more (a deleted account, job 11).
+    NO_ADDRESS = "no_address"
+    # `cancelled`: what the email says is no longer true (a profile waiting on a new decision).
+    NO_LONGER_APPLIES = "no_longer_applies"
+
 
 class NotificationsSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CONCERT_NOTIFICATIONS_", env_ignore_empty=True)
@@ -48,6 +77,15 @@ class NotificationsSettings(BaseSettings):
     sender_address: str
     # Every link in an email is absolute, from here (low-level 2): the browser app's address.
     public_base_url: HttpUrl
+    # 3.20: Brevo's free plan sends 300 a day; our own count keeps us under it, by the India day.
+    daily_cap: int = Field(default=300, ge=1)
+    # 3.14 job 6: at most this many rows a run, so one run stays inside its 30 s.
+    finder_batch_limit: int = Field(default=500, ge=1)
+    # Rounds of the send task a row gets (each up to 5 tries). The wait doubles each round from
+    # `round_wait_seconds`: 5, 10, 20, 40, 80 min, so a provider down for about 2.5 hours is
+    # still repaired by the finder (3.13, D24); then the row stays `failed` and the alert shows it.
+    max_rounds: int = Field(default=6, ge=1)
+    round_wait_seconds: int = Field(default=300, ge=1)
 
     @field_validator("sender_address")
     @classmethod
@@ -64,6 +102,20 @@ class EmailUnavailable(Exception):
     def __init__(self, reason: str, *, code: int | None = None) -> None:
         super().__init__(reason)
         self.code = code
+
+
+class EmailNotSending(Exception):
+    """Job 5 was handed a row it does not hold: only a `sending` row is sent (standard 06). A
+    second delivery of a task whose row is already `sent` ends here and sends nothing."""
+
+    def __init__(self, email_id: object, status: str) -> None:
+        # Both in `args`: Celery rebuilds a task's exception from them (pickle), and a message
+        # alone made it an `UnpickleableExceptionWrapper`.
+        super().__init__(str(email_id), status)
+        self.status = status
+
+    def __str__(self) -> str:
+        return f"email {self.args[0]} is {self.status}, not sending"
 
 
 class EmailRefused(Exception):

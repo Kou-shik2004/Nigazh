@@ -30,7 +30,7 @@ PING_TIMEOUT_SECONDS = 5
 
 # The modules with the tasks, which only a worker loads: the API sends a task by its name and never
 # imports its code (`core/jobs.py`). Each area adds its `tasks.py` here when it gets its first task.
-TASK_MODULES = ("src.accounts.tasks", "src.payments.tasks")
+TASK_MODULES = ("src.accounts.tasks", "src.payments.tasks", "src.notifications.tasks")
 
 # An option of ours, not Celery's: a worker without the app's tasks. Only the tests of the runner
 # itself use it, with a visibility timeout (6 s) shorter than any real task's time limit allows:
@@ -102,6 +102,7 @@ def _wire(
     clerk_http: httpx.Client | None = None
     # Plain data, no connection: set here, before the fork, so every child has it.
     app.payments_settings = settings.payments
+    app.notifications_settings = settings.notifications
 
     @signals.setup_logging.connect(weak=False)
     def _keep_our_logging(**_: Any) -> None:

@@ -355,12 +355,11 @@ def test_the_task_is_routed_to_the_critical_queue(worker_app: celery_app.Concert
 def test_the_scheduler_sends_it_every_minute_and_a_late_run_expires() -> None:
     schedule = celery_app.build_celery(make_settings().core).conf.beat_schedule
 
-    assert schedule == {
-        "reconcile-payments": {
-            "task": RECONCILE,
-            "schedule": 60.0,
-            "options": {"expires": 60},
-        }
+    # Its own entry only: the email finder's is checked in `test_email_task.py` (10-02).
+    assert schedule["reconcile-payments"] == {
+        "task": RECONCILE,
+        "schedule": 60.0,
+        "options": {"expires": 60},
     }
 
 
