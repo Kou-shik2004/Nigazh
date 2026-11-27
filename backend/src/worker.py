@@ -15,12 +15,14 @@ import httpx
 import redis
 import structlog
 from celery import Celery, signals
+from sqlalchemy import Engine as SyncEngine
 
 from src.accounts import client as clerk_client
 from src.bookings import service as bookings_service
 from src.core import celery_app, config, database, jobs_monitor, stores, telemetry
 from src.core import logging as core_logging
 from src.notifications import client as notifications_client
+from src.notifications import service as notifications_service
 from src.payments import client as payments_client
 
 log = structlog.get_logger(__name__)
@@ -187,15 +189,21 @@ def main(argv: list[str]) -> int:
     log.info("job_process_started", role=name, environment=core.environment.value)
     providers: telemetry.Providers | None = None
     store: redis.Redis | None = None
+    engine: SyncEngine | None = None
     try:
         if scheduling:
-            # The scheduler reads the queues and the workers every 30 s (low-level 7); a worker's
-            # children start their own telemetry after the fork (`_wire`). The monitor is held
-            # here: the gauges keep it only weakly.
+            # The scheduler reads the queues and the workers every 30 s (low-level 7), and the
+            # email table (10-06); a worker's children start their own telemetry after the fork
+            # (`_wire`). The readers are held here: the gauges keep them only weakly.
             store = jobs_monitor.build_store(core)
             monitor = jobs_monitor.JobsMonitor(store, app, celery_app.QUEUES)
             providers = telemetry.start(core, "scheduler", export_every_seconds=30)
+            # After `start`: the instrumentation wraps the creation of the engine (`_wire`).
+            engine = database.build_sync_engine(core)
+            database.log_ready_sync(engine)
+            outbox = notifications_service.OutboxCounts(engine, settings.notifications)
             telemetry.watch_jobs(monitor)
+            telemetry.watch_emails(outbox)
         # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.
         code: int | None = app.start([*role.command(core), *extra])
     finally:
@@ -203,6 +211,8 @@ def main(argv: list[str]) -> int:
             telemetry.close(providers)
         if store is not None:
             store.close()
+        if engine is not None:
+            engine.dispose()
     log.info("job_process_stopped", role=name)
     return code or 0
 

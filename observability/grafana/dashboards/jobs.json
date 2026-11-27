@@ -454,6 +454,71 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Emails today against the cap",
+      "description": "Emails sent since midnight IST against the daily cap of the provider's plan (3.20), and the rows still to go, all read by the scheduler from the app every 30 s. Past the cap the rest wait for the next India day; \"Emails piling up\" fires at the cap or with more than 50 unsent for 30 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "max(last_over_time(concert_emails_outbox{count=\"sent_today\"}[2m]))",
+          "legendFormat": "sent today"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "max(last_over_time(concert_emails_daily_cap[2m]))",
+          "legendFormat": "daily cap"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "max(last_over_time(concert_emails_outbox{count=\"unsent\"}[2m]))",
+          "legendFormat": "unsent now"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ]
 }

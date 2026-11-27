@@ -725,3 +725,108 @@ groups:
             Razorpay failed or timed out often enough that the app stopped calling it. New payments answer 503 PAYMENTS_UNAVAILABLE
             with Retry-After; Reservations still end on time and nothing is charged.
           runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/payments-paused.md
+      - uid: concert-emails-piling-up
+        title: Emails piling up
+        condition: G
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 2400
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: 'min_over_time(max(concert_emails_outbox{count="unsent"})[30m:1m])'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: B
+              expr: 'max(last_over_time(concert_emails_outbox{count="sent_today"}[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: C
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: C
+              expr: 'max(last_over_time(concert_emails_daily_cap[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: E
+            datasourceUid: __expr__
+            model:
+              refId: E
+              type: reduce
+              expression: B
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: F
+            datasourceUid: __expr__
+            model:
+              refId: F
+              type: reduce
+              expression: C
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: G
+            datasourceUid: __expr__
+            model:
+              refId: G
+              type: math
+              expression: '$D > 50 || $E >= $F'
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 50 emails unsent for 30 minutes, or today's email cap reached
+          description: >-
+            Emails are not going out: the provider refuses or cannot be reached, or the daily cap of the free plan is used
+            up and the rest wait for midnight IST. Tickets stay on My tickets; nothing else is affected.
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/emails-piling-up.md

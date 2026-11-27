@@ -227,6 +227,9 @@ def test_the_scheduler_answers_its_ping_logs_as_the_scheduler_and_stops_on_sigte
     started = [line for line in scheduler.lines() if line["event"] == "job_process_started"]
     assert [(line["service"], line["role"]) for line in started] == [("scheduler", "scheduler")]
     assert [line for line in scheduler.lines() if line["event"] == "job_process_stopped"] != []
+    # The email gauges' engine (10-06): one connection, the app's user.
+    [ready] = [line for line in scheduler.lines() if line["event"] == "sync_database_ready"]
+    assert (ready["pool_size"], ready["user"]) == (1, "concert_app")
 
 
 def run_worker_command(*arguments: str, **core: Any) -> subprocess.CompletedProcess[str]:

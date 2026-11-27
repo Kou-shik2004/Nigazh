@@ -98,6 +98,27 @@ async def add_email_async(
     )
 
 
+class OutboxCounts:
+    """What the scheduler reads for the email gauges at each metric collection (10-06): the rows
+    still to go, today's sent rows (the India day, 3.20) and the daily cap they are held to.
+
+    Read by the scheduler, never set by the finder: the finder runs in whichever pool child takes
+    it, and a gauge keeps a child's last value for the child's life, so an old reading would
+    stay after the outbox emptied; and with the workers down the finder never runs at all.
+    """
+
+    def __init__(
+        self, engine: Engine, settings: notifications_models.NotificationsSettings
+    ) -> None:
+        self._engine = engine
+        self.daily_cap = settings.daily_cap
+
+    def read(self) -> dict[str, int]:
+        """`unsent` and `sent_today`, in one statement."""
+        with self._engine.connect() as conn:
+            return notifications_repository.count_outbox(conn)
+
+
 def _room(conn: Connection, settings: notifications_models.NotificationsSettings) -> int:
     notifications_repository.lock_cap(conn, key=CAP_LOCK_KEY)
     return settings.daily_cap - notifications_repository.used_today(conn)

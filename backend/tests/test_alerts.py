@@ -46,6 +46,9 @@ EXPECTED = {
     "payments-stuck": ("Payments stuck", "critical", "1m", "$C > 120 || $D < 1"),
     # The breaker's gauge is 0 closed, 1 half-open (trying again), 2 open.
     "payments-paused": ("Payments paused", "critical", "5m", "$C > 1"),
+    # 10-06: more than 50 unsent for 30 minutes (the lowest reading of the 30 minutes, D), or
+    # today's sent count (E) at the cap (F). One more rule run, as Payments stuck waits.
+    "emails-piling-up": ("Emails piling up", "warning", "1m", "$D > 50 || $E >= $F"),
 }
 RUNBOOK_HEADINGS = ["## What Buyers notice", "## Check first", "## Recover"]
 
@@ -76,7 +79,7 @@ def queries(item: dict[str, Any]) -> list[str]:
     return [step["model"]["expr"] for step in item["data"] if "expr" in step["model"]]
 
 
-def test_there_are_exactly_the_ten_alerts_so_far() -> None:
+def test_there_are_exactly_the_eleven_alerts_so_far() -> None:
     assert sorted(item["uid"] for item in rules()) == sorted(f"concert-{slug}" for slug in EXPECTED)
 
 
@@ -228,3 +231,15 @@ def test_payments_paused_reads_the_razorpay_breaker_of_any_process() -> None:
 
     # Each process reports the shared state; the highest is the one to page on.
     assert query == 'max(last_over_time(concert_breaker_state{client="razorpay"}[2m]))'
+
+
+def test_emails_piling_up_reads_30_minutes_of_unsent_rows_and_the_cap_from_its_gauge() -> None:
+    """The lowest unsent reading of 30 minutes over 50 means more than 50 the whole time. The
+    series are joined first (`max`, then the subquery): each scheduler start makes a new series,
+    and a low taken per series would see only the minutes since a restart (10-06 review). The
+    cap comes from the app's setting, never a 300 written into the rule."""
+    unsent, sent_today, cap = queries(rule("emails-piling-up"))
+
+    assert unsent == 'min_over_time(max(concert_emails_outbox{count="unsent"})[30m:1m])'
+    assert sent_today == 'max(last_over_time(concert_emails_outbox{count="sent_today"}[2m]))'
+    assert cap == "max(last_over_time(concert_emails_daily_cap[2m]))"

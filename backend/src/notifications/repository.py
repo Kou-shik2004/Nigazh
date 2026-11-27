@@ -60,6 +60,17 @@ USED_TODAY = text(
     f"{_DAY_START}) OR (status = 'sending' AND next_attempt_at > now())"
 )
 
+# The numbers the scheduler reads every 30 s (low-level 7, "Emails piling up"; 10-06), in one
+# statement: one connection per collection keeps a hung database inside the metric SDK's 10 s.
+# Unsent: every row still to go (waiting, being sent, or between rounds); a refused, cancelled
+# or sent row has ended. Its statuses are those of `email_priority_next_attempt_at_idx`, so that
+# count reads the index; today's sent count reads `email_sent_at_idx`.
+COUNT_OUTBOX = text(
+    "SELECT (SELECT count(*) FROM email WHERE status IN ('ready', 'sending', 'failed') "  # noqa: S608
+    "AND failure_reason IS DISTINCT FROM 'refused') AS unsent, "
+    f"(SELECT count(*) FROM email WHERE status = 'sent' AND sent_at >= {_DAY_START}) AS sent_today"
+)
+
 # The claim: `sending`, one more round, and the lease as `next_attempt_at`.
 _CLAIM_SET = (
     "status = 'sending', tries = e.tries + 1, failure_reason = NULL, "
@@ -257,6 +268,12 @@ def defer_to_tomorrow(conn: Connection, *, unsent_after_seconds: int, max_rounds
         {"zone": INDIA, "unsent_after_seconds": unsent_after_seconds, "max_rounds": max_rounds},
     )
     return result.rowcount
+
+
+def count_outbox(conn: Connection) -> dict[str, int]:
+    """`unsent` and `sent_today`."""
+    row = conn.execute(COUNT_OUTBOX, {"zone": INDIA}).one()
+    return {"unsent": row.unsent, "sent_today": row.sent_today}
 
 
 def get_for_send(conn: Connection, *, email_id: UUID) -> ToSend:

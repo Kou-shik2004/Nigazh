@@ -10,7 +10,7 @@ import weakref
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 import pybreaker
 import redis
@@ -33,6 +33,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Span
 from redis.exceptions import OutOfMemoryError
 from redis.exceptions import TimeoutError as StoreTimeoutError
+from sqlalchemy.exc import OperationalError as DatabaseUnavailable
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
@@ -373,6 +374,44 @@ def watch_jobs(monitor: jobs_monitor.JobsMonitor) -> None:
     _JOBS.watch(monitor)
 
 
+class OutboxReader(Protocol):
+    """The scheduler's reader of the email table (`notifications.service.OutboxCounts`), named
+    by its shape: `core` imports no area (low-level 4)."""
+
+    daily_cap: int
+
+    def read(self) -> Mapping[str, int]: ...
+
+
+_OUTBOX: _Watched[OutboxReader] = _Watched()
+
+
+def watch_emails(reader: OutboxReader) -> None:
+    """The email gauges read it at each collection (10-06)."""
+    _OUTBOX.watch(reader)
+
+
+def _observe_outbox(_options: CallbackOptions) -> Iterable[Observation]:
+    """One statement per collection. A database that does not answer is one warning and no
+    observation: the series goes silent, as the queue gauges do with a down broker."""
+    reader = _OUTBOX.get()
+    if reader is None:
+        return
+    try:
+        counts = reader.read()
+    except DatabaseUnavailable:
+        log.warning("email_counts_failed")
+        return
+    for name, value in counts.items():
+        yield Observation(value, {"count": name})
+
+
+def _observe_cap(_options: CallbackOptions) -> Iterable[Observation]:
+    reader = _OUTBOX.get()
+    if reader is not None:
+        yield Observation(reader.daily_cap)
+
+
 def _pool_gauge(
     read: Callable[[AsyncAdaptedQueuePool], int],
 ) -> Callable[..., Iterable[Observation]]:
@@ -486,4 +525,18 @@ meter.create_observable_gauge(
     ],
     unit="{worker}",
     description="Workers that answered a ping, by kind",
+)
+# The Jobs dashboard's email panel and "Emails piling up" (low-level 7; 10-06): read by the
+# scheduler from the table, with the cap from its setting, so Grafana holds no copy of 300.
+meter.create_observable_gauge(
+    "concert.emails.outbox",
+    callbacks=[_observe_outbox],
+    unit="{email}",
+    description="Email rows still to go (unsent) and sent since the India day began (sent_today)",
+)
+meter.create_observable_gauge(
+    "concert.emails.daily_cap",
+    callbacks=[_observe_cap],
+    unit="{email}",
+    description="The emails a day the provider's plan allows (3.20)",
 )

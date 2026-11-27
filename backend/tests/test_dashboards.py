@@ -167,6 +167,9 @@ def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> Non
         "concert_jobs_workers_answering",
         "concert_jobs_finder_last_run_seconds",
         "concert_jobs_finder_every_seconds",
+        # The email panel and "Emails piling up" (10-06).
+        "concert_emails_outbox",
+        "concert_emails_daily_cap",
         # The Razorpay panels of Server and stores (09-09).
         "concert_breaker_state",
         "concert_outside_call_duration_seconds_bucket",
@@ -268,7 +271,21 @@ def test_the_jobs_dashboard_shows_the_queues_the_workers_the_outcomes_and_the_fi
         "Oldest waiting task, per queue",
         "Task outcomes, per task, every 5 minutes",
         "Finders: time since the last run",
+        "Emails today against the cap",
     ]
+
+
+def test_the_email_panel_reads_todays_sent_count_against_the_cap_setting() -> None:
+    """Low-level 7, Jobs row: today's email count against the cap (10-06). The cap comes from
+    the app's setting, never a 300 written into the panel."""
+    [panel] = [item for item in panels("jobs") if item["title"] == "Emails today against the cap"]
+    queries = " ".join(target["expr"] for target in panel["targets"])
+
+    assert 'concert_emails_outbox{count="sent_today"}' in queries
+    # The other part of "Emails piling up", so the runbook's first check can be read here.
+    assert 'concert_emails_outbox{count="unsent"}' in queries
+    assert "concert_emails_daily_cap" in queries
+    assert "300" not in json.dumps(panel)
 
 
 def test_each_workers_panel_reads_its_own_kind() -> None:
