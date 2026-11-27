@@ -43,7 +43,9 @@ INSERT_VENUE = text(
 
 def broker_on(port: int, **core: Any) -> celery_app.ConcertCelery:
     """A sender whose broker is another address (a dead or a hung port)."""
-    settings = make_settings(broker_url=f"redis://127.0.0.1:{port}/0", **core)
+    # 1 s, as in production: the tests of a hung broker time a send against it.
+    values = {"store_command_timeout_seconds": 1, **core}
+    settings = make_settings(broker_url=f"redis://127.0.0.1:{port}/0", **values)
     return celery_app.build_sender(settings.core)
 
 

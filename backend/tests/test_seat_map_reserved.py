@@ -55,6 +55,18 @@ def _short(**reservations: Any) -> Any:
     return dataclasses.replace(make_settings(), reservations=reservations_settings(**reservations))
 
 
+async def _flushed(show_id: str) -> None:
+    store = store_client("kept")
+    try:
+        for _ in range(250):  # 5 s: a flush that never runs fails the test, not hangs it
+            if await store.get(f"reservations:show:{show_id}:version") == b"1":
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError("the flush never raised the version")
+    finally:
+        await store.aclose()
+
+
 async def test_the_map_lists_each_reserved_seat_with_its_end_time_beside_the_booked_seats() -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     async with serving(main.create_app(make_settings())) as http:
@@ -65,6 +77,9 @@ async def test_the_map_lists_each_reserved_seat_with_its_end_time_beside_the_boo
         )
         _, headers = await signed_in("buyer")
         held = await reserve(http, headers, show_id, [3, 1])
+        # The app's own flush publishes this one change within 500 ms and raises the version once
+        # (low-level 9). Wait for it, so the version read does not depend on the machine's speed.
+        await _flushed(show_id)
         response = await seat_map(http, headers, show_id)
 
     assert held.status_code == 200, held.text
@@ -77,7 +92,7 @@ async def test_the_map_lists_each_reserved_seat_with_its_end_time_beside_the_boo
         {"index": 1, "endsAt": held.json()["endsAt"]},
         {"index": 3, "endsAt": held.json()["endsAt"]},
     ]
-    assert body["version"] == 0
+    assert body["version"] == 1
 
 
 async def test_every_role_reads_the_same_map() -> None:
@@ -123,8 +138,9 @@ async def test_a_reservation_that_has_ended_is_not_listed_and_the_read_does_not_
 
 
 async def test_a_reserved_seat_leaves_the_map_when_its_time_ends() -> None:
-    """A Reservation of 2 s: the Seat is on the map before its end and off it from its end, within
-    the polling step. The flip is read against the store's own clock."""
+    """A Reservation of 2 s: the Seat is on the map before its end and off it from its end. Each
+    poll is judged by the store's clock read before and after it, so a slow machine changes nothing:
+    a listing poll must have started before the end, an empty one must have finished after it."""
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     store = store_client("kept")
     settings = _short(length_seconds=2, lock_grace_seconds=1)
@@ -133,21 +149,26 @@ async def test_a_reserved_seat_leaves_the_map_when_its_time_ends() -> None:
         _, headers = await signed_in("buyer")
         held = await reserve(http, headers, show_id, [0])
         end = _milliseconds(held.json()["endsAt"])
-        before = await seat_map(http, headers, show_id)
-        flipped_at = None
+        polls: list[tuple[int, list[int], int]] = []  # before, listed Seat indexes, after
         for _ in range(300):  # a map that never frees the Seat must fail the test, not hang the run
+            before = await store_milliseconds(store)
             answer = await seat_map(http, headers, show_id)
-            if answer.json()["reservedSeats"] == []:
-                flipped_at = await store_milliseconds(store)
+            after = await store_milliseconds(store)
+            listed = [seat["index"] for seat in answer.json()["reservedSeats"]]
+            polls.append((before, listed, after))
+            if not listed:
                 break
             await asyncio.sleep(0.02)
 
     try:
-        assert [seat["index"] for seat in before.json()["reservedSeats"]] == [0]
-        assert flipped_at is not None, answer.text
-        # It was still listed at the last poll before `flipped_at`, and the flip is at the end time,
-        # not a grace later (the lock lives on for 1 s more, 3.7, but the Seat is shown free).
-        assert end - 100 <= flipped_at <= end + 400, flipped_at - end
+        assert polls[0][1] == [0]
+        assert polls[-1][1] == [], "the Seat never left the map"
+        for before, listed, after in polls:
+            if listed:
+                # The lock lives on for 1 s more (3.7), but the Seat is not shown reserved then.
+                assert before < end, before - end
+            else:
+                assert after >= end, after - end
     finally:
         await store.aclose()
 

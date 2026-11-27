@@ -183,8 +183,8 @@ async def test_three_hung_stores_cost_one_timeout_at_start(hung_port: int) -> No
         store_url=hung,
         broker_url=hung,
         cache_url=hung,
-        store_connect_timeout_seconds=0.3,
-        store_command_timeout_seconds=0.3,
+        store_connect_timeout_seconds=1,
+        store_command_timeout_seconds=1,
     )
     app = main.create_app(settings)
     with capture_logs() as logs:
@@ -194,8 +194,8 @@ async def test_three_hung_stores_cost_one_timeout_at_start(hung_port: int) -> No
 
     unreachable = [line["dependency"] for line in logs if line["event"] == "dependency_unreachable"]
     assert sorted(unreachable) == ["broker", "cache", "kept"]
-    # Checked together: one by one would take at least 0.9 s.
-    assert start_up < 0.8
+    # Checked together: about 1 s. One by one would take at least 3 s.
+    assert start_up < 2.5
 
 
 @pytest.mark.parametrize(

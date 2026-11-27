@@ -58,7 +58,11 @@ async def test_thread_pool_is_put_back_after_shutdown() -> None:
 
 async def test_start_up_and_shutdown_are_logged() -> None:
     # Built before capturing: create_app sets up structlog, which would replace the capture.
-    app = main.create_app(make_settings(release="9f2c1ab", port=8123, thread_pool_size=17))
+    # The production command timeout, not the tests' longer one: the lines below read it back.
+    settings = make_settings(
+        release="9f2c1ab", port=8123, thread_pool_size=17, store_command_timeout_seconds=1
+    )
+    app = main.create_app(settings)
     with capture_logs() as logs:
         async with LifespanManager(app):
             started = list(logs)

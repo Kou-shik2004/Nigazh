@@ -117,6 +117,9 @@ def core_values(**core: Any) -> dict[str, Any]:
         "broker_url": f"redis://{SERVICES.store_host}:{SERVICES.store_port}/{STORE_DB}",
         "cache_url": f"redis://{SERVICES.cache_host}:{SERVICES.cache_port}/{STORE_DB}",
         "cache_password": SERVICES.cache_password,
+        # Above the 1 s of production: a loaded CI runner stalls for about 1 s, and a test about
+        # something else then met a paused booking. The hung-store tests set their own value.
+        "store_command_timeout_seconds": 5,
         "client_ip_source": "connection",
         # Out of the way: a test about something else must not meet the limiter (a refused request
         # changes nothing, so a walk over many routes would pass without calling them). The tests
@@ -444,7 +447,9 @@ async def serving(
     Build the app before `capture_logs()`: `create_app` sets up structlog, which replaces a capture.
     `raise_app_exceptions=False` lets a test read the 500 a bug answers instead of the exception.
     """
-    async with LifespanManager(app) as manager:
+    # The harness's own 5 s limit is not under test, and a loaded machine passed it (building the
+    # S3 client alone took 6 s).
+    async with LifespanManager(app, startup_timeout=30) as manager:
         transport = httpx.ASGITransport(app=manager.app, raise_app_exceptions=raise_app_exceptions)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             yield client
