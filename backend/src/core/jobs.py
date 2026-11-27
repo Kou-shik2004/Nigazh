@@ -5,6 +5,7 @@ again, so the failure is a counted warning and `send` answers `False`. The two w
 on `False` (3.14), which is the caller's branch.
 """
 
+import contextvars
 from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated
@@ -67,7 +68,13 @@ def _publish(
     celery: Celery, name: str, args: tuple[Argument, ...], headers: dict[str, str]
 ) -> bool:
     try:
-        celery.send_task(name, args=args, headers=headers)
+        # In a copy of the context: the Celery instrumentation makes its producer span current
+        # before the publish and only `after_task_publish` makes it stop, which Celery never
+        # sends when the publish raises. Without the copy that span stays current in this
+        # thread and every later span becomes its child (open-telemetry/opentelemetry-python-
+        # contrib #5372, no release fixes it yet). It matters for `send_sync`; `send` already
+        # runs in anyio's thread with a copy. A send changes no context its caller needs.
+        contextvars.copy_context().run(celery.send_task, name, args=args, headers=headers)
     except OperationalError as error:
         log.warning("task_send_failed", task=name, error_type=type(error).__name__)
         telemetry.count_degraded("broker_down")

@@ -446,3 +446,20 @@ made `Node.nodeid` read-only, and xdist still writes the group into `item._nodei
 grouped tests spread over every worker with no error; the fault tests then set faults under each other. pytest is pinned
 below 9.2 until a release after xdist 3.8.0 carries the fix (#1388, #1402; release tracked in #1407). A test run shows
 the group working when its `-v` lines end in `@mailpit_faults`.
+
+## A failed task send left a span current (ticket 10-05)
+
+**The Celery OpenTelemetry instrumentation makes its producer span current in `before_task_publish` and ends it only in
+`after_task_publish`, which Celery never sends when the publish raises** (open-telemetry/opentelemetry-python-contrib
+#5372; fixes proposed in #5355 and #5373, none released yet). A send to a broker that is down then left the span
+current in the sending thread, and every later span of that thread became its child. Two conditions must meet: the
+instrumentation is on (any app start-up turns it on for the process) and the task name is registered in the current
+Celery app (a name the process does not know gets its span ended at once, as the issue says). In the tests that made the
+leak depend on order: one full run of 10-05 had 177 teardown errors, all on one xdist worker, all after
+`test_a_sync_send_to_a_closed_broker...`; the group 19 run that added the `no_span_left_current` guard had seen it once.
+
+The send helper (`core/jobs.py`, `_publish`) now publishes inside `contextvars.copy_context().run(...)`: whatever the
+hooks make current is dropped when the call returns or raises, and the trace headers are still injected inside the
+copy, from the caller's span. `test_a_failed_send_leaves_no_span_current` makes both conditions certain and failed
+before the change. The leaked span is still never ended; the fix only keeps it out of the caller's context. Drop the
+copy once a release carries the upstream fix.

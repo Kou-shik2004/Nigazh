@@ -24,6 +24,7 @@ from uuid import UUID
 import structlog
 from celery import Celery
 from sqlalchemy import Connection, Engine
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.bookings import service as bookings_service
 from src.core import jobs, telemetry
@@ -78,6 +79,25 @@ def add_email(
     )
 
 
+async def add_email_async(
+    conn: AsyncConnection,
+    *,
+    kind: notifications_models.EmailKind,
+    account_id: UUID,
+    dedupe_key: str,
+    organizer_profile_id: UUID | None = None,
+) -> UUID | None:
+    """`add_email` for a writer in the API (the Organizer decision, 10-05)."""
+    return await notifications_repository.add_async(
+        conn,
+        kind=kind,
+        account_id=account_id,
+        dedupe_key=dedupe_key,
+        booking_id=None,
+        organizer_profile_id=organizer_profile_id,
+    )
+
+
 def _room(conn: Connection, settings: notifications_models.NotificationsSettings) -> int:
     notifications_repository.lock_cap(conn, key=CAP_LOCK_KEY)
     return settings.daily_cap - notifications_repository.used_today(conn)
@@ -128,8 +148,9 @@ def _content(
                 pdf=tickets.pdf,
             )
         case Kind.ORGANIZER_DECISION:
-            # Applied again since the decision: the profile waits for a new one.
-            if row.profile_status not in ("approved", "rejected"):
+            # Applied again since the decision: the profile waits for a new one. Or decided
+            # again: only the latest decision's row is sent (10-05).
+            if row.profile_status not in ("approved", "rejected") or row.newer_decision:
                 return None
             # A decision row names its profile (`email_subject_check`), so the join found it.
             return emails.OrganizerDecisionEmail(

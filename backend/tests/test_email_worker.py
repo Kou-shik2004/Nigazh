@@ -11,10 +11,13 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine
 
+from src import main
 from src.core import database
 from src.notifications import models as notifications_models
-from tests.mail_catcher import CATCHER, FAULTS, FAULTS_GROUP, Catcher
-from tests.support import make_settings
+from tests.auth import signed_in
+from tests.mail_catcher import CATCHER, FAULTS, FAULTS_GROUP, Catcher, new_address
+from tests.support import make_settings, serving
+from tests.test_admin_organizer_profiles import LIST, add_profile, call
 from tests.test_email_outbox import email_row, person, write
 from tests.worker_processes import Job, sender, wait_until
 
@@ -101,6 +104,43 @@ async def test_a_claim_sent_by_name_ends_in_the_inbox(engine: Engine, worker: Jo
     )
     assert (await email_row(email_id))["status"] == "sent"
     assert who.address not in worker.text()
+
+
+@pytest.mark.parametrize(
+    ("route", "subject", "says", "link"),
+    [
+        (
+            "approval",
+            "You can now publish Shows",
+            "Your Organizer application is approved.",
+            "Your Shows: http://concert.example/organizer/shows",
+        ),
+        (
+            "rejection",
+            "Your Organizer application was not approved",
+            "You can change your profile and apply again.",
+            "Apply again: http://concert.example/organizer/apply",
+        ),
+    ],
+)
+async def test_a_decision_in_the_api_ends_in_the_organizers_inbox(
+    worker: Job, route: str, subject: str, says: str, link: str
+) -> None:
+    """10-05 (OD1, OD2): the route writes the row and sends the claim; the worker sends it."""
+    address = new_address()
+    profile_id = await add_profile("Raga Live", email=address)
+    _, headers = await signed_in("admin")
+    async with serving(main.create_app(make_settings())) as http:
+        response = await call(http, "POST", f"{LIST}/{profile_id}/{route}", headers)
+    assert response.status_code == 200, response.text
+
+    [message] = CATCHER.wait_for(address, seconds=30)
+    events(worker, "email_sent")
+    assert message["Subject"] == subject
+    assert "Hi Raga Live," in message["Text"]
+    assert says in message["Text"]
+    assert link in message["Text"]
+    assert address not in worker.text()
 
 
 @pytest.mark.xdist_group(FAULTS_GROUP)

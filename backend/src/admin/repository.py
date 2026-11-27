@@ -11,7 +11,7 @@ from src.admin import models as admin_models
 
 INSERT = text(
     "INSERT INTO admin_action (admin_id, action, target_type, target_id, changes) "
-    "VALUES (:admin_id, :action, :target_type, :target_id, CAST(:changes AS jsonb))"
+    "VALUES (:admin_id, :action, :target_type, :target_id, CAST(:changes AS jsonb)) RETURNING id"
 )
 
 
@@ -23,17 +23,20 @@ async def insert(
     target_type: admin_models.TargetType,
     target_id: UUID,
     changes: dict[str, Any],
-) -> None:
-    await conn.execute(
-        INSERT,
-        {
-            "admin_id": admin_id,
-            "action": action.value,
-            "target_type": target_type.value,
-            "target_id": target_id,
-            "changes": json.dumps(changes),
-        },
-    )
+) -> UUID:
+    action_id: UUID = (
+        await conn.execute(
+            INSERT,
+            {
+                "admin_id": admin_id,
+                "action": action.value,
+                "target_type": target_type.value,
+                "target_id": target_id,
+                "changes": json.dumps(changes),
+            },
+        )
+    ).scalar_one()
+    return action_id
 
 
 COLUMNS = "id, admin_id, action AS kind, target_type, target_id, changes, created_at"

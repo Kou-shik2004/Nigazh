@@ -19,9 +19,10 @@ async def record(
     target_type: admin_models.TargetType,
     target_id: UUID,
     changes: dict[str, Any],
-) -> None:
-    """`changes` holds the old and new value of each field the action changed, never a secret."""
-    await admin_repository.insert(
+) -> UUID:
+    """`changes` holds the old and new value of each field the action changed, never a secret.
+    Returns the row's ID, which a decision's email names (10-05)."""
+    return await admin_repository.insert(
         conn,
         admin_id=admin_id,
         action=action,

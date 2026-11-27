@@ -51,7 +51,8 @@ DECIDE = text(
     "WHERE id = :profile_id AND status = 'pending' "
     "RETURNING id, organization_name, phone, website, about, status, applied_at, created_at, "
     "updated_at, account_id) "
-    f"SELECT {ADMIN_COLUMNS} FROM p JOIN account a ON a.id = p.account_id"
+    # The owner's ID too: the decision email goes to it (10-05); never in the answer (3.23).
+    f"SELECT {ADMIN_COLUMNS}, p.account_id FROM p JOIN account a ON a.id = p.account_id"
 )
 EXISTS = text("SELECT EXISTS (SELECT 1 FROM organizer_profile WHERE id = :profile_id)")
 
@@ -105,11 +106,16 @@ async def list_for_admin(
 
 async def decide(
     conn: AsyncConnection, *, profile_id: UUID, new_status: organizers_models.ProfileStatus
-) -> organizers_models.AdminProfile | None:
-    """The decided profile, or None when none is `pending` with this ID."""
+) -> tuple[organizers_models.AdminProfile, UUID] | None:
+    """The decided profile and its owner's account ID, or None when none is `pending` with this
+    ID."""
     params = {"profile_id": profile_id, "new_status": new_status.value}
     row = (await conn.execute(DECIDE, params)).one_or_none()
-    return organizers_models.AdminProfile.model_validate(dict(row._mapping)) if row else None
+    if row is None:
+        return None
+    values = dict(row._mapping)
+    account_id: UUID = values.pop("account_id")
+    return organizers_models.AdminProfile.model_validate(values), account_id
 
 
 async def exists(conn: AsyncConnection, *, profile_id: UUID) -> bool:

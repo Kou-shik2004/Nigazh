@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database, errors, pages
+from src.core import database, errors, jobs, pages
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
 
@@ -97,9 +97,10 @@ async def approve(
     admin: Approver,
     profile_id: Annotated[UUID, Path(alias="profileId")],
     engine: database.Engine,
+    celery: jobs.Sender,
 ) -> organizers_models.AdminProfile:
     return await organizers_service.decide(
-        engine, admin, profile_id, organizers_models.ProfileStatus.APPROVED
+        engine, celery, admin, profile_id, organizers_models.ProfileStatus.APPROVED
     )
 
 
@@ -112,7 +113,8 @@ async def reject(
     admin: Approver,
     profile_id: Annotated[UUID, Path(alias="profileId")],
     engine: database.Engine,
+    celery: jobs.Sender,
 ) -> organizers_models.AdminProfile:
     return await organizers_service.decide(
-        engine, admin, profile_id, organizers_models.ProfileStatus.REJECTED
+        engine, celery, admin, profile_id, organizers_models.ProfileStatus.REJECTED
     )

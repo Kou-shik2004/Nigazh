@@ -439,6 +439,49 @@ async def test_a_decision_that_no_longer_applies_cancels_the_row(
     assert CATCHER.messages_to(who.address) == []
 
 
+async def test_a_decision_with_a_newer_one_is_cancelled_and_only_the_newest_is_sent(
+    engine: Engine, celery: Celery
+) -> None:
+    """10-05 review: rejected, applied again, approved before the first email left. The email
+    is built from the profile as it is now, so the first row would say "approved" too."""
+    who = await person(profile_status="approved")
+    other = await person(profile_status="approved")
+    first = write(engine, who, "organizer_decision:first")
+    await query("UPDATE email SET created_at = now() - interval '5 minutes' WHERE id = $1", first)
+    second = write(engine, who, "organizer_decision:second")
+    # Another profile's later decision is not this profile's.
+    write(engine, other, "organizer_decision:other")
+    assert queue(engine, celery, first) is True
+    assert queue(engine, celery, second) is True
+
+    notifications_service.send_email(engine, client_for(), QR, first)  # type: ignore[arg-type]
+    notifications_service.send_email(engine, client_for(), QR, second)  # type: ignore[arg-type]
+
+    older, newer = await email_row(first), await email_row(second)
+    assert (older["status"], older["failure_reason"]) == ("cancelled", "no_longer_applies")
+    assert (newer["status"], newer["failure_reason"]) == ("sent", None)
+    assert who.address is not None
+    [message] = CATCHER.wait_for(who.address)
+    assert message["Subject"] == "You can now publish Shows"
+    await asyncio.sleep(0.5)
+    assert len(CATCHER.messages_to(who.address)) == 1
+
+
+async def test_a_later_decision_of_another_profile_cancels_nothing(
+    engine: Engine, celery: Celery
+) -> None:
+    who = await person(profile_status="rejected")
+    other = await person(profile_status="approved")
+    mine = write(engine, who, "organizer_decision:mine")
+    await query("UPDATE email SET created_at = now() - interval '5 minutes' WHERE id = $1", mine)
+    write(engine, other, "organizer_decision:theirs")
+    assert queue(engine, celery, mine) is True
+
+    notifications_service.send_email(engine, client_for(), QR, mine)  # type: ignore[arg-type]
+
+    assert (await email_row(mine))["status"] == "sent"
+
+
 @pytest.mark.xdist_group(FAULTS_GROUP)
 async def test_a_permanent_refusal_fails_the_row_for_good(engine: Engine, celery: Celery) -> None:
     who = await person()

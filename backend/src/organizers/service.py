@@ -1,15 +1,19 @@
 """The Organizer's own profile (low-level 4: the rules, the transaction, the business event)."""
 
+from typing import cast
 from uuid import UUID
 
 import structlog
+from celery import Celery
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
 from src.admin import models as admin_models
 from src.admin import service as admin_service
-from src.core import errors, pages
+from src.core import errors, jobs, pages
+from src.notifications import models as notifications_models
+from src.notifications import service as notifications_service
 from src.organizers import models as organizers_models
 from src.organizers import repository as organizers_repository
 from src.payments import service as payments_service
@@ -82,17 +86,19 @@ DECISIONS = {
 
 async def decide(
     engine: AsyncEngine,
+    celery: Celery,
     admin: accounts_models.Account,
     profile_id: UUID,
     new_status: organizers_models.ProfileStatus,
 ) -> organizers_models.AdminProfile:
-    """Approve or reject a `pending` profile; its `admin_action` row is in the same transaction."""
+    """Approve or reject a `pending` profile. Its `admin_action` row and its email row are in
+    the same transaction (3.20); the email's claim is sent after the commit."""
     action = DECISIONS[new_status]
     async with engine.begin() as conn:
-        profile = await organizers_repository.decide(
+        decided = await organizers_repository.decide(
             conn, profile_id=profile_id, new_status=new_status
         )
-        if profile is None:
+        if decided is None:
             # The conditional update changed no row: either there is no such profile, or it was
             # decided already (low-level 5: a failed condition answers its 409).
             if await organizers_repository.exists(conn, profile_id=profile_id):
@@ -103,7 +109,8 @@ async def decide(
             raise errors.NotFoundError(
                 organizers_models.ErrorCode.ORGANIZER_PROFILE_NOT_FOUND, "No such application"
             )
-        await admin_service.record(
+        profile, owner_id = decided
+        action_id = await admin_service.record(
             conn,
             admin_id=admin.id,
             action=action,
@@ -111,5 +118,18 @@ async def decide(
             target_id=profile_id,
             changes={"status": {"old": "pending", "new": new_status.value}},
         )
+        # Keyed by the decision, not the profile: a profile rejected, sent again and decided
+        # again gets its second email (10-05). A new action ID never meets an old key.
+        email_id = await notifications_service.add_email_async(
+            conn,
+            kind=notifications_models.EmailKind.ORGANIZER_DECISION,
+            account_id=owner_id,
+            dedupe_key=f"organizer_decision:{action_id}",
+            organizer_profile_id=profile_id,
+        )
     log.info(action.value, profile_id=str(profile_id))
+    # After the commit (3.14). A failed send is logged and counted by `jobs.send`; the decision
+    # stands, and the finder (job 6) sends the row a minute later. The key names a new action,
+    # so the write always added the row and `email_id` is never `None`.
+    await jobs.send(celery, notifications_models.QUEUE_EMAIL, str(cast(UUID, email_id)))
     return profile

@@ -15,7 +15,8 @@ from typing import Any
 import pytest
 import structlog
 import time_machine
-from celery import signals
+from celery import _state as celery_state
+from celery import registry, signals
 from celery.contrib.testing.worker import start_worker
 from kombu.exceptions import EncodeError
 from opentelemetry import trace
@@ -24,6 +25,7 @@ from sqlalchemy import text
 from structlog.testing import capture_logs
 
 from src.core import celery_app, database, jobs, telemetry
+from tests import celery_tasks  # noqa: F401 (registers `tests.record` in this process)
 from tests.support import (
     BACKEND,
     finished_spans,
@@ -152,6 +154,36 @@ def test_a_sync_send_to_a_closed_broker_answers_false_with_one_warning_and_count
     ]
     [point] = metric_points("concert.degraded")
     assert (dict(point.attributes), point.value) == ({"path": "broker_down"}, 1)
+
+
+def test_a_failed_send_leaves_no_span_current(closed_port: int) -> None:
+    """The Celery instrumentation makes its producer span current before the publish and only
+    an `after_task_publish` makes it stop; Celery sends none when the publish raises
+    (open-telemetry/opentelemetry-python-contrib#5372). The span then stayed current in the
+    sending thread and every later span became its child; in the tests the conftest guard
+    failed every later test of the pytest worker (10-05's full run: 177 errors)."""
+    # Both conditions of the leak, made certain: the instrumentation on (an app's start-up
+    # turns it on for the process) and a task this process knows by name (`tests.record`).
+    telemetry.instrument()
+    sender = broker_on(closed_port)
+    # The instrumentation looks the name up in the current app (`celery.registry`); with none
+    # set, Celery builds its default app, whose `JobTask` refuses to bind (lessons, 09-03). The
+    # slot is read raw: `get_current_app()` would make that default app to give it back.
+    slot = celery_state._tls  # type: ignore[attr-defined]
+    previous = getattr(slot, "current_app", None)
+    sender.set_current()
+    try:
+        assert "tests.record" in registry.tasks
+        caller = trace.get_tracer(__name__).start_span("caller")
+        with trace.use_span(caller, end_on_exit=True):
+            sent = jobs.send_sync(sender, "tests.record", "a-key")
+            current = trace.get_current_span()
+    finally:
+        slot.current_app = previous
+
+    assert sent is False
+    assert current is caller
+    assert not trace.get_current_span().get_span_context().is_valid
 
 
 # A broker that is down

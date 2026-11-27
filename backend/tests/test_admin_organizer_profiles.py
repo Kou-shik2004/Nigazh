@@ -13,6 +13,7 @@ from src import main
 from src.organizers import repository as organizers_repository
 from tests.assertions import assert_error
 from tests.auth import add_account, assert_refused, clerk_refuses_every_call, signed_in
+from tests.shows import query
 from tests.support import (
     SERVICES,
     connect_as,
@@ -307,6 +308,8 @@ async def test_two_decisions_at_once_give_exactly_one_winner() -> None:
     assert await status_of(profile_id) == winner
     [action] = await actions()
     assert action["changes"] == {"status": {"old": "pending", "new": winner}}
+    # One decision, one email (10-05).
+    assert len(await query("SELECT id FROM email")) == 1
 
 
 @pytest.mark.parametrize("route", ["approval", "rejection"])
@@ -349,6 +352,8 @@ async def test_a_failed_action_row_undoes_the_decision_and_logs_nothing(
     assert response.status_code == 500
     assert await status_of(profile_id) == "pending"
     assert await actions() == []
+    # The email row is written after the action row, in the same transaction (10-05).
+    assert await query("SELECT id FROM email") == []
     lines = log_lines(capsys)
     # Some lines were read, and none is the event (testing lesson: a log test that expects nothing
     # also checks that something was read).

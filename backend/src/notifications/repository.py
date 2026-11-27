@@ -1,13 +1,14 @@
 """The `email` table (migration 0017): written in the caller's transaction, claimed under the daily
-cap, marked by the send (3.20, 3.14 jobs 5, 6 and 8, low-level 1). Sync: only a worker's pool child
-and the settle (a task) write and claim rows; the API's writers get an async form when the first
-one comes (10-05).
+cap, marked by the send (3.20, 3.14 jobs 5, 6 and 8, low-level 1). Sync for the worker's pool
+child and the settle (a task); `add_async` for the API's writers (10-05). Claims are only sync.
 """
 
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.notifications import models as notifications_models
 
@@ -103,11 +104,15 @@ DEFER_TO_TOMORROW = text(
 )
 
 # What the send needs, read as it is now (3.14: every task reads current state): the person's
-# address and name, and for a decision the profile's name and its current status.
+# address and name, and for a decision the profile's name, its current status, and whether a
+# later decision of the same profile has its own row (then this one no longer applies: the
+# email is built from the status now, so it would say the later decision twice).
 GET_FOR_SEND = text(
     "SELECT e.id, e.kind::text AS kind, e.status::text AS status, e.booking_id, "
     "e.organizer_profile_id, a.email AS address, a.name AS account_name, "
-    "p.organization_name, p.status::text AS profile_status "
+    "p.organization_name, p.status::text AS profile_status, "
+    "EXISTS (SELECT 1 FROM email n WHERE n.organizer_profile_id = e.organizer_profile_id "
+    "AND n.created_at > e.created_at) AS newer_decision "
     "FROM email e JOIN account a ON a.id = e.account_id "
     "LEFT JOIN organizer_profile p ON p.id = e.organizer_profile_id WHERE e.id = :email_id"
 )
@@ -142,6 +147,7 @@ class ToSend:
     account_name: str | None
     organization_name: str | None
     profile_status: str | None
+    newer_decision: bool
 
 
 @dataclass(frozen=True)
@@ -149,6 +155,23 @@ class FailedRound:
     kind: str
     booking_id: UUID | None
     tries: int
+
+
+def _add_params(
+    kind: notifications_models.EmailKind,
+    account_id: UUID,
+    dedupe_key: str,
+    booking_id: UUID | None,
+    organizer_profile_id: UUID | None,
+) -> dict[str, Any]:
+    return {
+        "kind": kind.value,
+        "account_id": account_id,
+        "booking_id": booking_id,
+        "organizer_profile_id": organizer_profile_id,
+        "dedupe_key": dedupe_key,
+        "priority": notifications_models.PRIORITY[kind],
+    }
 
 
 def add(
@@ -160,17 +183,23 @@ def add(
     booking_id: UUID | None,
     organizer_profile_id: UUID | None,
 ) -> UUID | None:
-    row = conn.execute(
-        ADD,
-        {
-            "kind": kind.value,
-            "account_id": account_id,
-            "booking_id": booking_id,
-            "organizer_profile_id": organizer_profile_id,
-            "dedupe_key": dedupe_key,
-            "priority": notifications_models.PRIORITY[kind],
-        },
-    ).one_or_none()
+    params = _add_params(kind, account_id, dedupe_key, booking_id, organizer_profile_id)
+    row = conn.execute(ADD, params).one_or_none()
+    return row.id if row else None
+
+
+async def add_async(
+    conn: AsyncConnection,
+    *,
+    kind: notifications_models.EmailKind,
+    account_id: UUID,
+    dedupe_key: str,
+    booking_id: UUID | None,
+    organizer_profile_id: UUID | None,
+) -> UUID | None:
+    """`add` for the API's writers (the Organizer decision, 10-05)."""
+    params = _add_params(kind, account_id, dedupe_key, booking_id, organizer_profile_id)
+    row = (await conn.execute(ADD, params)).one_or_none()
     return row.id if row else None
 
 
