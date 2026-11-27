@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from src.accounts import models as accounts_models
@@ -51,6 +52,37 @@ async def read_sales(
     engine: database.Engine,
 ) -> bookings_models.ShowSales:
     return await bookings_service.read_sales(engine, organizer, show_id)
+
+
+@organizer_router.get(
+    "/shows/{showId}/buyers",
+    summary="The Buyers of the Organizer's own Show, a page at a time, or all of them as CSV",
+    dependencies=[accounts_router.BROWSE],
+    response_model=pages.CursorPage[bookings_models.Buyer],
+    responses={
+        200: {
+            "content": {"text/csv": {}},
+            "description": "A page of Buyers; with `Accept: text/csv` every Buyer as a download.",
+        },
+        **NOT_THEIR_SHOW,
+    },
+)
+async def list_buyers(
+    organizer: SalesReader,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    query: Annotated[bookings_models.BuyersQuery, Query()],
+    request: Request,
+    engine: database.Engine,
+) -> pages.CursorPage[bookings_models.Buyer] | Response:
+    if "text/csv" not in request.headers.get("accept", ""):
+        return await bookings_service.list_buyers(engine, organizer, show_id, query)
+    # Before the answer starts: once it has, nothing can be refused.
+    await bookings_service.owned_show(engine, organizer, show_id)
+    return StreamingResponse(
+        bookings_service.buyers_csv(engine, show_id),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="buyers-{show_id}.csv"'},
+    )
 
 
 SalesViewer = Annotated[

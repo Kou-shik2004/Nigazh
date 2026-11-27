@@ -1,5 +1,6 @@
 """The `booking` and `ticket` tables' SQL (low-level 4: hand-written, bound parameters)."""
 
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,6 +12,7 @@ from sqlalchemy import Connection, Row, TextClause, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.bookings import models as bookings_models
+from src.core import pages
 
 # A code already used changes nothing and returns no row, so the caller draws again (3.21); the
 # unique index is the real check (standard 03). Only that constraint is the arbiter: a second
@@ -305,3 +307,66 @@ def sales_after_commit(conn: Connection, *, show_id: UUID) -> bookings_models.Sh
 
 async def sales(conn: AsyncConnection, *, show_id: UUID) -> bookings_models.ShowSales:
     return _sales((await conn.execute(SALES, {"show_id": show_id})).all())
+
+
+@dataclass(frozen=True)
+class BuyerRow:
+    """A listed Buyer and where its row stands in the list (the cursor's time and ID)."""
+
+    created_at: datetime
+    booking_id: UUID
+    buyer: bookings_models.Buyer
+
+
+# The Buyer list and the CSV (11-05; 3.17): only `confirmed` Bookings, the people who hold valid
+# Tickets, oldest first, the Booking ID breaking ties.
+_BUYERS = (
+    "SELECT b.id, b.created_at, a.name, a.email, :code_prefix || b.code AS booking_code "
+    "FROM payment p JOIN booking b ON b.payment_id = p.id JOIN account a ON a.id = b.account_id "
+    "WHERE p.show_id = :show_id AND b.status = 'confirmed'"
+)
+_BUYERS_ORDER = " ORDER BY b.created_at, b.id LIMIT :limit"
+FIRST_BUYERS = text(_BUYERS + _BUYERS_ORDER)
+BUYERS_AFTER = text(
+    _BUYERS + " AND (b.created_at, b.id) > (:cursor_at, :cursor_id)" + _BUYERS_ORDER
+)
+BUYER_SEATS = text(
+    "SELECT t.booking_id, sb.name AS block, ss.row_label AS row, ss.seat_number AS seat "
+    "FROM ticket t JOIN show_seat ss ON ss.id = t.show_seat_id "
+    "JOIN show_block sb ON sb.id = ss.show_block_id "
+    "WHERE t.booking_id = ANY(:booking_ids) ORDER BY ss.seat_index"
+)
+
+
+async def buyers_page(
+    conn: AsyncConnection, *, show_id: UUID, position: pages.Position | None, limit: int
+) -> list[BuyerRow]:
+    """Up to `limit` Buyers of the Show after the position, each with its Seats."""
+    params: dict[str, Any] = {
+        "show_id": show_id,
+        "limit": limit,
+        "code_prefix": bookings_models.CODE_PREFIX,
+    }
+    statement = FIRST_BUYERS
+    if position is not None:
+        statement = BUYERS_AFTER
+        params |= {"cursor_at": position.at, "cursor_id": position.id}
+    found = (await conn.execute(statement, params)).all()
+    seats: defaultdict[UUID, list[bookings_models.BuyerSeat]] = defaultdict(list)
+    for seat in await conn.execute(BUYER_SEATS, {"booking_ids": [row.id for row in found]}):
+        seats[seat.booking_id].append(
+            bookings_models.BuyerSeat(block=seat.block, row=seat.row, seat=seat.seat)
+        )
+    return [
+        BuyerRow(
+            row.created_at,
+            row.id,
+            bookings_models.Buyer(
+                name=row.name,
+                email=row.email,
+                booking_code=row.booking_code,
+                seats=seats[row.id],
+            ),
+        )
+        for row in found
+    ]

@@ -138,17 +138,35 @@ async def test_a_dead_store_at_start_is_one_error_and_the_app_still_serves(
     ]
 
 
-async def test_a_hung_store_costs_one_timeout_at_start_and_per_command(hung_port: int) -> None:
+def _time_the_start_check(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """How long each start-up check took. Only the check is timed: the rest of the start (building
+    the S3 client alone) took seconds on a loaded machine."""
+    took: list[float] = []
+    check = health.check_at_start
+
+    async def timed(clients: Mapping[str, object]) -> dict[str, health.Check]:
+        started = time.monotonic()
+        try:
+            return await check(clients)
+        finally:
+            took.append(time.monotonic() - started)
+
+    monkeypatch.setattr(health, "check_at_start", timed)
+    return took
+
+
+async def test_a_hung_store_costs_one_timeout_at_start_and_per_command(
+    hung_port: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
     settings = make_settings(
         cache_url=f"redis://127.0.0.1:{hung_port}/0",
-        store_connect_timeout_seconds=0.3,
-        store_command_timeout_seconds=0.3,
+        store_connect_timeout_seconds=1,
+        store_command_timeout_seconds=1,
     )
+    took = _time_the_start_check(monkeypatch)
     app = main.create_app(settings)
     with capture_logs() as logs:
-        started = time.monotonic()
-        async with LifespanManager(app):
-            start_up = time.monotonic() - started
+        async with LifespanManager(app, startup_timeout=30):
             began = time.monotonic()
             with pytest.raises(TimeoutError):
                 await app.state.cache.get("x")
@@ -157,10 +175,11 @@ async def test_a_hung_store_costs_one_timeout_at_start_and_per_command(hung_port
     [unreachable] = [line for line in logs if line["event"] == "dependency_unreachable"]
     assert unreachable["dependency"] == "cache"
     assert unreachable["error"] == "timeout"
-    # redis-py's default three retries would take at least 1.2 s here; with none it is one 0.3 s
-    # wait.
-    assert start_up < 0.9
-    assert command < 0.9
+    # One 1 s wait. redis-py's default three retries would make the command take at least 4 s, and
+    # the start-up check would reach its own 2 s limit.
+    assert len(took) == 1
+    assert took[0] < 1.9
+    assert command < 3
 
 
 async def test_the_clean_start_empties_this_workers_number_in_both_stores() -> None:
@@ -189,19 +208,7 @@ async def test_three_hung_stores_cost_one_timeout_at_start(
         store_connect_timeout_seconds=3,
         store_command_timeout_seconds=3,
     )
-    # Only the start-up check is timed: the rest of the start (building the S3 client alone) took
-    # seconds on a loaded machine.
-    took: list[float] = []
-    check = health.check_at_start
-
-    async def timed(clients: Mapping[str, object]) -> dict[str, health.Check]:
-        started = time.monotonic()
-        try:
-            return await check(clients)
-        finally:
-            took.append(time.monotonic() - started)
-
-    monkeypatch.setattr(health, "check_at_start", timed)
+    took = _time_the_start_check(monkeypatch)
     app = main.create_app(settings)
     with capture_logs() as logs:
         async with LifespanManager(app, startup_timeout=30):

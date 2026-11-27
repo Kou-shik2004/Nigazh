@@ -307,6 +307,50 @@ export type BrowseCard = {
 };
 
 /**
+ * Buyer
+ *
+ * One confirmed Booking of the Organizer's Show: who booked and which Seats (3.23: the
+ * Organizer sees name and email, never the account). Both are null once the Buyer's account is
+ * erased (low-level 1, "keep rows, erase person").
+ */
+export type Buyer = {
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Bookingcode
+     */
+    bookingCode: string;
+    /**
+     * Seats
+     */
+    seats: Array<BuyerSeat>;
+};
+
+/**
+ * BuyerSeat
+ */
+export type BuyerSeat = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * Row
+     */
+    row: string;
+    /**
+     * Seat
+     */
+    seat: number;
+};
+
+/**
  * Check
  */
 export type Check = {
@@ -368,6 +412,20 @@ export type CursorPageBookingSummary = {
      * Data
      */
     data: Array<BookingSummary>;
+    /**
+     * Nextcursor
+     */
+    nextCursor: string | null;
+};
+
+/**
+ * CursorPage[Buyer]
+ */
+export type CursorPageBuyer = {
+    /**
+     * Data
+     */
+    data: Array<Buyer>;
     /**
      * Nextcursor
      */
@@ -2691,6 +2749,65 @@ export type OrganizerSalesReadSalesResponses = {
 };
 
 export type OrganizerSalesReadSalesResponse = OrganizerSalesReadSalesResponses[keyof OrganizerSalesReadSalesResponses];
+
+export type OrganizerSalesListBuyersData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/organizer/shows/{showId}/buyers';
+};
+
+export type OrganizerSalesListBuyersErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type OrganizerSalesListBuyersError = OrganizerSalesListBuyersErrors[keyof OrganizerSalesListBuyersErrors];
+
+export type OrganizerSalesListBuyersResponses = {
+    /**
+     * A page of Buyers; with `Accept: text/csv` every Buyer as a download.
+     */
+    200: CursorPageBuyer;
+};
+
+export type OrganizerSalesListBuyersResponse = OrganizerSalesListBuyersResponses[keyof OrganizerSalesListBuyersResponses];
 
 export type OrganizerSalesStreamSalesData = {
     body?: never;

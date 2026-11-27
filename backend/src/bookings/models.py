@@ -182,3 +182,25 @@ class ShowSales(ResponseModel):
     """Every Block of the Show, in its order: the read's answer and the stream's `sales` data."""
 
     blocks: list[BlockSales]
+
+
+class BuyersQuery(CursorQuery):
+    # 3.17: the Buyer list is 50 by default, at most 200.
+    limit: int = Field(default=50, ge=1, le=200)
+
+
+class BuyerSeat(ResponseModel):
+    block: str
+    row: str
+    seat: int
+
+
+class Buyer(ResponseModel):
+    """One confirmed Booking of the Organizer's Show: who booked and which Seats (3.23: the
+    Organizer sees name and email, never the account). Both are null once the Buyer's account is
+    erased (low-level 1, "keep rows, erase person")."""
+
+    name: str | None
+    email: str | None
+    booking_code: str
+    seats: list[BuyerSeat]

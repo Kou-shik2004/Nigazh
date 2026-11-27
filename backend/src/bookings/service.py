@@ -2,8 +2,11 @@
 and the Buyer's reads of their own Bookings (09-07)."""
 
 import base64
+import csv
 import hashlib
 import hmac
+import io
+from collections.abc import AsyncIterator, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -103,6 +106,72 @@ async def read_sales(
     await owned_show(engine, organizer, show_id)
     async with engine.connect() as conn:
         return await bookings_repository.sales(conn, show_id=show_id)
+
+
+async def list_buyers(
+    engine: AsyncEngine,
+    organizer: accounts_models.Account,
+    show_id: UUID,
+    query: bookings_models.BuyersQuery,
+) -> pages.CursorPage[bookings_models.Buyer]:
+    await owned_show(engine, organizer, show_id)
+    async with engine.connect() as conn:
+        # One more than the page, to know whether another follows.
+        rows = await bookings_repository.buyers_page(
+            conn, show_id=show_id, position=query.position, limit=query.limit + 1
+        )
+    page = rows[: query.limit]
+    next_cursor = None
+    if len(rows) > query.limit:
+        next_cursor = pages.encode_cursor(page[-1].created_at, page[-1].booking_id)
+    return pages.CursorPage(data=[row.buyer for row in page], next_cursor=next_cursor)
+
+
+# Rows of the CSV read at a time: the download holds one batch in memory, and a Show's at most
+# 15,000 Seats (low-level 1) are 30 batches.
+CSV_BATCH = 500
+# A cell that starts with one of these is run as a formula by a spreadsheet; `'` in front makes it
+# text (low-level 3; OWASP CSV Injection, its full list, with the full-width forms).
+_FORMULA_STARTS = ("=", "+", "-", "@", "\uff1d", "\uff0b", "\uff0d", "\uff20", "\t", "\r", "\n")
+
+
+def csv_cell(value: str | None) -> str:
+    if value is None:
+        return ""
+    return f"'{value}" if value.startswith(_FORMULA_STARTS) else value
+
+
+def _csv_lines(rows: Iterable[Sequence[str | None]]) -> str:
+    # Every cell quoted, so a separator inside a name never starts a new cell, whichever separator
+    # the reader's spreadsheet uses.
+    buffer = io.StringIO()
+    csv.writer(buffer, quoting=csv.QUOTE_ALL).writerows(
+        [csv_cell(value) for value in row] for row in rows
+    )
+    return buffer.getvalue()
+
+
+def _csv_row(buyer: bookings_models.Buyer) -> list[str | None]:
+    seats = "; ".join(f"{seat.block} {seat.row}{seat.seat}" for seat in buyer.seats)
+    return [buyer.name, buyer.email, buyer.booking_code, seats]
+
+
+async def buyers_csv(engine: AsyncEngine, show_id: UUID) -> AsyncIterator[str]:
+    """Every Buyer of the Show as CSV, a batch at a time. Each batch reads on a connection of its
+    own, given back before the text is sent, so a slow download holds none. The caller has checked
+    the owner: nothing can be refused once the answer has started."""
+    yield _csv_lines([["Name", "Email", "Booking code", "Seats"]])
+    position = None
+    while True:
+        async with engine.connect() as conn:
+            rows = await bookings_repository.buyers_page(
+                conn, show_id=show_id, position=position, limit=CSV_BATCH
+            )
+        if rows:
+            yield _csv_lines(_csv_row(row.buyer) for row in rows)
+        if len(rows) < CSV_BATCH:
+            return
+        position = pages.Position(rows[-1].created_at, rows[-1].booking_id)
 
 
 def booking_not_found() -> errors.NotFoundError:

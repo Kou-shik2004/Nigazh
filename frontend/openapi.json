@@ -3080,6 +3080,134 @@
         }
       }
     },
+    "/api/v1/organizer/shows/{showId}/buyers": {
+      "get": {
+        "tags": [
+          "organizer-sales"
+        ],
+        "summary": "The Buyers of the Organizer's own Show, a page at a time, or all of them as CSV",
+        "operationId": "organizer-sales-list_buyers",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of Buyers; with `Accept: text/csv` every Buyer as a download.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_Buyer_"
+                }
+              },
+              "text/csv": {}
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizer/shows/{showId}/sales/stream": {
       "get": {
         "tags": [
@@ -3823,6 +3951,75 @@
         "title": "BrowseCard",
         "description": "One line of the Buyer's list. Only `published` Shows are listed, so there is no status."
       },
+      "Buyer": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "bookingCode": {
+            "type": "string",
+            "title": "Bookingcode"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/BuyerSeat"
+            },
+            "type": "array",
+            "title": "Seats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "bookingCode",
+          "seats"
+        ],
+        "title": "Buyer",
+        "description": "One confirmed Booking of the Organizer's Show: who booked and which Seats (3.23: the\nOrganizer sees name and email, never the account). Both are null once the Buyer's account is\nerased (low-level 1, \"keep rows, erase person\")."
+      },
+      "BuyerSeat": {
+        "properties": {
+          "block": {
+            "type": "string",
+            "title": "Block"
+          },
+          "row": {
+            "type": "string",
+            "title": "Row"
+          },
+          "seat": {
+            "type": "integer",
+            "title": "Seat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "block",
+          "row",
+          "seat"
+        ],
+        "title": "BuyerSeat"
+      },
       "Check": {
         "properties": {
           "status": {
@@ -3948,6 +4145,34 @@
           "nextCursor"
         ],
         "title": "CursorPage[BookingSummary]"
+      },
+      "CursorPage_Buyer_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Buyer"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "title": "CursorPage[Buyer]"
       },
       "ErrorAction": {
         "properties": {

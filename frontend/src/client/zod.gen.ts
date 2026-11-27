@@ -73,6 +73,29 @@ export const zBookingStatus = z.enum([
 ]);
 
 /**
+ * BuyerSeat
+ */
+export const zBuyerSeat = z.object({
+    block: z.string(),
+    row: z.string(),
+    seat: z.int()
+});
+
+/**
+ * Buyer
+ *
+ * One confirmed Booking of the Organizer's Show: who booked and which Seats (3.23: the
+ * Organizer sees name and email, never the account). Both are null once the Buyer's account is
+ * erased (low-level 1, "keep rows, erase person").
+ */
+export const zBuyer = z.object({
+    name: z.string().nullable(),
+    email: z.string().nullable(),
+    bookingCode: z.string(),
+    seats: z.array(zBuyerSeat)
+});
+
+/**
  * Check
  */
 export const zCheck = z.object({
@@ -96,6 +119,14 @@ export const zCheckoutResult = z.object({
     razorpayOrderId: z.string().max(46).regex(/^order_[A-Za-z0-9]{1,40}$/),
     razorpayPaymentId: z.string().max(44).regex(/^pay_[A-Za-z0-9]{1,40}$/),
     razorpaySignature: z.string().max(64).regex(/^[0-9a-f]{64}$/)
+});
+
+/**
+ * CursorPage[Buyer]
+ */
+export const zCursorPageBuyer = z.object({
+    data: z.array(zBuyer),
+    nextCursor: z.string().nullable()
 });
 
 /**
@@ -954,6 +985,20 @@ export const zOrganizerSalesReadSalesPath = z.object({
  * Successful Response
  */
 export const zOrganizerSalesReadSalesResponse = zShowSales;
+
+export const zOrganizerSalesListBuyersPath = z.object({
+    showId: z.uuid()
+});
+
+export const zOrganizerSalesListBuyersQuery = z.object({
+    cursor: z.string().max(200).nullish(),
+    limit: z.int().gte(1).lte(200).optional().default(50)
+});
+
+/**
+ * A page of Buyers; with `Accept: text/csv` every Buyer as a download.
+ */
+export const zOrganizerSalesListBuyersResponse = zCursorPageBuyer;
 
 export const zOrganizerSalesStreamSalesPath = z.object({
     showId: z.uuid()

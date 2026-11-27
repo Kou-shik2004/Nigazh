@@ -439,6 +439,8 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         # 11-04: the Organizer's sales read and stream opens count in Browse (3.9).
         "GET /api/v1/organizer/shows/{showId}/sales": "browse",
         "GET /api/v1/organizer/shows/{showId}/sales/stream": "browse",
+        # 11-05: the Buyer list and its CSV count in Browse too (3.9).
+        "GET /api/v1/organizer/shows/{showId}/buyers": "browse",
         # 09-02: starting a payment has its own group (3.9).
         "POST /api/v1/payments": "start_payment",
         # 09-04: the payment's read and the checkout result count in Browse (3.9, the line under
@@ -555,6 +557,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "bookings-read_booking",
         "bookings-download_ticket",
         "organizer-sales-read_sales",
+        "organizer-sales-list_buyers",
         "organizer-sales-stream_sales",
         "things-list_things",
         "system-read_health",

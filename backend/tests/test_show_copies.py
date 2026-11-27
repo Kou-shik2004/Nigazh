@@ -371,10 +371,13 @@ async def test_a_filler_that_never_finishes_holds_the_others_only_until_its_lock
     try:
         async with serving(main.create_app(make_settings())) as http:
             # A reader took the lock and died: its lock key is still there for 400 ms.
+            # Signed in before the lock and the clock start: only the request is timed.
+            _, headers = await signed_in("buyer")
             await cache.set(f"shows:cache:v1:show:{show_id}:filling", "dead", px=400)
-            started = time.monotonic()
-            response = await get(http, f"{PATH}/{show_id}")
-            waited = time.monotonic() - started
+            with clerk_refuses_every_call():
+                started = time.monotonic()
+                response = await http.get(f"{PATH}/{show_id}", headers=headers)
+                waited = time.monotonic() - started
     finally:
         await cache.aclose()
 
