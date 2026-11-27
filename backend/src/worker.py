@@ -58,8 +58,8 @@ class Role:
     node: str
     command: Callable[[config.CoreSettings], list[str]]
     # Whether its pool children open the Poster store's client: only the role that reads
-    # `default`, where job 12 runs (3.14). boto3 costs about 40 MB a process, and the server has
-    # 2 GB (3.25).
+    # `default`, where job 12 runs (3.14). Building a boto3 client costs about 40 MB a process,
+    # and the server has 2 GB (3.25).
     opens_posters: bool = False
 
 

@@ -1,7 +1,7 @@
 """Job 12, the weekly Poster cleanup (10-09; 3.14 job 12): a file under `posters/` that no `show`
 row names and is more than a day old is deleted; nothing else is."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -162,6 +162,40 @@ def test_a_store_that_is_down_fails_the_run_and_the_next_run_repairs(
 
     shows_posters.delete_unnamed(engine, store, now=in_two_days())
     assert stored(posters_bucket) == set()
+
+
+class RefusesTheFirstDelete(posters_client.PosterStore):
+    """S3 can refuse single keys of one delete request; the local store cannot be made to."""
+
+    refused = False
+
+    def delete(self, keys: Sequence[str]) -> None:
+        if keys and not self.refused:
+            self.refused = True
+            raise shows_models.PostersUnavailable("1 not deleted: ['AccessDenied']")
+        super().delete(keys)
+
+
+def test_a_refused_delete_does_not_stop_the_later_pages_and_still_fails_the_run(
+    posters_bucket: S3Client, engine: Engine
+) -> None:
+    put(posters_bucket, *(f"posters/{uuid4()}-400.webp" for _ in range(1001)))
+    before = datetime.now(UTC).timestamp()
+
+    with pytest.raises(shows_models.PostersUnavailable):
+        shows_posters.delete_unnamed(
+            engine, RefusesTheFirstDelete(shows_settings()), now=in_two_days()
+        )
+
+    # The first page's 1,000 stay; the second page's one file is gone.
+    assert len(stored(posters_bucket)) == 1000
+    # A run that left files is not a good run: its time is not recorded. The gauge keeps an earlier
+    # test's reading in this process, so only a reading from this run would be at or after `before`.
+    assert [
+        point.value
+        for point in metric_snapshot().get("concert.jobs.finder_last_run_seconds", [])
+        if point.attributes == {"job": "posters"} and point.value >= before
+    ] == []
 
 
 def test_a_database_that_is_down_deletes_nothing(

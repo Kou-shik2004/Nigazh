@@ -14,6 +14,7 @@ SeaweedFS 4.55 and in botocore 1.44.7's source (27 Nov):
   (a missing bucket, a refused key) is our bug and leaves as it is, a 500.
 """
 
+import asyncio
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -50,6 +51,9 @@ class PosterStore:
     def __init__(self, settings: shows_models.ShowsSettings) -> None:
         self.bucket = settings.posters_bucket
         self.public_base_url = str(settings.posters_public_base_url).rstrip("/")
+        # One re-encode at a time in this process: one 25-million-pixel picture takes up to
+        # 234 MB (measured, 10-08) on a 2 GB server (3.25), and 40 threads could run at once.
+        self.encoding = asyncio.Semaphore(1)
         # Pydantic writes a URL with a trailing slash; boto3 joins paths to it.
         endpoint = (
             str(settings.posters_endpoint_url).rstrip("/")

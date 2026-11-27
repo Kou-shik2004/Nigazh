@@ -4,7 +4,7 @@ Never a module-level app: `build_celery` makes one from the settings it is given
 their own, and tasks are declared with `shared_task`, which binds to whichever app is running.
 """
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import quote
 
 import redis
@@ -21,11 +21,8 @@ from src.notifications import client as notifications_client
 from src.notifications import models as notifications_models
 from src.payments import client as payments_client
 from src.payments import models as payments_models
+from src.shows import client as posters_client
 from src.shows import models as shows_models
-
-if TYPE_CHECKING:
-    # The type only: importing the client loads boto3, which only the `general` worker needs.
-    from src.shows import client as posters_client
 
 # Its own logger name: Sentry's Celery integration already reports a bug in a task, and the logging
 # integration would report this line a second time (`core/logging.py` ignores this name).

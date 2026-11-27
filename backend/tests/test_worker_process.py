@@ -164,7 +164,7 @@ def test_a_tasks_log_lines_carry_the_service_the_task_name_and_the_task_id(
         (POSTERS_BUCKET, SERVICES.posters_store_url)
     }
     # Only `general` reads `default`, where job 12 runs: the `critical` worker's children, which
-    # built every other client above, never load boto3's client (3.25: a 2 GB server).
+    # built every other client above, never build a boto3 client (3.25: a 2 GB server).
     assert [line for line in critical.lines() if line["event"] == "razorpay_ready"]
     assert [line for line in critical.lines() if line["event"] == "poster_store_ready"] == []
 

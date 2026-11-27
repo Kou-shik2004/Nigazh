@@ -13,6 +13,7 @@ Read in Pillow 13.0.0's source and tried in a scratch run (28 Nov):
 """
 
 import io
+import struct
 import warnings
 from collections.abc import AsyncIterable
 from datetime import datetime, timedelta
@@ -90,9 +91,9 @@ def encode(data: bytes) -> dict[int, bytes]:
         if picture.width * picture.height > MAX_PIXELS:
             raise shows_models.PosterRefused("too_many_pixels")
         picture.load()
-        picture = ImageOps.exif_transpose(picture)
-        if picture.mode not in ("RGB", "RGBA"):
-            picture = picture.convert("RGBA" if picture.has_transparency_data else "RGB")
+        _turn_upright(picture)
+        picture = _for_webp(picture)
+        # Widest first, each size cut from the one before: no second full-size copy in memory.
         return {width: _webp(picture, width) for width in (LARGE_WIDTH, SMALL_WIDTH)}
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
         raise shows_models.PosterRefused("too_many_pixels") from error
@@ -101,11 +102,30 @@ def encode(data: bytes) -> dict[int, bytes]:
         raise shows_models.PosterRefused("not_a_picture") from error
 
 
+def _turn_upright(picture: Image.Image) -> None:
+    try:
+        ImageOps.exif_transpose(picture, in_place=True)
+    # What a damaged EXIF block makes it raise, beyond the errors below (it writes the block
+    # again); caught here only, so the same errors elsewhere stay bugs.
+    except (TypeError, AttributeError, struct.error) as error:
+        raise shows_models.PosterRefused("not_a_picture") from error
+
+
+def _for_webp(picture: Image.Image) -> Image.Image:
+    """The picture in RGB, or RGBA when any of it is see-through."""
+    if picture.mode.startswith("I"):
+        # 16-bit grey: Pillow's own conversion cuts every value over 255 to white.
+        picture = picture.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+        picture.info.pop("transparency", None)
+    mode = "RGBA" if picture.mode == "RGBA" or picture.has_transparency_data else "RGB"
+    return picture if picture.mode == mode else picture.convert(mode)
+
+
 def _webp(picture: Image.Image, width: int) -> bytes:
-    sized = picture.copy()
-    sized.thumbnail((width, WEBP_MAX_SIDE))
+    """Shrinks `picture` itself to `width` (never enlarged) and writes it."""
+    picture.thumbnail((width, WEBP_MAX_SIDE))
     out = io.BytesIO()
-    sized.save(out, "WEBP")
+    picture.save(out, "WEBP")
     return out.getvalue()
 
 
@@ -128,7 +148,8 @@ async def replace(
             raise shows_models.show_not_found()
     try:
         data = await read_capped(chunks)
-        files = await run_in_threadpool(encode, data)
+        async with store.encoding:
+            files = await run_in_threadpool(encode, data)
     except shows_models.PosterRefused as error:
         # A security event (low-level 7); the account, IP and request ID are already bound.
         log.warning("poster_refused", reason=error.reason, show_id=str(show_id))
@@ -202,8 +223,10 @@ async def _delete_new_files(store: posters_client.PosterStore, poster_id: UUID) 
 def delete_unnamed(engine: Engine, store: posters_client.PosterStore, *, now: datetime) -> None:
     """Job 12, one run (3.14): delete each file under `posters/` that no row names and is more than
     a day old, a list page at a time. A store or database that fails ends the run with nothing
-    wrong deleted; next week's run repairs."""
+    wrong deleted; next week's run repairs. A page whose delete fails is passed over, and the run
+    fails at its end."""
     found = deleted = 0
+    refused: shows_models.PostersUnavailable | None = None
     for page in store.pages(PREFIX):
         found += len(page)
         old = [item.key for item in page if item.last_modified < now - CLEANUP_AGE]
@@ -215,8 +238,14 @@ def delete_unnamed(engine: Engine, store: posters_client.PosterStore, *, now: da
         # Compared by whole key, so anything else under the prefix is unnamed too.
         kept = {file_key for poster_id in named for file_key in keys(poster_id)}
         unnamed = [file_key for file_key in old if file_key not in kept]
-        store.delete(unnamed)
-        deleted += len(unnamed)
+        try:
+            store.delete(unnamed)
+            deleted += len(unnamed)
+        # A key the store will not delete must not keep the later pages from being cleaned.
+        except shows_models.PostersUnavailable as error:
+            refused = error
+    if refused is not None:
+        raise refused
     telemetry.record_finder_run(CLEANUP_LABEL, shows_models.CLEANUP_POSTERS_EVERY_SECONDS)
     log.info("posters_cleaned", found=found, deleted=deleted)
 

@@ -1,10 +1,13 @@
 """`PUT /organizer/shows/{showId}/poster` and the Poster links (10-08; 3.18, low-level 2, 10 H3)."""
 
+import asyncio
 import io
 import json
 import struct
 import subprocess
 import sys
+import threading
+import time
 import zlib
 from collections.abc import AsyncIterator
 from dataclasses import replace
@@ -15,7 +18,7 @@ from uuid import UUID
 import httpx
 import pytest
 from asgi_lifespan import LifespanManager
-from PIL import Image
+from PIL import Image, ImageOps
 from types_boto3_s3 import S3Client
 
 from src import main
@@ -191,6 +194,101 @@ async def test_a_very_tall_picture_fits_inside_webps_side_limit(posters_bucket: 
     assert response.status_code == 200, response.text
     sizes = {stored_picture(posters_bucket, key).height for key in stored(posters_bucket)}
     assert sizes == {16_383}
+
+
+async def large_pixel(posters_bucket: S3Client, body: bytes) -> tuple[str, Any]:
+    response, _ = await send(body)
+    assert response.status_code == 200, response.text
+    found = stored_picture(posters_bucket, stored(posters_bucket)[0])
+    return found.mode, found.convert("RGBA").getpixel((0, 0))
+
+
+async def test_a_16_bit_grey_picture_keeps_its_grey(posters_bucket: S3Client) -> None:
+    out = io.BytesIO()
+    Image.new("I;16", (20, 20), 20_000).save(out, "PNG")
+
+    _, pixel = await large_pixel(posters_bucket, out.getvalue())
+
+    # 20,000 of 65,535 is 78 of 255; WebP is lossy, so a little either way.
+    assert all(76 <= channel <= 80 for channel in pixel[:3]), pixel
+
+
+async def test_a_see_through_colour_stays_see_through(posters_bucket: S3Client) -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (20, 20), (0, 255, 0)).save(out, "PNG", transparency=(0, 255, 0))
+
+    mode, pixel = await large_pixel(posters_bucket, out.getvalue())
+
+    assert (mode, pixel[3]) == ("RGBA", 0)
+
+
+def damaged_exif(changes: list[tuple[int, int]]) -> bytes:
+    """A small JPEG with a rotation flag and a few bytes of its EXIF block changed (found by
+    changing bytes at random, 28 Nov)."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    exif[0x010F] = "maker"
+    exif[0x8825] = {1: "N", 2: (1.0, 2.0, 3.0)}
+    out = io.BytesIO()
+    Image.new("RGB", (8, 4)).save(out, "JPEG", exif=exif)
+    body = bytearray(out.getvalue())
+    for at, value in changes:
+        body[at] = value
+    return bytes(body)
+
+
+@pytest.mark.parametrize(
+    ("changes", "raised"),
+    [
+        ([(41, 7)], struct.error),
+        ([(78, 123), (86, 41)], TypeError),
+        ([(43, 11), (98, 96)], AttributeError),
+    ],
+    ids=["struct", "type", "attribute"],
+)
+async def test_a_damaged_exif_block_is_a_field_error_not_a_crash(
+    posters_bucket: S3Client, changes: list[tuple[int, int]], raised: type[Exception]
+) -> None:
+    body = damaged_exif(changes)
+    # The premise: Pillow opens and decodes it, and the rotation raises.
+    opened = Image.open(io.BytesIO(body))
+    opened.load()
+    with pytest.raises(raised):
+        ImageOps.exif_transpose(opened)
+
+    response, show_id = await send(body)
+
+    assert assert_error(response, 400, "VALIDATION_FAILED")["errors"] == NOT_A_PICTURE
+    await assert_nothing_kept(posters_bucket, show_id)
+
+
+async def test_uploads_are_re_encoded_one_at_a_time(
+    posters_bucket: S3Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One 25-million-pixel picture takes up to 234 MB on a 2 GB server (3.25).
+    running, most = 0, 0
+    lock = threading.Lock()
+    encode = shows_posters.encode
+
+    def watched(data: bytes) -> dict[int, bytes]:
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.2)
+        with lock:
+            running -= 1
+        return encode(data)
+
+    monkeypatch.setattr(shows_posters, "encode", watched)
+    show_id, headers = await own_show()
+    async with serving(main.create_app(make_settings())) as http:
+        answers = await asyncio.gather(
+            *(upload(http, headers, show_id, picture(20, 20)) for _ in range(3))
+        )
+
+    assert [answer.status_code for answer in answers] == [200, 200, 200]
+    assert most == 1
 
 
 # What is refused

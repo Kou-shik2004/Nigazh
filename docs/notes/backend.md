@@ -498,3 +498,12 @@ runs it with `docker compose run --rm`.
 `botocore.endpoint` and `botocore.auth` write each request's signed headers, and `PIL.TiffImagePlugin` writes a photo's
 EXIF tags and values. Both loggers are held at `WARNING` in `core/logging.py`, whatever the app's level. A new library
 on a path that holds a secret or personal data gets one run at `DEBUG` with its output read.
+
+**More Pillow traps on uploaded pictures** (13.0.0, 28 Nov 2026, found in review and reproduced):
+
+- `convert("RGB")` on 16-bit grey (`I;16`) clips: every value over 255 turns white. Scale to 8 bits first.
+- An `RGB` PNG can carry one see-through colour (`tRNS`); check `has_transparency_data` for every mode, not only
+  when converting from another one.
+- `ImageOps.exif_transpose` writes the EXIF block again, and a damaged one raises `struct.error`, `TypeError` or
+  `AttributeError`, none of them an `OSError`.
+- One 5000 x 5000 upload peaked at 234 MB (RGB) and 330 MB (RGBA) with a copy per size; in place, 139 and 234 MB.
