@@ -41,6 +41,7 @@ def with_secret(secret: str, environment: str = "production") -> WithSecret:
         accounts=base.accounts,
         reservations=base.reservations,
         payments=base.payments,
+        bookings=base.bookings,
         fake=FakeSettings(signing_key=SecretStr(secret)),
     )
 
@@ -125,6 +126,7 @@ def test_every_failure_is_named_at_once() -> None:
         accounts=settings.accounts,
         reservations=settings.reservations,
         payments=settings.payments,
+        bookings=settings.bookings,
         fake=settings.fake,
     )
 

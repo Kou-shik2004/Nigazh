@@ -149,6 +149,101 @@ export type BlockRequest = {
 };
 
 /**
+ * BookingPeriod
+ *
+ * "My tickets" has two tabs (3.17, frontend part 2): Shows still to come, and Shows that
+ * have started.
+ */
+export type BookingPeriod = 'upcoming' | 'past';
+
+/**
+ * BookingRead
+ *
+ * The Booking page (low-level 2). `refund_request_ends_at` is the last moment to ask for a
+ * refund after a date or time change, null with no change (3.7). `cancel_refund` is what a
+ * cancel returns now, null when a cancel can return nothing more (the Booking is not
+ * `confirmed`, or a refund is already pending or made).
+ */
+export type BookingRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Code
+     */
+    code: string;
+    status: BookingStatus;
+    show: BookingShow;
+    /**
+     * Tickets
+     */
+    tickets: Array<TicketRead>;
+    refundStatus: RefundStatus;
+    /**
+     * Refundrequestendsat
+     */
+    refundRequestEndsAt: string | null;
+    /**
+     * Cancelrefund
+     */
+    cancelRefund: string | null;
+};
+
+/**
+ * BookingShow
+ *
+ * The Show a Booking is for, as "My tickets" and the Booking page show it.
+ */
+export type BookingShow = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Performer
+     */
+    performer: string;
+    /**
+     * Startsat
+     */
+    startsAt: string;
+    status: ShowStatus;
+    venue: Venue;
+};
+
+/**
+ * BookingStatus
+ */
+export type BookingStatus = 'confirmed' | 'refunded' | 'cancelled';
+
+/**
+ * BookingSummary
+ *
+ * One line of "My tickets". `code` is shown with `BK-` (3.21).
+ */
+export type BookingSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Code
+     */
+    code: string;
+    status: BookingStatus;
+    show: BookingShow;
+    /**
+     * Ticketcount
+     */
+    ticketCount: number;
+};
+
+/**
  * BrowseCard
  *
  * One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
@@ -226,6 +321,20 @@ export type CursorPageAdminAction = {
      * Data
      */
     data: Array<AdminAction>;
+    /**
+     * Nextcursor
+     */
+    nextCursor: string | null;
+};
+
+/**
+ * CursorPage[BookingSummary]
+ */
+export type CursorPageBookingSummary = {
+    /**
+     * Data
+     */
+    data: Array<BookingSummary>;
     /**
      * Nextcursor
      */
@@ -669,6 +778,14 @@ export type ProfileSort = 'appliedAt';
 export type ProfileStatus = 'pending' | 'approved' | 'rejected';
 
 /**
+ * RefundStatus
+ *
+ * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
+ * Razorpay, or made.
+ */
+export type RefundStatus = 'none' | 'pending' | 'refunded';
+
+/**
  * Reservation
  *
  * The Buyer's Reservation (low-level 2): the Seats in index order, their ticket prices added
@@ -1007,6 +1124,34 @@ export type Status = 'active' | 'suspended' | 'deleted';
  * What an action acted on: the table, in the singular.
  */
 export type TargetType = 'organizer_profile';
+
+/**
+ * TicketRead
+ *
+ * One Ticket: its Seat, and whether it is still valid (3.4).
+ */
+export type TicketRead = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * Row
+     */
+    row: string;
+    /**
+     * Seat
+     */
+    seat: number;
+    /**
+     * Valid
+     */
+    valid: boolean;
+};
 
 /**
  * Venue
@@ -2177,6 +2322,107 @@ export type PaymentsTakeCheckoutResultResponses = {
      */
     202: unknown;
 };
+
+export type BookingsListBookingsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        period?: BookingPeriod;
+    };
+    url: '/api/v1/bookings';
+};
+
+export type BookingsListBookingsErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type BookingsListBookingsError = BookingsListBookingsErrors[keyof BookingsListBookingsErrors];
+
+export type BookingsListBookingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CursorPageBookingSummary;
+};
+
+export type BookingsListBookingsResponse = BookingsListBookingsResponses[keyof BookingsListBookingsResponses];
+
+export type BookingsReadBookingData = {
+    body?: never;
+    path: {
+        /**
+         * Bookingid
+         */
+        bookingId: string;
+    };
+    query?: never;
+    url: '/api/v1/bookings/{bookingId}';
+};
+
+export type BookingsReadBookingErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * BOOKING_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type BookingsReadBookingError = BookingsReadBookingErrors[keyof BookingsReadBookingErrors];
+
+export type BookingsReadBookingResponses = {
+    /**
+     * Successful Response
+     */
+    200: BookingRead;
+};
+
+export type BookingsReadBookingResponse = BookingsReadBookingResponses[keyof BookingsReadBookingResponses];
 
 export type SystemReadHealthData = {
     body?: never;

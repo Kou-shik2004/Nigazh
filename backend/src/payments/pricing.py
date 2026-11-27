@@ -8,6 +8,7 @@ the total the Buyer pays is then always the sum of the lines we store (`payment_
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 # The statutory rate and the line it applies above (3.7): a tax rule, not a setting.
@@ -57,3 +58,20 @@ def price_seats(ticket_prices: Sequence[Decimal], fee_percent: Decimal) -> list[
 
 def total(seats: Sequence[SeatPrice]) -> Decimal:
     return sum((seat.total for seat in seats), Decimal(0))
+
+
+def cancel_refund(
+    seats: Sequence[SeatPrice], *, show_cancelled: bool, refund_deadline: datetime, now: datetime
+) -> Decimal:
+    """What a cancel of a Booking with these stored parts returns at `now` (3.7, low-level 2).
+
+    A cancelled Show returns everything, the fee too. A Buyer's cancel before the refund deadline
+    returns the ticket prices (the fee and its GST are kept); at the deadline and after, nothing.
+    The one function for the Booking read's `cancelRefund` and the refund task (standard 04,
+    one function for preview and action), so the dialog and the refund never disagree.
+    """
+    if show_cancelled:
+        return total(seats)
+    if now < refund_deadline:
+        return sum((seat.ticket_price for seat in seats), Decimal(0))
+    return _to_the_paisa(Decimal(0))

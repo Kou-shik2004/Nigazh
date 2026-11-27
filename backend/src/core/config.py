@@ -9,6 +9,7 @@ from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.accounts import models as accounts_models
+from src.bookings import models as bookings_models
 from src.payments import models as payments_models
 from src.reservations import models as reservations_models
 
@@ -183,6 +184,7 @@ class Settings:
     accounts: accounts_models.AccountsSettings
     reservations: reservations_models.ReservationSettings
     payments: payments_models.PaymentsSettings
+    bookings: bookings_models.BookingsSettings
 
 
 class SettingsError(Exception):
@@ -303,9 +305,22 @@ def load_settings() -> Settings:
     accounts = _read(accounts_models.AccountsSettings, lines)
     reservations = _read(reservations_models.ReservationSettings, lines)
     payments = _read(payments_models.PaymentsSettings, lines)
-    if core is None or accounts is None or reservations is None or payments is None:
+    bookings = _read(bookings_models.BookingsSettings, lines)
+    if (
+        core is None
+        or accounts is None
+        or reservations is None
+        or payments is None
+        or bookings is None
+    ):
         raise SettingsError(lines)
-    return Settings(core=core, accounts=accounts, reservations=reservations, payments=payments)
+    return Settings(
+        core=core,
+        accounts=accounts,
+        reservations=reservations,
+        payments=payments,
+        bookings=bookings,
+    )
 
 
 def _read[T: BaseSettings](area: type[T], lines: list[str]) -> T | None:

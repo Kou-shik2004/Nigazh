@@ -1,8 +1,19 @@
-"""Bookings: the Booking code (3.21) and the area's errors."""
+"""Bookings: the Booking code (3.21), the Buyer's reads of their Bookings (09-07), the area's
+settings and errors."""
 
 import re
 import secrets
+from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
+from uuid import UUID
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from src.core.models import ResponseModel
+from src.core.pages import CursorQuery
+from src.shows import models as shows_models
 
 # 3.21: easy to read out, so no 0, O, 1, I or L; 31^8 is about 850 billion codes. The same set is
 # the database's own check (`booking_code_check`, migration 0014).
@@ -37,3 +48,90 @@ def normalise_code(typed: str) -> str | None:
 class BookingCodeExhaustedError(RuntimeError):
     """Every try of a new Booking code hit a code already used (3.21): the settle task fails and
     reconciliation sends it again."""
+
+
+class BookingsSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CONCERT_BOOKINGS_", env_ignore_empty=True)
+
+    # 3.7 (Koushik): after a date or time change a Buyer may ask for a refund for 7 days, while
+    # the Show is still in the future. A setting, so a hand run can use seconds (low-level 6).
+    refund_request_window_seconds: int = Field(default=7 * 24 * 60 * 60, ge=1)
+
+
+class ErrorCode(StrEnum):
+    BOOKING_NOT_FOUND = "BOOKING_NOT_FOUND"
+
+
+def ticket_valid(booking: BookingStatus, show: shows_models.ShowStatus) -> bool:
+    """3.4: a Ticket has no status of its own. It is valid while its Booking is `confirmed` and
+    its Show is not `cancelled`; one fact stored in one place cannot disagree with itself."""
+    return booking is BookingStatus.CONFIRMED and show is not shows_models.ShowStatus.CANCELLED
+
+
+class BookingPeriod(StrEnum):
+    """ "My tickets" has two tabs (3.17, frontend part 2): Shows still to come, and Shows that
+    have started."""
+
+    UPCOMING = "upcoming"
+    PAST = "past"
+
+
+class BookingsQuery(CursorQuery):
+    # 3.17: 20 by default, at most 50 (the `CursorQuery` defaults).
+    period: BookingPeriod = BookingPeriod.UPCOMING
+
+
+class BookingShow(ResponseModel):
+    """The Show a Booking is for, as "My tickets" and the Booking page show it."""
+
+    id: UUID
+    name: str
+    performer: str
+    starts_at: datetime
+    status: shows_models.ShowStatus
+    venue: shows_models.Venue
+
+
+class BookingSummary(ResponseModel):
+    """One line of "My tickets". `code` is shown with `BK-` (3.21)."""
+
+    id: UUID
+    code: str
+    status: BookingStatus
+    show: BookingShow
+    ticket_count: int
+
+
+class TicketRead(ResponseModel):
+    """One Ticket: its Seat, and whether it is still valid (3.4)."""
+
+    id: UUID
+    block: str
+    row: str
+    seat: int
+    valid: bool
+
+
+class RefundStatus(StrEnum):
+    """Where the Booking's refund is, read from its payment (3.7): none asked, pending at
+    Razorpay, or made."""
+
+    NONE = "none"
+    PENDING = "pending"
+    REFUNDED = "refunded"
+
+
+class BookingRead(ResponseModel):
+    """The Booking page (low-level 2). `refund_request_ends_at` is the last moment to ask for a
+    refund after a date or time change, null with no change (3.7). `cancel_refund` is what a
+    cancel returns now, null when a cancel can return nothing more (the Booking is not
+    `confirmed`, or a refund is already pending or made)."""
+
+    id: UUID
+    code: str
+    status: BookingStatus
+    show: BookingShow
+    tickets: list[TicketRead]
+    refund_status: RefundStatus
+    refund_request_ends_at: datetime | None
+    cancel_refund: Decimal | None

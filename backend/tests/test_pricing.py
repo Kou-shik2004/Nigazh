@@ -4,6 +4,7 @@ Every expected value is worked out outside the app (Python's `decimal`, rounding
 and written as a literal; none comes from a constant of the code.
 """
 
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -96,3 +97,41 @@ def test_the_total_is_the_sum_of_the_stored_parts() -> None:
     assert pricing.total(seats) == parts
     # 1,023.60 + 511.81 + 341.20 + 12.80, added by hand.
     assert pricing.total(seats) == Decimal("1889.41")
+
+
+# What a cancel returns now (09-07; 3.7 "What the Buyer pays" and Refunds, low-level 2). The parts
+# are the stored ones of 3.7's examples: Rs 1,000 is 1,000 + 20.00 fee + 3.60 GST on the fee, and
+# Rs 500 is 500 + 10.00 + 1.80. Two of the first and one of the second, worked out by hand:
+# the ticket prices are 2,500.00; everything is 2 x 1,023.60 + 511.80 = 2,559.00.
+STORED = [
+    pricing.SeatPrice(Decimal("1000.00"), Decimal("152.54"), Decimal("20.00"), Decimal("3.60")),
+    pricing.SeatPrice(Decimal("1000.00"), Decimal("152.54"), Decimal("20.00"), Decimal("3.60")),
+    pricing.SeatPrice(Decimal("500.00"), Decimal("0.00"), Decimal("10.00"), Decimal("1.80")),
+]
+DEADLINE = datetime(2030, 1, 10, 13, 0, tzinfo=UTC)
+A_MICROSECOND = timedelta(microseconds=1)
+
+
+@pytest.mark.parametrize(
+    ("now", "show_cancelled", "expected"),
+    [
+        # Before the deadline: the ticket prices come back, the fee and its GST are kept.
+        (DEADLINE - timedelta(days=30), False, "2500.00"),
+        (DEADLINE - A_MICROSECOND, False, "2500.00"),
+        # At the deadline the window has closed ("before the deadline", low-level 2), and after.
+        (DEADLINE, False, "0.00"),
+        (DEADLINE + timedelta(days=1), False, "0.00"),
+        # A cancelled Show refunds everything, the fee too, whatever the deadline (3.7).
+        (DEADLINE - timedelta(days=30), True, "2559.00"),
+        (DEADLINE + timedelta(days=1), True, "2559.00"),
+    ],
+)
+def test_a_cancel_returns_the_ticket_prices_before_the_deadline_and_all_on_a_cancelled_show(
+    now: datetime, show_cancelled: bool, expected: str
+) -> None:
+    refund = pricing.cancel_refund(
+        STORED, show_cancelled=show_cancelled, refund_deadline=DEADLINE, now=now
+    )
+
+    assert refund == Decimal(expected)
+    assert str(refund) == expected

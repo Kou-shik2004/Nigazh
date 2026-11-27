@@ -2419,6 +2419,220 @@
         }
       }
     },
+    "/api/v1/bookings": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "The Buyer's Bookings, soonest Show first, a page at a time",
+        "operationId": "bookings-list_bookings",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BookingPeriod",
+              "default": "upcoming"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_BookingSummary_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "One of the Buyer's Bookings: its Show, Tickets, refund status and what a cancel returns now",
+        "operationId": "bookings-read_booking",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bookingid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BOOKING_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2805,6 +3019,161 @@
         "title": "BlockRequest",
         "description": "One Block of the form: a rectangle of rows and seats per row, with its price (low-level 2).\n\nThe limits are plain ones picked at build time, each with its reason (03-05, Decisions)."
       },
+      "BookingPeriod": {
+        "type": "string",
+        "enum": [
+          "upcoming",
+          "past"
+        ],
+        "title": "BookingPeriod",
+        "description": "\"My tickets\" has two tabs (3.17, frontend part 2): Shows still to come, and Shows that\nhave started."
+      },
+      "BookingRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookingStatus"
+          },
+          "show": {
+            "$ref": "#/components/schemas/BookingShow"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/TicketRead"
+            },
+            "type": "array",
+            "title": "Tickets"
+          },
+          "refundStatus": {
+            "$ref": "#/components/schemas/RefundStatus"
+          },
+          "refundRequestEndsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refundrequestendsat"
+          },
+          "cancelRefund": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelrefund"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "status",
+          "show",
+          "tickets",
+          "refundStatus",
+          "refundRequestEndsAt",
+          "cancelRefund"
+        ],
+        "title": "BookingRead",
+        "description": "The Booking page (low-level 2). `refund_request_ends_at` is the last moment to ask for a\nrefund after a date or time change, null with no change (3.7). `cancel_refund` is what a\ncancel returns now, null when a cancel can return nothing more (the Booking is not\n`confirmed`, or a refund is already pending or made)."
+      },
+      "BookingShow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "performer": {
+            "type": "string",
+            "title": "Performer"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startsat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          },
+          "venue": {
+            "$ref": "#/components/schemas/Venue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "performer",
+          "startsAt",
+          "status",
+          "venue"
+        ],
+        "title": "BookingShow",
+        "description": "The Show a Booking is for, as \"My tickets\" and the Booking page show it."
+      },
+      "BookingStatus": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "refunded",
+          "cancelled"
+        ],
+        "title": "BookingStatus"
+      },
+      "BookingSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookingStatus"
+          },
+          "show": {
+            "$ref": "#/components/schemas/BookingShow"
+          },
+          "ticketCount": {
+            "type": "integer",
+            "title": "Ticketcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "status",
+          "show",
+          "ticketCount"
+        ],
+        "title": "BookingSummary",
+        "description": "One line of \"My tickets\". `code` is shown with `BK-` (3.21)."
+      },
       "BrowseCard": {
         "properties": {
           "id": {
@@ -2943,6 +3312,34 @@
           "nextCursor"
         ],
         "title": "CursorPage[AdminAction]"
+      },
+      "CursorPage_BookingSummary_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/BookingSummary"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "title": "CursorPage[BookingSummary]"
       },
       "ErrorAction": {
         "properties": {
@@ -3640,6 +4037,16 @@
         ],
         "title": "ProfileStatus"
       },
+      "RefundStatus": {
+        "type": "string",
+        "enum": [
+          "none",
+          "pending",
+          "refunded"
+        ],
+        "title": "RefundStatus",
+        "description": "Where the Booking's refund is, read from its payment (3.7): none asked, pending at\nRazorpay, or made."
+      },
       "Reservation": {
         "properties": {
           "id": {
@@ -4223,6 +4630,41 @@
         ],
         "title": "TargetType",
         "description": "What an action acted on: the table, in the singular."
+      },
+      "TicketRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "block": {
+            "type": "string",
+            "title": "Block"
+          },
+          "row": {
+            "type": "string",
+            "title": "Row"
+          },
+          "seat": {
+            "type": "integer",
+            "title": "Seat"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "block",
+          "row",
+          "seat",
+          "valid"
+        ],
+        "title": "TicketRead",
+        "description": "One Ticket: its Seat, and whether it is still valid (3.4)."
       },
       "Venue": {
         "properties": {

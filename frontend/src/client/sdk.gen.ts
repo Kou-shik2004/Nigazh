@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsReadPaymentData, PaymentsReadPaymentErrors, PaymentsReadPaymentResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultErrors, PaymentsTakeCheckoutResultResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventErrors, WebhooksReceiveRazorpayEventResponses } from './types.gen';
+import type { AccountsReadMeData, AccountsReadMeErrors, AccountsReadMeResponses, AdminListActionsData, AdminListActionsErrors, AdminListActionsResponses, AdminOrganizersApproveData, AdminOrganizersApproveErrors, AdminOrganizersApproveResponses, AdminOrganizersListProfilesData, AdminOrganizersListProfilesErrors, AdminOrganizersListProfilesResponses, AdminOrganizersRejectData, AdminOrganizersRejectErrors, AdminOrganizersRejectResponses, BookingsListBookingsData, BookingsListBookingsErrors, BookingsListBookingsResponses, BookingsReadBookingData, BookingsReadBookingErrors, BookingsReadBookingResponses, OrganizersApplyData, OrganizersApplyErrors, OrganizersApplyResponses, OrganizerShowsCreateShowData, OrganizerShowsCreateShowErrors, OrganizerShowsCreateShowResponses, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsErrors, OrganizerShowsListOwnShowsResponses, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowErrors, OrganizerShowsReadOwnShowResponses, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowErrors, OrganizerShowsUpdateOwnShowResponses, OrganizersReadProfileData, OrganizersReadProfileErrors, OrganizersReadProfileResponses, PaymentsReadPaymentData, PaymentsReadPaymentErrors, PaymentsReadPaymentResponses, PaymentsStartPaymentData, PaymentsStartPaymentErrors, PaymentsStartPaymentResponses, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultErrors, PaymentsTakeCheckoutResultResponses, ReservationsReadReservationData, ReservationsReadReservationErrors, ReservationsReadReservationResponses, ReservationsReadSeatMapData, ReservationsReadSeatMapErrors, ReservationsReadSeatMapResponses, ReservationsReleaseReservationData, ReservationsReleaseReservationErrors, ReservationsReleaseReservationResponses, ReservationsReserveSeatsData, ReservationsReserveSeatsErrors, ReservationsReserveSeatsResponses, ShowsBrowseShowsData, ShowsBrowseShowsErrors, ShowsBrowseShowsResponses, ShowsReadShowData, ShowsReadShowErrors, ShowsReadShowResponses, SystemReadHealthData, SystemReadHealthErrors, SystemReadHealthResponses, VenuesListVenuesData, VenuesListVenuesErrors, VenuesListVenuesResponses, VenuesReadVenueData, VenuesReadVenueErrors, VenuesReadVenueResponses, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventErrors, WebhooksReceiveClerkEventResponses, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventErrors, WebhooksReceiveRazorpayEventResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -238,6 +238,24 @@ export const paymentsTakeCheckoutResult = <ThrowOnError extends boolean = false>
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * The Buyer's Bookings, soonest Show first, a page at a time
+ */
+export const bookingsListBookings = <ThrowOnError extends boolean = false>(options?: Options<BookingsListBookingsData, ThrowOnError>): RequestResult<BookingsListBookingsResponses, BookingsListBookingsErrors, ThrowOnError> => (options?.client ?? client).get<BookingsListBookingsResponses, BookingsListBookingsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/bookings',
+    ...options
+});
+
+/**
+ * One of the Buyer's Bookings: its Show, Tickets, refund status and what a cancel returns now
+ */
+export const bookingsReadBooking = <ThrowOnError extends boolean = false>(options: Options<BookingsReadBookingData, ThrowOnError>): RequestResult<BookingsReadBookingResponses, BookingsReadBookingErrors, ThrowOnError> => (options.client ?? client).get<BookingsReadBookingResponses, BookingsReadBookingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/bookings/{bookingId}',
+    ...options
 });
 
 /**

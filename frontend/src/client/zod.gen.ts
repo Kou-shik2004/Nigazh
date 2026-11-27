@@ -41,6 +41,23 @@ export const zBlockRequest = z.object({
 });
 
 /**
+ * BookingPeriod
+ *
+ * "My tickets" has two tabs (3.17, frontend part 2): Shows still to come, and Shows that
+ * have started.
+ */
+export const zBookingPeriod = z.enum(['upcoming', 'past']);
+
+/**
+ * BookingStatus
+ */
+export const zBookingStatus = z.enum([
+    'confirmed',
+    'refunded',
+    'cancelled'
+]);
+
+/**
  * Check
  */
 export const zCheck = z.object({
@@ -244,6 +261,18 @@ export const zOrganizerProfile = z.object({
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime()
 });
+
+/**
+ * RefundStatus
+ *
+ * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
+ * Razorpay, or made.
+ */
+export const zRefundStatus = z.enum([
+    'none',
+    'pending',
+    'refunded'
+]);
 
 /**
  * ReserveRequest
@@ -454,6 +483,19 @@ export const zCursorPageAdminAction = z.object({
 });
 
 /**
+ * TicketRead
+ *
+ * One Ticket: its Seat, and whether it is still valid (3.4).
+ */
+export const zTicketRead = z.object({
+    id: z.uuid(),
+    block: z.string(),
+    row: z.string(),
+    seat: z.int(),
+    valid: z.boolean()
+});
+
+/**
  * Venue
  *
  * One `venue` row, and also what the API answers: name and city, no layout (low-level 1).
@@ -465,6 +507,52 @@ export const zVenue = z.object({
     id: z.uuid(),
     name: z.string(),
     city: z.string()
+});
+
+/**
+ * BookingShow
+ *
+ * The Show a Booking is for, as "My tickets" and the Booking page show it.
+ */
+export const zBookingShow = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    performer: z.string(),
+    startsAt: z.iso.datetime(),
+    status: zShowStatus,
+    venue: zVenue
+});
+
+/**
+ * BookingRead
+ *
+ * The Booking page (low-level 2). `refund_request_ends_at` is the last moment to ask for a
+ * refund after a date or time change, null with no change (3.7). `cancel_refund` is what a
+ * cancel returns now, null when a cancel can return nothing more (the Booking is not
+ * `confirmed`, or a refund is already pending or made).
+ */
+export const zBookingRead = z.object({
+    id: z.uuid(),
+    code: z.string(),
+    status: zBookingStatus,
+    show: zBookingShow,
+    tickets: z.array(zTicketRead),
+    refundStatus: zRefundStatus,
+    refundRequestEndsAt: z.iso.datetime().nullable(),
+    cancelRefund: z.string().nullable()
+});
+
+/**
+ * BookingSummary
+ *
+ * One line of "My tickets". `code` is shown with `BK-` (3.21).
+ */
+export const zBookingSummary = z.object({
+    id: z.uuid(),
+    code: z.string(),
+    status: zBookingStatus,
+    show: zBookingShow,
+    ticketCount: z.int()
 });
 
 /**
@@ -480,6 +568,14 @@ export const zBrowseCard = z.object({
     venue: zVenue,
     startsAt: z.iso.datetime(),
     bookingOpensAt: z.iso.datetime()
+});
+
+/**
+ * CursorPage[BookingSummary]
+ */
+export const zCursorPageBookingSummary = z.object({
+    data: z.array(zBookingSummary),
+    nextCursor: z.string().nullable()
 });
 
 /**
@@ -770,6 +866,26 @@ export const zPaymentsTakeCheckoutResultBody = zCheckoutResult;
 export const zPaymentsTakeCheckoutResultPath = z.object({
     paymentId: z.uuid()
 });
+
+export const zBookingsListBookingsQuery = z.object({
+    cursor: z.string().max(200).nullish(),
+    limit: z.int().gte(1).lte(50).optional().default(20),
+    period: zBookingPeriod.optional().default('upcoming')
+});
+
+/**
+ * Successful Response
+ */
+export const zBookingsListBookingsResponse = zCursorPageBookingSummary;
+
+export const zBookingsReadBookingPath = z.object({
+    bookingId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zBookingsReadBookingResponse = zBookingRead;
 
 /**
  * Successful Response

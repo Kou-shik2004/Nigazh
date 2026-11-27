@@ -1,9 +1,15 @@
 """The `booking` and `ticket` tables' SQL (low-level 4: hand-written, bound parameters)."""
 
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, TextClause, text
 from sqlalchemy.ext.asyncio import AsyncConnection
+
+from src.bookings import models as bookings_models
 
 # A code already used changes nothing and returns no row, so the caller draws again (3.21); the
 # unique index is the real check (standard 03). Only that constraint is the arbiter: a second
@@ -47,3 +53,142 @@ async def confirmed_seat_count(conn: AsyncConnection, *, account_id: UUID, show_
         await conn.execute(CONFIRMED_SEAT_COUNT, {"account_id": account_id, "show_id": show_id})
     ).scalar_one()
     return count
+
+
+# The Buyer's reads (09-07; low-level 2, D10). The owner filter is in every query (3.23): another
+# Buyer's Booking is not found, never refused. A Booking, its Show and the Show's Venue are one to
+# one, so they are one query; the Tickets are a child list, so they are a query of their own.
+_SUMMARY = (
+    "SELECT b.id, :code_prefix || b.code AS code, b.status::text AS status, s.id AS show_id, "
+    "s.name AS show_name, s.performer AS show_performer, s.starts_at AS show_starts_at, "
+    "s.status::text AS show_status, v.id AS venue_id, v.name AS venue_name, "
+    "v.city AS venue_city"
+)
+_FROM = (
+    " FROM booking b JOIN payment p ON p.id = b.payment_id JOIN show s ON s.id = p.show_id "
+    "JOIN venue v ON v.id = s.venue_id"
+)
+# A Show is upcoming until it starts (3.17's two tabs).
+_PERIOD = {
+    bookings_models.BookingPeriod.UPCOMING: "s.starts_at > :now",
+    bookings_models.BookingPeriod.PAST: "s.starts_at <= :now",
+}
+# Keyset: the rows after the last one of the previous page, in the list's order (3.17).
+_AFTER_CURSOR = "(s.starts_at, b.id) > (:cursor_at, :cursor_id)"
+
+
+def list_statement(period: bookings_models.BookingPeriod, *, after_a_cursor: bool) -> TextClause:
+    """Show date, soonest first, the Booking ID breaking ties (3.17); `limit` is asked as one
+    more than a page. Only fixed text joins the `WHERE`; every value is a bound parameter."""
+    conditions = ["b.account_id = :account_id", _PERIOD[period]]
+    if after_a_cursor:
+        conditions.append(_AFTER_CURSOR)
+    return text(
+        f"{_SUMMARY}, (SELECT count(*) FROM ticket t WHERE t.booking_id = b.id) "  # noqa: S608
+        "AS ticket_count"
+        f"{_FROM} WHERE {' AND '.join(conditions)} "
+        "ORDER BY s.starts_at, b.id LIMIT :limit"
+    )
+
+
+def _with_show(values: dict[str, Any]) -> dict[str, Any]:
+    """The joined Show and Venue columns (`show_*`, `venue_*`) become the nested `show`."""
+    venue = {key: values.pop(f"venue_{key}") for key in ("id", "name", "city")}
+    show = {
+        key: values.pop(f"show_{key}") for key in ("id", "name", "performer", "starts_at", "status")
+    }
+    return values | {"show": show | {"venue": venue}}
+
+
+async def list_page(
+    conn: AsyncConnection,
+    *,
+    account_id: UUID,
+    query: bookings_models.BookingsQuery,
+    now: datetime,
+) -> list[bookings_models.BookingSummary]:
+    """One more row than the query's limit, so the caller knows whether another page follows."""
+    position = query.position
+    params: dict[str, Any] = {
+        "account_id": account_id,
+        "now": now,
+        "limit": query.limit + 1,
+        "code_prefix": bookings_models.CODE_PREFIX,
+    }
+    if position is not None:
+        params |= {"cursor_at": position.at, "cursor_id": position.id}
+    statement = list_statement(query.period, after_a_cursor=position is not None)
+    result = await conn.execute(statement, params)
+    return [
+        bookings_models.BookingSummary.model_validate(_with_show(dict(row._mapping)))
+        for row in result
+    ]
+
+
+GET_OWNED = text(
+    f"{_SUMMARY}, p.status::text AS payment_status, s.refund_deadline, s.schedule_changed_at"
+    f"{_FROM} WHERE b.id = :booking_id AND b.account_id = :account_id"
+)
+# Each Ticket with its Seat and the price parts stored for that Seat at payment (3.7), in Seat
+# order. The owner filter is here too: a query never trusts that the one before it checked.
+LIST_TICKETS = text(
+    "SELECT t.id, sb.name AS block, ss.row_label AS row, ss.seat_number AS seat, "
+    "ps.ticket_price, ps.ticket_gst, ps.fee, ps.fee_gst "
+    "FROM ticket t JOIN booking b ON b.id = t.booking_id "
+    "JOIN show_seat ss ON ss.id = t.show_seat_id JOIN show_block sb ON sb.id = ss.show_block_id "
+    "JOIN payment_seat ps ON ps.payment_id = b.payment_id AND ps.show_seat_id = t.show_seat_id "
+    "WHERE b.id = :booking_id AND b.account_id = :account_id ORDER BY ss.seat_index"
+)
+
+
+@dataclass(frozen=True)
+class OwnedBooking:
+    id: UUID
+    code: str
+    status: bookings_models.BookingStatus
+    show: bookings_models.BookingShow
+    payment_status: str
+    refund_deadline: datetime
+    schedule_changed_at: datetime | None
+
+
+@dataclass(frozen=True)
+class TicketRow:
+    id: UUID
+    block: str
+    row: str
+    seat: int
+    ticket_price: Decimal
+    ticket_gst: Decimal
+    fee: Decimal
+    fee_gst: Decimal
+
+
+async def get_owned(
+    conn: AsyncConnection, *, booking_id: UUID, account_id: UUID
+) -> OwnedBooking | None:
+    params = {
+        "booking_id": booking_id,
+        "account_id": account_id,
+        "code_prefix": bookings_models.CODE_PREFIX,
+    }
+    row = (await conn.execute(GET_OWNED, params)).one_or_none()
+    if row is None:
+        return None
+    values = _with_show(dict(row._mapping))
+    return OwnedBooking(
+        id=values["id"],
+        code=values["code"],
+        status=bookings_models.BookingStatus(values["status"]),
+        show=bookings_models.BookingShow.model_validate(values["show"]),
+        payment_status=values["payment_status"],
+        refund_deadline=values["refund_deadline"],
+        schedule_changed_at=values["schedule_changed_at"],
+    )
+
+
+async def list_tickets(
+    conn: AsyncConnection, *, booking_id: UUID, account_id: UUID
+) -> list[TicketRow]:
+    result = await conn.execute(LIST_TICKETS, {"booking_id": booking_id, "account_id": account_id})
+    return [TicketRow(**row._mapping) for row in result]

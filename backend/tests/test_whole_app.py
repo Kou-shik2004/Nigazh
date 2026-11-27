@@ -416,6 +416,9 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         # the table).
         "GET /api/v1/payments/{paymentId}": "browse",
         "PUT /api/v1/payments/{paymentId}/checkout-result": "browse",
+        # 09-07: "My tickets" and the Booking page are reads a person clicks (3.9).
+        "GET /api/v1/bookings": "browse",
+        "GET /api/v1/bookings/{bookingId}": "browse",
     }
 
 
@@ -515,6 +518,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "payments-start_payment",
         "payments-read_payment",
         "payments-take_checkout_result",
+        "bookings-list_bookings",
+        "bookings-read_booking",
         "things-list_things",
         "system-read_health",
         "webhooks-receive_clerk_event",

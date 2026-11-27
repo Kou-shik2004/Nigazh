@@ -28,6 +28,7 @@ from sqlalchemy import text
 
 from src import main
 from src.accounts import models as accounts_models
+from src.bookings import models as bookings_models
 from src.core import config, database
 from src.payments import models as payments_models
 from src.reservations import models as reservations_models
@@ -162,6 +163,13 @@ def reservations_settings(**reservations: Any) -> reservations_models.Reservatio
     )
 
 
+def bookings_settings(**bookings: Any) -> bookings_models.BookingsSettings:
+    """3 days, not the default 7: a value the code never read fails."""
+    return bookings_models.BookingsSettings.model_validate(
+        {"refund_request_window_seconds": 3 * 24 * 60 * 60} | bookings
+    )
+
+
 def make_settings(**core: Any) -> config.Settings:
     """Test settings built from arguments only, so the machine's environment never leaks in.
 
@@ -172,6 +180,7 @@ def make_settings(**core: Any) -> config.Settings:
         accounts=accounts_settings(),
         reservations=reservations_settings(),
         payments=payments_settings(),
+        bookings=bookings_settings(),
     )
 
 
