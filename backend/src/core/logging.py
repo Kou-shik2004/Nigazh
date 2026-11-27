@@ -118,6 +118,10 @@ def configure_logging(core: config.CoreSettings, service: Service) -> None:
     # ID in the URL (low-level 7, Personal data). Its warnings are kept. Sentry's logging
     # integration would also turn each of those lines into a breadcrumb.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # At DEBUG, botocore writes each S3 request's signed headers (on the server's role, its session
+    # token too) and Pillow writes a photo's EXIF tags, the GPS entry among them (10-08 app run).
+    for name in ("botocore", "PIL"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def _drop_http_breadcrumbs(crumb: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any] | None:

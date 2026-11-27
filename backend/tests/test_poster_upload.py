@@ -453,6 +453,31 @@ async def test_a_browser_that_leaves_while_sending_is_no_bug(posters_bucket: S3C
     await assert_nothing_kept(posters_bucket, show_id)
 
 
+# What the logs hold
+
+
+async def test_at_debug_level_the_libraries_write_no_signature_and_no_photo_data(
+    posters_bucket: S3Client, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (12.0, 58.0, 0.0)}
+
+    response, _ = await send(picture(exif=exif), log_level="DEBUG", log_format="json")
+
+    assert response.status_code == 200, response.text
+    out = capsys.readouterr().out
+    lines = [json.loads(line) for line in out.splitlines() if line[:1] == "{"]
+    # The premise: this run did write debug lines, the upload's among them.
+    assert any(line["level"] == "debug" for line in lines)
+    assert any(line["event"] == "poster_replaced" for line in lines)
+    noisy = {
+        line["logger"] for line in lines if line["logger"].split(".")[0] in ("botocore", "PIL")
+    }
+    assert noisy == set()
+    # botocore writes the signed headers; SeaweedFS takes the same signature as AWS.
+    assert "AWS4-HMAC" not in out
+
+
 # Who may upload (low-level 10 C9: one Organizer at another's Show)
 
 

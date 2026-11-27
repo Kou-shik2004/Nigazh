@@ -493,3 +493,8 @@ runs it with `docker compose run --rm`.
 - **pytest resets the warning filters around every test**, so a filter the app sets at import is not active inside a
   test. It is checked in a fresh `python -c` process.
 - A WebP save carries no EXIF, XMP or ICC profile unless passed one; the rotation in EXIF must be applied first.
+
+**At `DEBUG`, botocore and Pillow put secrets and personal data in the log** (seen in the app run, 28 Nov 2026):
+`botocore.endpoint` and `botocore.auth` write each request's signed headers, and `PIL.TiffImagePlugin` writes a photo's
+EXIF tags and values. Both loggers are held at `WARNING` in `core/logging.py`, whatever the app's level. A new library
+on a path that holds a secret or personal data gets one run at `DEBUG` with its output read.
