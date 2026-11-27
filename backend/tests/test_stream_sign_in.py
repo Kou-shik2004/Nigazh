@@ -77,8 +77,11 @@ async def test_a_quiet_stream_gets_pings(copy: Copy, monkeypatch: pytest.MonkeyP
     show_id = await _show(copy)
     _, headers = await signed_in()
     async with stream(copy, stream_path(show_id), cookie(headers)) as opened:
-        await opened.next()
-        assert (await opened.next()).comment == "ping"
+        # A ping may come before the first event too: the stream waits for its subscription.
+        blocks = [await opened.next()]
+        while blocks[-1].comment is None or not any(block.retry for block in blocks):
+            blocks.append(await opened.next())
+        assert blocks[-1].comment == "ping"
 
 
 def _sent(token: str) -> dict[str, str]:

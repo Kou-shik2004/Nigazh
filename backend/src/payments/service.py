@@ -405,6 +405,8 @@ def settle(
         seats = payments_repository.payment_seats(conn, payment_id=payment_id)
     if row.status == Status.PAID and row.captured_at is None:
         # The cut of 3.14 "booked, before capture": a later run takes the money.
+        # The run that booked may have stopped before it told the seat map.
+        _show_sold(store, row, seats)
         _capture(engine, razorpay, row, None)
         return
     if row.status != Status.CREATED:
@@ -458,10 +460,32 @@ def settle(
         show_id=str(row.show_id),
         account_id=str(row.account_id),
     )
+    _show_sold(store, row, seats)
     _capture(engine, razorpay, row, gateway)
     # A capture that raised sends no email now: the row is committed `ready`, so the re-send
     # finder sends it (3.14, "Captured, before the email"), as it does when this send fails.
     jobs.send_sync(celery, notifications_models.QUEUE_EMAIL, str(booked.email_id))
+
+
+def _show_sold(
+    store: redis.Redis,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
+) -> None:
+    """After the commit, the Seats reach the open seat maps as booked (low-level 9). Only a hint:
+    a store that does not take it never fails a Booking, and every full read shows the truth."""
+    try:
+        reservations_repository.mark_sold(
+            store, show_id=row.show_id, seat_indexes=[seat.seat_index for seat in seats]
+        )
+    except stores.STORE_UNAVAILABLE as error:
+        telemetry.count_store_error("kept", error)
+        log.warning(
+            "seat_map_booked_not_published",
+            payment_id=str(row.id),
+            show_id=str(row.show_id),
+            reason=type(error).__name__,
+        )
 
 
 def _mismatch(

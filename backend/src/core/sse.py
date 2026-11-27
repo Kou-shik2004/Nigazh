@@ -1,69 +1,221 @@
-"""The server-sent event streams (3.3, low-level 9): who is connected to this copy, and what every
-stream sends. FastAPI's `EventSourceResponse` writes the wire format, the 15 s pings and
-`X-Accel-Buffering: no` (low-level 3); the routes yield what `events` gives.
+"""The server-sent event streams (3.3, low-level 9): who is connected to this copy, the one store
+subscription that feeds them, and what every stream sends. FastAPI's `EventSourceResponse` writes
+the wire format, the 15 s pings and `X-Accel-Buffering: no` (low-level 3); the routes yield what
+`Viewer.events` gives.
+
+The push is only a hint: Redis pub/sub delivers at most once, and a browser re-reads in full after
+every connect (3.3). So whenever this copy may have missed a message it says `resync`.
 """
 
 import asyncio
 import random
-from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated
+from uuid import UUID
 
+import structlog
 from fastapi import Depends, Request
 from fastapi.sse import ServerSentEvent
+from redis.asyncio import Redis
+from redis.asyncio.client import PubSub
 
-from src.core import telemetry
+from src.core import errors, stores, telemetry
+
+log = structlog.get_logger(__name__)
 
 # The browser's own reconnect waits this long, picked per connection, so a restarted copy's viewers
 # do not all come back at once (3.10, low-level 9).
 RETRY_MILLISECONDS = (1000, 5000)
+# Events waiting for one browser: 16 s of seat messages at two a second. A slower browser has
+# missed too much to catch up event by event, so it is told to read in full instead.
+WAITING_EVENTS = 32
+# How long the subscriber waits for a message before it looks for channels to add or drop, so a
+# channel's first viewer waits at most this long for the subscription.
+POLL_SECONDS = 0.1
+# How long a new stream waits for its subscription before it starts without one (a store that is
+# down: the stream stays on pings and is told to read in full once the subscription is back).
+SUBSCRIBE_WAIT_SECONDS = 1.0
+# Between two tries to subscribe again after the store connection failed.
+RECONNECT_SECONDS = 1.0
+
+# What a channel's message becomes on the wire.
+Render = Callable[[bytes], ServerSentEvent]
+
+
+def resync() -> ServerSentEvent:
+    """Read in full now."""
+    return ServerSentEvent(event="resync", raw_data="{}")
 
 
 class Viewer:
     """One open stream: the events waiting to be written to it."""
 
-    def __init__(self, stream: telemetry.Stream) -> None:
+    def __init__(self, stream: telemetry.Stream, account_id: UUID, channel: str) -> None:
         self.stream: telemetry.Stream = stream
+        self.account_id = account_id
+        self.channel = channel
         # `None` ends the stream.
-        self._waiting: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
+        self._waiting: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue(WAITING_EVENTS)
+        self._closed = False
+
+    def send(self, event: ServerSentEvent) -> None:
+        if self._closed:
+            return
+        if self._waiting.full():
+            self._empty()
+            event = resync()
+        self._waiting.put_nowait(event)
 
     def close(self) -> None:
+        """The stream ends now: what still waited is dropped, the browser re-reads anyway."""
+        if self._closed:
+            return
+        self._closed = True
+        self._empty()
         self._waiting.put_nowait(None)
+
+    def _empty(self) -> None:
+        while not self._waiting.empty():
+            self._waiting.get_nowait()
 
     async def events(self) -> AsyncIterator[ServerSentEvent]:
         """The `retry` time first, then each event until the stream is closed."""
         # A spread of reconnect times, not a secret.
         yield ServerSentEvent(retry=random.randint(*RETRY_MILLISECONDS))  # noqa: S311
         while (event := await self._waiting.get()) is not None:
+            telemetry.count_message(self.stream)
             yield event
 
 
-class StreamHub:
-    """This copy's open streams. Built in the lifespan."""
+class _Channel:
+    """A store channel this copy's viewers watch."""
 
-    def __init__(self) -> None:
-        self._viewers: set[Viewer] = set()
+    def __init__(self, render: Render) -> None:
+        self.render = render
+        self.viewers: set[Viewer] = set()
+        # Set while the store has confirmed the subscription.
+        self.ready = asyncio.Event()
+        # A message may have passed these viewers by: the next confirmation tells them.
+        self.missed = False
+
+
+class StreamHub:
+    """This copy's open streams and its one subscriber connection. Built in the lifespan, which
+    also runs `listen`."""
+
+    def __init__(self, store: Redis, close_channel: str) -> None:
+        self._store = store
+        # A message here is an account ID: its streams close (3.22).
+        self._close_channel = close_channel
+        self._channels: dict[str, _Channel] = {}
         self._closing = False
 
-    @contextmanager
-    def viewer(self, stream: telemetry.Stream) -> Iterator[Viewer]:
-        viewer = Viewer(stream)
-        # A request on a connection that was open before the drain began: it ends at once.
-        if self._closing:
-            viewer.close()
-        self._viewers.add(viewer)
+    @asynccontextmanager
+    async def viewer(
+        self, stream: telemetry.Stream, account_id: UUID, channel: str, render: Render
+    ) -> AsyncIterator[Viewer]:
+        """One stream, fed by the channel from before it sends its first event: a message published
+        after the browser's own full read is never lost to a subscription still on its way."""
+        viewer = Viewer(stream, account_id, channel)
+        watched = self._channels.setdefault(channel, _Channel(render))
+        watched.viewers.add(viewer)
         telemetry.count_connection(stream, 1)
         try:
+            # A request on a connection that was open before the drain began: it ends at once.
+            if self._closing:
+                viewer.close()
+            else:
+                try:
+                    async with asyncio.timeout(SUBSCRIBE_WAIT_SECONDS):
+                        await watched.ready.wait()
+                except TimeoutError:
+                    watched.missed = True
             yield viewer
         finally:
-            self._viewers.discard(viewer)
+            # The subscriber drops a channel with no viewer left: only it adds and removes the
+            # store's subscriptions, so the two never disagree.
+            watched.viewers.discard(viewer)
             telemetry.count_connection(stream, -1)
 
     def close_all(self) -> None:
         """Drain (3.14): every stream ends, and the browsers reconnect to another copy."""
         self._closing = True
-        for viewer in self._viewers:
+        for viewer in self._viewers():
             viewer.close()
+
+    def _viewers(self) -> list[Viewer]:
+        return [viewer for channel in self._channels.values() for viewer in channel.viewers]
+
+    async def listen(self) -> None:
+        """Run the subscriber until cancelled. A failed connection is made again; every channel
+        is subscribed anew, and its viewers are told to read in full."""
+        down = False
+        while True:
+            pubsub = self._store.pubsub()
+            try:
+                await pubsub.subscribe(self._close_channel)
+                if down:
+                    log.info("stream_subscriber_back")
+                    down = False
+                await self._receive(pubsub)
+            except stores.STORE_UNAVAILABLE as error:
+                telemetry.count_store_error("kept", error)
+                if not down:
+                    log.warning("stream_subscriber_lost", reason=type(error).__name__)
+                    down = True
+            except Exception as error:  # noqa: BLE001
+                # The loop's safety net: a bug here must not leave every map silently frozen.
+                errors.log_bug(error)
+            finally:
+                for channel in self._channels.values():
+                    channel.ready.clear()
+                    channel.missed = True
+                with suppress(*stores.STORE_UNAVAILABLE):
+                    await pubsub.aclose()  # type: ignore[no-untyped-call]
+            await asyncio.sleep(RECONNECT_SECONDS)
+
+    async def _receive(self, pubsub: PubSub) -> None:
+        subscribed: set[str] = set()
+        while True:
+            # Only this task touches the connection: the viewers just say which channels exist.
+            for name, channel in list(self._channels.items()):
+                if not channel.viewers:
+                    del self._channels[name]
+                    if name in subscribed:
+                        subscribed.remove(name)
+                        await pubsub.unsubscribe(name)
+            for name in set(self._channels) - subscribed:
+                subscribed.add(name)
+                await pubsub.subscribe(name)
+            message = await pubsub.get_message(timeout=POLL_SECONDS)
+            if message is not None:
+                self._take(message["type"], message["channel"].decode(), message["data"])
+
+    def _close_account(self, account_id: str) -> None:
+        for viewer in self._viewers():
+            if str(viewer.account_id) == account_id:
+                viewer.close()
+
+    def _take(self, kind: str, name: str, data: bytes) -> None:
+        if name == self._close_channel:
+            if kind == "message":
+                self._close_account(data.decode())
+            return
+        channel = self._channels.get(name)
+        if channel is None:
+            return
+        if kind == "subscribe":
+            # A second confirmation is redis-py subscribing again on a new connection.
+            if channel.missed or channel.ready.is_set():
+                for viewer in channel.viewers:
+                    viewer.send(resync())
+            channel.missed = False
+            channel.ready.set()
+        elif kind == "message":
+            event = channel.render(data)
+            for viewer in channel.viewers:
+                viewer.send(event)
 
 
 def get_hub(request: Request) -> StreamHub:

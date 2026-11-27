@@ -1,8 +1,11 @@
 #!lua
 -- Reserve Seats (3.1, 3.2; low-level 9). One atomic step, so two Buyers can never hold one Seat.
 -- KEYS[1] the Show's reserved sorted set, KEYS[2] the Buyer's Reservation hash,
--- KEYS[3] the set of Shows with reserved Seats, KEYS[4..] (mode 'seats' only) one lock key per
--- requested Seat.
+-- KEYS[3] the set of Shows with reserved Seats, KEYS[4] the Show's pending map of changed Seats,
+-- KEYS[5] the set of Shows with pending changes, KEYS[6] the Show's sold Seats,
+-- KEYS[7..] (mode 'seats' only) one lock key per requested Seat.
+-- Every Seat that changes is written into the pending map in this same step (low-level 9), so the
+-- next flush publishes it: `r<end time in ms>` for a Seat reserved, `a` for one freed.
 -- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms, ARGV[3] the Reservation length in ms,
 -- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`), ARGV[6] the mode.
 --   Mode 'seats': ARGV[7..] the requested Seat indexes, in index order and in the order of KEYS[4..].
@@ -48,7 +51,7 @@ local locks = {}
 if mode == 'seats' then
   -- Check every Seat first, so that a taken Seat leaves nothing behind (all or none). A Seat the Buyer
   -- holds through their own earlier Reservation is theirs to ask for again.
-  for i = 4, #KEYS do
+  for i = 7, #KEYS do
     local holder = redis.call('GET', KEYS[i])
     if holder and holder ~= own_id then
       return {0}
@@ -120,6 +123,10 @@ if own_id then
       if redis.call('GET', lock) == own_id then
         redis.call('DEL', lock)
         redis.call('ZREM', KEYS[1], seat)
+        -- A Seat the Buyer has paid for stays booked: it is never published as free.
+        if redis.call('SISMEMBER', KEYS[6], seat) == 0 then
+          redis.call('HSET', KEYS[4], seat, 'a')
+        end
       end
     end
   end
@@ -128,7 +135,9 @@ end
 for i, seat in ipairs(seats) do
   redis.call('SET', locks[i], ARGV[1], 'PX', ARGV[2])
   redis.call('ZADD', KEYS[1], ends_ms, seat)
+  redis.call('HSET', KEYS[4], seat, 'r' .. ends_ms)
 end
+redis.call('SADD', KEYS[5], ARGV[4])
 -- The sorted set ends a day after its last write (low-level 9): its members are trimmed by score,
 -- so the key only has to go away once a Show has no Reservation any more.
 redis.call('PEXPIRE', KEYS[1], 86400000)

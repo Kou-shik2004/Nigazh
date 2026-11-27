@@ -1,5 +1,6 @@
 """The reservations area's store commands: its keys and its scripts (low-level 9)."""
 
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -14,6 +15,10 @@ from redis.asyncio import Redis
 RESERVE_SCRIPT = (Path(__file__).parent / "reserve.lua").read_text()
 RELEASE_SCRIPT = (Path(__file__).parent / "release.lua").read_text()
 SEAT_MAP_SCRIPT = (Path(__file__).parent / "seat_map.lua").read_text()
+FLUSH_SCRIPT = (Path(__file__).parent / "flush.lua").read_text()
+
+# The version and the sold Seats end a day after their last write (low-level 9).
+DAY_MS = 86_400_000
 
 
 def lock_prefix(show_id: UUID) -> str:
@@ -33,12 +38,40 @@ def account_key(account_id: UUID, show_id: UUID) -> str:
     return f"reservations:account:{account_id}:show:{show_id}"
 
 
-def version_key(show_id: UUID) -> str:
-    """The seat map's version: raised by the flush of B10; absent until then (low-level 9)."""
+def version_key(show_id: UUID | str) -> str:
+    """The seat map's version: raised by the flush; absent until then (low-level 9)."""
     return f"reservations:show:{show_id}:version"
 
 
+def pending_key(show_id: UUID | str) -> str:
+    """The Seats changed since the last flush, each with its newest state."""
+    return f"reservations:show:{show_id}:pending"
+
+
+def sold_key(show_id: UUID) -> str:
+    """The Seats booked since they were reserved. Settle leaves their lock and member to end by
+    themselves (09-03), so this is how the store knows not to call them free."""
+    return f"reservations:show:{show_id}:sold"
+
+
+def seats_channel(show_id: UUID | str) -> str:
+    return f"reservations:show:{show_id}:seats"
+
+
 RESERVED_SHOWS_KEY = "reservations:reserved-shows"
+PENDING_SHOWS_KEY = "reservations:pending-shows"
+
+
+def _reserve_keys(account_id: UUID, show_id: UUID) -> list[str]:
+    """The reserve script's keys before the Seat locks."""
+    return [
+        reserved_key(show_id),
+        account_key(account_id, show_id),
+        RESERVED_SHOWS_KEY,
+        pending_key(show_id),
+        PENDING_SHOWS_KEY,
+        sold_key(show_id),
+    ]
 
 
 @dataclass(frozen=True)
@@ -84,9 +117,7 @@ async def reserve(
     """Run the reserve script: every Seat is locked for the Buyer, or none is (None)."""
     script = store.register_script(RESERVE_SCRIPT)
     keys = [
-        reserved_key(show_id),
-        account_key(account_id, show_id),
-        RESERVED_SHOWS_KEY,
+        *_reserve_keys(account_id, show_id),
         *(lock_key(show_id, index) for index in seat_indexes),
     ]
     args: list[str | int] = [
@@ -117,7 +148,7 @@ async def best_available(
     the Block and locks them in the same step (3.1), or writes nothing (None: no row has that many
     free). `block` is the Block's shape and booked Seats as Postgres has them."""
     script = store.register_script(RESERVE_SCRIPT)
-    keys = [reserved_key(show_id), account_key(account_id, show_id), RESERVED_SHOWS_KEY]
+    keys = _reserve_keys(account_id, show_id)
     args: list[str | int] = [
         str(reservation_id),
         lock_ms,
@@ -177,18 +208,64 @@ async def release(store: Redis, *, show_id: UUID, account_id: UUID) -> list[int]
     """Free the Buyer's Seats at once. The Seats of the Reservation, or None when there was none."""
     script = store.register_script(RELEASE_SCRIPT)
     reply = await script(
-        keys=[reserved_key(show_id), account_key(account_id, show_id)],
-        args=[lock_prefix(show_id)],
+        keys=[
+            reserved_key(show_id),
+            account_key(account_id, show_id),
+            pending_key(show_id),
+            PENDING_SHOWS_KEY,
+            sold_key(show_id),
+        ],
+        args=[lock_prefix(show_id), str(show_id)],
     )
     if reply[0] == 0:
         return None
     return [int(seat) for seat in reply[1].decode().split(",")]
 
 
-async def reserved_seats(store: Redis, *, show_id: UUID) -> tuple[list[tuple[int, int]], int]:
-    """The Seats still reserved as (index, end time in ms) in index order, and the seat map's
-    version (0 until a flush has written one). Reads only."""
+@dataclass(frozen=True)
+class SeatMapState:
+    """What the kept store knows of a Show's seat map."""
+
+    # (index, end time in ms) in index order, only those still reserved.
+    reserved: list[tuple[int, int]]
+    # 0 until a flush has written one.
+    version: int
+    sold: set[int]
+
+
+async def seat_map_state(store: Redis, *, show_id: UUID) -> SeatMapState:
+    """One script, so the three agree with each other. Reads only."""
     script = store.register_script(SEAT_MAP_SCRIPT)
-    members, version = await script(keys=[reserved_key(show_id), version_key(show_id)])
+    members, version, sold = await script(
+        keys=[reserved_key(show_id), version_key(show_id), sold_key(show_id)]
+    )
     pairs = [(int(members[i]), int(members[i + 1])) for i in range(0, len(members), 2)]
-    return sorted(pairs), 0 if version is None else int(version)
+    return SeatMapState(
+        reserved=sorted(pairs),
+        version=0 if version is None else int(version),
+        sold={int(seat) for seat in sold},
+    )
+
+
+def mark_sold(store: SyncRedis, *, show_id: UUID, seat_indexes: list[int]) -> None:
+    """The worker's write after the Booking committed (settle): the Seats are sold, and the next
+    flush says so. One transaction, so no flush sees half of it."""
+    with store.pipeline(transaction=True) as pipe:
+        pipe.sadd(sold_key(show_id), *seat_indexes)
+        pipe.pexpire(sold_key(show_id), DAY_MS)
+        pipe.hset(pending_key(show_id), mapping={str(index): "b" for index in seat_indexes})
+        pipe.sadd(PENDING_SHOWS_KEY, str(show_id))
+        pipe.execute()
+
+
+async def flush(store: Redis) -> None:
+    """One message for each Show with changed Seats, by the flush script."""
+    script = store.register_script(FLUSH_SCRIPT)
+    # redis-py types the async client's set commands as either sync or async.
+    shows = await cast(Awaitable[set[bytes]], store.smembers(PENDING_SHOWS_KEY))
+    for member in shows:
+        show_id = member.decode()
+        await script(
+            keys=[pending_key(show_id), version_key(show_id), PENDING_SHOWS_KEY],
+            args=[show_id, seats_channel(show_id)],
+        )

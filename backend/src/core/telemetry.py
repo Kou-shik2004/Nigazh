@@ -488,6 +488,15 @@ def count_connection(stream: Stream, change: Literal[1, -1]) -> None:
     _CONNECTIONS.add(change, {"stream": stream})
 
 
+_MESSAGES = meter.create_counter(
+    "concert.sse.messages", unit="{message}", description="Events written to live streams"
+)
+
+
+def count_message(stream: Stream) -> None:
+    _MESSAGES.add(1, {"stream": stream})
+
+
 meter.create_observable_gauge(
     "concert.db.pool.size",
     callbacks=[_pool_gauge(lambda pool: pool.size())],

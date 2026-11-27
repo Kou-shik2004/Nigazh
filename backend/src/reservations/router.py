@@ -145,12 +145,15 @@ async def watched_show(
     responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
 )
 async def stream_seat_map(
-    _caller: StreamViewer,
-    _show_id: Annotated[UUID, Depends(watched_show)],
+    caller: StreamViewer,
+    show_id: Annotated[UUID, Depends(watched_show)],
     hub: sse.Hub,
 ) -> AsyncIterable[ServerSentEvent]:
     """Open it first, then read the seat map; read it again after every reconnect (3.3). The
     stream holds no database connection while it is open."""
-    with hub.viewer("seat_map") as viewer:
+    channel = reservations_service.seats_channel(show_id)
+    async with hub.viewer(
+        "seat_map", caller.id, channel, reservations_service.seats_event
+    ) as viewer:
         async for event in viewer.events():
             yield event

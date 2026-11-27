@@ -2,8 +2,9 @@
 
 import asyncio
 import signal
-from collections.abc import AsyncIterator, Callable, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
+from functools import partial
 from types import FrameType
 from typing import Any
 
@@ -15,6 +16,7 @@ from fastapi.routing import APIRoute
 from svix.webhooks import Webhook
 
 from src.accounts import client as clerk_client
+from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.accounts import service as accounts_service
 from src.admin import router as admin_router
@@ -27,6 +29,7 @@ from src.core import (
     database,
     errors,
     health,
+    loops,
     middleware,
     ratelimit,
     sse,
@@ -38,6 +41,7 @@ from src.organizers import router as organizers_router
 from src.payments import client as payments_client
 from src.payments import router as payments_router
 from src.reservations import router as reservations_router
+from src.reservations import service as reservations_service
 from src.shows import client as posters_client
 from src.shows import router as shows_router
 
@@ -142,7 +146,7 @@ def _drain_on_sigterm(
     the streams, then hands the signal on, so Uvicorn's graceful shutdown still runs. The answer
     is Uvicorn's handler, which the lifespan puts back, and ours, which it installs."""
     app.state.draining = False
-    app.state.streams = sse.StreamHub()
+    app.state.streams = sse.StreamHub(app.state.store, accounts_models.STREAMS_CLOSE_CHANNEL)
     uvicorn_handler = signal.getsignal(signal.SIGTERM)
 
     def on_sigterm(signum: int, frame: FrameType | None) -> None:
@@ -155,6 +159,31 @@ def _drain_on_sigterm(
             uvicorn_handler(signum, frame)
 
     return uvicorn_handler, on_sigterm
+
+
+def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
+    """The subscriber that feeds this copy's streams, and the jobs on a short clock (low-level 9).
+    The answer cancels them, before the store clients close."""
+    store = app.state.store
+    tasks = [
+        asyncio.create_task(app.state.streams.listen()),
+        asyncio.create_task(
+            loops.every(
+                reservations_service.FLUSH_SECONDS,
+                partial(reservations_service.flush_seat_changes, store),
+                name="seat_flush",
+            )
+        ),
+    ]
+
+    async def stop() -> None:
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
+
+    return stop
 
 
 def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
@@ -213,13 +242,17 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             if "kept" in answered:
                 await stores.load_scripts(app.state.store, stores.SCRIPTS)
             signal.signal(signal.SIGTERM, on_sigterm)
+            stop_live_updates = _start_live_updates(app)
             log.info(
                 "app_started",
                 environment=core.environment.value,
                 release=core.release,
                 port=core.port,
             )
-            yield
+            try:
+                yield
+            finally:
+                await stop_live_updates()
         finally:
             signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).

@@ -1,6 +1,7 @@
 """Reserving Seats (low-level 4: the rules and the business events). Nothing here writes to
 Postgres: a Seat is reserved only in the kept store (3.1)."""
 
+import json
 from collections.abc import Awaitable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -9,6 +10,7 @@ from uuid import UUID, uuid4
 
 import structlog
 from cashews import Cache
+from fastapi.sse import ServerSentEvent
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -262,6 +264,24 @@ async def release_reservation(store: Redis, buyer: accounts_models.Account, show
         log.info("reservation_released", show_id=str(show_id), seat_count=len(seats))
 
 
+# 3.3, low-level 9: changes are grouped before they are published, about twice a second.
+FLUSH_SECONDS = 0.5
+
+
+async def flush_seat_changes(store: Redis) -> None:
+    await reservations_repository.flush(store)
+
+
+def seats_channel(show_id: UUID) -> str:
+    return reservations_repository.seats_channel(show_id)
+
+
+def seats_event(message: bytes) -> ServerSentEvent:
+    """The published message as the `seats` event of low-level 9, its `id` the map's version."""
+    version = json.loads(message)["v"]
+    return ServerSentEvent(event="seats", raw_data=message.decode(), id=str(version))
+
+
 async def booked_seats(engine: AsyncEngine, copies: Cache, show_id: UUID) -> list[int]:
     """The booked Seats (Postgres, a copy kept 1 s). A Show nobody may see is `SHOW_NOT_FOUND`,
     which is also how the seat map and its stream refuse it."""
@@ -293,24 +313,24 @@ async def read_seat_map(
     then, and the version is its starting value."""
 
     booked = await booked_seats(engine, copies, show_id)
-    reserved: list[tuple[int, int]] = []
-    version = 0
+    state = reservations_repository.SeatMapState(reserved=[], version=0, sold=set())
     try:
-        reserved, version = await reservations_repository.reserved_seats(store, show_id=show_id)
+        state = await reservations_repository.seat_map_state(store, show_id=show_id)
     except stores.STORE_UNAVAILABLE as error:
         log.warning("seat_map_store_unavailable", reason=type(error).__name__)
         telemetry.count_store_error("kept", error)
-    # Settle keeps a booked Seat's lock until it ends by itself (09-03), so a Seat can be booked in
-    # Postgres and still reserved in the store for a few minutes: it is listed once, as booked.
-    taken = set(booked)
+    # Settle keeps a booked Seat's lock until it ends by itself (09-03), so a Seat can be booked
+    # and still reserved in the store for a few minutes: it is listed once, as booked. The store's
+    # sold Seats are added because the 1 s copy can be older than the version answered here.
+    taken = set(booked) | state.sold
     return reservations_models.SeatMap(
-        booked_seats=booked,
+        booked_seats=sorted(taken),
         reserved_seats=[
             reservations_models.ReservedSeatEnd(
                 index=index, ends_at=datetime.fromtimestamp(ends_ms / 1000, UTC)
             )
-            for index, ends_ms in reserved
+            for index, ends_ms in state.reserved
             if index not in taken
         ],
-        version=version,
+        version=state.version,
     )

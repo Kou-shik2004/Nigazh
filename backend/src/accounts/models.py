@@ -228,6 +228,11 @@ class MeResponse(ResponseModel):
         )
 
 
+# Suspension and account deletion publish an account ID here; every app copy closes that account's
+# live streams (3.22, low-level 9).
+STREAMS_CLOSE_CHANNEL = "accounts:streams:close"
+
+
 class SessionClaims(BaseModel):
     """Only the claims of Clerk's session token we use (standard 04, Data from other APIs).
 

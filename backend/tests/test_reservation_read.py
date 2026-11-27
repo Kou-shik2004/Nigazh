@@ -194,8 +194,15 @@ async def test_a_release_leaves_no_trace_in_the_store() -> None:
 
     try:
         assert released.status_code == 204
-        # The set of Shows with reserved Seats is the sweep's to empty (11-03), the one key left.
-        assert sorted(await reservation_keys(store)) == [b"reservations:reserved-shows"]
+        # Left: the set of Shows with reserved Seats (the sweep's to empty, 11-03), and the seat
+        # map's own notes of the change (11-02), which the flush may or may not have taken yet.
+        notes = {
+            b"reservations:pending-shows",
+            f"reservations:show:{show_id}:pending".encode(),
+            f"reservations:show:{show_id}:version".encode(),
+        }
+        kept = [key for key in await reservation_keys(store) if key not in notes]
+        assert kept == [b"reservations:reserved-shows"]
     finally:
         await store.aclose()
 

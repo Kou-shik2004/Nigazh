@@ -37,6 +37,16 @@ the release is `#!lua flags=allow-oom` (it gives memory back). Plain commands (`
 memory. The reserve script keeps a plain `#!lua`: it writes, so booking pauses on a full store. A test cannot show the
 flags (the shared test store must not be filled), so they are proved by this run, not by a test.
 
+**A script that writes can still need `allow-oom`, and then it writes on a full store too.** Tried on Redis 8.10.3,
+`noeviction`, `maxmemory 1`: the release (deletes keys, then notes the freed Seats in a hash) and the seat map flush
+(`INCR`, `PUBLISH`) ran; a plain write and the reserve script were refused with nothing written.
+
+**Pub/sub channels are the whole server's, not one database's.** Two test workers on different database numbers hear
+each other's messages, so a test that publishes uses its own random IDs.
+
+**A browser sends no `Origin` on a GET to its own site.** Checked in Chromium with `EventSource`: same origin sends only
+`Sec-Fetch-Site: same-origin`; another port sends `Origin` and `same-site`; another host `Origin` and `cross-site`.
+
 **Worked examples of a rule are computed by running the rule, not by hand once.** The plan for best available said a 5-Seat
 row asked for 2 gives Seats 2-3 and for 3 gives 2-4; the real answers are 1-2 (the pairs 1-2 and 2-3 tie for the centre,
 the left wins) and 1-3. Run the rule on a scratch store and copy the results into the tests as literals.

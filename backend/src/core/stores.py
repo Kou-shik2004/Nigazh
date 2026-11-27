@@ -142,6 +142,7 @@ SCRIPTS: dict[str, str] = {
     "reserve": reservations_repository.RESERVE_SCRIPT,
     "release": reservations_repository.RELEASE_SCRIPT,
     "seat_map": reservations_repository.SEAT_MAP_SCRIPT,
+    "flush": reservations_repository.FLUSH_SCRIPT,
 }
 
 

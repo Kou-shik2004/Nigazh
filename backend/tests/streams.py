@@ -4,8 +4,8 @@ transport waits for the whole answer, and a stream never ends by itself."""
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -61,13 +61,21 @@ class Event:
 class Stream:
     response: httpx.Response
     blocks: AsyncIterator[Event]
-    seen: list[Event] = field(default_factory=list)
+    # The read still waiting. It is kept over a timeout: cancelling it would close the reader.
+    _read: asyncio.Task[Event] | None = None
 
     async def next(self, within: float = 3.0) -> Event:
-        async with asyncio.timeout(within):
-            event = await anext(self.blocks)
-        self.seen.append(event)
-        return event
+        if self._read is None:
+            self._read = asyncio.ensure_future(anext(self.blocks))
+        done, _ = await asyncio.wait({self._read}, timeout=within)
+        if not done:
+            raise TimeoutError
+        read, self._read = self._read, None
+        return read.result()
+
+    def stop_reading(self) -> None:
+        if self._read is not None:
+            self._read.cancel()
 
     async def ended(self, within: float = 3.0) -> bool:
         """The server finished the answer: no more events."""
@@ -115,4 +123,54 @@ async def stream(
     copy: Copy, path: str, headers: dict[str, str], **params: str
 ) -> AsyncIterator[Stream]:
     async with copy.http.stream("GET", path, headers=headers, params=params or None) as response:
-        yield Stream(response, _blocks(response))
+        opened = Stream(response, _blocks(response))
+        try:
+            yield opened
+        finally:
+            opened.stop_reading()
+
+
+class Cut:
+    """A TCP path to a server that the test can cut and open again, as a network failure does."""
+
+    def __init__(self, host: str, port: int) -> None:
+        self._to = (host, port)
+        self._open = True
+        self._writers: set[asyncio.StreamWriter] = set()
+        self.port = 0
+
+    async def _pipe(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        with suppress(ConnectionError):
+            while data := await reader.read(65536):
+                writer.write(data)
+                await writer.drain()
+        writer.close()
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if not self._open:
+            writer.close()
+            return
+        from_server, to_server = await asyncio.open_connection(*self._to)
+        self._writers |= {writer, to_server}
+        await asyncio.gather(self._pipe(reader, to_server), self._pipe(from_server, writer))
+
+    def cut(self) -> None:
+        self._open = False
+        for writer in self._writers:
+            writer.close()
+        self._writers.clear()
+
+    def restore(self) -> None:
+        self._open = True
+
+
+@asynccontextmanager
+async def cut_path(host: str, port: int) -> AsyncIterator[Cut]:
+    path = Cut(host, port)
+    server = await asyncio.start_server(path._serve, "127.0.0.1", 0)
+    path.port = server.sockets[0].getsockname()[1]
+    try:
+        yield path
+    finally:
+        path.cut()
+        server.close()
