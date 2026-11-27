@@ -30,6 +30,7 @@ from src import main
 from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
 from src.core import config, database
+from src.notifications import models as notifications_models
 from src.payments import models as payments_models
 from src.reservations import models as reservations_models
 from tests import tokens
@@ -56,6 +57,14 @@ class TestServices(BaseSettings):
     cache_host: str = "127.0.0.1"
     cache_port: int = 6380
     cache_password: SecretStr
+    # Mailpit (3.26): SMTP and its API. The second one has its chaos switched on, for the tests of
+    # the refusals only, so a fault set there never reaches another test's email.
+    mailpit_host: str = "127.0.0.1"
+    mailpit_smtp_port: int = 1025
+    mailpit_api_port: int = 8025
+    mailpit_faults_host: str = "127.0.0.1"
+    mailpit_faults_smtp_port: int = 1026
+    mailpit_faults_api_port: int = 8026
 
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -152,6 +161,36 @@ def payments_values(**payments: Any) -> dict[str, Any]:
     } | payments
 
 
+def notifications_values(**notifications: Any) -> dict[str, Any]:
+    """Mailpit in plain mode; it accepts any login. A readable stand-in password."""
+    return {
+        "smtp_host": SERVICES.mailpit_host,
+        "smtp_port": SERVICES.mailpit_smtp_port,
+        "smtp_user": "concert-tests",
+        "smtp_password": "example-not-a-real-smtp-password",
+        "smtp_plain": True,
+        "sender_name": "Concert Tickets",
+        "sender_address": "tickets@concert.example",
+        "public_base_url": "http://concert.example",
+    } | notifications
+
+
+# What production's email settings look like (STARTTLS, a real relay, https links), so a production
+# test checks only its own rule; the email rules have their own tests.
+PRODUCTION_EMAIL: dict[str, Any] = {
+    "smtp_host": "smtp-relay.example.net",
+    "smtp_port": 587,
+    "smtp_plain": False,
+    "public_base_url": "https://tickets.example.in",
+}
+
+
+def notifications_settings(**notifications: Any) -> notifications_models.NotificationsSettings:
+    return notifications_models.NotificationsSettings.model_validate(
+        notifications_values(**notifications)
+    )
+
+
 def payments_settings(**payments: Any) -> payments_models.PaymentsSettings:
     return payments_models.PaymentsSettings.model_validate(payments_values(**payments))
 
@@ -188,6 +227,9 @@ def make_settings(**core: Any) -> config.Settings:
         reservations=reservations_settings(),
         payments=payments_settings(),
         bookings=bookings_settings(),
+        notifications=notifications_settings(
+            **(PRODUCTION_EMAIL if core.get("environment") == "production" else {})
+        ),
     )
 
 
@@ -208,6 +250,8 @@ def settings_env(**core: Any) -> dict[str, str]:
         env[f"CONCERT_PAYMENTS_{name.upper()}"] = _env_text(value)
     for name, value in bookings_values().items():
         env[f"CONCERT_BOOKINGS_{name.upper()}"] = _env_text(value)
+    for name, value in notifications_values().items():
+        env[f"CONCERT_NOTIFICATIONS_{name.upper()}"] = _env_text(value)
     return env
 
 

@@ -75,7 +75,8 @@ jobs:
         run: $COMPOSE --profile test run --rm --no-deps tests mypy .
 
       - name: Start the services
-        run: $COMPOSE up --detach --wait postgres kept-store cache-store
+        # The two email catchers too (3.26): the email tests send to one and set faults on the other.
+        run: $COMPOSE --profile test up --detach --wait postgres kept-store cache-store mailpit mailpit-faults
 
       - name: Migrations up, down, up (D6)
         run: |

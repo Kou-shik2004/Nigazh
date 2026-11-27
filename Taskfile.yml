@@ -49,6 +49,13 @@ tasks:
       - mv frontend/openapi.json.tmp frontend/openapi.json
       - npm --prefix frontend run generate-client
 
+  email-preview:
+    desc: Write every email with its preview data to email-previews/ (HTML and text), sending nothing (3.20)
+    cmds:
+      # The tests service mounts ./backend, so the files land in backend/email-previews/; moved to the repo root.
+      - docker compose --profile test run --rm --no-deps tests python -m src.notifications.preview email-previews
+      - rm -rf email-previews && mv backend/email-previews email-previews
+
   logs:
     desc: Follow the app's log lines
     cmds:

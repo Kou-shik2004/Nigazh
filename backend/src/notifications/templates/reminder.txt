@@ -1,0 +1,11 @@
+{% extends "layout.txt" %}{% block body %}Hi{% if buyer_name %} {{ buyer_name }}{% endif %},
+
+Your Show is tomorrow.
+
+{{ show_name }}
+{{ performer }}
+{{ starts_at }}
+{{ venue_name }}
+
+Booking code: {{ booking_code }}
+Your tickets: {{ link(booking_path) }}{% endblock %}

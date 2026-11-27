@@ -417,3 +417,32 @@ that is Celery's default app, and building it binds the app's `shared_task`s, wh
 default app does not have. Celery catches the error and logs it; the send still goes out. Production never meets it: the
 API never imports task code, and a real worker and the scheduler run with our app as the current one (the 09-06 app
 run's worker and scheduler logs had no such line). It shows only in tests that import `src.payments.tasks`.
+
+## The email client and Mailpit (ticket 10-01)
+
+**Python's `smtplib` hides the SMTP reply code in three different places** (scratch runs against Mailpit 1.34, 27 Nov).
+A refused recipient raises `SMTPRecipientsRefused`, whose code is only inside `.recipients` (`{address: (code, text)}`); a
+refused sender raises `SMTPSenderRefused` with `.smtp_code`; a refused login raises `SMTPAuthenticationError` for *any*
+reply, a temporary `454` included (the same trap as hermes-agent #144106). The client reads the code and decides by it:
+4xx is `EmailUnavailable` (retried), 5xx is `EmailRefused` (never retried). Every `smtplib` error is also an `OSError`, so
+the code-reading `except` branches come before the `OSError` one.
+
+**A read that times out becomes `SMTPServerDisconnected`, not `TimeoutError`.** `getreply` catches the `OSError` of a
+timed-out read and raises "Connection unexpectedly closed: timed out". The test of a silent server checks the time it
+took (more than the timeout, less than twice it) instead of the error's name alone.
+
+**`EmailMessage` refuses CR or LF in a header value itself** (`ValueError: Header values may not contain linefeed or
+carriage return characters`), so nothing of ours checks for one. Show and Buyer text that goes into the subject or the
+recipient's name is first made one line (whitespace collapsed), so such text still gets its email out.
+
+**Mailpit's chaos is global to the server**, so the tests that set a fault use a second Mailpit (`mailpit-faults`, test
+profile only) and share one xdist worker (`xdist_group`). Chaos must be switched on at start (`MP_ENABLE_CHAOS=true`);
+`PUT /api/v1/chaos` then sets each trigger's code and probability. `MP_SMTP_AUTH_ACCEPT_ANY` with
+`MP_SMTP_AUTH_ALLOW_INSECURE` makes Mailpit take any login over plain SMTP, so the client logs in everywhere, as it must
+at Brevo.
+
+**pytest 9.2.0 with pytest-xdist 3.8.0 silently ignores `xdist_group`** (pytest-xdist #1386, pytest #15303): pytest 9.2
+made `Node.nodeid` read-only, and xdist still writes the group into `item._nodeid`, which nothing reads any more. The
+grouped tests spread over every worker with no error; the fault tests then set faults under each other. pytest is pinned
+below 9.2 until a release after xdist 3.8.0 carries the fix (#1388, #1402; release tracked in #1407). A test run shows
+the group working when its `-v` lines end in `@mailpit_faults`.

@@ -19,6 +19,7 @@ from celery import Celery, signals
 from src.accounts import client as clerk_client
 from src.core import celery_app, config, database, jobs_monitor, stores, telemetry
 from src.core import logging as core_logging
+from src.notifications import client as notifications_client
 from src.payments import client as payments_client
 
 log = structlog.get_logger(__name__)
@@ -126,6 +127,8 @@ def _wire(
         )
         telemetry.watch_breaker(app.razorpay.breaker)
         payments_client.log_ready(app.razorpay)
+        app.email = notifications_client.build_client(settings.notifications)
+        notifications_client.log_ready(app.email)
 
     @signals.worker_process_shutdown.connect(weak=False)
     def _close_child(**_: Any) -> None:

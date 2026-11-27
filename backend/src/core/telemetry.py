@@ -317,7 +317,7 @@ def count_breaker_change(state: str) -> None:
 
 
 def record_outside_call(
-    client: Literal["clerk", "razorpay"], outcome: CallOutcome, seconds: float
+    client: Literal["clerk", "razorpay", "smtp"], outcome: CallOutcome, seconds: float
 ) -> None:
     _OUTSIDE_CALL_DURATION.record(seconds, {"client": client, "outcome": outcome})
 

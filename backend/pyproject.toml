@@ -13,6 +13,7 @@ dependencies = [
     "clerk-backend-api>=7.1.0",
     "fastapi>=0.162.6",
     "fpdf2>=2.8.8",
+    "jinja2>=3.1.6",
     "limits>=5.8.0",
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",
     "opentelemetry-instrumentation-celery>=0.66b2",
@@ -38,10 +39,14 @@ dependencies = [
 dev = [
     "asgi-lifespan>=2.1.0",
     "celery-types>=0.24",
+    "cryptography>=50.0.2",
     "httpx>=0.28.1",
     "mypy>=2.4.1",
     "pypdf>=6",
-    "pytest>=9.2.0",
+    # Below 9.2: pytest 9.2.0 with pytest-xdist 3.8.0 silently ignores `xdist_group` (pytest-xdist
+    # #1386, pytest #15303), and the email fault tests need one worker. Fixed in xdist's main
+    # (#1388, #1402); remove the cap with the first xdist release after 3.8.0 (#1407).
+    "pytest>=9.1,<9.2",
     "pytest-asyncio>=1.5.0",
     "pytest-httpserver>=1.2.1",
     "pytest-xdist>=3.8",
@@ -122,6 +127,8 @@ asyncio_default_test_loop_scope = "session"
 # Each xdist worker has its own database and its own store database number (low-level 8): Redis has
 # 16 numbers, 0 and 1 are the app's and Celery's, so at most 8 workers use 2 to 9 and the client tests
 # use 13 to 15.
-addopts = "--strict-markers -n auto --maxprocesses 8"
+# `loadgroup`: tests marked `xdist_group` share one worker (the email fault tests, which change a
+# catcher's state, `tests/mail_catcher.py`); the others are spread as with `load`.
+addopts = "--strict-markers -n auto --maxprocesses 8 --dist loadgroup"
 # The Razorpay live suite (tests/live) runs only when asked: `task test-live`, and on main in CI.
 markers = ["live: calls the real Razorpay test mode (CONCERT_LIVE=1)"]

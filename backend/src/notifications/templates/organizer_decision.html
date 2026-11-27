@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}{% if approved %}Application approved{% else %}Application not approved{% endif %}{% endblock %}
+{% block body %}
+<p style="margin:0 0 16px 0;">Hi {{ organizer_name }},</p>
+{% if approved %}
+<p style="margin:0 0 24px 0;">Your Organizer application is approved. You can now create and publish Shows.</p>
+<p style="margin:0;"><a href="{{ link(next_path) }}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;">Your Shows</a></p>
+{% else %}
+<p style="margin:0 0 24px 0;">Your Organizer application was not approved. You can change your profile and apply again.</p>
+<p style="margin:0;"><a href="{{ link(next_path) }}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;">Apply again</a></p>
+{% endif %}
+{% endblock %}

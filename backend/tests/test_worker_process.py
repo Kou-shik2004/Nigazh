@@ -20,7 +20,7 @@ import pytest
 import structlog
 
 from src.core import celery_app, jobs
-from tests.support import BACKEND, WORKER, make_settings, settings_env
+from tests.support import BACKEND, SERVICES, WORKER, make_settings, settings_env
 from tests.worker_processes import FAST_BROKER, Job, notes, sender, wait_until
 
 GENERAL_CONCURRENCY = 3
@@ -141,6 +141,12 @@ def test_a_tasks_log_lines_carry_the_service_the_task_name_and_the_task_id(
     assert ready["service"] == "worker"
     assert "task_id" not in ready
     assert "task_name" not in ready
+    # 10-01: each pool child builds the email client from the settings it was started with.
+    email_lines = [line for line in general.lines() if line["event"] == "email_client_ready"]
+    assert email_lines, "no pool child built the email client"
+    assert {(line["smtp_host"], line["tls"]) for line in email_lines} == {
+        (SERVICES.mailpit_host, "none")
+    }
 
 
 def test_a_passing_failure_is_retried_as_a_warning_and_the_second_try_works(

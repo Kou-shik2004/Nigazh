@@ -1,0 +1,1 @@
+{% if approved %}You can now publish Shows{% else %}Your Organizer application was not approved{% endif %}

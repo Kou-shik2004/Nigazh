@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}Your tickets for {{ show_name }}{% endblock %}
+{% block body %}
+<p style="margin:0 0 16px 0;">Hi{% if buyer_name %} {{ buyer_name }}{% endif %},</p>
+<p style="margin:0 0 16px 0;">You are booked. Your tickets are in the PDF attached to this email, one page per Seat. Show each ticket's QR code at the gate.</p>
+<p style="margin:0 0 4px 0;font-size:20px;font-weight:bold;">{{ show_name }}</p>
+<p style="margin:0 0 16px 0;color:#3f3f46;">{{ performer }}<br>{{ starts_at }}<br>{{ venue_name }}</p>
+<p style="margin:0 0 4px 0;">Booking code: <strong>{{ booking_code }}</strong></p>
+<p style="margin:0 0 24px 0;">Seats: {{ seats | join(", ") }}</p>
+<p style="margin:0 0 12px 0;"><a href="{{ link(booking_path) }}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;">See your Booking</a></p>
+<p style="margin:0;"><a href="{{ link('/bookings') }}" style="color:#18181b;">All your tickets</a></p>
+{% endblock %}

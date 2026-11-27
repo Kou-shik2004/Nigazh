@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
+from src.notifications import models as notifications_models
 from src.payments import models as payments_models
 from src.reservations import models as reservations_models
 
@@ -185,6 +186,7 @@ class Settings:
     reservations: reservations_models.ReservationSettings
     payments: payments_models.PaymentsSettings
     bookings: bookings_models.BookingsSettings
+    notifications: notifications_models.NotificationsSettings
 
 
 class SettingsError(Exception):
@@ -278,8 +280,29 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
             "CONCERT_CORE_OTLP_ENDPOINT: telemetry must be on in production "
             "(the collector's address)"
         )
+    lines += _email_problems(settings.notifications)
     if lines:
         raise ProductionCheckError(lines)
+
+
+# Mailpit's Compose service name: an SMTP host that names it is the local catcher.
+MAILPIT_HOST = "mailpit"
+
+
+def _email_problems(notifications: notifications_models.NotificationsSettings) -> list[str]:
+    """H1 and low-level 6: production sends over STARTTLS to the real provider, with https
+    links."""
+    lines = []
+    if notifications.smtp_plain:
+        lines.append(
+            "CONCERT_NOTIFICATIONS_SMTP_PLAIN: plain SMTP is for Mailpit only; "
+            "production uses STARTTLS"
+        )
+    if MAILPIT_HOST in notifications.smtp_host.lower():
+        lines.append("CONCERT_NOTIFICATIONS_SMTP_HOST: points at Mailpit, the local email catcher")
+    if notifications.public_base_url.scheme != "https":
+        lines.append("CONCERT_NOTIFICATIONS_PUBLIC_BASE_URL: must be https in production")
+    return lines
 
 
 def _describe(error: ValidationError, prefix: str) -> list[str]:
@@ -306,12 +329,14 @@ def load_settings() -> Settings:
     reservations = _read(reservations_models.ReservationSettings, lines)
     payments = _read(payments_models.PaymentsSettings, lines)
     bookings = _read(bookings_models.BookingsSettings, lines)
+    notifications = _read(notifications_models.NotificationsSettings, lines)
     if (
         core is None
         or accounts is None
         or reservations is None
         or payments is None
         or bookings is None
+        or notifications is None
     ):
         raise SettingsError(lines)
     return Settings(
@@ -320,6 +345,7 @@ def load_settings() -> Settings:
         reservations=reservations,
         payments=payments,
         bookings=bookings,
+        notifications=notifications,
     )
 
 

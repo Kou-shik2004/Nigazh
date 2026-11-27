@@ -15,6 +15,7 @@ from kombu import Queue
 from sqlalchemy import Engine
 
 from src.core import config, telemetry
+from src.notifications import client as notifications_client
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 
@@ -87,9 +88,10 @@ def broker_url(core: config.CoreSettings) -> str:
 class ConcertCelery(Celery):
     """The app, and the clients of the worker child process that runs a task.
 
-    The engine, the Clerk client, the kept store and the Razorpay client are made in each child
-    after the fork (`worker_process_init`, `src/worker.py`), so a task reads them as
-    `self.app.sync_engine`, `self.app.sync_clerk`, `self.app.kept_store` and `self.app.razorpay`,
+    The engine, the Clerk client, the kept store, the Razorpay client and the email client are
+    made in each child after the fork (`worker_process_init`, `src/worker.py`), so a task reads
+    them as `self.app.sync_engine`, `self.app.sync_clerk`, `self.app.kept_store`,
+    `self.app.razorpay` and `self.app.email`,
     and passes them to the service function it calls. `payments_settings` is plain data, set
     once before the fork.
     """
@@ -98,6 +100,9 @@ class ConcertCelery(Celery):
     sync_clerk: Clerk
     kept_store: redis.Redis
     razorpay: payments_client.RazorpayClient
+    # The email client (3.20): built in each child, though it holds no connection, so every
+    # client a task reads is made in the same place.
+    email: notifications_client.EmailClient
     # The reconciliation finder's numbers (09-06); set before the fork, the same in every child.
     payments_settings: payments_models.PaymentsSettings
 

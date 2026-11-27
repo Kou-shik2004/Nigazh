@@ -24,6 +24,8 @@ test-results/
 **/playwright/.clerk/
 .vitest/
 *.log
+# `task email-preview`
+email-previews/
 
 # OS and editors
 .DS_Store

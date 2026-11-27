@@ -1,0 +1,4 @@
+{% block body %}{% endblock %}
+
+--
+You get this email because of your account at {{ link('/') }}
