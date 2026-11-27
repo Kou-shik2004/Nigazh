@@ -212,10 +212,10 @@ async def ticket_pdf(
     return TicketFile(f"ticket-{ticket.code}-{str(ticket.id)[:8]}.pdf", content)
 
 
-def _valid(ticket: bookings_repository.PrintedTicket) -> bool:
+def _valid(row: bookings_repository.PrintedTicket | bookings_repository.BookingShow) -> bool:
     return bookings_models.ticket_valid(
-        bookings_models.BookingStatus(ticket.booking_status),
-        shows_models.ShowStatus(ticket.show_status),
+        bookings_models.BookingStatus(row.booking_status),
+        shows_models.ShowStatus(row.show_status),
     )
 
 
@@ -272,3 +272,16 @@ def booking_tickets(engine: Engine, qr: QrSigner, booking_id: UUID) -> BookingTi
         seats=[bookings_pdf.seat_line(t.block, t.row, t.seat) for t in tickets],
         pdf=bookings_pdf.build([_page(ticket, qr) for ticket in tickets]),
     )
+
+
+def upcoming_show(engine: Engine, booking_id: UUID) -> bookings_repository.BookingShow | None:
+    """A Booking's Show for its reminder email, read now (3.14); None when its Tickets are no
+    longer valid (3.4) or the Show has started: a reminder then is wrong, not late (10-04).
+
+    Sync, for the email task in the worker. No Seats and no PDF: the reminder carries neither.
+    """
+    with engine.connect() as conn:
+        found = bookings_repository.get_booking_show(conn, booking_id=booking_id)
+    if not _valid(found) or found.started:
+        return None
+    return found

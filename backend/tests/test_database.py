@@ -173,8 +173,12 @@ def test_verify_full_checks_the_certificate_and_the_host_name() -> None:
     assert ca["subject"] == ((("commonName", "concert test CA"),),)
 
 
-async def run_with_sql_logs(environment: str, *statements: str) -> list[MutableMapping[str, Any]]:
-    settings = make_settings(environment=environment, database_slow_query_ms=50)
+async def run_with_sql_logs(
+    environment: str, *statements: str, slow_ms: int = 1000
+) -> list[MutableMapping[str, Any]]:
+    # 1 s by default: under a full parallel run the first statement on a new connection took over
+    # 50 ms once (10-04), and a `slow_query` line joined the `sql` line the test expected alone.
+    settings = make_settings(environment=environment, database_slow_query_ms=slow_ms)
     async with running(settings) as (app, _):
         with capture_logs() as logs:
             async with app.state.engine.connect() as conn:
@@ -211,7 +215,9 @@ async def test_a_long_statement_is_cut_to_500_characters() -> None:
 
 @pytest.mark.parametrize("environment", ["development", "test"])
 async def test_a_slow_query_is_a_warning_without_parameters(environment: str) -> None:
-    lines = await run_with_sql_logs(environment, "SELECT pg_sleep(0.1), CAST(:value AS text)")
+    lines = await run_with_sql_logs(
+        environment, "SELECT pg_sleep(0.1), CAST(:value AS text)", slow_ms=50
+    )
 
     [slow] = [line for line in lines if line["event"] == "slow_query"]
     assert slow["log_level"] == "warning"

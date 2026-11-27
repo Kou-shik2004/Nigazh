@@ -10,6 +10,8 @@ must happen once" and "A table as the queue").
    `failed` with a doubling wait (`give_up_round`, its failure handler).
 4. Job 6 (`find_unsent`) claims what was left in the order of 3.20, and at the cap moves the rest
    to the next India day.
+5. Job 8 (`find_reminders`) writes the reminder rows of Shows starting within the lead; job 6
+   claims them, so the order of 3.20 decides among the rows waiting.
 
 Every claim takes the cap's lock first (`repository.LOCK_CAP`), so two claimers never both take
 the last place. Log lines carry the row, the kind and the Booking, never the address (C6).
@@ -44,6 +46,7 @@ LEASE_SECONDS = 600
 # 3.14 job 6: a row nobody sent after a minute is the finder's.
 UNSENT_AFTER_SECONDS = 60
 FINDER_LABEL = "emails"
+REMINDERS_LABEL = "reminders"
 
 
 @dataclass(frozen=True)
@@ -134,8 +137,20 @@ def _content(
                 approved=row.profile_status == "approved",
             )
         case Kind.REMINDER:
-            # Its content comes with its ticket (10-04); nothing writes one before.
-            raise NotImplementedError(f"no content for {row.kind} emails yet")
+            # A reminder row names its Booking (`email_subject_check`).
+            booking_id = cast(UUID, row.booking_id)
+            show = bookings_service.upcoming_show(engine, booking_id)
+            if show is None:
+                return None
+            return emails.ReminderEmail(
+                buyer_name=row.account_name,
+                show_name=show.show_name,
+                performer=show.performer,
+                venue_name=show.venue_name,
+                starts_at=show.starts_at,
+                booking_id=booking_id,
+                booking_code=show.code,
+            )
 
 
 def _about(row_id: UUID, kind: str, booking_id: UUID | None) -> dict[str, str | None]:
@@ -264,3 +279,22 @@ def find_unsent(
         "emails_found", claimed=len(claimed), deferred=deferred, not_sent=len(claimed) - queued
     )
     return Found(claimed=claimed, deferred=deferred)
+
+
+def find_reminders(
+    engine: Engine, settings: notifications_models.NotificationsSettings
+) -> list[UUID]:
+    """Job 8, one run: write a reminder row for each confirmed Booking of a Show starting within
+    the lead, at most the batch limit. No claim is sent: job 6 takes the rows a minute later in
+    the order of 3.20, so a ticket email waiting at the same time goes first. A claim sent here
+    would take any free place at once, ahead of the tickets (10-04 review). No retries (3.14): the
+    next run, 15 minutes later, repairs. Returns the rows written."""
+    with engine.begin() as conn:
+        written = notifications_repository.add_reminders(
+            conn,
+            lead_seconds=settings.reminder_lead_seconds,
+            limit=settings.reminder_batch_limit,
+        )
+    telemetry.record_finder_run(REMINDERS_LABEL, notifications_models.FIND_REMINDERS_EVERY_SECONDS)
+    log.info("reminders_found", found=len(written))
+    return written

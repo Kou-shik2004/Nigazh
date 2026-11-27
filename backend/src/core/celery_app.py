@@ -148,6 +148,14 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "schedule": float(notifications_models.FIND_UNSENT_EVERY_SECONDS),
                 "options": {"expires": notifications_models.FIND_UNSENT_EVERY_SECONDS},
             },
+            # Job 8, every 15 minutes: one statement. Its cost against the 300 emails a day
+            # (3.20) is one email per confirmed Booking, a day before its Show. Job 6 sends
+            # them, tickets first among the rows waiting; a reminder already sent keeps its place.
+            "find-reminder-emails": {
+                "task": notifications_models.FIND_REMINDERS,
+                "schedule": float(notifications_models.FIND_REMINDERS_EVERY_SECONDS),
+                "options": {"expires": notifications_models.FIND_REMINDERS_EVERY_SECONDS},
+            },
         },
         # A task is acknowledged after it ran, and one whose worker died goes back on the queue.
         task_acks_late=True,

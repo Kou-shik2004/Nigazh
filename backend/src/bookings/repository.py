@@ -240,6 +240,34 @@ async def get_owned_ticket(
     return PrintedTicket(**row._mapping) if row else None
 
 
+# One Booking's Show as it is now, without its Seats: the reminder email (10-04). `started` is read
+# by the database's clock, the same one the reminder finder's window uses.
+GET_BOOKING_SHOW = text(
+    "SELECT :code_prefix || b.code AS code, b.status::text AS booking_status, "
+    "s.name AS show_name, s.performer, s.starts_at, s.status::text AS show_status, "
+    "s.starts_at <= now() AS started, v.name AS venue_name "
+    "FROM booking b JOIN payment p ON p.id = b.payment_id JOIN show s ON s.id = p.show_id "
+    "JOIN venue v ON v.id = s.venue_id WHERE b.id = :booking_id"
+)
+
+
+@dataclass(frozen=True)
+class BookingShow:
+    code: str
+    booking_status: str
+    show_name: str
+    performer: str
+    starts_at: datetime
+    show_status: str
+    started: bool
+    venue_name: str
+
+
+def get_booking_show(conn: Connection, *, booking_id: UUID) -> BookingShow:
+    params = {"booking_id": booking_id, "code_prefix": bookings_models.CODE_PREFIX}
+    return BookingShow(**conn.execute(GET_BOOKING_SHOW, params).one()._mapping)
+
+
 def list_booking_tickets(conn: Connection, *, booking_id: UUID) -> list[PrintedTicket]:
     params = {"booking_id": booking_id, "code_prefix": bookings_models.CODE_PREFIX}
     return [PrintedTicket(**row._mapping) for row in conn.execute(LIST_BOOKING_TICKETS, params)]

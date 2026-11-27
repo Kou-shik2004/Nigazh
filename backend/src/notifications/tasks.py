@@ -1,6 +1,7 @@
-"""Jobs 5 and 6 (3.12, 3.14): `queue_email` claims a row just written and sends job 5;
+"""Jobs 5, 6 and 8 (3.12, 3.14): `queue_email` claims a row just written and sends job 5;
 `send_email` (job 5) sends it; `find_unsent` (job 6, every minute from the scheduler) claims what
-was left. Every `notifications.*` task runs on the `email` queue (`core/celery_app.py`).
+was left; `find_reminders` (job 8, every 15 minutes) writes the reminder rows. Every
+`notifications.*` task runs on the `email` queue (`core/celery_app.py`).
 
 A worker loads this module; the API never imports it. Each task reads its clients from the pool
 child through `self.app` (lessons: never through the task's module-level name).
@@ -80,3 +81,17 @@ def send_email(self: Task[Any, Any], email_id: str) -> None:
 def find_unsent(self: Task[Any, Any]) -> None:
     app = cast(ConcertCelery, self.app)
     notifications_service.find_unsent(app.sync_engine, app, app.notifications_settings)
+
+
+@shared_task(
+    base=JobTask,
+    name=notifications_models.FIND_REMINDERS,
+    bind=True,
+    # None (3.14 job 8): the key makes a second run add nothing, and the next run repairs.
+    max_retries=0,
+    # 3.14: one statement.
+    time_limit=30,
+)
+def find_reminders(self: Task[Any, Any]) -> None:
+    app = cast(ConcertCelery, self.app)
+    notifications_service.find_reminders(app.sync_engine, app.notifications_settings)

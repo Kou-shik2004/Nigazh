@@ -33,6 +33,9 @@ QUEUE_EMAIL = "notifications.queue_email"
 SEND_EMAIL = "notifications.send_email"
 FIND_UNSENT = "notifications.find_unsent"
 FIND_UNSENT_EVERY_SECONDS = 60
+# Job 8, the reminder finder (3.12): every 15 minutes.
+FIND_REMINDERS = "notifications.find_reminders"
+FIND_REMINDERS_EVERY_SECONDS = 15 * 60
 
 
 class EmailStatus(StrEnum):
@@ -86,6 +89,10 @@ class NotificationsSettings(BaseSettings):
     # still repaired by the finder (3.13, D24); then the row stays `failed` and the alert shows it.
     max_rounds: int = Field(default=6, ge=1)
     round_wait_seconds: int = Field(default=300, ge=1)
+    # 3.12 job 8: the reminder goes this long before the Show (low-level 6: 24 h, a setting).
+    reminder_lead_seconds: int = Field(default=24 * 60 * 60, ge=1)
+    # Standard 06: at most this many reminder rows a run; the next run takes the rest.
+    reminder_batch_limit: int = Field(default=500, ge=1)
 
     @field_validator("sender_address")
     @classmethod

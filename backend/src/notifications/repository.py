@@ -1,5 +1,5 @@
 """The `email` table (migration 0017): written in the caller's transaction, claimed under the daily
-cap, marked by the send (3.20, 3.14 jobs 5 and 6, low-level 1). Sync: only a worker's pool child
+cap, marked by the send (3.20, 3.14 jobs 5, 6 and 8, low-level 1). Sync: only a worker's pool child
 and the settle (a task) write and claim rows; the API's writers get an async form when the first
 one comes (10-05).
 """
@@ -21,6 +21,28 @@ ADD = text(
     "VALUES (CAST(:kind AS email_kind), :account_id, :booking_id, :organizer_profile_id, "
     ":dedupe_key, :priority) "
     # A second write of the same logical email adds nothing (OB1).
+    "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
+)
+
+# Job 8 (3.14): one reminder row per confirmed Booking of a published Show starting within the
+# lead, with the key (Booking, "reminder"), so a second run, or one that overlaps, adds nothing.
+# The window starts at now, not at a slice of 15 minutes: a run missed while the scheduler was
+# down is caught by the next one (standard 06). `NOT EXISTS` is the marker: Bookings with a row
+# are skipped, or a run past the batch limit would take the same first ones for ever. A Booking
+# made inside the lead gets none: its ticket email, hours old, already has the time. The soonest
+# Show goes first. Every join is on an index (scratch EXPLAIN, 10-04: 0.8 ms on 10,000 Bookings).
+ADD_REMINDERS = text(
+    "INSERT INTO email (kind, account_id, booking_id, dedupe_key, priority) "
+    "SELECT 'reminder', found.account_id, found.id, 'reminder:' || found.id, :priority "
+    "FROM (SELECT DISTINCT b.id, b.account_id, s.starts_at FROM show s "
+    "JOIN show_seat ss ON ss.show_id = s.id JOIN ticket t ON t.show_seat_id = ss.id "
+    "JOIN booking b ON b.id = t.booking_id "
+    "WHERE s.status = 'published' AND s.starts_at > now() "
+    "AND s.starts_at <= now() + make_interval(secs => :lead_seconds) "
+    "AND b.status = 'confirmed' "
+    "AND b.created_at <= s.starts_at - make_interval(secs => :lead_seconds) "
+    "AND NOT EXISTS (SELECT 1 FROM email e WHERE e.dedupe_key = 'reminder:' || b.id) "
+    "ORDER BY s.starts_at, b.id LIMIT :limit) found "
     "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
 )
 
@@ -150,6 +172,18 @@ def add(
         },
     ).one_or_none()
     return row.id if row else None
+
+
+def add_reminders(conn: Connection, *, lead_seconds: int, limit: int) -> list[UUID]:
+    rows = conn.execute(
+        ADD_REMINDERS,
+        {
+            "lead_seconds": lead_seconds,
+            "limit": limit,
+            "priority": notifications_models.PRIORITY[notifications_models.EmailKind.REMINDER],
+        },
+    )
+    return [row.id for row in rows]
 
 
 def lock_cap(conn: Connection, *, key: int) -> None:

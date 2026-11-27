@@ -1,6 +1,6 @@
 {% extends "layout.txt" %}{% block body %}Hi{% if buyer_name %} {{ buyer_name }}{% endif %},
 
-Your Show is tomorrow.
+Your Show is coming up.
 
 {{ show_name }}
 {{ performer }}

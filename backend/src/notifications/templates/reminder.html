@@ -1,8 +1,8 @@
 {% extends "layout.html" %}
-{% block title %}Tomorrow: {{ show_name }}{% endblock %}
+{% block title %}Reminder: {{ show_name }}{% endblock %}
 {% block body %}
 <p style="margin:0 0 16px 0;">Hi{% if buyer_name %} {{ buyer_name }}{% endif %},</p>
-<p style="margin:0 0 16px 0;">Your Show is tomorrow.</p>
+<p style="margin:0 0 16px 0;">Your Show is coming up.</p>
 <p style="margin:0 0 4px 0;font-size:20px;font-weight:bold;">{{ show_name }}</p>
 <p style="margin:0 0 16px 0;color:#3f3f46;">{{ performer }}<br>{{ starts_at }}<br>{{ venue_name }}</p>
 <p style="margin:0 0 24px 0;">Booking code: <strong>{{ booking_code }}</strong></p>

@@ -1,1 +1,1 @@
-Tomorrow: {{ show_name }}, {{ starts_at }}
+Reminder: {{ show_name }}, {{ starts_at }}

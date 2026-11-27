@@ -29,10 +29,12 @@ from tests.support import (
     within,
 )
 from tests.test_email_outbox import Person, email_row, person, queued_sends, write
+from tests.test_reminder_email import bought, show_starting_in
 
 QUEUE = "notifications.queue_email"
 SEND = "notifications.send_email"
 FIND = "notifications.find_unsent"
+REMINDERS = "notifications.find_reminders"
 
 
 def worker_app_for(catcher: Catcher = CATCHER, **settings: Any) -> celery_app.ConcertCelery:
@@ -98,7 +100,18 @@ def test_the_tasks_declare_the_numbers_of_jobs_5_and_6(
     assert (find.max_retries, find.time_limit) == (0, 30)
 
 
-@pytest.mark.parametrize("name", [QUEUE, SEND, FIND])
+def test_the_reminder_finder_declares_the_numbers_of_job_8(
+    worker_app: celery_app.ConcertCelery,
+) -> None:
+    reminders: Any = worker_app.tasks[REMINDERS]
+
+    assert notifications_models.FIND_REMINDERS == REMINDERS
+    assert isinstance(reminders, celery_app.JobTask)
+    # 3.14 job 8: no retries (the next run, 15 minutes later, repairs), 30 s.
+    assert (reminders.max_retries, reminders.time_limit) == (0, 30)
+
+
+@pytest.mark.parametrize("name", [QUEUE, SEND, FIND, REMINDERS])
 def test_every_email_task_runs_on_the_email_queue(
     worker_app: celery_app.ConcertCelery, name: str
 ) -> None:
@@ -110,6 +123,17 @@ def test_the_finder_runs_every_minute(worker_app: celery_app.ConcertCelery) -> N
 
     # A run that waited a whole minute is dropped: the next one finds the same rows.
     assert (entry["task"], entry["schedule"], entry["options"]) == (FIND, 60.0, {"expires": 60})
+
+
+def test_the_reminder_finder_runs_every_15_minutes(worker_app: celery_app.ConcertCelery) -> None:
+    entry = worker_app.conf.beat_schedule["find-reminder-emails"]
+
+    # 3.12 job 8: every 15 minutes; a run that waited that long is dropped for the next one.
+    assert (entry["task"], entry["schedule"], entry["options"]) == (
+        REMINDERS,
+        900.0,
+        {"expires": 900},
+    )
 
 
 # Runs
@@ -206,3 +230,14 @@ async def test_the_finder_task_claims_and_queues(worker_app: celery_app.ConcertC
 
     assert queued_sends() == [[str(email_id)]]
     assert (await email_row(email_id))["status"] == "sending"
+
+
+async def test_the_reminder_task_writes_the_rows(worker_app: celery_app.ConcertCelery) -> None:
+    # The pool child's settings carry the default 24 h lead: a Show 23 hours away is inside it.
+    show = await show_starting_in(23 * 60 * 60)
+    booking_id, _ = await bought(show, [0])
+
+    assert run(worker_app, REMINDERS).state == "SUCCESS"
+
+    [row] = await query("SELECT status::text, booking_id::text AS booking_id FROM email")
+    assert (row["status"], row["booking_id"]) == ("ready", booking_id)

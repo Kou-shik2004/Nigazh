@@ -116,7 +116,7 @@ def test_the_reminder_shows_the_shows_time() -> None:
 
     rendered = emails.Renderer(BASE).render(content)
 
-    assert rendered.subject == "Tomorrow: Monsoon Nights, Sun 13 Dec 2026, 7:30 pm IST"
+    assert rendered.subject == "Reminder: Monsoon Nights, Sun 13 Dec 2026, 7:30 pm IST"
     # No name on the account: the greeting stands alone, with no "None".
     assert rendered.text.startswith("Hi,\n")
     assert f"Your tickets: {BASE}/bookings/{BOOKING_ID}" in rendered.text

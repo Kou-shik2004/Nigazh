@@ -121,6 +121,28 @@ def test_the_defaults_are_brevos_port_starttls_and_10_seconds() -> None:
     email = notifications_models.NotificationsSettings.model_validate(values)
 
     assert (email.smtp_port, email.smtp_plain, email.smtp_timeout_seconds) == (587, False, 10.0)
+    # Job 8 (10-04): a day before the Show (3.12, low-level 6), 500 rows a run (standard 06).
+    assert (email.reminder_lead_seconds, email.reminder_batch_limit) == (86400, 500)
+
+
+def test_the_reminder_settings_are_read_from_their_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in settings_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CONCERT_NOTIFICATIONS_REMINDER_LEAD_SECONDS", "3600")
+    monkeypatch.setenv("CONCERT_NOTIFICATIONS_REMINDER_BATCH_LIMIT", "25")
+
+    email = config.load_settings().notifications
+
+    assert (email.reminder_lead_seconds, email.reminder_batch_limit) == (3600, 25)
+
+
+@pytest.mark.parametrize("name", ["reminder_lead_seconds", "reminder_batch_limit"])
+def test_the_reminder_settings_are_at_least_1(name: str) -> None:
+    assert getattr(notifications_settings(**{name: 1}), name) == 1
+    with pytest.raises(ValidationError):
+        notifications_settings(**{name: 0})
 
 
 @pytest.mark.parametrize(
