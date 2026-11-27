@@ -419,6 +419,8 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         # 09-07: "My tickets" and the Booking page are reads a person clicks (3.9).
         "GET /api/v1/bookings": "browse",
         "GET /api/v1/bookings/{bookingId}": "browse",
+        # 09-08: a ticket download is a read a person clicks (3.9).
+        "GET /api/v1/tickets/{ticketId}/pdf": "browse",
     }
 
 
@@ -520,6 +522,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "payments-take_checkout_result",
         "bookings-list_bookings",
         "bookings-read_booking",
+        "bookings-download_ticket",
         "things-list_things",
         "system-read_health",
         "webhooks-receive_clerk_event",

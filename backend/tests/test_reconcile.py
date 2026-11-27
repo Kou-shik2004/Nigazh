@@ -265,11 +265,13 @@ async def test_a_run_records_its_time_counts_and_queued_rows(
         run(engine, celery)
 
     snapshot = metric_snapshot()
-    [last] = snapshot["concert.jobs.finder_last_run_seconds"]
-    assert dict(last.attributes) == {"job": "reconcile_payments"}
+    # A gauge keeps one reading per label for the life of the process, and other tests in this
+    # xdist worker record other finders (a full run held 4): this run's own label is read.
+    mine = {"job": "reconcile_payments"}
+    [last] = [p for p in snapshot["concert.jobs.finder_last_run_seconds"] if p.attributes == mine]
     assert before <= last.value <= time.time()
-    [every] = snapshot["concert.jobs.finder_every_seconds"]
-    assert (dict(every.attributes), every.value) == ({"job": "reconcile_payments"}, 60)
+    [every] = [p for p in snapshot["concert.jobs.finder_every_seconds"] if p.attributes == mine]
+    assert every.value == 60
     [degraded] = snapshot["concert.degraded"]
     assert (dict(degraded.attributes), degraded.value) == ({"path": "reconcile_queued"}, 2)
     [line] = [item for item in logs if item["event"] == "payments_reconciled"]

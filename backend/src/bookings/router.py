@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
@@ -46,4 +46,34 @@ async def read_booking(
 ) -> bookings_models.BookingRead:
     return await bookings_service.read_booking(
         engine, request.app.state.bookings_settings, buyer, booking_id
+    )
+
+
+@router.get(
+    "/tickets/{ticketId}/pdf",
+    summary="One of the Buyer's Tickets as a PDF, built now with the Show's current date",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/pdf": {}}, "description": "The ticket as a PDF file."},
+        404: {"model": errors.ErrorBody, "description": "TICKET_NOT_FOUND"},
+        409: {
+            "model": errors.ErrorBody,
+            "description": "TICKET_NOT_VALID: its Booking was cancelled or refunded, or its "
+            "Show was cancelled",
+        },
+    },
+)
+async def download_ticket(
+    buyer: BookingReader,
+    ticket_id: Annotated[UUID, Path(alias="ticketId")],
+    request: Request,
+    engine: database.Engine,
+) -> Response:
+    ticket = await bookings_service.ticket_pdf(
+        engine, request.app.state.qr_signer, buyer, ticket_id
+    )
+    return Response(
+        ticket.content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{ticket.filename}"'},
     )

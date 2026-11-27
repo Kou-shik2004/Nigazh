@@ -111,6 +111,7 @@ async def add_booking(
     payment_status: str = "paid",
     code: str | None = None,
     booking_id: str | None = None,
+    ticket_ids: list[str] | None = None,
 ) -> str:
     """The rows settle writes for a paid payment of these Seats (plus a later state, if given)."""
     parts = [SEATS[index][0] for index in seats]
@@ -151,10 +152,22 @@ async def add_booking(
         code or next_code(),
         status,
     )
-    for index in seats:
+    for position, index in enumerate(seats):
         await query(
-            "INSERT INTO ticket (booking_id, show_seat_id) VALUES ($1::uuid, $2::uuid)",
+            "INSERT INTO ticket (id, booking_id, show_seat_id) "
+            "VALUES (COALESCE($1::uuid, gen_random_uuid()), $2::uuid, $3::uuid)",
+            ticket_ids[position] if ticket_ids else None,
             booking["id"],
             show.seat_ids[index],
         )
     return str(booking["id"])
+
+
+async def ticket_ids(booking_id: str) -> list[str]:
+    """A Booking's Tickets, in Seat order."""
+    rows = await query(
+        "SELECT t.id::text FROM ticket t JOIN show_seat s ON s.id = t.show_seat_id "
+        "WHERE t.booking_id = $1::uuid ORDER BY s.seat_index",
+        booking_id,
+    )
+    return [row["id"] for row in rows]

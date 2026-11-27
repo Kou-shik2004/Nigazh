@@ -163,11 +163,18 @@ def reservations_settings(**reservations: Any) -> reservations_models.Reservatio
     )
 
 
+def bookings_values(**bookings: Any) -> dict[str, Any]:
+    """3 days, not the default 7: a value the code never read fails. A readable QR key, not
+    key-shaped text (a history scan keeps a hit for good)."""
+    return {
+        "refund_request_window_seconds": 3 * 24 * 60 * 60,
+        "qr_signing_key_id": "1",
+        "qr_keys": {"1": "q" * 40},
+    } | bookings
+
+
 def bookings_settings(**bookings: Any) -> bookings_models.BookingsSettings:
-    """3 days, not the default 7: a value the code never read fails."""
-    return bookings_models.BookingsSettings.model_validate(
-        {"refund_request_window_seconds": 3 * 24 * 60 * 60} | bookings
-    )
+    return bookings_models.BookingsSettings.model_validate(bookings_values(**bookings))
 
 
 def make_settings(**core: Any) -> config.Settings:
@@ -199,6 +206,8 @@ def settings_env(**core: Any) -> dict[str, str]:
         env[f"CONCERT_ACCOUNTS_{name.upper()}"] = _env_text(value)
     for name, value in payments_values().items():
         env[f"CONCERT_PAYMENTS_{name.upper()}"] = _env_text(value)
+    for name, value in bookings_values().items():
+        env[f"CONCERT_BOOKINGS_{name.upper()}"] = _env_text(value)
     return env
 
 

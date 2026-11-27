@@ -887,6 +887,15 @@ export const zBookingsReadBookingPath = z.object({
  */
 export const zBookingsReadBookingResponse = zBookingRead;
 
+export const zBookingsDownloadTicketPath = z.object({
+    ticketId: z.uuid()
+});
+
+/**
+ * The ticket as a PDF file.
+ */
+export const zBookingsDownloadTicketResponse = z.string();
+
 /**
  * Successful Response
  */

@@ -2424,6 +2424,60 @@ export type BookingsReadBookingResponses = {
 
 export type BookingsReadBookingResponse = BookingsReadBookingResponses[keyof BookingsReadBookingResponses];
 
+export type BookingsDownloadTicketData = {
+    body?: never;
+    path: {
+        /**
+         * Ticketid
+         */
+        ticketId: string;
+    };
+    query?: never;
+    url: '/api/v1/tickets/{ticketId}/pdf';
+};
+
+export type BookingsDownloadTicketErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * TICKET_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * TICKET_NOT_VALID: its Booking was cancelled or refunded, or its Show was cancelled
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type BookingsDownloadTicketError = BookingsDownloadTicketErrors[keyof BookingsDownloadTicketErrors];
+
+export type BookingsDownloadTicketResponses = {
+    /**
+     * The ticket as a PDF file.
+     */
+    200: Blob | File;
+};
+
+export type BookingsDownloadTicketResponse = BookingsDownloadTicketResponses[keyof BookingsDownloadTicketResponses];
+
 export type SystemReadHealthData = {
     body?: never;
     path?: never;

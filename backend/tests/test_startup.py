@@ -186,6 +186,12 @@ def test_bad_settings_of_two_areas_are_named_at_once() -> None:
             "CONCERT_ACCOUNTS_CLERK_SECRET_KEY: Field required",
             None,
         ),
+        # The QR keys are required (3.24 D20): a ticket PDF cannot be built without them.
+        (
+            {k: v for k, v in VALID.items() if k != "CONCERT_BOOKINGS_QR_KEYS"},
+            "CONCERT_BOOKINGS_QR_KEYS: Field required",
+            None,
+        ),
         # The webhook's signing secret is required (3.24 D20), and its shape is checked: a wrong
         # one would refuse every event with a 400 that Svix retries.
         (

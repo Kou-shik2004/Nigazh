@@ -6,9 +6,11 @@ import secrets
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import ResponseModel
@@ -25,6 +27,7 @@ CODE_TRIES = 3
 # Shown on the email, the PDF and "My tickets"; never stored (3.21).
 CODE_PREFIX = "BK-"
 _CODE = re.compile(f"[{CODE_ALPHABET}]{{{CODE_LENGTH}}}")
+QR_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
 class BookingStatus(StrEnum):
@@ -56,10 +59,36 @@ class BookingsSettings(BaseSettings):
     # 3.7 (Koushik): after a date or time change a Buyer may ask for a refund for 7 days, while
     # the Show is still in the future. A setting, so a hand run can use seconds (low-level 6).
     refund_request_window_seconds: int = Field(default=7 * 24 * 60 * 60, ge=1)
+    # The QR value's keys (3.19; 3.24 D20): the value is signed with the key the signing ID names
+    # and checked with any key listed, so a rotation overlaps (`docs/runbooks/rotate-qr-key.md`).
+    # The production check's secret rule covers every key.
+    qr_signing_key_id: str
+    qr_keys: dict[str, SecretStr] = Field(min_length=1)
+
+    @field_validator("qr_keys")
+    @classmethod
+    def _value_safe_key_ids(cls, keys: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        # The ID is written in the QR value, whose parts are separated by `.`.
+        for key_id in keys:
+            if not QR_KEY_ID.fullmatch(key_id):
+                raise ValueError(f"key id {key_id!r} must be 1 to 32 letters, digits, - or _")
+        return keys
+
+    @model_validator(mode="after")
+    def _the_signing_key_is_one_of_the_keys(self) -> Self:
+        if self.qr_signing_key_id not in self.qr_keys:
+            raise PydanticCustomError(
+                "qr_signing_key_missing",
+                "CONCERT_BOOKINGS_QR_SIGNING_KEY_ID: signing key id "
+                f"{self.qr_signing_key_id} is not one of the keys in CONCERT_BOOKINGS_QR_KEYS",
+            )
+        return self
 
 
 class ErrorCode(StrEnum):
     BOOKING_NOT_FOUND = "BOOKING_NOT_FOUND"
+    TICKET_NOT_FOUND = "TICKET_NOT_FOUND"
+    TICKET_NOT_VALID = "TICKET_NOT_VALID"
 
 
 def ticket_valid(booking: BookingStatus, show: shows_models.ShowStatus) -> bool:

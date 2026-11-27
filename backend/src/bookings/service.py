@@ -1,6 +1,9 @@
 """Bookings: adding a Booking and its Tickets (3.7 step 3, 3.21; low-level 4, writes via owner),
 and the Buyer's reads of their own Bookings (09-07)."""
 
+import base64
+import hashlib
+import hmac
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -8,9 +11,11 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.concurrency import run_in_threadpool
 
 from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
+from src.bookings import pdf as bookings_pdf
 from src.bookings import repository as bookings_repository
 from src.core import errors, pages
 from src.payments import pricing
@@ -131,3 +136,92 @@ def _refund_request_ends_at(
     if changed_at is None:
         return None
     return min(changed_at + timedelta(seconds=settings.refund_request_window_seconds), starts_at)
+
+
+# 3.19: the HMAC-SHA256 is cut to 128 bits, which is far past guessing and keeps the QR small.
+QR_SIGNATURE_BYTES = 16
+QR_VALUE_PARTS = 3
+
+
+class QrSigner:
+    """The QR value of 3.19: `<key id>.<ticket id>.<signature>`, never stored.
+
+    The signature is the first 16 bytes of HMAC-SHA256 of the ticket ID's text with the key, as
+    base64url without padding. It is made with the key the signing ID names and checked with any
+    key listed (D20, rotation). Built once from the settings, like a client (low-level 6).
+    """
+
+    def __init__(self, settings: bookings_models.BookingsSettings) -> None:
+        self.signing_key_id = settings.qr_signing_key_id
+        self.keys = {
+            key_id: key.get_secret_value().encode() for key_id, key in settings.qr_keys.items()
+        }
+
+    def _signature(self, key_id: str, ticket: str) -> bytes:
+        digest = hmac.new(self.keys[key_id], ticket.encode(), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(digest[:QR_SIGNATURE_BYTES]).rstrip(b"=")
+
+    def value_for(self, ticket_id: UUID) -> str:
+        key_id = self.signing_key_id
+        return f"{key_id}.{ticket_id}.{self._signature(key_id, str(ticket_id)).decode()}"
+
+    def ticket_of(self, value: str) -> UUID | None:
+        """The Ticket a value was made for, or None when it was not made with a key we hold.
+
+        `hmac.compare_digest` on bytes (H5): on two `str` it raises for one that is not ASCII.
+        """
+        parts = value.split(".")
+        if len(parts) != QR_VALUE_PARTS:
+            return None
+        key_id, ticket, signature = parts
+        if key_id not in self.keys:
+            return None
+        if not hmac.compare_digest(signature.encode(), self._signature(key_id, ticket)):
+            return None
+        return UUID(ticket)
+
+
+def ticket_not_found() -> errors.NotFoundError:
+    return errors.NotFoundError(bookings_models.ErrorCode.TICKET_NOT_FOUND, "No such ticket")
+
+
+@dataclass(frozen=True)
+class TicketFile:
+    filename: str
+    content: bytes
+
+
+async def ticket_pdf(
+    engine: AsyncEngine, qr: QrSigner, buyer: accounts_models.Account, ticket_id: UUID
+) -> TicketFile:
+    """One Ticket's PDF, built now from the Show as it is (3.19), for its owner only."""
+    async with engine.connect() as conn:
+        ticket = await bookings_repository.get_owned_ticket(
+            conn, ticket_id=ticket_id, account_id=buyer.id
+        )
+    if ticket is None:
+        raise ticket_not_found()
+    if not bookings_models.ticket_valid(
+        bookings_models.BookingStatus(ticket.booking_status),
+        shows_models.ShowStatus(ticket.show_status),
+    ):
+        raise errors.ConflictError(
+            bookings_models.ErrorCode.TICKET_NOT_VALID, "This ticket is no longer valid"
+        )
+    page = bookings_pdf.TicketPage(
+        show_name=ticket.show_name,
+        performer=ticket.performer,
+        starts_at=ticket.starts_at,
+        venue_name=ticket.venue_name,
+        venue_city=ticket.venue_city,
+        block=ticket.block,
+        row=ticket.row,
+        seat=ticket.seat,
+        code=ticket.code,
+        qr_value=qr.value_for(ticket.id),
+    )
+    # CPU work of tens of milliseconds: the thread pool, so the event loop is never held
+    # (low-level 3, the thread pool row).
+    content = await run_in_threadpool(bookings_pdf.build, [page])
+    # Only the code and the Ticket ID's first part: no Organizer text reaches a header.
+    return TicketFile(f"ticket-{ticket.code}-{str(ticket.id)[:8]}.pdf", content)

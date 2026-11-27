@@ -18,6 +18,7 @@ from src.accounts import router as accounts_router
 from src.accounts import service as accounts_service
 from src.admin import router as admin_router
 from src.bookings import router as bookings_router
+from src.bookings import service as bookings_service
 from src.core import (
     celery_app,
     config,
@@ -55,13 +56,14 @@ def operation_id(route: APIRoute) -> str:
 
 
 def _open_limits(app: FastAPI, settings: config.Settings) -> None:
-    """The rate limiter, its limits and the Reservation and Booking settings: state the routes
-    read."""
+    """The rate limiter, its limits, the Reservation and Booking settings and the QR signer:
+    state the routes read."""
     app.state.limiter = ratelimit.Limiter(app.state.store)
     app.state.group_limits = ratelimit.group_limits(settings.core)
     app.state.global_caps = ratelimit.global_caps(settings.core)
     app.state.reservation_settings = settings.reservations
     app.state.bookings_settings = settings.bookings
+    app.state.qr_signer = bookings_service.QrSigner(settings.bookings)
 
 
 def _open_thread_pool(size: int) -> Callable[[], None]:
