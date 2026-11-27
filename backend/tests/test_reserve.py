@@ -15,6 +15,7 @@ import pytest
 import time_machine
 
 from src import main
+from src.reservations import service as reservations_service
 from src.reservations.repository import RESERVE_SCRIPT
 from tests.assertions import assert_error
 from tests.auth import accounts, clerk_refuses_every_call, signed_in
@@ -234,7 +235,12 @@ async def test_inside_the_grace_the_same_buyer_may_reserve_again_and_another_is_
     assert events == ["reservation_created", "reservation_created"]
 
 
-async def test_the_locks_end_by_themselves_and_the_seat_can_be_reserved_again() -> None:
+async def test_the_locks_end_by_themselves_and_the_seat_can_be_reserved_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The app's sweep would remove the ended member (11-03): stopped, so the member is still there
+    # for the reserve to meet.
+    monkeypatch.setattr(reservations_service, "SWEEP_SECONDS", 3600.0)
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     settings = dataclasses.replace(
         make_settings(), reservations=reservations_settings(length_seconds=1, lock_grace_seconds=1)

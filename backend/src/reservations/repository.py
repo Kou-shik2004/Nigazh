@@ -16,6 +16,7 @@ RESERVE_SCRIPT = (Path(__file__).parent / "reserve.lua").read_text()
 RELEASE_SCRIPT = (Path(__file__).parent / "release.lua").read_text()
 SEAT_MAP_SCRIPT = (Path(__file__).parent / "seat_map.lua").read_text()
 FLUSH_SCRIPT = (Path(__file__).parent / "flush.lua").read_text()
+SWEEP_SCRIPT = (Path(__file__).parent / "sweep.lua").read_text()
 
 # The version and the sold Seats end a day after their last write (low-level 9).
 DAY_MS = 86_400_000
@@ -30,7 +31,7 @@ def lock_key(show_id: UUID, seat_index: int) -> str:
     return f"{lock_prefix(show_id)}{seat_index}"
 
 
-def reserved_key(show_id: UUID) -> str:
+def reserved_key(show_id: UUID | str) -> str:
     return f"reservations:show:{show_id}:reserved"
 
 
@@ -48,7 +49,7 @@ def pending_key(show_id: UUID | str) -> str:
     return f"reservations:show:{show_id}:pending"
 
 
-def sold_key(show_id: UUID) -> str:
+def sold_key(show_id: UUID | str) -> str:
     """The Seats booked since they were reserved. Settle leaves their lock and member to end by
     themselves (09-03), so this is how the store knows not to call them free."""
     return f"reservations:show:{show_id}:sold"
@@ -268,4 +269,22 @@ async def flush(store: Redis) -> None:
         await script(
             keys=[pending_key(show_id), version_key(show_id), PENDING_SHOWS_KEY],
             args=[show_id, seats_channel(show_id)],
+        )
+
+
+async def sweep(store: Redis) -> None:
+    """Free the ended Reservations of every Show that has reserved Seats, by the sweep script."""
+    script = store.register_script(SWEEP_SCRIPT)
+    shows = await cast(Awaitable[set[bytes]], store.smembers(RESERVED_SHOWS_KEY))
+    for member in shows:
+        show_id = member.decode()
+        await script(
+            keys=[
+                reserved_key(show_id),
+                pending_key(show_id),
+                sold_key(show_id),
+                RESERVED_SHOWS_KEY,
+                PENDING_SHOWS_KEY,
+            ],
+            args=[show_id],
         )

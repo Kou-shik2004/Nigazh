@@ -13,9 +13,11 @@ from datetime import datetime
 from typing import Any
 
 import httpx
+import pytest
 from structlog.testing import capture_logs
 
 from src import main
+from src.reservations import service as reservations_service
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.reservations import (
     best_available,
@@ -27,6 +29,13 @@ from tests.reservations import (
 )
 from tests.shows import add_venue, query
 from tests.support import make_settings, reservations_settings, serving, store_client
+
+
+@pytest.fixture(autouse=True)
+def no_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This file is about the read, so the app's own sweep is stopped: it removes ended members."""
+    monkeypatch.setattr(reservations_service, "SWEEP_SECONDS", 3600.0)
+
 
 HALL = [{"name": "Hall", "rowCount": 3, "seatsPerRow": 5, "price": "1000.00"}]
 

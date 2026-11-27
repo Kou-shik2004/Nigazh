@@ -165,15 +165,19 @@ def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
     """The subscriber that feeds this copy's streams, and the jobs on a short clock (low-level 9).
     The answer cancels them, before the store clients close."""
     store = app.state.store
-    tasks = [
-        asyncio.create_task(app.state.streams.listen()),
-        asyncio.create_task(
-            loops.every(
-                reservations_service.FLUSH_SECONDS,
-                partial(reservations_service.flush_seat_changes, store),
-                name="seat_flush",
-            )
+    jobs = {
+        "seat_flush": (
+            reservations_service.FLUSH_SECONDS,
+            reservations_service.flush_seat_changes,
         ),
+        "reservation_sweep": (
+            reservations_service.SWEEP_SECONDS,
+            reservations_service.sweep_ended_reservations,
+        ),
+    }
+    tasks = [asyncio.create_task(app.state.streams.listen())] + [
+        asyncio.create_task(loops.every(seconds, partial(job, store), name=name))
+        for name, (seconds, job) in jobs.items()
     ]
 
     async def stop() -> None:

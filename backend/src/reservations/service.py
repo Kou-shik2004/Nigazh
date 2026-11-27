@@ -266,6 +266,12 @@ async def release_reservation(store: Redis, buyer: accounts_models.Account, show
 
 # 3.3, low-level 9: changes are grouped before they are published, about twice a second.
 FLUSH_SECONDS = 0.5
+# 3.2 (b): a Seat whose Reservation ended is freed on the open maps within about a second.
+SWEEP_SECONDS = 1.0
+
+
+async def sweep_ended_reservations(store: Redis) -> None:
+    await reservations_repository.sweep(store)
 
 
 async def flush_seat_changes(store: Redis) -> None:
