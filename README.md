@@ -42,6 +42,7 @@ Every port is published on `127.0.0.1` only, so nothing is reachable from the ne
 | Kept store (Redis 8) | `127.0.0.1:6379` | Password `CONCERT_CORE_STORE_PASSWORD` in `.env`; Redis Insight |
 | Cache store (Redis 8) | `127.0.0.1:6380` | Password `CONCERT_CORE_CACHE_PASSWORD` in `.env`; Redis Insight |
 | Mailpit (email catcher) | http://localhost:8025, SMTP `127.0.0.1:1025` | Every email the app sends lands here, never in a real inbox (3.26). `task email-preview` writes each email's HTML and text with sample data to `email-previews/` without sending |
+| Poster store (SeaweedFS, S3 API) | http://127.0.0.1:8333 | The S3-compatible store the app uploads Posters to; bucket `concert-posters` is made at start. Signed requests use `CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY` from `.env`; anyone can read one file by its address, nothing more (ADR 0011) |
 | Grafana (with Loki, Tempo, Prometheus) | http://localhost:3000 | Logs, traces and metrics; user `admin`, password `admin`; see "Logs, traces and metrics" below |
 | OpenTelemetry Collector | `127.0.0.1:4317` (gRPC), `127.0.0.1:4318` (HTTP) | The OTLP address every process sends to; inside Compose it is `http://collector:4318` |
 

@@ -4,12 +4,51 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, HttpUrl, SecretStr, model_validator
+from pydantic_core import PydanticCustomError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import RequestModel, RequestTime, ResponseModel
 from src.core.pages import PageQuery
+
+
+class ShowsSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CONCERT_SHOWS_", env_ignore_empty=True)
+
+    # The Poster store (3.18): an S3 bucket. In production the endpoint and the keys are empty:
+    # boto3 builds AWS's address from the region and takes the server's role (S2, the production
+    # check). Locally they point at the S3-compatible store of Compose.
+    posters_bucket: str = Field(min_length=3, max_length=63)
+    # Mumbai, where everything runs (3.25).
+    posters_region: str = Field(default="ap-south-1", min_length=1)
+    posters_endpoint_url: HttpUrl | None = None
+    posters_access_key_id: str | None = None
+    posters_secret_access_key: SecretStr | None = None
+    # Low-level 5 (the read lowered from 10 s to 4 s in 10-07, Koushik): a hung store must answer
+    # our 503 before the proxy's 30 s (low-level 3) gives a 504. A put try waits up to 1 s for the
+    # store's "100 Continue" (fixed in botocore), then the read; three tries and botocore's backoff
+    # after a timeout (at most 0.15 s in all) make about 15 s at 4 s, and 27 s at the 8 s cap.
+    posters_connect_timeout_seconds: float = Field(default=2.0, gt=0, le=8)
+    posters_read_timeout_seconds: float = Field(default=4.0, gt=0, le=8)
+
+    @model_validator(mode="after")
+    def _a_key_comes_with_its_secret(self) -> Self:
+        if (self.posters_access_key_id is None) != (self.posters_secret_access_key is None):
+            raise PydanticCustomError(
+                "posters_key_half_missing",
+                "CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID and CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY: "
+                "set both, or neither (the server's role)",
+            )
+        return self
+
+
+class PostersUnavailable(Exception):
+    """The Poster store could not be reached after the client's own tries: refused, timed out, or a
+    5xx answer. The upload answers 503 `POSTERS_UNAVAILABLE`; the cleanup job tries next week."""
+
 
 # The largest Venue (requirements, rough numbers A3; low-level 1): the load test's size and the
 # whole seat map in one read.

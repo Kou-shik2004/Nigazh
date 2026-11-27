@@ -13,6 +13,7 @@ from src.bookings import models as bookings_models
 from src.notifications import models as notifications_models
 from src.payments import models as payments_models
 from src.reservations import models as reservations_models
+from src.shows import models as shows_models
 
 
 class Environment(StrEnum):
@@ -187,6 +188,7 @@ class Settings:
     payments: payments_models.PaymentsSettings
     bookings: bookings_models.BookingsSettings
     notifications: notifications_models.NotificationsSettings
+    shows: shows_models.ShowsSettings
 
 
 class SettingsError(Exception):
@@ -281,6 +283,7 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
             "(the collector's address)"
         )
     lines += _email_problems(settings.notifications)
+    lines += _poster_store_problems(settings.shows)
     if lines:
         raise ProductionCheckError(lines)
 
@@ -302,6 +305,23 @@ def _email_problems(notifications: notifications_models.NotificationsSettings) -
         lines.append("CONCERT_NOTIFICATIONS_SMTP_HOST: points at Mailpit, the local email catcher")
     if notifications.public_base_url.scheme != "https":
         lines.append("CONCERT_NOTIFICATIONS_PUBLIC_BASE_URL: must be https in production")
+    return lines
+
+
+def _poster_store_problems(shows: shows_models.ShowsSettings) -> list[str]:
+    """S2: production reaches S3 itself with the server's role, never a local store or a key that
+    would live in a file."""
+    lines = []
+    if shows.posters_endpoint_url is not None:
+        lines.append(
+            "CONCERT_SHOWS_POSTERS_ENDPOINT_URL: production uses AWS itself; the endpoint must be "
+            "empty"
+        )
+    if shows.posters_access_key_id is not None:
+        lines.append(
+            "CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID: production uses the server's role; the keys must "
+            "be empty"
+        )
     return lines
 
 
@@ -330,6 +350,7 @@ def load_settings() -> Settings:
     payments = _read(payments_models.PaymentsSettings, lines)
     bookings = _read(bookings_models.BookingsSettings, lines)
     notifications = _read(notifications_models.NotificationsSettings, lines)
+    shows = _read(shows_models.ShowsSettings, lines)
     if (
         core is None
         or accounts is None
@@ -337,6 +358,7 @@ def load_settings() -> Settings:
         or payments is None
         or bookings is None
         or notifications is None
+        or shows is None
     ):
         raise SettingsError(lines)
     return Settings(
@@ -346,6 +368,7 @@ def load_settings() -> Settings:
         payments=payments,
         bookings=bookings,
         notifications=notifications,
+        shows=shows,
     )
 
 

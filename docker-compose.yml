@@ -148,6 +148,59 @@ services:
       - "127.0.0.1:8026:8025"
       - "127.0.0.1:1026:1025"
 
+  # The S3-compatible store for Posters in development and CI (3.18; picked in ticket 10-07): SeaweedFS, because MinIO's
+  # community edition is archived and ships no images. `server -s3` runs only the master, volume, filer and S3 parts
+  # (about 90 MB, against 360 MB for `weed mini`, which adds an admin page, WebDAV and an Iceberg catalog). It reads its
+  # one signing key from the same variables the app sends (standard 08: the store checks the signature as AWS does);
+  # `s3.json` lets anyone read objects of the Poster bucket and nothing else (no listing, no writes), as CloudFront serves
+  # them in production. S3 on 8333; `/healthz` answers without a key. Pinned by version and digest (standard 12). The
+  # app does not wait for it: an outside service is never checked at start (3.14). Its data is kept with Postgres's,
+  # because the `show` rows name its files.
+  posters-store:
+    image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    logging: *logging
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -master.volumeSizeLimitMB=64
+      # A restart on kept data (tried in 10-07): with the default Raft the master took 28 s to choose itself again,
+      # while /healthz already said healthy, and writes timed out. And it saved the container's IP address: a new
+      # address after a restart broke every write. The other Raft library and a stable name fix both.
+      - -master.raftHashicorp
+      - -ip=posters-store
+      - -ip.bind=0.0.0.0
+    environment:
+      AWS_ACCESS_KEY_ID: ${CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID:?set CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY:?set CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY in .env}
+    volumes:
+      - ./compose/posters-store/s3.json:/etc/seaweedfs/s3.json:ro
+      - posters:/data
+    ports:
+      - "127.0.0.1:8333:8333"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Makes the Poster bucket once, then exits; production's bucket is made with the rest of AWS (D). `weed shell` talks to
+  # the store's master, so it needs no key. A second create fails ("already exists"), so it looks first.
+  posters-bucket:
+    image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    logging: *logging
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        echo s3.bucket.list | weed shell -master=posters-store:9333 | awk '{print $$1}' | grep -qx "$$BUCKET"
+        || echo "s3.bucket.create -name $$BUCKET" | weed shell -master=posters-store:9333
+    environment:
+      BUCKET: ${CONCERT_SHOWS_POSTERS_BUCKET:?set CONCERT_SHOWS_POSTERS_BUCKET in .env}
+    depends_on:
+      posters-store:
+        condition: service_healthy
+
   api:
     # One name for the dev image, shared with `tests`: CI builds it once and both reuse it (01-11).
     image: concert-backend-dev
@@ -441,6 +494,9 @@ services:
       TEST_MAILPIT_FAULTS_HOST: mailpit-faults
       TEST_MAILPIT_FAULTS_SMTP_PORT: 1025
       TEST_MAILPIT_FAULTS_API_PORT: 8025
+      TEST_POSTERS_STORE_URL: http://posters-store:8333
+      TEST_POSTERS_ACCESS_KEY_ID: ${CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID:?set CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID in .env}
+      TEST_POSTERS_SECRET_ACCESS_KEY: ${CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY:?set CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY in .env}
     command: ["sh", "-c", "ruff check . && ruff format --check . && mypy . && pytest"]
     depends_on:
       postgres:
@@ -453,8 +509,13 @@ services:
         condition: service_healthy
       mailpit-faults:
         condition: service_healthy
+      # Each test worker makes its own bucket, so the tests do not wait for `posters-bucket`.
+      posters-store:
+        condition: service_healthy
 
 volumes:
   postgres-18:
+  # The Poster files, kept like the rows that name them.
+  posters:
   # zrok's enabled environment and its reserved name: kept, so the tunnel's address never changes.
   zrok:

@@ -113,7 +113,7 @@ def pool_child_signals() -> Iterator[None]:
 def test_a_pool_child_opens_its_clients_at_start_and_closes_them_at_stop() -> None:
     settings = make_settings()
     app = celery_app.build_celery(settings.core)
-    worker._wire(app, settings, "worker")
+    worker._wire(app, settings, "worker", opens_posters=False)
 
     signals.worker_process_init.send(sender=None)
     engine = app.sync_engine

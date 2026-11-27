@@ -8,7 +8,15 @@ from asgi_lifespan import LifespanManager
 from structlog.testing import capture_logs
 
 from src import main
-from tests.support import DATABASE, SERVICES, STORE_DB, make_settings, metric_points, running
+from tests.support import (
+    DATABASE,
+    POSTERS_BUCKET,
+    SERVICES,
+    STORE_DB,
+    make_settings,
+    metric_points,
+    running,
+)
 
 
 async def test_thread_pool_size_reaches_anyio() -> None:
@@ -129,6 +137,18 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "fail_max": 5,
             "reset_seconds": 30.0,
             "mode": "test",
+            "log_level": "info",
+        },
+        # 10-07: the Poster store's client (its values are tested in test_poster_store.py).
+        {
+            "event": "poster_store_ready",
+            "bucket": POSTERS_BUCKET,
+            "region": "eu-west-3",
+            "endpoint": SERVICES.posters_store_url,
+            "credentials": "static key",
+            "connect_timeout_seconds": 1.5,
+            "read_timeout_seconds": 3,
+            "tries": 3,
             "log_level": "info",
         },
         # 02-01: the Clerk client (its values are tested in test_clerk_client.py).

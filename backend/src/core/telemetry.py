@@ -20,6 +20,7 @@ from kombu.exceptions import OperationalError
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.botocore import BotocoreInstrumentor
 from opentelemetry.instrumentation.celery import CeleryInstrumentor
 from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
@@ -192,6 +193,10 @@ def instrument() -> None:
     # This package ships no type hints (the other instrumentors do).
     if not CeleryInstrumentor().is_instrumented_by_opentelemetry:  # type: ignore[no-untyped-call]
         CeleryInstrumentor().instrument()  # type: ignore[no-untyped-call]
+    # The Poster store's calls (TR3): one span per S3 operation, named like `S3.PutObject`.
+    # Untyped too, like Celery's.
+    if not BotocoreInstrumentor().is_instrumented_by_opentelemetry:  # type: ignore[no-untyped-call]
+        BotocoreInstrumentor().instrument()  # type: ignore[no-untyped-call]
 
 
 # The app's own metrics (low-level 7, Metrics). Made once at import from the global meter, which
@@ -328,7 +333,7 @@ def count_breaker_change(state: str) -> None:
 
 
 def record_outside_call(
-    client: Literal["clerk", "razorpay", "smtp"], outcome: CallOutcome, seconds: float
+    client: Literal["clerk", "razorpay", "smtp", "s3"], outcome: CallOutcome, seconds: float
 ) -> None:
     _OUTSIDE_CALL_DURATION.record(seconds, {"client": client, "outcome": outcome})
 

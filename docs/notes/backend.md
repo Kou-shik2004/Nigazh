@@ -463,3 +463,20 @@ hooks make current is dropped when the call returns or raises, and the trace hea
 copy, from the caller's span. `test_a_failed_send_leaves_no_span_current` makes both conditions certain and failed
 before the change. The leaked span is still never ended; the fix only keeps it out of the caller's context. Drop the
 copy once a release carries the upstream fix.
+
+## The Poster store and boto3 (ticket 10-07)
+
+Tried against SeaweedFS 4.55 with boto3 1.44.7 (27 Nov 2026).
+
+- **botocore's `max_attempts` counts retries, `total_max_attempts` counts every try.** `max_attempts: 3` made 4 tries.
+- **A put waits up to a fixed 1 s for `100 Continue`** before it sends the body (botocore's `AWSConnection`), so on a hung
+  store one put try lasts 1 s plus the read timeout. Three tries at a 4 s read are about 15 s; at 10 s they passed the
+  proxy's 30 s, so the read is 4 s.
+- **SeaweedFS creates a bucket on a put into a missing one** (admin key), where S3 answers `NoSuchBucket`.
+- **A restart on kept data took 28 s before writes worked** (`raft.Server: Not current leader`) while `/healthz` said
+  healthy: `-master.raftHashicorp`. **A new container address broke every write** (the master saves its address):
+  `-ip=posters-store -ip.bind=0.0.0.0`.
+- **Real worker processes and memory.** A module-scoped fixture that starts real workers is built once per xdist worker, so
+  8 pairs ran at once and filled Docker's 7.7 GB; the container store was OOM-killed and tests failed on DNS errors. Such a
+  module carries one `xdist_group`. Building a boto3 client costs about 40 MB a process, so only the `general` worker's
+  children build one.

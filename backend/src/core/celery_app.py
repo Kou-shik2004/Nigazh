@@ -4,7 +4,7 @@ Never a module-level app: `build_celery` makes one from the settings it is given
 their own, and tasks are declared with `shared_task`, which binds to whichever app is running.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import redis
@@ -20,6 +20,10 @@ from src.notifications import client as notifications_client
 from src.notifications import models as notifications_models
 from src.payments import client as payments_client
 from src.payments import models as payments_models
+
+if TYPE_CHECKING:
+    # The type only: importing the client loads boto3, which only the `general` worker needs.
+    from src.shows import client as posters_client
 
 # Its own logger name: Sentry's Celery integration already reports a bug in a task, and the logging
 # integration would report this line a second time (`core/logging.py` ignores this name).
@@ -90,10 +94,11 @@ def broker_url(core: config.CoreSettings) -> str:
 class ConcertCelery(Celery):
     """The app, and the clients of the worker child process that runs a task.
 
-    The engine, the Clerk client, the kept store, the Razorpay client and the email client are
-    made in each child after the fork (`worker_process_init`, `src/worker.py`), so a task reads
-    them as `self.app.sync_engine`, `self.app.sync_clerk`, `self.app.kept_store`,
-    `self.app.razorpay`, `self.app.email` and `self.app.qr`,
+    The engine, the Clerk client, the kept store, the Razorpay client, the email client and the
+    Poster store's client are made in each child after the fork (`worker_process_init`,
+    `src/worker.py`), so a task reads them as `self.app.sync_engine`, `self.app.sync_clerk`,
+    `self.app.kept_store`, `self.app.razorpay`, `self.app.email`, `self.app.qr` and
+    `self.app.posters`,
     and passes them to the service function it calls. `payments_settings` is plain data, set
     once before the fork.
     """
@@ -107,6 +112,9 @@ class ConcertCelery(Celery):
     email: notifications_client.EmailClient
     # Signs the QR of each Ticket in a ticket email's PDF (3.19, 10-03); built the same way.
     qr: bookings_service.QrSigner
+    # The Poster store's client, for job 12 (3.14, 10-07); built the same way, in the `general`
+    # worker's children only (the role that reads `default`).
+    posters: posters_client.PosterStore
     # The reconciliation finder's numbers (09-06); set before the fork, the same in every child.
     payments_settings: payments_models.PaymentsSettings
     # The cap, the batch and the rounds of jobs 5 and 6 (10-02); set the same way.

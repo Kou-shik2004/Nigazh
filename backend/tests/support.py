@@ -10,10 +10,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import asyncpg
+import boto3
 import httpx
 from alembic import command
 from alembic.config import Config
 from asgi_lifespan import LifespanManager
+from botocore.config import Config as BotoConfig
 from fastapi import FastAPI
 from opentelemetry.sdk.metrics import Counter, Histogram
 from opentelemetry.sdk.metrics.export import AggregationTemporality, InMemoryMetricReader
@@ -25,6 +27,8 @@ from redis.asyncio import Redis
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
 from sqlalchemy import text
+from types_boto3_s3 import S3Client
+from types_boto3_s3.type_defs import ObjectIdentifierTypeDef
 
 from src import main
 from src.accounts import models as accounts_models
@@ -33,6 +37,7 @@ from src.core import config, database
 from src.notifications import models as notifications_models
 from src.payments import models as payments_models
 from src.reservations import models as reservations_models
+from src.shows import models as shows_models
 from tests import tokens
 
 
@@ -65,6 +70,10 @@ class TestServices(BaseSettings):
     mailpit_faults_host: str = "127.0.0.1"
     mailpit_faults_smtp_port: int = 1026
     mailpit_faults_api_port: int = 8026
+    # The Poster store (3.18, SeaweedFS): its S3 address and the one key it accepts.
+    posters_store_url: str = "http://127.0.0.1:8333"
+    posters_access_key_id: str
+    posters_secret_access_key: SecretStr
 
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -84,6 +93,8 @@ PRODUCTION_READY: dict[str, Any] = {
 # pytest-xdist names its workers gw0, gw1, ...; a run without xdist is one worker.
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
 DATABASE = f"concert_test_{WORKER}"
+# This worker's own Poster bucket: a listing (job 12) never sees another worker's files.
+POSTERS_BUCKET = f"concert-test-{WORKER}"
 MIGRATOR = "concert_migrator"
 # This worker's database number in both stores: 0 and 1 are the app's and Celery's (low-level 8).
 STORE_DB = 2 + int(WORKER.removeprefix("gw"))
@@ -185,6 +196,14 @@ PRODUCTION_EMAIL: dict[str, Any] = {
 }
 
 
+# Production reaches AWS itself with the server's role: no endpoint and no keys (S2).
+PRODUCTION_POSTERS: dict[str, Any] = {
+    "posters_endpoint_url": None,
+    "posters_access_key_id": None,
+    "posters_secret_access_key": None,
+}
+
+
 def notifications_settings(**notifications: Any) -> notifications_models.NotificationsSettings:
     return notifications_models.NotificationsSettings.model_validate(
         notifications_values(**notifications)
@@ -216,6 +235,45 @@ def bookings_settings(**bookings: Any) -> bookings_models.BookingsSettings:
     return bookings_models.BookingsSettings.model_validate(bookings_values(**bookings))
 
 
+def shows_values(**shows: Any) -> dict[str, Any]:
+    """This worker's bucket on the local store; the timeouts are not the defaults (2 and 4), so a
+    value the code never read fails."""
+    return {
+        "posters_bucket": POSTERS_BUCKET,
+        "posters_region": "eu-west-3",
+        "posters_endpoint_url": SERVICES.posters_store_url,
+        "posters_access_key_id": SERVICES.posters_access_key_id,
+        "posters_secret_access_key": SERVICES.posters_secret_access_key,
+        "posters_connect_timeout_seconds": 1.5,
+        "posters_read_timeout_seconds": 3,
+    } | shows
+
+
+def shows_settings(**shows: Any) -> shows_models.ShowsSettings:
+    return shows_models.ShowsSettings.model_validate(shows_values(**shows))
+
+
+def posters_admin() -> S3Client:
+    """A plain boto3 client of the tests, not the app's: it sets up and reads the store."""
+    return boto3.client(
+        "s3",
+        endpoint_url=SERVICES.posters_store_url,
+        aws_access_key_id=SERVICES.posters_access_key_id,
+        aws_secret_access_key=SERVICES.posters_secret_access_key.get_secret_value(),
+        region_name="us-east-1",
+        config=BotoConfig(s3={"addressing_style": "path"}),
+    )
+
+
+def empty_bucket(s3: S3Client) -> None:
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=POSTERS_BUCKET):
+        keys: list[ObjectIdentifierTypeDef] = [
+            {"Key": item["Key"]} for item in page.get("Contents", [])
+        ]
+        if keys:
+            s3.delete_objects(Bucket=POSTERS_BUCKET, Delete={"Objects": keys, "Quiet": True})
+
+
 def make_settings(**core: Any) -> config.Settings:
     """Test settings built from arguments only, so the machine's environment never leaks in.
 
@@ -229,6 +287,9 @@ def make_settings(**core: Any) -> config.Settings:
         bookings=bookings_settings(),
         notifications=notifications_settings(
             **(PRODUCTION_EMAIL if core.get("environment") == "production" else {})
+        ),
+        shows=shows_settings(
+            **(PRODUCTION_POSTERS if core.get("environment") == "production" else {})
         ),
     )
 
@@ -252,6 +313,8 @@ def settings_env(**core: Any) -> dict[str, str]:
         env[f"CONCERT_BOOKINGS_{name.upper()}"] = _env_text(value)
     for name, value in notifications_values().items():
         env[f"CONCERT_NOTIFICATIONS_{name.upper()}"] = _env_text(value)
+    for name, value in shows_values().items():
+        env[f"CONCERT_SHOWS_{name.upper()}"] = _env_text(value)
     return env
 
 

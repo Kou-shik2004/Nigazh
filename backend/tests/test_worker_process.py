@@ -20,11 +20,21 @@ import pytest
 import structlog
 
 from src.core import celery_app, jobs
-from tests.support import BACKEND, SERVICES, WORKER, make_settings, settings_env
+from tests.support import (
+    BACKEND,
+    POSTERS_BUCKET,
+    SERVICES,
+    WORKER,
+    make_settings,
+    settings_env,
+)
 from tests.worker_processes import FAST_BROKER, Job, notes, sender, wait_until
 
 GENERAL_CONCURRENCY = 3
 CRITICAL_CONCURRENCY = 2
+# One xdist worker runs this module, so its two real workers are started once. Spread over the
+# 8 xdist workers, each built its own pair, and 8 pairs at once filled Docker's 7.7 GB (10-07).
+pytestmark = pytest.mark.xdist_group("worker_process")
 
 
 @pytest.fixture(scope="module")
@@ -114,7 +124,7 @@ def test_a_message_that_is_not_json_is_refused_and_its_task_does_not_run(
 def test_a_tasks_log_lines_carry_the_service_the_task_name_and_the_task_id(
     workers: tuple[Job, Job],
 ) -> None:
-    general, _ = workers
+    general, critical = workers
     key = f"said-{uuid.uuid4()}"
 
     task_id = sender().send_task("tests.say", kwargs={"key": key}, queue="default").id
@@ -147,6 +157,16 @@ def test_a_tasks_log_lines_carry_the_service_the_task_name_and_the_task_id(
     assert {(line["smtp_host"], line["tls"]) for line in email_lines} == {
         (SERVICES.mailpit_host, "none")
     }
+    # 10-07: and the Poster store's client, for job 12 (its values: test_poster_store.py).
+    poster_lines = [line for line in general.lines() if line["event"] == "poster_store_ready"]
+    assert poster_lines, "no pool child built the Poster store's client"
+    assert {(line["bucket"], line["endpoint"]) for line in poster_lines} == {
+        (POSTERS_BUCKET, SERVICES.posters_store_url)
+    }
+    # Only `general` reads `default`, where job 12 runs: the `critical` worker's children, which
+    # built every other client above, never load boto3's client (3.25: a 2 GB server).
+    assert [line for line in critical.lines() if line["event"] == "razorpay_ready"]
+    assert [line for line in critical.lines() if line["event"] == "poster_store_ready"] == []
 
 
 def test_a_passing_failure_is_retried_as_a_warning_and_the_second_try_works(

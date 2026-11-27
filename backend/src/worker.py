@@ -24,6 +24,7 @@ from src.core import logging as core_logging
 from src.notifications import client as notifications_client
 from src.notifications import service as notifications_service
 from src.payments import client as payments_client
+from src.shows import client as posters_client
 
 log = structlog.get_logger(__name__)
 
@@ -51,6 +52,10 @@ class Role:
     # The node's name before the `@`: what the health check and the monitoring ask for.
     node: str
     command: Callable[[config.CoreSettings], list[str]]
+    # Whether its pool children open the Poster store's client: only the role that reads
+    # `default`, where job 12 runs (3.14). boto3 costs about 40 MB a process, and the server has
+    # 2 GB (3.25).
+    opens_posters: bool = False
 
 
 ROLES: dict[str, Role] = {
@@ -64,6 +69,7 @@ ROLES: dict[str, Role] = {
             "--hostname=general@%h",
             *WORKER_FLAGS,
         ],
+        opens_posters=True,
     ),
     # Its own process: nothing on another queue can delay a settle (3.14).
     "critical": Role(
@@ -95,7 +101,11 @@ def ping(app: Celery, role: Role) -> bool:
 
 
 def _wire(
-    app: celery_app.ConcertCelery, settings: config.Settings, service: core_logging.Service
+    app: celery_app.ConcertCelery,
+    settings: config.Settings,
+    service: core_logging.Service,
+    *,
+    opens_posters: bool,
 ) -> None:
     """What the process needs besides Celery's own start: our logging stays, and each pool child
     starts its own telemetry and opens its own clients after the fork (a connection is never
@@ -134,12 +144,18 @@ def _wire(
         app.email = notifications_client.build_client(settings.notifications)
         notifications_client.log_ready(app.email)
         app.qr = bookings_service.QrSigner(settings.bookings)
+        if opens_posters:
+            # For job 12, the weekly Poster cleanup (3.14).
+            app.posters = posters_client.build_client(settings.shows)
+            posters_client.log_ready(app.posters)
 
     @signals.worker_process_shutdown.connect(weak=False)
     def _close_child(**_: Any) -> None:
         app.sync_engine.dispose()
         if clerk_http is not None:
             clerk_http.close()
+        if opens_posters:
+            app.posters.close()
         app.razorpay.close()
         app.kept_store.close()
         if providers is not None:
@@ -184,7 +200,7 @@ def main(argv: list[str]) -> int:
 
     core_logging.configure_logging(core, service=role.service)
     core_logging.init_sentry(core)
-    _wire(app, settings, role.service)
+    _wire(app, settings, role.service, opens_posters=role.opens_posters)
     celery_app.log_ready(app)
     log.info("job_process_started", role=name, environment=core.environment.value)
     providers: telemetry.Providers | None = None

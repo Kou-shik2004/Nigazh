@@ -36,6 +36,7 @@ from src.organizers import router as organizers_router
 from src.payments import client as payments_client
 from src.payments import router as payments_router
 from src.reservations import router as reservations_router
+from src.shows import client as posters_client
 from src.shows import router as shows_router
 
 log = structlog.get_logger(__name__)
@@ -115,6 +116,20 @@ def _open_razorpay(app: FastAPI, settings: config.Settings) -> Callable[[], None
     return close
 
 
+def _open_payments_and_posters(app: FastAPI, settings: config.Settings) -> Callable[[], None]:
+    """Razorpay's client, then the Poster store's. The store is not checked at start: an outside
+    service (3.14); the upload answers 503 while it is down. The answer closes both, in reverse."""
+    close_razorpay = _open_razorpay(app, settings)
+    app.state.posters = posters_client.build_client(settings.shows)
+    posters_client.log_ready(app.state.posters)
+
+    def close() -> None:
+        app.state.posters.close()
+        close_razorpay()
+
+    return close
+
+
 def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Opens every client from the settings and closes them in the reverse order (3.14)."""
     core = settings.core
@@ -146,7 +161,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         # No line of its own: the limiter counts through the kept store's client, whose line above
         # reads back the timeouts it works under.
         _open_limits(app, settings)
-        close_razorpay = _open_razorpay(app, settings)
+        close_payments_and_posters = _open_payments_and_posters(app, settings)
         clerk_http = _open_clerk(app, settings)
         app.state.token_check = accounts_router.build_token_check(settings.accounts)
         app.state.clerk_webhook = Webhook(settings.accounts.clerk_webhook_secret.get_secret_value())
@@ -191,7 +206,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).
             await clerk_http.aclose()
-            close_razorpay()
+            close_payments_and_posters()
             await app.state.copies.close()
             for client in reversed(clients.values()):
                 await client.aclose()

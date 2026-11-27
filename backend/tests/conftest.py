@@ -8,19 +8,23 @@ import sentry_sdk
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from redis.asyncio import Redis
+from types_boto3_s3 import S3Client
 
 from src.core import config, telemetry
 from tests.support import (
     DATABASE,
     MIGRATOR,
+    POSTERS_BUCKET,
     READER,
     SPANS,
     connect_as_master,
     connect_as_migrator,
     core_values,
+    empty_bucket,
     empty_stores,
     empty_tables,
     migrate,
+    posters_admin,
     store_client,
 )
 
@@ -95,6 +99,24 @@ async def clean_start(
     """Every test starts from emptied tables and emptied store databases (low-level 8)."""
     await empty_tables(worker_database)
     await empty_stores(list(worker_stores))
+
+
+@pytest.fixture(scope="session")
+def worker_posters_store() -> Iterator[S3Client]:
+    """This worker's own Poster bucket on the local store, made once per run."""
+    s3 = posters_admin()
+    if POSTERS_BUCKET not in {item["Name"] for item in s3.list_buckets().get("Buckets", [])}:
+        s3.create_bucket(Bucket=POSTERS_BUCKET)
+    yield s3
+    s3.close()
+
+
+@pytest.fixture
+def posters_bucket(worker_posters_store: S3Client) -> S3Client:
+    """The worker's bucket, emptied: a test sees only the files it put (not autouse, as most
+    tests never touch the store)."""
+    empty_bucket(worker_posters_store)
+    return worker_posters_store
 
 
 @pytest.fixture
