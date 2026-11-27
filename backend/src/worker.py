@@ -34,7 +34,12 @@ PING_TIMEOUT_SECONDS = 5
 
 # The modules with the tasks, which only a worker loads: the API sends a task by its name and never
 # imports its code (`core/jobs.py`). Each area adds its `tasks.py` here when it gets its first task.
-TASK_MODULES = ("src.accounts.tasks", "src.payments.tasks", "src.notifications.tasks")
+TASK_MODULES = (
+    "src.accounts.tasks",
+    "src.payments.tasks",
+    "src.notifications.tasks",
+    "src.shows.tasks",
+)
 
 # An option of ours, not Celery's: a worker without the app's tasks. Only the tests of the runner
 # itself use it, with a visibility timeout (6 s) shorter than any real task's time limit allows:

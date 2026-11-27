@@ -23,7 +23,7 @@ from tests.settle import GATEWAY_ID, PAISE, booked, bookings, make_sale, row
 from tests.support import within
 from tests.worker_processes import Job, sender, wait_until
 
-# Above the tasks' 30 s limit, as `JobTask` requires; short, so the lost settle comes back
+# Above the loaded tasks' 30 s limit, as `JobTask` requires; short, so the lost settle comes back
 # within the test.
 VISIBILITY_SECONDS = 35
 
@@ -38,7 +38,7 @@ def critical_worker(tmp_path: Path, server: HTTPServer, name: str) -> Job:
             # The held capture must wait for the kill, not end at the 4 s read timeout.
             "CONCERT_PAYMENTS_RAZORPAY_READ_TIMEOUT_SECONDS": "20",
         },
-        app_tasks=True,
+        modules=("src.payments.tasks",),
         broker_visibility_timeout_seconds=VISIBILITY_SECONDS,
     ).start()
 

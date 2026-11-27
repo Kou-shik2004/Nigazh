@@ -97,10 +97,13 @@ class Job:
         plain_name: bool = False,
         name: str | None = None,
         app_tasks: bool = False,
+        modules: tuple[str, ...] = (),
         **core: Any,
     ) -> None:
         """`app_tasks`: the worker loads the app's own tasks (job 14). Off by default: the runner's
-        tests run with a visibility timeout of 6 s, which `JobTask` refuses for a real task."""
+        tests run with a visibility timeout of 6 s, which `JobTask` refuses for a real task.
+        `modules`: only these of the app's task modules. For a test that waits for a redelivery:
+        with every module, job 12's 2-minute limit would force a wait of over 2 minutes."""
         self.role = role
         self.output = output
         # Two workers of one role in one test differ by `name`.
@@ -118,6 +121,12 @@ class Job:
         else:
             hostname_args = (f"--hostname={label}-{WORKER}@%h", "--include=tests.celery_tasks")
         without_tasks = () if app_tasks else ("--no-task-modules",)
+        if modules:
+            # Celery reads one `--include`, so the lists are joined.
+            hostname_args = tuple(
+                ",".join([arg, *modules]) if arg.startswith("--include=") else arg
+                for arg in hostname_args
+            )
         self._command = [
             sys.executable,
             "-m",

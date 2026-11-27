@@ -514,3 +514,13 @@ def book_seats(conn: Connection, *, seat_ids: list[UUID]) -> int:
 def show_status(conn: Connection, *, show_id: UUID) -> str:
     status: str = conn.execute(SHOW_STATUS, {"show_id": show_id}).scalar_one()
     return status
+
+
+# Job 12 (3.14): which of these Posters some row still names.
+NAMED_POSTERS = text(
+    "SELECT poster_id FROM show WHERE poster_id = ANY(CAST(:poster_ids AS uuid[]))"
+)
+
+
+def named_posters(conn: Connection, *, poster_ids: list[UUID]) -> set[UUID]:
+    return set(conn.execute(NAMED_POSTERS, {"poster_ids": poster_ids}).scalars())

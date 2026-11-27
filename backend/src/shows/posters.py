@@ -15,15 +15,17 @@ Read in Pillow 13.0.0's source and tried in a scratch run (28 Nov):
 import io
 import warnings
 from collections.abc import AsyncIterable
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 import structlog
 from PIL import Image, ImageOps
+from sqlalchemy import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.concurrency import run_in_threadpool
 
 from src.accounts import models as accounts_models
-from src.core import errors
+from src.core import errors, telemetry
 from src.shows import client as posters_client
 from src.shows import models as shows_models
 from src.shows import repository as shows_repository
@@ -47,6 +49,10 @@ CONTENT_TYPE = "image/webp"
 # A new name on every upload, so a browser may keep a file for a year (3.18).
 CACHE_CONTROL = "public, max-age=31536000, immutable"
 PREFIX = "posters/"
+# Job 12 (3.14): a younger file may belong to an upload whose row is not written yet.
+CLEANUP_AGE = timedelta(days=1)
+# The job's name on the Jobs dashboard (low-level 7).
+CLEANUP_LABEL = "posters"
 
 
 def key(poster_id: UUID, width: int) -> str:
@@ -191,3 +197,33 @@ async def _delete_new_files(store: posters_client.PosterStore, poster_id: UUID) 
         await run_in_threadpool(store.delete, keys(poster_id))
     except shows_models.PostersUnavailable:
         log.warning("poster_files_left", poster_id=str(poster_id))
+
+
+def delete_unnamed(engine: Engine, store: posters_client.PosterStore, *, now: datetime) -> None:
+    """Job 12, one run (3.14): delete each file under `posters/` that no row names and is more than
+    a day old, a list page at a time. A store or database that fails ends the run with nothing
+    wrong deleted; next week's run repairs."""
+    found = deleted = 0
+    for page in store.pages(PREFIX):
+        found += len(page)
+        old = [item.key for item in page if item.last_modified < now - CLEANUP_AGE]
+        ids = {_poster_id(file_key) for file_key in old}
+        with engine.connect() as conn:
+            named = shows_repository.named_posters(
+                conn, poster_ids=[poster_id for poster_id in ids if poster_id is not None]
+            )
+        # Compared by whole key, so anything else under the prefix is unnamed too.
+        kept = {file_key for poster_id in named for file_key in keys(poster_id)}
+        unnamed = [file_key for file_key in old if file_key not in kept]
+        store.delete(unnamed)
+        deleted += len(unnamed)
+    telemetry.record_finder_run(CLEANUP_LABEL, shows_models.CLEANUP_POSTERS_EVERY_SECONDS)
+    log.info("posters_cleaned", found=found, deleted=deleted)
+
+
+def _poster_id(file_key: str) -> UUID | None:
+    """The Poster a key belongs to, or None for a file that is not one of our names."""
+    try:
+        return UUID(file_key.removeprefix(PREFIX).rpartition("-")[0])
+    except ValueError:
+        return None

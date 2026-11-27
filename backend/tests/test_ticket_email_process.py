@@ -72,7 +72,7 @@ async def test_a_worker_killed_before_the_email_is_sent_leaves_it_to_the_finder(
                 # The held capture must wait for the kill, not end at the 4 s read timeout.
                 "CONCERT_PAYMENTS_RAZORPAY_READ_TIMEOUT_SECONDS": "20",
             },
-            app_tasks=True,
+            modules=("src.payments.tasks",),
             broker_visibility_timeout_seconds=VISIBILITY_SECONDS,
         ),
     )
@@ -105,7 +105,7 @@ async def test_a_worker_killed_before_the_email_is_sent_leaves_it_to_the_finder(
                 "CONCERT_NOTIFICATIONS_SMTP_HOST": CATCHER.host,
                 "CONCERT_NOTIFICATIONS_SMTP_PORT": str(CATCHER.smtp_port),
             },
-            app_tasks=True,
+            modules=("src.notifications.tasks",),
             broker_visibility_timeout_seconds=VISIBILITY_SECONDS,
         ),
     )

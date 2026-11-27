@@ -81,8 +81,8 @@ def worker(tmp_path: Path) -> Iterator[Any]:
             tmp_path / "general.log",
             env={"CONCERT_ACCOUNTS_CLERK_API_URL": clerk_url},
             app_tasks=True,
-            # Above the task's 30 s limit, as `JobTask` requires (the runner's tests use 6 s).
-            broker_visibility_timeout_seconds=60,
+            # Above the longest task's 120 s, as `JobTask` requires (the runner's tests use 6 s).
+            broker_visibility_timeout_seconds=150,
         ).start()
         started.append(job)
         return job.wait_until_it_answers()
@@ -197,7 +197,7 @@ def test_a_failed_job_sends_one_sentry_event_with_no_user_id_anywhere_in_it(
             tmp_path / "sentry.log",
             env={"CONCERT_ACCOUNTS_CLERK_API_URL": url},
             app_tasks=True,
-            broker_visibility_timeout_seconds=60,
+            broker_visibility_timeout_seconds=150,
             use_sentry=True,
             sentry_dsn=sink.dsn,
         ).start()

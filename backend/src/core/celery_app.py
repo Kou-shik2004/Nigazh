@@ -10,6 +10,7 @@ from urllib.parse import quote
 import redis
 import structlog
 from celery import Celery, Task, signals
+from celery.schedules import crontab
 from clerk_backend_api import Clerk
 from kombu import Queue
 from sqlalchemy import Engine
@@ -20,6 +21,7 @@ from src.notifications import client as notifications_client
 from src.notifications import models as notifications_models
 from src.payments import client as payments_client
 from src.payments import models as payments_models
+from src.shows import models as shows_models
 
 if TYPE_CHECKING:
     # The type only: importing the client loads boto3, which only the `general` worker needs.
@@ -163,6 +165,13 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "task": notifications_models.FIND_REMINDERS,
                 "schedule": float(notifications_models.FIND_REMINDERS_EVERY_SECONDS),
                 "options": {"expires": notifications_models.FIND_REMINDERS_EVERY_SECONDS},
+            },
+            # Job 12, weekly: Sunday 21:30 UTC, Monday 03:00 in India, the quietest hour. A
+            # crontab, not a period: a restarted scheduler would begin a week's wait again.
+            "cleanup-posters": {
+                "task": shows_models.CLEANUP_POSTERS,
+                "schedule": crontab(minute=30, hour=21, day_of_week="sunday"),
+                "options": {"expires": shows_models.CLEANUP_POSTERS_EVERY_SECONDS},
             },
         },
         # A task is acknowledged after it ran, and one whose worker died goes back on the queue.

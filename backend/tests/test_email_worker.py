@@ -38,8 +38,8 @@ def general_worker(tmp_path: Path, catcher: Catcher) -> Job:
             "CONCERT_NOTIFICATIONS_SMTP_PORT": str(catcher.smtp_port),
         },
         app_tasks=True,
-        # Above the send task's 30 s limit, as `JobTask` requires (the runner's tests use 6 s).
-        broker_visibility_timeout_seconds=60,
+        # Above the longest task's 120 s, as `JobTask` requires (the runner's tests use 6 s).
+        broker_visibility_timeout_seconds=150,
     ).start()
 
 

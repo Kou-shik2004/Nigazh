@@ -50,6 +50,11 @@ class ShowsSettings(BaseSettings):
         return self
 
 
+# Job 12 (3.14), weekly: the API and the scheduler name it, only a worker imports its code.
+CLEANUP_POSTERS = "shows.cleanup_posters"
+CLEANUP_POSTERS_EVERY_SECONDS = 7 * 24 * 60 * 60
+
+
 class PostersUnavailable(Exception):
     """The Poster store could not be reached after the client's own tries: refused, timed out, or a
     5xx answer. The upload answers 503 `POSTERS_UNAVAILABLE`; the cleanup job tries next week."""
