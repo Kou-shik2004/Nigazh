@@ -23,7 +23,14 @@ from tests.reservations import open_show, reserve, store_milliseconds
 from tests.settle import PAISE, Worker, make_sale, settle, worker  # noqa: F401
 from tests.shows import add_venue
 from tests.streams import cookie, live, stream, stream_path
-from tests.support import make_settings, reservations_settings, serving, store_client
+from tests.support import (
+    make_settings,
+    metric_points,
+    metric_snapshot,
+    reservations_settings,
+    serving,
+    store_client,
+)
 
 
 @pytest.fixture
@@ -164,6 +171,7 @@ async def test_the_loop_goes_on_after_a_store_outage_and_says_so_once_each_way()
         if 1 <= len(runs) <= 3:
             raise StoreConnectionError("refused")
 
+    metric_snapshot()
     with capture_logs() as logs:
         task = asyncio.create_task(loops.every(0.01, job, name="test_loop"))
         await _until(lambda: len(runs) >= 6)
@@ -174,6 +182,9 @@ async def test_the_loop_goes_on_after_a_store_outage_and_says_so_once_each_way()
         ("loop_store_unavailable", "warning", "test_loop"),
         ("loop_store_back", "info", "test_loop"),
     ]
+    # Every failed run is counted, though only the first is logged.
+    [errors] = metric_points("concert.store.errors")
+    assert (errors.attributes["client"], errors.value) == ("kept", 3)
 
 
 async def test_a_bug_in_a_job_is_logged_and_the_loop_goes_on() -> None:

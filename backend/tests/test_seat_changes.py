@@ -230,6 +230,22 @@ async def test_a_buyer_who_paid_never_publishes_a_sold_seat_as_available(
     assert (held[0], held[1]) == ("b", "b")
 
 
+async def test_a_reserve_never_writes_a_sold_seat_as_reserved(
+    http: httpx.AsyncClient, store: Redis
+) -> None:
+    # The Buyer's own repeat that passed the database check just before their payment was booked:
+    # the Seat is still locked for them, so the store lets it through.
+    show_id = await _show(http)
+    buyer = await _buyer()
+    await reserve(http, buyer, show_id, [0])
+    await store.sadd(f"reservations:show:{show_id}:sold", 0)
+    await store.hset(f"reservations:show:{show_id}:pending", mapping={"0": "b"})
+    assert (await reserve(http, buyer, show_id, [0, 1])).status_code == 200
+    held = await _pending(store, show_id)
+    assert held[0] == "b"
+    assert held[1].startswith("r")
+
+
 async def test_the_seat_map_lists_a_sold_seat_as_booked_at_once(
     http: httpx.AsyncClient, store: Redis
 ) -> None:

@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from fastapi import routing
 from fastapi.sse import ServerSentEvent
 from redis.asyncio import Redis
 
@@ -50,6 +51,14 @@ async def _watching(
         yield opened
 
 
+@asynccontextmanager
+async def _watching_now(copy: Copy, show_id: str) -> AsyncIterator[Stream]:
+    """A stream as it opens: nothing read yet."""
+    _, headers = await signed_in("buyer")
+    async with stream(copy, stream_path(show_id), cookie(headers)) as opened:
+        yield opened
+
+
 async def _seat_map(copy: Copy, show_id: str) -> Any:
     _, headers = await signed_in("buyer")
     with clerk_refuses_every_call():
@@ -77,6 +86,17 @@ async def _until_subscribers(store: Redis, show_id: str, count: int) -> None:
             return
         await asyncio.sleep(0.01)
     raise AssertionError(f"{seen} subscribers, not {count}")
+
+
+async def test_the_subscription_is_there_before_the_answer_starts(
+    copies: tuple[Copy, Copy], store: Redis
+) -> None:
+    # A browser reads the map once its stream is open, which is when the headers arrive.
+    a, _ = copies
+    show_id = await _show(a)
+    _, headers = await signed_in("buyer")
+    async with stream(a, stream_path(show_id), cookie(headers)):
+        assert await _subscribers(store, show_id) == 1
 
 
 async def test_a_seat_reserved_through_one_copy_reaches_a_viewer_on_the_other(
@@ -173,6 +193,13 @@ async def test_a_copy_whose_subscriber_was_cut_tells_its_viewers_to_read_again(
         assert await _nothing(seen)
 
 
+async def _a_ping(opened: Stream) -> None:
+    for _ in range(100):
+        if (await opened.next()).comment == "ping":
+            return
+    raise AssertionError("no ping")
+
+
 async def test_with_the_store_down_streams_stay_open_and_read_again_once_it_is_back(
     store: Redis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -191,6 +218,12 @@ async def test_with_the_store_down_streams_stay_open_and_read_again_once_it_is_b
                     assert (await late.next(within=6)).event == "resync"
                 assert (await reserve(healthy.http, buyer, show_id, [0])).status_code == 200
                 assert (await seen.next()).event == "seats"
+                # And with the store down for good, the stream goes on with pings.
+                monkeypatch.setattr(routing, "_PING_INTERVAL", 0.05)
+                path.cut()
+                async with _watching_now(copy, show_id) as pinged:
+                    await _a_ping(pinged)
+                    await _a_ping(pinged)
 
 
 async def test_closing_an_account_ends_its_streams_on_every_copy_and_no_others(

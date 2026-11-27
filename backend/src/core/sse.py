@@ -115,8 +115,9 @@ class StreamHub:
     async def viewer(
         self, stream: telemetry.Stream, account_id: UUID, channel: str, render: Render
     ) -> AsyncIterator[Viewer]:
-        """One stream, fed by the channel from before it sends its first event: a message published
-        after the browser's own full read is never lost to a subscription still on its way."""
+        """One stream, fed by the channel from the moment this yields: enter it before the answer
+        starts, so no message published after the browser's own full read is lost to a
+        subscription still on its way."""
         viewer = Viewer(stream, account_id, channel)
         watched = self._channels.setdefault(channel, _Channel(render))
         watched.viewers.add(viewer)

@@ -8,7 +8,7 @@
 -- next flush publishes it: `r<end time in ms>` for a Seat reserved, `a` for one freed.
 -- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms, ARGV[3] the Reservation length in ms,
 -- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`), ARGV[6] the mode.
---   Mode 'seats': ARGV[7..] the requested Seat indexes, in index order and in the order of KEYS[4..].
+--   Mode 'seats': ARGV[7..] the requested Seat indexes, in index order and in the order of KEYS[7..].
 --   Mode 'best' (3.1, best available): ARGV[7] the count, ARGV[8] the Block's first Seat index,
 --   ARGV[9] its rows, ARGV[10] its Seats per row, ARGV[11] its ID, ARGV[12..] the Block's booked Seat
 --   indexes. The script picks the Seats itself, so the pick and the locks are one step.
@@ -135,7 +135,11 @@ end
 for i, seat in ipairs(seats) do
   redis.call('SET', locks[i], ARGV[1], 'PX', ARGV[2])
   redis.call('ZADD', KEYS[1], ends_ms, seat)
-  redis.call('HSET', KEYS[4], seat, 'r' .. ends_ms)
+  -- A Seat the Buyer has just paid for (their own lock still lets this through) stays booked on
+  -- the maps.
+  if redis.call('SISMEMBER', KEYS[6], seat) == 0 then
+    redis.call('HSET', KEYS[4], seat, 'r' .. ends_ms)
+  end
 end
 redis.call('SADD', KEYS[5], ARGV[4])
 -- The sorted set ends a day after its last write (low-level 9): its members are trimmed by score,

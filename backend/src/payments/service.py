@@ -441,6 +441,9 @@ def settle(
     if booked is None:
         log.info("payment_already_settled", payment_id=str(row.id), status=Status.PAID.value)
         return
+    # First after the commit: until the note is there, a release or the sweep would still call
+    # these Seats free on the open maps.
+    _show_sold(store, row, seats)
     telemetry.count_payment("paid")
     telemetry.count_seats_booked(len(seats))
     log.info(
@@ -460,7 +463,6 @@ def settle(
         show_id=str(row.show_id),
         account_id=str(row.account_id),
     )
-    _show_sold(store, row, seats)
     _capture(engine, razorpay, row, gateway)
     # A capture that raised sends no email now: the row is committed `ready`, so the re-send
     # finder sends it (3.14, "Captured, before the email"), as it does when this send fails.
@@ -473,7 +475,9 @@ def _show_sold(
     seats: list[payments_repository.PaymentSeat],
 ) -> None:
     """After the commit, the Seats reach the open seat maps as booked (low-level 9). Only a hint:
-    a store that does not take it never fails a Booking, and every full read shows the truth."""
+    a store that does not take it never fails a Booking. Its cost: an open map can then show the
+    sold Seats as free once their Reservation ends, until it next reads in full; a reserve of one
+    is still refused from Postgres."""
     try:
         reservations_repository.mark_sold(
             store, show_id=row.show_id, seat_indexes=[seat.seat_index for seat in seats]

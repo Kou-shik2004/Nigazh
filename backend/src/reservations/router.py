@@ -1,7 +1,7 @@
 """`PUT`, `GET` and `DELETE /shows/{showId}/reservation` and the seat map read (low-level 2, 4; 3.1,
 3.2)."""
 
-from collections.abc import AsyncIterable
+from collections.abc import AsyncIterable, AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
@@ -137,6 +137,23 @@ async def watched_show(
     return show_id
 
 
+async def seat_map_viewer(
+    caller: StreamViewer,
+    show_id: Annotated[UUID, Depends(watched_show)],
+    hub: sse.Hub,
+) -> AsyncIterator[sse.Viewer]:
+    """A dependency too: the subscription must be there before the answer starts, because a
+    browser reads the seat map as soon as its stream is open, and a message published between
+    that read and a later subscription would be lost with nothing to say so."""
+    async with hub.viewer(
+        "seat_map",
+        caller.id,
+        reservations_service.seats_channel(show_id),
+        reservations_service.seats_event,
+    ) as viewer:
+        yield viewer
+
+
 @router.get(
     "/shows/{showId}/seat-map/stream",
     summary="Live changes of one Show's seat map (server-sent events)",
@@ -145,15 +162,9 @@ async def watched_show(
     responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
 )
 async def stream_seat_map(
-    caller: StreamViewer,
-    show_id: Annotated[UUID, Depends(watched_show)],
-    hub: sse.Hub,
+    viewer: Annotated[sse.Viewer, Depends(seat_map_viewer)],
 ) -> AsyncIterable[ServerSentEvent]:
     """Open it first, then read the seat map; read it again after every reconnect (3.3). The
     stream holds no database connection while it is open."""
-    channel = reservations_service.seats_channel(show_id)
-    async with hub.viewer(
-        "seat_map", caller.id, channel, reservations_service.seats_event
-    ) as viewer:
-        async for event in viewer.events():
-            yield event
+    async for event in viewer.events():
+        yield event
