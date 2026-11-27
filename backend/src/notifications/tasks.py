@@ -59,12 +59,13 @@ def queue_email(self: Task[Any, Any], email_id: str) -> None:
     retry_backoff=10,
     retry_backoff_max=30,
     retry_jitter=True,
-    # 3.14: one SMTP send, 10 s a command at most (`smtp_timeout_seconds`), and the database.
+    # 3.14: one SMTP send, 10 s a command at most (`smtp_timeout_seconds`), and the database. A
+    # ticket email also draws its PDF: 0.2 s for the largest Booking, 20 Tickets (10-03).
     time_limit=30,
 )
 def send_email(self: Task[Any, Any], email_id: str) -> None:
     app = cast(ConcertCelery, self.app)
-    notifications_service.send_email(app.sync_engine, app.email, UUID(email_id))
+    notifications_service.send_email(app.sync_engine, app.email, app.qr, UUID(email_id))
 
 
 @shared_task(

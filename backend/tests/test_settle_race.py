@@ -40,6 +40,7 @@ def two_workers(razorpay_server: HTTPServer) -> Iterator[tuple[Worker, Worker]]:
     built = (build_worker(razorpay_server), build_worker(razorpay_server))
     yield built
     for worker in built:
+        worker.celery.close()
         worker.razorpay.close()
         worker.store.close()
         worker.engine.dispose()
@@ -52,6 +53,7 @@ async def settle_in_thread(worker: Worker, sale: Sale) -> None:
             worker.engine,
             worker.store,
             worker.razorpay,
+            worker.celery,
             payment_id=sale.payment_id,
             gateway_payment_id=GATEWAY_ID,
         ),
@@ -79,6 +81,7 @@ async def test_the_same_settle_twice_at_once_books_once_and_captures_once(
             worker.engine,
             worker.store,
             worker.razorpay,
+            worker.celery,
             payment_id=sale.payment_id,
             gateway_payment_id=GATEWAY_ID,
         )

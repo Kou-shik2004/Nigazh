@@ -25,6 +25,7 @@ from celery import Celery
 from sqlalchemy import Engine, text
 from structlog.testing import capture_logs
 
+from src.bookings import service as bookings_service
 from src.core import celery_app, database
 from src.notifications import client as email_client
 from src.notifications import models as notifications_models
@@ -34,6 +35,7 @@ from tests.mail_catcher import CATCHER, FAULTS, FAULTS_GROUP, Catcher, new_addre
 from tests.shows import query
 from tests.support import (
     SERVICES,
+    bookings_settings,
     connect_as,
     connect_as_migrator,
     make_settings,
@@ -46,6 +48,8 @@ from tests.worker_processes import args_of, queued
 SEND = "notifications.send_email"
 DECISION = notifications_models.EmailKind.ORGANIZER_DECISION
 INDIA = ZoneInfo("Asia/Kolkata")
+# Job 5 signs a ticket email's Tickets; the decision emails here have none.
+QR = bookings_service.QrSigner(bookings_settings())
 
 
 @pytest.fixture
@@ -322,7 +326,7 @@ async def test_a_claimed_row_is_sent_and_marked_sent(engine: Engine, celery: Cel
     metric_points("concert.emails")
 
     with capture_logs() as logs:
-        notifications_service.send_email(engine, client_for(), email_id)
+        notifications_service.send_email(engine, client_for(), QR, email_id)
 
     assert who.address is not None
     [message] = CATCHER.wait_for(who.address)
@@ -351,7 +355,7 @@ async def test_a_rejected_profile_gets_the_rejection(engine: Engine, celery: Cel
     who = await person(profile_status="rejected")
     email_id = await claimed(engine, celery, who)
 
-    notifications_service.send_email(engine, client_for(), email_id)
+    notifications_service.send_email(engine, client_for(), QR, email_id)
 
     assert who.address is not None
     [message] = CATCHER.wait_for(who.address)
@@ -362,7 +366,9 @@ async def test_two_people_each_get_only_their_own_email(engine: Engine, celery: 
     asha = await person(name="Raga Live")
     ravi = await person(name="Tala Nights", profile_status="rejected")
     for who in (asha, ravi):
-        notifications_service.send_email(engine, client_for(), await claimed(engine, celery, who))
+        notifications_service.send_email(
+            engine, client_for(), QR, await claimed(engine, celery, who)
+        )
 
     assert asha.address is not None and ravi.address is not None
     [to_asha] = CATCHER.wait_for(asha.address)
@@ -376,12 +382,12 @@ async def test_a_second_delivery_of_a_sent_row_sends_nothing(
 ) -> None:
     who = await person()
     email_id = await claimed(engine, celery, who)
-    notifications_service.send_email(engine, client_for(), email_id)
+    notifications_service.send_email(engine, client_for(), QR, email_id)
     assert who.address is not None
     CATCHER.wait_for(who.address)
 
     with pytest.raises(notifications_models.EmailNotSending) as refused:
-        notifications_service.send_email(engine, client_for(), email_id)
+        notifications_service.send_email(engine, client_for(), QR, email_id)
 
     assert refused.value.status == "sent"
     # Mailpit stores what it takes at once; a second email would be there by now.
@@ -395,7 +401,7 @@ async def test_a_row_never_claimed_is_not_sent(engine: Engine) -> None:
     assert email_id is not None
 
     with pytest.raises(notifications_models.EmailNotSending) as refused:
-        notifications_service.send_email(engine, client_for(), email_id)
+        notifications_service.send_email(engine, client_for(), QR, email_id)
 
     assert refused.value.status == "ready"
     assert (await email_row(email_id))["status"] == "ready"
@@ -408,7 +414,7 @@ async def test_a_person_with_no_address_cancels_the_row(engine: Engine, celery: 
     metric_points("concert.emails")
 
     with capture_logs() as logs:
-        notifications_service.send_email(engine, client_for(), email_id)
+        notifications_service.send_email(engine, client_for(), QR, email_id)
 
     row = await email_row(email_id)
     assert (row["status"], row["failure_reason"]) == ("cancelled", "no_address")
@@ -424,7 +430,7 @@ async def test_a_decision_that_no_longer_applies_cancels_the_row(
     who = await person(profile_status="pending")
     email_id = await claimed(engine, celery, who)
 
-    notifications_service.send_email(engine, client_for(), email_id)
+    notifications_service.send_email(engine, client_for(), QR, email_id)
 
     row = await email_row(email_id)
     assert (row["status"], row["failure_reason"]) == ("cancelled", "no_longer_applies")
@@ -442,7 +448,7 @@ async def test_a_permanent_refusal_fails_the_row_for_good(engine: Engine, celery
     try:
         with capture_logs() as logs:
             # Not raised: a 5xx is never tried again (3.20).
-            notifications_service.send_email(engine, client_for(FAULTS), email_id)
+            notifications_service.send_email(engine, client_for(FAULTS), QR, email_id)
     finally:
         FAULTS.set_faults()
 
@@ -466,7 +472,7 @@ async def test_a_temporary_refusal_is_raised_and_the_row_stays_sending(
     FAULTS.set_faults(sender=451)
     try:
         with pytest.raises(notifications_models.EmailUnavailable):
-            notifications_service.send_email(engine, client_for(FAULTS), email_id)
+            notifications_service.send_email(engine, client_for(FAULTS), QR, email_id)
     finally:
         FAULTS.set_faults()
 
@@ -498,7 +504,7 @@ async def test_a_late_refusal_never_writes_over_a_row_another_task_sent(
 
     # `Any`: a stand-in with only the one method the send calls.
     overtaken: Any = OvertakenClient(engine, email_id)
-    notifications_service.send_email(engine, overtaken, email_id)
+    notifications_service.send_email(engine, overtaken, QR, email_id)
 
     row = await email_row(email_id)
     assert (row["status"], row["failure_reason"]) == ("sent", None)

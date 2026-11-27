@@ -41,9 +41,9 @@ def page_text(pdf: bytes) -> str:
     return pypdf.PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
 
 
-def drawn_modules(pdf: bytes) -> set[tuple[int, int]]:
+def drawn_modules(pdf: bytes, page: int = 0) -> set[tuple[int, int]]:
     """The QR's dark modules as (row, column), read from the filled squares on the page."""
-    content = pypdf.PdfReader(io.BytesIO(pdf)).pages[0].get_contents()
+    content = pypdf.PdfReader(io.BytesIO(pdf)).pages[page].get_contents()
     assert content is not None
     number = r"(-?\d+(?:\.\d+)?)"
     squares = [

@@ -11,6 +11,7 @@ import pytest
 from celery.result import EagerResult
 from sqlalchemy.exc import OperationalError
 
+from src.bookings import service as bookings_service
 from src.core import celery_app, database
 from src.notifications import client as email_client
 from src.notifications import models as notifications_models
@@ -20,7 +21,13 @@ from src.notifications import models as notifications_models
 from src.notifications import tasks as notifications_tasks  # noqa: F401
 from tests.mail_catcher import CATCHER, FAULTS, FAULTS_GROUP, Catcher
 from tests.shows import query
-from tests.support import make_settings, metric_points, notifications_settings, within
+from tests.support import (
+    bookings_settings,
+    make_settings,
+    metric_points,
+    notifications_settings,
+    within,
+)
 from tests.test_email_outbox import Person, email_row, person, queued_sends, write
 
 QUEUE = "notifications.queue_email"
@@ -36,6 +43,7 @@ def worker_app_for(catcher: Catcher = CATCHER, **settings: Any) -> celery_app.Co
         smtp_host=catcher.host, smtp_port=catcher.smtp_port, **settings
     )
     app.email = email_client.build_client(app.notifications_settings)
+    app.qr = bookings_service.QrSigner(bookings_settings())
     return app
 
 

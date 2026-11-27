@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import structlog
-from sqlalchemy import Connection
+from sqlalchemy import Connection, Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.concurrency import run_in_threadpool
 
@@ -201,14 +201,27 @@ async def ticket_pdf(
         )
     if ticket is None:
         raise ticket_not_found()
-    if not bookings_models.ticket_valid(
-        bookings_models.BookingStatus(ticket.booking_status),
-        shows_models.ShowStatus(ticket.show_status),
-    ):
+    if not _valid(ticket):
         raise errors.ConflictError(
             bookings_models.ErrorCode.TICKET_NOT_VALID, "This ticket is no longer valid"
         )
-    page = bookings_pdf.TicketPage(
+    # CPU work of tens of milliseconds: the thread pool, so the event loop is never held
+    # (low-level 3, the thread pool row).
+    content = await run_in_threadpool(bookings_pdf.build, [_page(ticket, qr)])
+    # Only the code and the Ticket ID's first part: no Organizer text reaches a header.
+    return TicketFile(f"ticket-{ticket.code}-{str(ticket.id)[:8]}.pdf", content)
+
+
+def _valid(ticket: bookings_repository.PrintedTicket) -> bool:
+    return bookings_models.ticket_valid(
+        bookings_models.BookingStatus(ticket.booking_status),
+        shows_models.ShowStatus(ticket.show_status),
+    )
+
+
+def _page(ticket: bookings_repository.PrintedTicket, qr: QrSigner) -> bookings_pdf.TicketPage:
+    """One page, the same for the download and the ticket email."""
+    return bookings_pdf.TicketPage(
         show_name=ticket.show_name,
         performer=ticket.performer,
         starts_at=ticket.starts_at,
@@ -220,8 +233,42 @@ async def ticket_pdf(
         code=ticket.code,
         qr_value=qr.value_for(ticket.id),
     )
-    # CPU work of tens of milliseconds: the thread pool, so the event loop is never held
-    # (low-level 3, the thread pool row).
-    content = await run_in_threadpool(bookings_pdf.build, [page])
-    # Only the code and the Ticket ID's first part: no Organizer text reaches a header.
-    return TicketFile(f"ticket-{ticket.code}-{str(ticket.id)[:8]}.pdf", content)
+
+
+@dataclass(frozen=True)
+class BookingTickets:
+    """What the ticket email shows (3.19, 3.21): the Show as it is now, the code, each Seat, and
+    one PDF with a page per Ticket."""
+
+    code: str
+    show_name: str
+    performer: str
+    venue_name: str
+    starts_at: datetime
+    seats: list[str]
+    pdf: bytes
+
+
+def booking_tickets(engine: Engine, qr: QrSigner, booking_id: UUID) -> BookingTickets | None:
+    """A Booking's Tickets for its ticket email, read now (3.14: a task reads current state);
+    None when they are no longer valid (cancelled, refunded, or the Show cancelled: 3.4, 3.19).
+
+    Sync, for the email task in the worker. The PDF is built after the read's connection is
+    closed: no transaction stays open while it is drawn.
+    """
+    with engine.connect() as conn:
+        tickets = bookings_repository.list_booking_tickets(conn, booking_id=booking_id)
+    # Every Ticket of one Booking shares its Booking's and its Show's state; a Booking always has
+    # Tickets (`add_booking` writes them in its transaction).
+    first = tickets[0]
+    if not _valid(first):
+        return None
+    return BookingTickets(
+        code=first.code,
+        show_name=first.show_name,
+        performer=first.performer,
+        venue_name=first.venue_name,
+        starts_at=first.starts_at,
+        seats=[bookings_pdf.seat_line(t.block, t.row, t.seat) for t in tickets],
+        pdf=bookings_pdf.build([_page(ticket, qr) for ticket in tickets]),
+    )

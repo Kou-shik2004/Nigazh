@@ -71,6 +71,7 @@ def repair(worker: Worker, celery: Any) -> list[str]:  # noqa: F811
                 worker.engine,
                 worker.store,
                 worker.razorpay,
+                celery,
                 payment_id=uuid.UUID(args[0]),
                 gateway_payment_id=args[1] if len(args) > 1 else None,
             ),
@@ -267,6 +268,7 @@ async def test_the_webhook_and_reconciliation_together_book_and_capture_once(
         )
     finally:
         for built in (first, second):
+            built.celery.close()
             built.razorpay.close()
             built.store.close()
             built.engine.dispose()

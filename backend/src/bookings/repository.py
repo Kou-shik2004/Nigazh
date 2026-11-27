@@ -194,9 +194,9 @@ async def list_tickets(
     return [TicketRow(**row._mapping) for row in result]
 
 
-# One Ticket with everything its PDF shows, read for its owner only (3.23): the Show as it is now
-# (3.19: a download always shows the current date), and the two states its validity reads (3.4).
-GET_OWNED_TICKET = text(
+# A Ticket with everything its PDF page shows: the Show as it is now (3.19: a PDF always shows
+# the current date), and the two states its validity reads (3.4).
+_PRINTED_TICKET = (
     "SELECT t.id, :code_prefix || b.code AS code, b.status::text AS booking_status, "
     "s.name AS show_name, s.performer, s.starts_at, s.status::text AS show_status, "
     "v.name AS venue_name, v.city AS venue_city, sb.name AS block, ss.row_label AS row, "
@@ -204,12 +204,16 @@ GET_OWNED_TICKET = text(
     "FROM ticket t JOIN booking b ON b.id = t.booking_id "
     "JOIN show_seat ss ON ss.id = t.show_seat_id JOIN show_block sb ON sb.id = ss.show_block_id "
     "JOIN show s ON s.id = ss.show_id JOIN venue v ON v.id = s.venue_id "
-    "WHERE t.id = :ticket_id AND b.account_id = :account_id"
 )
+# One Ticket, for its owner only (3.23): the download.
+GET_OWNED_TICKET = text(_PRINTED_TICKET + "WHERE t.id = :ticket_id AND b.account_id = :account_id")
+# Every Ticket of one Booking in Seat order (3.19: one page each): the ticket email, which the
+# worker sends to the Booking's own account.
+LIST_BOOKING_TICKETS = text(_PRINTED_TICKET + "WHERE b.id = :booking_id ORDER BY ss.seat_index")
 
 
 @dataclass(frozen=True)
-class OwnedTicket:
+class PrintedTicket:
     id: UUID
     code: str
     booking_status: str
@@ -226,11 +230,16 @@ class OwnedTicket:
 
 async def get_owned_ticket(
     conn: AsyncConnection, *, ticket_id: UUID, account_id: UUID
-) -> OwnedTicket | None:
+) -> PrintedTicket | None:
     params = {
         "ticket_id": ticket_id,
         "account_id": account_id,
         "code_prefix": bookings_models.CODE_PREFIX,
     }
     row = (await conn.execute(GET_OWNED_TICKET, params)).one_or_none()
-    return OwnedTicket(**row._mapping) if row else None
+    return PrintedTicket(**row._mapping) if row else None
+
+
+def list_booking_tickets(conn: Connection, *, booking_id: UUID) -> list[PrintedTicket]:
+    params = {"booking_id": booking_id, "code_prefix": bookings_models.CODE_PREFIX}
+    return [PrintedTicket(**row._mapping) for row in conn.execute(LIST_BOOKING_TICKETS, params)]

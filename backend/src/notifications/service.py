@@ -23,6 +23,7 @@ import structlog
 from celery import Celery
 from sqlalchemy import Connection, Engine
 
+from src.bookings import service as bookings_service
 from src.core import jobs, telemetry
 from src.notifications import client as notifications_client
 from src.notifications import emails
@@ -100,10 +101,29 @@ def queue_email(
     return claimed
 
 
-def _content(row: notifications_repository.ToSend) -> emails.Content | None:
+def _content(
+    engine: Engine, qr: bookings_service.QrSigner, row: notifications_repository.ToSend
+) -> emails.Content | None:
     """The email as its subject is now (3.14: a task reads current state); `None` when it no
     longer applies."""
     match Kind(row.kind):
+        case Kind.TICKET:
+            # A ticket row names its Booking (`email_subject_check`).
+            booking_id = cast(UUID, row.booking_id)
+            tickets = bookings_service.booking_tickets(engine, qr, booking_id)
+            if tickets is None:
+                return None
+            return emails.TicketEmail(
+                buyer_name=row.account_name,
+                show_name=tickets.show_name,
+                performer=tickets.performer,
+                venue_name=tickets.venue_name,
+                starts_at=tickets.starts_at,
+                booking_id=booking_id,
+                booking_code=tickets.code,
+                seats=tickets.seats,
+                pdf=tickets.pdf,
+            )
         case Kind.ORGANIZER_DECISION:
             # Applied again since the decision: the profile waits for a new one.
             if row.profile_status not in ("approved", "rejected"):
@@ -113,8 +133,8 @@ def _content(row: notifications_repository.ToSend) -> emails.Content | None:
                 organizer_name=cast(str, row.organization_name),
                 approved=row.profile_status == "approved",
             )
-        case Kind.TICKET | Kind.REMINDER:
-            # Their content comes with their tickets (10-03, 10-04); nothing writes them before.
+        case Kind.REMINDER:
+            # Its content comes with its ticket (10-04); nothing writes one before.
             raise NotImplementedError(f"no content for {row.kind} emails yet")
 
 
@@ -146,8 +166,14 @@ def _end(
     telemetry.count_email(row.kind, result)
 
 
-def send_email(engine: Engine, client: notifications_client.EmailClient, email_id: UUID) -> None:
-    """Job 5's work: send the row's email once, and mark how it ended.
+def send_email(
+    engine: Engine,
+    client: notifications_client.EmailClient,
+    qr: bookings_service.QrSigner,
+    email_id: UUID,
+) -> None:
+    """Job 5's work: send the row's email once, and mark how it ended. `qr` signs the Tickets
+    in a ticket email's PDF.
 
     Raises `EmailNotSending` for a row it does not hold, and lets `EmailUnavailable` out for the
     task to retry. The row is read and marked in short transactions: none is held open while the
@@ -160,7 +186,7 @@ def send_email(engine: Engine, client: notifications_client.EmailClient, email_i
     if row.address is None:
         _end(engine, row, Status.CANCELLED, Reason.NO_ADDRESS, "cancelled")
         return
-    content = _content(row)
+    content = _content(engine, qr, row)
     if content is None:
         _end(engine, row, Status.CANCELLED, Reason.NO_LONGER_APPLIES, "cancelled")
         return

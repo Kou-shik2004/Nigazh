@@ -17,6 +17,7 @@ import structlog
 from celery import Celery, signals
 
 from src.accounts import client as clerk_client
+from src.bookings import service as bookings_service
 from src.core import celery_app, config, database, jobs_monitor, stores, telemetry
 from src.core import logging as core_logging
 from src.notifications import client as notifications_client
@@ -130,6 +131,7 @@ def _wire(
         payments_client.log_ready(app.razorpay)
         app.email = notifications_client.build_client(settings.notifications)
         notifications_client.log_ready(app.email)
+        app.qr = bookings_service.QrSigner(settings.bookings)
 
     @signals.worker_process_shutdown.connect(weak=False)
     def _close_child(**_: Any) -> None:

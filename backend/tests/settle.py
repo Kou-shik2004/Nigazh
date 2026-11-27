@@ -17,7 +17,7 @@ from pytest_httpserver import HTTPServer
 from sqlalchemy import Engine
 
 from src import main
-from src.core import database, stores
+from src.core import celery_app, database, stores
 from src.payments import client as payments_client
 from src.payments import service as payments_service
 from tests.fake_razorpay import razorpay_server  # noqa: F401
@@ -34,6 +34,8 @@ class Worker:
     engine: Engine
     store: redis.Redis
     razorpay: payments_client.RazorpayClient
+    # Where settle sends the ticket email's claim (10-03): this pytest worker's queues.
+    celery: celery_app.ConcertCelery
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ def build_worker(server: HTTPServer) -> Worker:
         database.build_sync_engine(settings.core),
         store,
         payments_client.build_client(settings.payments, store, connections=1),
+        celery_app.build_celery(settings.core),
     )
 
 
@@ -58,6 +61,7 @@ def build_worker(server: HTTPServer) -> Worker:
 def worker(razorpay_server: HTTPServer) -> Iterator[Worker]:  # noqa: F811
     built = build_worker(razorpay_server)
     yield built
+    built.celery.close()
     built.razorpay.close()
     built.store.close()
     built.engine.dispose()
@@ -80,6 +84,7 @@ def settle(worker: Worker, sale: Sale, gateway_id: str = GATEWAY_ID) -> None:
             worker.engine,
             worker.store,
             worker.razorpay,
+            worker.celery,
             payment_id=sale.payment_id,
             gateway_payment_id=gateway_id,
         ),
@@ -94,6 +99,7 @@ def settle_by_order(worker: Worker, sale: Sale) -> None:
             worker.engine,
             worker.store,
             worker.razorpay,
+            worker.celery,
             payment_id=sale.payment_id,
             gateway_payment_id=None,
         ),

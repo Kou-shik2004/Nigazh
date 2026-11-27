@@ -14,6 +14,7 @@ from clerk_backend_api import Clerk
 from kombu import Queue
 from sqlalchemy import Engine
 
+from src.bookings import service as bookings_service
 from src.core import config, telemetry
 from src.notifications import client as notifications_client
 from src.notifications import models as notifications_models
@@ -92,7 +93,7 @@ class ConcertCelery(Celery):
     The engine, the Clerk client, the kept store, the Razorpay client and the email client are
     made in each child after the fork (`worker_process_init`, `src/worker.py`), so a task reads
     them as `self.app.sync_engine`, `self.app.sync_clerk`, `self.app.kept_store`,
-    `self.app.razorpay` and `self.app.email`,
+    `self.app.razorpay`, `self.app.email` and `self.app.qr`,
     and passes them to the service function it calls. `payments_settings` is plain data, set
     once before the fork.
     """
@@ -104,6 +105,8 @@ class ConcertCelery(Celery):
     # The email client (3.20): built in each child, though it holds no connection, so every
     # client a task reads is made in the same place.
     email: notifications_client.EmailClient
+    # Signs the QR of each Ticket in a ticket email's PDF (3.19, 10-03); built the same way.
+    qr: bookings_service.QrSigner
     # The reconciliation finder's numbers (09-06); set before the fork, the same in every child.
     payments_settings: payments_models.PaymentsSettings
     # The cap, the batch and the rounds of jobs 5 and 6 (10-02); set the same way.

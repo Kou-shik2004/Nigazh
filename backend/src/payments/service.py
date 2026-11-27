@@ -20,6 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from src.accounts import models as accounts_models
 from src.bookings import service as bookings_service
 from src.core import errors, jobs, stores, telemetry
+from src.notifications import models as notifications_models
+from src.notifications import service as notifications_service
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 from src.payments import pricing
@@ -386,11 +388,13 @@ def settle(
     engine: Engine,
     store: redis.Redis,
     razorpay: payments_client.RazorpayClient,
+    celery: Celery,
     *,
     payment_id: UUID,
     gateway_payment_id: str | None,
 ) -> None:
-    """Turn an authorised payment into a Booking exactly once, then take the money (3.7 step 3).
+    """Turn an authorised payment into a Booking exactly once, take the money, then send the
+    ticket email (3.7 step 3; 3.14, captured, then the email).
 
     Idempotent: it reads the row and Razorpay's state each time, so the browser's return, the
     webhook and reconciliation can all send it, in any order and any number of times (3.14).
@@ -428,11 +432,11 @@ def settle(
         _fail(engine, row, Reason.RESERVATION_GONE, "payment_not_captured")
         return
     try:
-        booking = _book(engine, row, seats, gateway.id)
+        booked = _book(engine, row, seats, gateway.id)
     except _CheckFailed as failed:
         _fail(engine, row, failed.reason, "payment_not_captured")
         return
-    if booking is None:
+    if booked is None:
         log.info("payment_already_settled", payment_id=str(row.id), status=Status.PAID.value)
         return
     telemetry.count_payment("paid")
@@ -449,12 +453,15 @@ def settle(
     )
     log.info(
         "booking_confirmed",
-        booking_id=str(booking.id),
+        booking_id=str(booked.booking.id),
         payment_id=str(row.id),
         show_id=str(row.show_id),
         account_id=str(row.account_id),
     )
     _capture(engine, razorpay, row, gateway)
+    # A capture that raised sends no email now: the row is committed `ready`, so the re-send
+    # finder sends it (3.14, "Captured, before the email"), as it does when this send fails.
+    jobs.send_sync(celery, notifications_models.QUEUE_EMAIL, str(booked.email_id))
 
 
 def _mismatch(
@@ -588,14 +595,21 @@ def _take_failed_try(
     _fail(engine, row, Reason.PAYMENT_FAILED, "payment_failed")
 
 
+@dataclass(frozen=True)
+class _Booked:
+    booking: bookings_service.NewBooking
+    email_id: UUID
+
+
 def _book(
     engine: Engine,
     row: payments_repository.SettleRow,
     seats: list[payments_repository.PaymentSeat],
     gateway_payment_id: str,
-) -> bookings_service.NewBooking | None:
-    """One transaction across three areas (low-level 4, D15): the payment `paid`, every Seat
-    `booked`, the Booking and its Tickets. None when another run settled the row first."""
+) -> _Booked | None:
+    """One transaction across four areas (low-level 4, D15): the payment `paid`, every Seat
+    `booked`, the Booking and its Tickets, its ticket email row. None when another run settled
+    the row first."""
     with engine.begin() as conn:
         if not payments_repository.mark_paid(
             conn, payment_id=row.id, gateway_payment_id=gateway_payment_id
@@ -610,9 +624,21 @@ def _book(
             shows_service.book_seats(conn, seat_ids)
         except shows_models.SeatTakenError as error:
             raise _CheckFailed(Reason.SEAT_TAKEN) from error
-        return bookings_service.add_booking(
+        booking = bookings_service.add_booking(
             conn, payment_id=row.id, account_id=row.account_id, show_seat_ids=seat_ids
         )
+        # The ticket email commits with its Booking, so a rollback leaves neither (3.7 step 3).
+        # Written before the capture: the finder may send it while a capture is retried, which
+        # gives the Buyer nothing new, as "My tickets" serves the same PDF from this commit on.
+        email_id = notifications_service.add_email(
+            conn,
+            kind=notifications_models.EmailKind.TICKET,
+            account_id=row.account_id,
+            dedupe_key=f"ticket:{booking.id}",
+            booking_id=booking.id,
+        )
+        assert email_id is not None  # noqa: S101 (its key names the Booking just added)
+        return _Booked(booking, email_id)
 
 
 def _fail(

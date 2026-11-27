@@ -55,6 +55,7 @@ def settle_payment(
             app.sync_engine,
             app.kept_store,
             app.razorpay,
+            app,
             payment_id=UUID(payment_id),
             gateway_payment_id=gateway_payment_id,
         )

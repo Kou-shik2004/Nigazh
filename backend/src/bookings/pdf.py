@@ -52,6 +52,11 @@ class TicketPage:
     qr_value: str
 
 
+def seat_line(block: str, row: str, seat: int) -> str:
+    """`Gold · Row A · Seat 1`: the Seat as the page and the ticket email both write it."""
+    return f"{block} · Row {row} · Seat {seat}"
+
+
 def ist_time(at: datetime) -> str:
     """`Tue 15 Jan 2030, 6:30 PM IST`."""
     local = at.astimezone(IST)
@@ -91,7 +96,7 @@ def _ticket(pdf: FPDF, page: TicketPage) -> None:
     _text(pdf, page.performer, size=13, gap=6)
     _text(pdf, ist_time(page.starts_at), size=12)
     _text(pdf, f"{page.venue_name}, {page.venue_city}", size=12, gap=6)
-    _text(pdf, f"{page.block} · Row {page.row} · Seat {page.seat}", size=14, bold=True)
+    _text(pdf, seat_line(page.block, page.row, page.seat), size=14, bold=True)
     _text(pdf, f"Booking {page.code}", size=12, gap=8)
     pdf.set_text_color(90)
     _text(pdf, "Show this code at the entrance. One ticket admits one person.", size=9)
