@@ -396,9 +396,12 @@ async def test_with_a_hung_cache_store_the_answer_comes_after_one_command_timeou
         )
     )
     async with serving(app) as http:
-        started = time.monotonic()
-        response = await get(http, f"{PATH}/{show_id}")
-        waited = time.monotonic() - started
+        # Signed in before the clock starts: only the request is timed.
+        _, headers = await signed_in("buyer")
+        with clerk_refuses_every_call():
+            started = time.monotonic()
+            response = await http.get(f"{PATH}/{show_id}", headers=headers)
+            waited = time.monotonic() - started
 
     assert response.status_code == 200, response.text
     assert response.json()["name"] == "From the database"
