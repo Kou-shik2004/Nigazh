@@ -20,7 +20,6 @@ from src.reservations import models as reservations_models
 from src.reservations import repository as reservations_repository
 from src.shows import models as shows_models
 from src.shows import repository as shows_repository
-from src.shows import service as shows_service
 
 log = structlog.get_logger(__name__)
 
@@ -157,7 +156,7 @@ async def _reserve_by_index(
     async with engine.connect() as conn:
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
         if show is None:
-            raise shows_service.show_not_found()
+            raise shows_models.show_not_found()
         booked_count = await bookings_repository.confirmed_seat_count(
             conn, account_id=buyer.id, show_id=show_id
         )
@@ -196,7 +195,7 @@ async def _reserve_best_available(
     async with engine.connect() as conn:
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
         if show is None:
-            raise shows_service.show_not_found()
+            raise shows_models.show_not_found()
         booked_count = await bookings_repository.confirmed_seat_count(
             conn, account_id=buyer.id, show_id=show_id
         )
@@ -285,7 +284,7 @@ async def read_seat_map(
         cache="booked_seats",
     )
     if booked is None:
-        raise shows_service.show_not_found()
+        raise shows_models.show_not_found()
     reserved: list[tuple[int, int]] = []
     version = 0
     try:

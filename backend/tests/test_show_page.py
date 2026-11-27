@@ -28,6 +28,7 @@ SHOW_KEYS = {
     "queueEnabled",
     "status",
     "blocks",
+    "poster",
 }
 BLOCK_KEYS = {"id", "name", "rowCount", "seatsPerRow", "price"}
 MISSING = "00000000-0000-4000-8000-00000000dead"

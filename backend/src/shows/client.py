@@ -49,6 +49,7 @@ class StoredFile:
 class PosterStore:
     def __init__(self, settings: shows_models.ShowsSettings) -> None:
         self.bucket = settings.posters_bucket
+        self.public_base_url = str(settings.posters_public_base_url).rstrip("/")
         # Pydantic writes a URL with a trailing slash; boto3 joins paths to it.
         endpoint = (
             str(settings.posters_endpoint_url).rstrip("/")
@@ -72,6 +73,10 @@ class PosterStore:
                 s3={"addressing_style": "path" if endpoint else "virtual"},
             ),
         )
+
+    def url(self, key: str) -> str:
+        """Where a browser loads the file from (never signed: Posters are public, ADR 0011)."""
+        return f"{self.public_base_url}/{key}"
 
     def close(self) -> None:
         """Closes the client's pooled connections (the process is stopping)."""

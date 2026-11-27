@@ -186,6 +186,16 @@ export const zPaymentStatusRead = z.object({
 });
 
 /**
+ * PosterLinks
+ *
+ * Where the two sizes of a Poster are loaded from: 1200 and 400 px wide (3.18).
+ */
+export const zPosterLinks = z.object({
+    large: z.string(),
+    small: z.string()
+});
+
+/**
  * ProfileRequest
  *
  * What an Organizer sends: only these four fields (C3: the status and the role are never
@@ -558,8 +568,7 @@ export const zBookingSummary = z.object({
 /**
  * BrowseCard
  *
- * One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
- * B9 adds the Poster link.
+ * One line of the Buyer's list. Only `published` Shows are listed, so there is no status.
  */
 export const zBrowseCard = z.object({
     id: z.uuid(),
@@ -567,7 +576,8 @@ export const zBrowseCard = z.object({
     performer: z.string(),
     venue: zVenue,
     startsAt: z.iso.datetime(),
-    bookingOpensAt: z.iso.datetime()
+    bookingOpensAt: z.iso.datetime(),
+    posterUrl: z.string().nullable()
 });
 
 /**
@@ -646,7 +656,8 @@ export const zShowDetail = z.object({
     ticketLimit: z.int(),
     queueEnabled: z.boolean(),
     status: zShowStatus,
-    blocks: z.array(zBlock)
+    blocks: z.array(zBlock),
+    poster: zPosterLinks.nullable()
 });
 
 /**
@@ -802,6 +813,17 @@ export const zOrganizerShowsUpdateOwnShowPath = z.object({
  * Successful Response
  */
 export const zOrganizerShowsUpdateOwnShowResponse = zOrganizerShow;
+
+export const zOrganizerShowsReplaceShowPosterBody = z.string();
+
+export const zOrganizerShowsReplaceShowPosterPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zOrganizerShowsReplaceShowPosterResponse = zPosterLinks;
 
 export const zReservationsReleaseReservationPath = z.object({
     showId: z.uuid()

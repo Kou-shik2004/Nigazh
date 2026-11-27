@@ -201,6 +201,7 @@ PRODUCTION_POSTERS: dict[str, Any] = {
     "posters_endpoint_url": None,
     "posters_access_key_id": None,
     "posters_secret_access_key": None,
+    "posters_public_base_url": "https://tickets.example.com",
 }
 
 
@@ -244,6 +245,7 @@ def shows_values(**shows: Any) -> dict[str, Any]:
         "posters_endpoint_url": SERVICES.posters_store_url,
         "posters_access_key_id": SERVICES.posters_access_key_id,
         "posters_secret_access_key": SERVICES.posters_secret_access_key,
+        "posters_public_base_url": f"{SERVICES.posters_store_url}/{POSTERS_BUCKET}",
         "posters_connect_timeout_seconds": 1.5,
         "posters_read_timeout_seconds": 3,
     } | shows

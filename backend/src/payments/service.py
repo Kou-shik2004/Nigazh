@@ -174,7 +174,7 @@ async def _payment_row(
     """The Reservation's payment: made now from the database's own prices, or the one it has."""
     show = await shows_repository.get_for_reserve(conn, show_id=show_id)
     if show is None:
-        raise shows_service.show_not_found()
+        raise shows_models.show_not_found()
     if show["status"] == "cancelled":
         raise errors.ConflictError(
             payments_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"

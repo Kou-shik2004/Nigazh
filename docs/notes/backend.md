@@ -485,3 +485,11 @@ Tried against SeaweedFS 4.55 with boto3 1.44.7 (27 Nov 2026).
 Compose 5.6.0, 28 Nov 2026), unless a started service depends on it with `service_completed_successfully`. The app must
 not wait for the Poster store, so `posters-bucket` is in the Compose profile `setup`: `up` leaves it out and `task up`
 runs it with `docker compose run --rm`.
+
+## Pillow on the upload path (ticket 10-08, Pillow 13.0.0, 28 Nov 2026)
+
+- `Image.open` is lazy and runs the decompression bomb check on the header: a warning above about 89 million pixels, an
+  error above twice that. A pixel cap of our own is checked right after it, before `load()`.
+- **pytest resets the warning filters around every test**, so a filter the app sets at import is not active inside a
+  test. It is checked in a fresh `python -c` process.
+- A WebP save carries no EXIF, XMP or ICC profile unless passed one; the rotation in EXIF must be applied first.

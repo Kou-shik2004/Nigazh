@@ -35,13 +35,6 @@ async def echo(request: Request) -> dict[str, int]:
     return {"size": len(await request.body())}
 
 
-@router.put("/organizer/shows/{showId}/poster")
-async def organizer_poster(
-    show_id: Annotated[str, Path(alias="showId")], request: Request
-) -> dict[str, int]:
-    return {"size": len(await request.body())}
-
-
 @router.post("/organizer/shows/{showId}/poster")
 async def poster_by_post(
     show_id: Annotated[str, Path(alias="showId")], request: Request
@@ -259,10 +252,10 @@ async def test_a_chunked_body_over_the_limit_is_refused(client: Any) -> None:
     assert_security_headers(response.headers)
 
 
-@pytest.mark.parametrize("role", ["organizer", "admin"])
+# The Admin's Poster route does not exist yet (B12), so a stand-in reads the body there.
 @pytest.mark.parametrize("send", ["declared", "chunked"])
-async def test_a_poster_put_has_the_larger_limit(client: Any, role: str, send: str) -> None:
-    path = f"/api/v1/{role}/shows/s1/poster"
+async def test_a_poster_put_has_the_larger_limit(client: Any, send: str) -> None:
+    path = "/api/v1/admin/shows/s1/poster"
 
     def body(size: int) -> Any:
         return b"x" * size if send == "declared" else chunked(size)
@@ -271,6 +264,17 @@ async def test_a_poster_put_has_the_larger_limit(client: Any, role: str, send: s
     over = await client.put(path, content=body(6 * MB + 1))
 
     assert at_limit.json() == {"size": 6 * MB}
+    assert_error(over, 413, "PAYLOAD_TOO_LARGE")
+
+
+async def test_the_organizers_poster_put_has_the_larger_limit_too(client: Any) -> None:
+    # The real route: with no token it answers 401, so the body limit let the request through.
+    path = "/api/v1/organizer/shows/s1/poster"
+
+    at_limit = await client.put(path, content=b"x" * (6 * MB))
+    over = await client.put(path, content=b"x" * (6 * MB + 1))
+
+    assert_error(at_limit, 401, "UNAUTHORIZED")
     assert_error(over, 413, "PAYLOAD_TOO_LARGE")
 
 

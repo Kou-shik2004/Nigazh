@@ -19,7 +19,9 @@ from src.core import copies as copies_module
 from src.core import errors, pages
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
+from src.shows import client as posters_client
 from src.shows import models as shows_models
+from src.shows import posters as shows_posters
 from src.shows import repository as shows_repository
 
 log = structlog.get_logger(__name__)
@@ -29,11 +31,6 @@ log = structlog.get_logger(__name__)
 SHOW_COPY_SECONDS = 60
 SHOW_COPY = copies_module.Copy[shows_models.ShowDetail | None]
 LIST_COPY = copies_module.Copy[pages.NumberedPage[shows_models.BrowseCard]]
-
-
-def show_not_found() -> errors.NotFoundError:
-    """Not the caller's and not there are one answer (3.23)."""
-    return errors.NotFoundError(shows_models.ErrorCode.SHOW_NOT_FOUND, "No such show")
 
 
 async def list_venues(
@@ -115,9 +112,7 @@ async def create_show(
         blocks=request.blocks,
     )
     if found:
-        raise errors.BadRequestError(
-            errors.ErrorCode.VALIDATION_FAILED, "Some fields are not valid", errors=found
-        )
+        raise errors.invalid_fields(found)
     request = request.model_copy(update={"booking_closes_at": closes_at})
     async with engine.begin() as conn:
         row = await shows_repository.insert_show(conn, organizer_id=organizer.id, request=request)
@@ -152,19 +147,13 @@ async def get_own_show(
     async with engine.connect() as conn:
         row = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
         if row is None:
-            raise show_not_found()
+            raise shows_models.show_not_found()
         blocks = await shows_repository.list_blocks(conn, show_id=show_id)
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
 
 
 # After booking opens only these may change (low-level 2, FR10): the text and the start.
 EDITABLE_AFTER_OPENING = {"name", "performer", "description", "starts_at"}
-
-
-def _bad_request(found: list[errors.FieldError]) -> errors.BadRequestError:
-    return errors.BadRequestError(
-        errors.ErrorCode.VALIDATION_FAILED, "Some fields are not valid", errors=found
-    )
 
 
 def layout_of(
@@ -246,11 +235,11 @@ async def update_show(
         if name in given and name != "description" and getattr(patch, name) is None
     ]
     if found:
-        raise _bad_request(found)
+        raise errors.invalid_fields(found)
     async with engine.begin() as conn:
         current = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
         if current is None:
-            raise show_not_found()
+            raise shows_models.show_not_found()
         stale = errors.PreconditionFailedError(
             shows_models.ErrorCode.SHOW_CHANGED, "This show changed. Reload it and edit again."
         )
@@ -262,7 +251,7 @@ async def update_show(
         )
         found = check_edit(current, patch, now=datetime.now(UTC), same_layout=same_layout)
         if found:
-            raise _bad_request(found)
+            raise errors.invalid_fields(found)
         moved = "starts_at" in given and patch.starts_at != current["starts_at"]
         changes = {
             name: getattr(patch, name)
@@ -299,7 +288,9 @@ async def update_show(
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
 
 
-async def get_show(engine: AsyncEngine, copies: Cache, show_id: UUID) -> shows_models.ShowDetail:
+async def get_show(
+    engine: AsyncEngine, copies: Cache, store: posters_client.PosterStore, show_id: UUID
+) -> shows_models.ShowDetail:
     """The Show page, from a copy kept 60 s (3.16). The page is the same for every role (low-level
     2), so one copy serves all of them; the route has already checked who may read it."""
 
@@ -309,7 +300,8 @@ async def get_show(engine: AsyncEngine, copies: Cache, show_id: UUID) -> shows_m
             if row is None:
                 return None
             blocks = await shows_repository.list_blocks(conn, show_id=show_id)
-        return shows_models.ShowDetail.model_validate(row | {"blocks": blocks})
+        poster = shows_posters.links(store, row.pop("poster_id"))
+        return shows_models.ShowDetail.model_validate(row | {"blocks": blocks, "poster": poster})
 
     show = await copies_module.read_through(
         copies,
@@ -320,7 +312,7 @@ async def get_show(engine: AsyncEngine, copies: Cache, show_id: UUID) -> shows_m
         cache="show_page",
     )
     if show is None:
-        raise show_not_found()
+        raise shows_models.show_not_found()
     return show
 
 
@@ -332,14 +324,26 @@ def _list_copy_key(query: shows_models.BrowseQuery) -> str:
     return f"shows:cache:v1:list:{hashlib.sha256(inputs.encode()).hexdigest()}"
 
 
+def _browse_card(store: posters_client.PosterStore, row: dict[str, Any]) -> shows_models.BrowseCard:
+    links = shows_posters.links(store, row.pop("poster_id"))
+    return shows_models.BrowseCard.model_validate(
+        row | {"poster_url": links.small if links else None}
+    )
+
+
 async def browse_shows(
-    engine: AsyncEngine, copies: Cache, query: shows_models.BrowseQuery
+    engine: AsyncEngine,
+    copies: Cache,
+    store: posters_client.PosterStore,
+    query: shows_models.BrowseQuery,
 ) -> pages.NumberedPage[shows_models.BrowseCard]:
     """The Buyer's list (3.15): published Shows still ahead, best match first, or soonest first.
     A list with no typed text is kept 60 s (3.16); a typed search is read every time."""
     start, end = query.date_from, query.date_to
     if start is not None and end is not None and start > end:
-        raise _bad_request([errors.FieldError(field="dateTo", error="must not be before dateFrom")])
+        raise errors.invalid_fields(
+            [errors.FieldError(field="dateTo", error="must not be before dateFrom")]
+        )
     # `RequestModel` has trimmed it. Fewer than 3 letters or digits is no text at all, not an
     # error (3.15): it gives the index no letter pieces to look for, so "%%%" is as good as "zq".
     text = query.text if shows_models.is_search_text(query.text) else None
@@ -355,9 +359,10 @@ async def browse_shows(
             if text is not None:
                 await shows_repository.use_name_threshold(conn)
             total = await shows_repository.count_browse(conn, **filters)
-            cards = await shows_repository.list_browse(
+            rows = await shows_repository.list_browse(
                 conn, limit=query.page_size, offset=query.offset, **filters
             )
+        cards = [_browse_card(store, row) for row in rows]
         return pages.NumberedPage.of(cards, total=total, query=query)
 
     if text is not None:

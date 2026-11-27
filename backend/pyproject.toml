@@ -23,6 +23,7 @@ dependencies = [
     "opentelemetry-instrumentation-redis>=0.66b2",
     "opentelemetry-instrumentation-sqlalchemy>=0.66b2",
     "opentelemetry-sdk>=1.45.2",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3",
     "pybreaker>=1.4.1",
     "pydantic>=2.14.3",

@@ -322,6 +322,8 @@ def _poster_store_problems(shows: shows_models.ShowsSettings) -> list[str]:
             "CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID: production uses the server's role; the keys must "
             "be empty"
         )
+    if shows.posters_public_base_url.scheme != "https":
+        lines.append("CONCERT_SHOWS_POSTERS_PUBLIC_BASE_URL: must be https in production")
     return lines
 
 

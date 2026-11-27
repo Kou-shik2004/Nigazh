@@ -122,6 +122,21 @@ class BadRequestError(AppError):
     status = HTTPStatus.BAD_REQUEST
 
 
+def invalid_fields(found: list[FieldError]) -> BadRequestError:
+    """A rule the schema cannot check (two fields, a file), answered as validation is."""
+    return BadRequestError(ErrorCode.VALIDATION_FAILED, "Some fields are not valid", errors=found)
+
+
+class ContentTooLargeError(AppError):
+    """The answer Nginx and the body limit give a body that is too large (low-level 5), for a cap
+    a service counts itself."""
+
+    status = HTTPStatus.CONTENT_TOO_LARGE
+
+    def __init__(self) -> None:
+        super().__init__(ErrorCode.PAYLOAD_TOO_LARGE, HTTPStatus.CONTENT_TOO_LARGE.phrase)
+
+
 class UnauthorizedError(AppError):
     """Always with `WWW-Authenticate: Bearer` (standard 03, Status codes)."""
 

@@ -1696,6 +1696,137 @@
         }
       }
     },
+    "/api/v1/organizer/shows/{showId}/poster": {
+      "put": {
+        "tags": [
+          "organizer-shows"
+        ],
+        "summary": "Replace the Show's Poster: the body is a JPEG, PNG or WebP of at most 5 MB",
+        "operationId": "organizer-shows-replace_show_poster",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosterLinks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "POSTERS_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/shows/{showId}/reservation": {
       "put": {
         "tags": [
@@ -3305,6 +3436,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Bookingopensat"
+          },
+          "posterUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posterurl"
           }
         },
         "type": "object",
@@ -3314,10 +3456,11 @@
           "performer",
           "venue",
           "startsAt",
-          "bookingOpensAt"
+          "bookingOpensAt",
+          "posterUrl"
         ],
         "title": "BrowseCard",
-        "description": "One line of the Buyer's list. Only `published` Shows are listed, so there is no status;\nB9 adds the Poster link."
+        "description": "One line of the Buyer's list. Only `published` Shows are listed, so there is no status."
       },
       "Check": {
         "properties": {
@@ -4079,6 +4222,25 @@
         "title": "PaymentStatusRead",
         "description": "What the \"Confirming your payment\" page reads (low-level 2, 3.7 step 6): our row only. The\nreason is the check that failed, so the page can tell \"the Seats were lost\" apart (frontend\npart 4)."
       },
+      "PosterLinks": {
+        "properties": {
+          "large": {
+            "type": "string",
+            "title": "Large"
+          },
+          "small": {
+            "type": "string",
+            "title": "Small"
+          }
+        },
+        "type": "object",
+        "required": [
+          "large",
+          "small"
+        ],
+        "title": "PosterLinks",
+        "description": "Where the two sizes of a Poster are loaded from: 1200 and 400 px wide (3.18)."
+      },
       "ProfileRequest": {
         "properties": {
           "organizationName": {
@@ -4433,6 +4595,16 @@
             },
             "type": "array",
             "title": "Blocks"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PosterLinks"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4449,7 +4621,8 @@
           "ticketLimit",
           "queueEnabled",
           "status",
-          "blocks"
+          "blocks",
+          "poster"
         ],
         "title": "ShowDetail",
         "description": "A Show as a Buyer sees it (low-level 2): what a page needs to show and to book. Its own\nmodel, not the Organizer's: the owner, the version and the bookkeeping dates are not here\n(property-level authorization, standard 04)."

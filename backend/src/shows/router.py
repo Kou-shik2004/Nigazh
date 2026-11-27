@@ -7,12 +7,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
+from starlette.requests import ClientDisconnect
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.core import copies as copies_module
 from src.core import database, errors, pages, ratelimit
+from src.shows import client as posters_client
 from src.shows import models as shows_models
+from src.shows import posters as shows_posters
 from src.shows import service as shows_service
 
 VenueReader = Annotated[
@@ -39,6 +42,26 @@ ShowEditor = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_EDIT_OWN)),
 ]
+
+
+def poster_store(request: Request) -> posters_client.PosterStore:
+    store: posters_client.PosterStore = request.app.state.posters
+    return store
+
+
+Posters = Annotated[posters_client.PosterStore, Depends(poster_store)]
+
+# The picture is the whole body, not a form, so it can be counted as it is read (3.18); FastAPI
+# declares no body for a route that reads the stream, so the document says it here.
+POSTER_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            name: {"schema": {"type": "string", "format": "binary"}}
+            for name in ("image/jpeg", "image/png", "image/webp")
+        },
+    }
+}
 
 # The one `ETag` this API sends is `"<version>"` (a strong tag), so it is the one form read back:
 # a plain integer in quotes, with no leading zero. `version` is a 4-byte integer, so nine digits
@@ -126,8 +149,9 @@ async def browse_shows(
     query: Annotated[shows_models.BrowseQuery, Query()],
     engine: database.Engine,
     copies: copies_module.Copies,
+    store: Posters,
 ) -> pages.NumberedPage[shows_models.BrowseCard]:
-    return await shows_service.browse_shows(engine, copies, query)
+    return await shows_service.browse_shows(engine, copies, store, query)
 
 
 @shows_router.get(
@@ -141,8 +165,9 @@ async def read_show(
     show_id: Annotated[UUID, Path(alias="showId")],
     engine: database.Engine,
     copies: copies_module.Copies,
+    store: Posters,
 ) -> shows_models.ShowDetail:
-    return await shows_service.get_show(engine, copies, show_id)
+    return await shows_service.get_show(engine, copies, store, show_id)
 
 
 @organizer_router.post(
@@ -211,3 +236,29 @@ async def update_own_show(
     show = await shows_service.update_show(engine, organizer, show_id, version, body)
     response.headers["ETag"] = etag(show.version)
     return show
+
+
+@organizer_router.put(
+    "/shows/{showId}/poster",
+    summary="Replace the Show's Poster: the body is a JPEG, PNG or WebP of at most 5 MB",
+    openapi_extra=POSTER_BODY,
+    responses={
+        404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
+        413: {"model": errors.ErrorBody, "description": "PAYLOAD_TOO_LARGE"},
+        503: {"model": errors.ErrorBody, "description": "POSTERS_UNAVAILABLE"},
+    },
+)
+async def replace_show_poster(
+    organizer: ShowEditor,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    request: Request,
+    engine: database.Engine,
+    store: Posters,
+) -> shows_models.PosterLinks:
+    try:
+        return await shows_posters.replace(engine, store, organizer, show_id, request.stream())
+    except ClientDisconnect as error:
+        # The browser left while sending: no one reads this answer, and it is no bug of ours.
+        raise errors.BadRequestError(
+            errors.ErrorCode.VALIDATION_FAILED, "The upload did not finish"
+        ) from error

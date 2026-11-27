@@ -15,7 +15,7 @@ from tests.support import connect_as_migrator, explain, make_settings, serving
 
 PATH = "/api/v1/shows"
 PAGE_KEYS = {"data", "page", "limit", "total", "totalPages"}
-CARD_KEYS = {"id", "name", "performer", "venue", "startsAt", "bookingOpensAt"}
+CARD_KEYS = {"id", "name", "performer", "venue", "startsAt", "bookingOpensAt", "posterUrl"}
 # Written as the same instants in `starts_at`: one literal each, not computed from the app's rule.
 DAY_START = "2030-03-09T18:30:00Z"  # 00:00 on 10 March in India (UTC+05:30)
 LATE_ON_THE_DAY = "2030-03-10T18:00:00Z"  # 23:30 on 10 March in India

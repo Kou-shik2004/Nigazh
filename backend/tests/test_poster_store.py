@@ -48,6 +48,7 @@ AWS_ITSELF = {
     "posters_endpoint_url": None,
     "posters_access_key_id": None,
     "posters_secret_access_key": None,
+    "posters_public_base_url": "https://tickets.example.com",
 }
 
 
@@ -116,7 +117,9 @@ def test_every_poster_setting_is_read_from_its_variable(monkeypatch: pytest.Monk
 
 
 def test_the_defaults_are_aws_itself_in_mumbai_with_2_and_4_seconds() -> None:
-    shows = shows_models.ShowsSettings.model_validate({"posters_bucket": "posters"})
+    shows = shows_models.ShowsSettings.model_validate(
+        {"posters_bucket": "posters", "posters_public_base_url": "https://tickets.example.com"}
+    )
 
     assert (
         shows.posters_region,
@@ -175,6 +178,14 @@ def test_production_refuses_a_local_store_and_static_keys() -> None:
         "empty",
         "CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID: production uses the server's role; the keys must be "
         "empty",
+    ]
+
+
+def test_production_refuses_poster_links_over_plain_http() -> None:
+    settings = production_with(posters_public_base_url="http://tickets.example.com")
+
+    assert refusal(settings) == [
+        "CONCERT_SHOWS_POSTERS_PUBLIC_BASE_URL: must be https in production"
     ]
 
 

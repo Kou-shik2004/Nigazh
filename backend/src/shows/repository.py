@@ -267,7 +267,7 @@ async def delete_layout(conn: AsyncConnection, *, show_id: UUID) -> None:
 GET_WITH_VENUE = text(
     "SELECT s.id, s.name, s.performer, s.description, s.starts_at, s.booking_opens_at, "
     "s.booking_closes_at, s.refund_deadline, s.ticket_limit, s.queue_enabled, s.status, "
-    "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city "
+    "s.poster_id, v.id AS venue_id, v.name AS venue_name, v.city AS venue_city "
     "FROM show s JOIN venue v ON v.id = s.venue_id WHERE s.id = :show_id"
 )
 # The booked Seats of one Show as one ascending array. The Show is the left side of the join, so a
@@ -390,7 +390,7 @@ _SCORE = (
 _DAY_START = "CAST(:{} AS date)::timestamp AT TIME ZONE 'Asia/Kolkata'"
 _NEXT_DAY_START = "(CAST(:{} AS date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'"
 BROWSE_COLUMNS = (
-    "s.id, s.name, s.performer, s.starts_at, s.booking_opens_at, "
+    "s.id, s.name, s.performer, s.starts_at, s.booking_opens_at, s.poster_id, "
     "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city"
 )
 
@@ -460,15 +460,29 @@ async def count_browse(conn: AsyncConnection, **filters: Any) -> int:
 
 async def list_browse(
     conn: AsyncConnection, *, limit: int, offset: int, **filters: Any
-) -> list[shows_models.BrowseCard]:
+) -> list[dict[str, Any]]:
     params = _browse_params(filters)
     result = await conn.execute(_statement_for(params), params | {"limit": limit, "offset": offset})
     cards = []
     for row in result:
         values = dict(row._mapping)
         values.pop("score", None)
-        cards.append(shows_models.BrowseCard.model_validate(_with_venue(values)))
+        cards.append(_with_venue(values))
     return cards
+
+
+# The upload's one write (10-08). `version` is left alone (low-level 2): an open text form is not
+# stale because of a new picture. The owner is in the `WHERE`, as in every Organizer write.
+SET_POSTER = text(
+    "UPDATE show SET poster_id = :poster_id WHERE id = :show_id AND organizer_id = :organizer_id"
+)
+
+
+async def set_poster(
+    conn: AsyncConnection, *, show_id: UUID, organizer_id: UUID, poster_id: UUID
+) -> bool:
+    values = {"show_id": show_id, "organizer_id": organizer_id, "poster_id": poster_id}
+    return (await conn.execute(SET_POSTER, values)).rowcount == 1
 
 
 # Settle's writes and read (09-03), on the worker's sync connection, inside the payments

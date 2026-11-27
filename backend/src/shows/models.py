@@ -4,13 +4,14 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import Field, HttpUrl, SecretStr, model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.core import errors
 from src.core.models import RequestModel, RequestTime, ResponseModel
 from src.core.pages import PageQuery
 
@@ -27,6 +28,10 @@ class ShowsSettings(BaseSettings):
     posters_endpoint_url: HttpUrl | None = None
     posters_access_key_id: str | None = None
     posters_secret_access_key: SecretStr | None = None
+    # Where a browser loads a stored file from: this plus the file's key. Production: the site's own
+    # address, whose `/posters/*` CloudFront serves from the bucket (C1, 3.25). Locally: the
+    # store's bucket as the browser reaches it, not the Compose name.
+    posters_public_base_url: HttpUrl
     # Low-level 5 (the read lowered from 10 s to 4 s in 10-07, Koushik): a hung store must answer
     # our 503 before the proxy's 30 s (low-level 3) gives a 504. A put try waits up to 1 s for the
     # store's "100 Continue" (fixed in botocore), then the read; three tries and botocore's backoff
@@ -48,6 +53,17 @@ class ShowsSettings(BaseSettings):
 class PostersUnavailable(Exception):
     """The Poster store could not be reached after the client's own tries: refused, timed out, or a
     5xx answer. The upload answers 503 `POSTERS_UNAVAILABLE`; the cleanup job tries next week."""
+
+
+PosterRefusal = Literal["too_large", "not_a_picture", "too_many_pixels"]
+
+
+class PosterRefused(Exception):
+    """An uploaded file the app does not accept (3.18, H3)."""
+
+    def __init__(self, reason: PosterRefusal) -> None:
+        super().__init__(reason)
+        self.reason: PosterRefusal = reason
 
 
 # The largest Venue (requirements, rough numbers A3; low-level 1): the load test's size and the
@@ -87,10 +103,17 @@ class ErrorCode(StrEnum):
     SHOW_CHANGED = "SHOW_CHANGED"
     # Not the caller's and not there are the same answer (3.23).
     SHOW_NOT_FOUND = "SHOW_NOT_FOUND"
+    # The upload could not reach the Poster store (3.18).
+    POSTERS_UNAVAILABLE = "POSTERS_UNAVAILABLE"
 
 
 class SeatTakenError(Exception):
     """A Seat settle meant to book was already booked (3.1's final guard): nothing is booked."""
+
+
+def show_not_found() -> errors.NotFoundError:
+    """Not the caller's and not there are one answer (3.23)."""
+    return errors.NotFoundError(ErrorCode.SHOW_NOT_FOUND, "No such show")
 
 
 class ShowStatus(StrEnum):
@@ -231,6 +254,13 @@ class ShowCard(ResponseModel):
     status: ShowStatus
 
 
+class PosterLinks(ResponseModel):
+    """Where the two sizes of a Poster are loaded from: 1200 and 400 px wide (3.18)."""
+
+    large: str
+    small: str
+
+
 class ShowDetail(ResponseModel):
     """A Show as a Buyer sees it (low-level 2): what a page needs to show and to book. Its own
     model, not the Organizer's: the owner, the version and the bookkeeping dates are not here
@@ -249,6 +279,8 @@ class ShowDetail(ResponseModel):
     queue_enabled: bool
     status: ShowStatus
     blocks: list[Block]
+    # Null with no Poster: the browser shows its placeholder.
+    poster: PosterLinks | None
 
 
 class BrowseQuery(PageQuery):
@@ -265,8 +297,7 @@ class BrowseQuery(PageQuery):
 
 
 class BrowseCard(ResponseModel):
-    """One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
-    B9 adds the Poster link."""
+    """One line of the Buyer's list. Only `published` Shows are listed, so there is no status."""
 
     id: UUID
     name: str
@@ -274,3 +305,5 @@ class BrowseCard(ResponseModel):
     venue: Venue
     starts_at: datetime
     booking_opens_at: datetime
+    # The 400 px Poster, or null.
+    poster_url: str | None

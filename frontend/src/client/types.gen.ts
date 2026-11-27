@@ -246,8 +246,7 @@ export type BookingSummary = {
 /**
  * BrowseCard
  *
- * One line of the Buyer's list. Only `published` Shows are listed, so there is no status;
- * B9 adds the Poster link.
+ * One line of the Buyer's list. Only `published` Shows are listed, so there is no status.
  */
 export type BrowseCard = {
     /**
@@ -271,6 +270,10 @@ export type BrowseCard = {
      * Bookingopensat
      */
     bookingOpensAt: string;
+    /**
+     * Posterurl
+     */
+    posterUrl: string | null;
 };
 
 /**
@@ -741,6 +744,22 @@ export type PaymentStatusRead = {
 };
 
 /**
+ * PosterLinks
+ *
+ * Where the two sizes of a Poster are loaded from: 1200 and 400 px wide (3.18).
+ */
+export type PosterLinks = {
+    /**
+     * Large
+     */
+    large: string;
+    /**
+     * Small
+     */
+    small: string;
+};
+
+/**
  * ProfileRequest
  *
  * What an Organizer sends: only these four fields (C3: the status and the role are never
@@ -986,6 +1005,7 @@ export type ShowDetail = {
      * Blocks
      */
     blocks: Array<Block>;
+    poster: PosterLinks | null;
 };
 
 /**
@@ -1965,6 +1985,60 @@ export type OrganizerShowsUpdateOwnShowResponses = {
 };
 
 export type OrganizerShowsUpdateOwnShowResponse = OrganizerShowsUpdateOwnShowResponses[keyof OrganizerShowsUpdateOwnShowResponses];
+
+export type OrganizerShowsReplaceShowPosterData = {
+    body: Blob | File;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/organizer/shows/{showId}/poster';
+};
+
+export type OrganizerShowsReplaceShowPosterErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * PAYLOAD_TOO_LARGE
+     */
+    413: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * POSTERS_UNAVAILABLE
+     */
+    503: ErrorBody;
+};
+
+export type OrganizerShowsReplaceShowPosterError = OrganizerShowsReplaceShowPosterErrors[keyof OrganizerShowsReplaceShowPosterErrors];
+
+export type OrganizerShowsReplaceShowPosterResponses = {
+    /**
+     * Successful Response
+     */
+    200: PosterLinks;
+};
+
+export type OrganizerShowsReplaceShowPosterResponse = OrganizerShowsReplaceShowPosterResponses[keyof OrganizerShowsReplaceShowPosterResponses];
 
 export type ReservationsReleaseReservationData = {
     body?: never;
