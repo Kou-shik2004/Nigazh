@@ -101,7 +101,8 @@ async def test_a_refund_asks_razorpay_once_for_the_amount_of_its_reason_in_paise
     assert book.creates == [
         (
             gateway,
-            {"amount": paise, "speed": "normal", "receipt": str(payment_id)},
+            # The receipt is the key too: Razorpay refuses a receipt used before (13-14).
+            {"amount": paise, "speed": "normal", "receipt": f"{payment_id}-0"},
             f"{payment_id}-0",
         )
     ]

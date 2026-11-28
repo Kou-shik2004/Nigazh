@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block title %}The rest of your refund for {{ show_name }}{% endblock %}
+{% block body %}
+<p style="margin:0 0 16px 0;">Hi{% if buyer_name %} {{ buyer_name }}{% endif %},</p>
+<p style="margin:0 0 16px 0;">{{ show_name }} has been cancelled, so we have refunded the rest of what you paid: the booking fee and its GST.</p>
+<p style="margin:0 0 4px 0;font-size:20px;font-weight:bold;">{{ amount }}</p>
+<p style="margin:0 0 16px 0;color:#3f3f46;">Refunded before: {{ earlier_amount }}<br>Booking code: <strong>{{ booking_code }}</strong></p>
+<p style="margin:0 0 24px 0;">Your bank usually shows it within 5 to 7 working days.</p>
+<p style="margin:0;"><a href="{{ link(booking_path) }}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;">Your booking</a></p>
+{% endblock %}

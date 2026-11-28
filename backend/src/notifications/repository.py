@@ -303,7 +303,8 @@ def count_outbox(conn: Connection) -> dict[str, int]:
 # one. The subject is the Booking (`refund`) or the payment (`money_returning`).
 REFUND_FACTS = text(
     "SELECT s.name AS show_name, b.code AS booking_code, p.status::text AS payment_status, "
-    "p.amount, p.refund_amount, p.refund_reason, p.refunded_at IS NOT NULL AS returned "
+    "p.amount, p.refund_amount, p.refund_reason, p.refunded_at IS NOT NULL AS returned, "
+    "p.first_refund_amount, p.refund_sent_to_admin_at IS NOT NULL AS on_admin_list "
     "FROM payment p JOIN show s ON s.id = p.show_id LEFT JOIN booking b ON b.payment_id = p.id "
     "WHERE p.id = COALESCE(CAST(:payment_id AS uuid), "
     "(SELECT payment_id FROM booking WHERE id = CAST(:booking_id AS uuid)))"
@@ -319,6 +320,8 @@ class RefundFacts:
     refund_amount: Decimal | None
     refund_reason: str | None
     returned: bool
+    first_refund_amount: Decimal | None
+    on_admin_list: bool
 
 
 def refund_facts(

@@ -207,6 +207,34 @@ class RefundEmail:
 
 
 @dataclass(frozen=True)
+class RefundTopUpEmail:
+    """3.7 step 1 (13-14): the Show was cancelled after a ticket-price refund, and Razorpay has
+    sent the rest, the fee and its GST. Both amounts, so the Buyer sees everything is back."""
+
+    kind: ClassVar[EmailKind] = EmailKind.REFUND_TOP_UP
+
+    buyer_name: str | None
+    show_name: str
+    booking_id: UUID
+    booking_code: str
+    amount: Decimal
+    earlier_amount: Decimal
+
+    def template_data(self) -> dict[str, Any]:
+        return {
+            "buyer_name": self.buyer_name,
+            "show_name": self.show_name,
+            "booking_path": f"/bookings/{self.booking_id}",
+            "booking_code": self.booking_code,
+            "amount": rupees(self.amount),
+            "earlier_amount": rupees(self.earlier_amount),
+        }
+
+    def attachments(self) -> Sequence[Attachment]:
+        return []
+
+
+@dataclass(frozen=True)
 class RefundDelayedEmail:
     """3.7 step 4: Razorpay refused the refund after its retries, and the Admin has it now."""
 

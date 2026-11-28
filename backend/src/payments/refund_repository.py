@@ -23,8 +23,8 @@ from src.payments import pricing
 REFUND_ROW = text(
     "SELECT id, account_id, status::text AS status, gateway_payment_id, refund_amount, "
     "gateway_refund_id, refund_refusals, captured_at IS NOT NULL AS captured, "
-    "coalesce(next_refund_at > now(), false) OR refund_sent_to_admin_at IS NOT NULL AS waiting "
-    "FROM payment WHERE id = :payment_id"
+    "coalesce(next_refund_at > now(), false) OR refund_sent_to_admin_at IS NOT NULL AS waiting, "
+    "first_refund_id FROM payment WHERE id = :payment_id"
 )
 REFUND_SEATS = text(
     "SELECT ticket_price, ticket_gst, fee, fee_gst FROM payment_seat WHERE payment_id = :payment_id"
@@ -35,6 +35,24 @@ START_REFUND = text(
     "UPDATE payment SET status = 'refund_pending', refund_amount = :amount, "
     "refund_reason = :reason, refund_requested_at = now() "
     "WHERE id = :payment_id AND status = 'paid' AND captured_at IS NOT NULL RETURNING id"
+)
+# A cancelled Show's top-up (13-14; 3.7 step 1): a payment whose ticket-price refund Razorpay has
+# finished gets the rest as a second refund of the same Razorpay payment, in a second round on the
+# same row. The first refund's ID and amount move to `first_*`, and the refund columns start again,
+# so every guard of the first round (the checks of job 3, the waits of job 4, job 7, the webhook,
+# the Admin's list) holds for the top-up. Once: only a row with no first refund recorded, only for
+# a cancelled Show, only when money is left; `payment_refund_total_check` keeps the two within the
+# payment. A first refund still under way is left until it is done.
+START_TOP_UP = text(
+    "UPDATE payment p SET status = 'refund_pending', first_refund_id = p.gateway_refund_id, "
+    "first_refund_amount = p.refund_amount, refund_amount = :total - p.refund_amount, "
+    "refund_reason = 'show_cancelled', refund_requested_at = now(), gateway_refund_id = NULL, "
+    "gateway_refund_at = NULL, refund_refusals = 0, next_refund_at = NULL, "
+    "refund_sent_to_admin_at = NULL, refund_checked_at = NULL, refunded_at = NULL "
+    "WHERE p.id = :payment_id AND p.status = 'refunded' AND p.first_refund_id IS NULL "
+    "AND p.gateway_refund_id IS NOT NULL AND p.refund_amount < :total "
+    "AND EXISTS (SELECT 1 FROM show s WHERE s.id = p.show_id AND s.status = 'cancelled') "
+    "RETURNING p.id"
 )
 # The refund Razorpay made, and when: job 7 asks about it an hour later, and the Admin's list
 # shows it 14 days later if it is still pending (3.7 step 3).
@@ -57,7 +75,8 @@ RECORD_REFUSAL = text(
     "WHERE id = :payment_id AND status = 'refund_pending' "
     "AND gateway_refund_id IS NOT DISTINCT FROM CAST(:refund_id AS text) "
     "RETURNING refund_refusals AS refusals, refund_sent_to_admin_at IS NOT NULL AS sent_to_admin, "
-    "account_id, (SELECT id FROM booking WHERE payment_id = payment.id) AS booking_id"
+    "account_id, (SELECT id FROM booking WHERE payment_id = payment.id) AS booking_id, "
+    "first_refund_id IS NOT NULL AS top_up"
 )
 # The retries after the first refusal (3.7 step 4: "retried 3 times").
 RETRIES = 3
@@ -65,16 +84,21 @@ RETRIES = 3
 # `refund.processed` (13-03; 3.7 step 3). Our refund: the row waits on it, or on none yet (the
 # event can come before the task stored its ID). Or a Booking whose capture never went through,
 # whose money Razorpay returned by itself at the end of the capture window (group 28 review). A
-# repeat or a late event finds the row `refunded` and changes nothing.
+# repeat or a late event finds the row `refunded` and changes nothing. In a top-up's round, the
+# first refund's late event is not the top-up's (13-14).
 FINISH_REFUND = text(
     "UPDATE payment SET status = 'refunded', refunded_at = now(), gateway_refund_id = :refund_id "
     "WHERE id = :payment_id AND ((status = 'refund_pending' "
-    "AND (gateway_refund_id IS NULL OR gateway_refund_id = :refund_id)) "
-    "OR (status = 'paid' AND captured_at IS NULL)) RETURNING id"
+    "AND (gateway_refund_id IS NULL OR gateway_refund_id = :refund_id) "
+    "AND first_refund_id IS DISTINCT FROM CAST(:refund_id AS text)) "
+    "OR (status = 'paid' AND captured_at IS NULL)) "
+    "RETURNING id, first_refund_id IS NOT NULL AS top_up"
 )
+# The Booking of a top-up is `refunded` already, by the first refund: its ID is read either way.
 BOOKING_REFUNDED = text(
-    "UPDATE booking SET status = 'refunded' "
-    "WHERE payment_id = :payment_id AND status <> 'refunded' RETURNING id"
+    "WITH changed AS (UPDATE booking SET status = 'refunded' "
+    "WHERE payment_id = :payment_id AND status <> 'refunded') "
+    "SELECT id FROM booking WHERE payment_id = :payment_id"
 )
 # 3.7 step 7: a payment never captured (B6: only a booked one is), which Razorpay returned by
 # itself. Only recorded: the row keeps its status.
@@ -106,15 +130,19 @@ CLAIM_REFUSED = text(
 # now waits for the next run). `UPDATE ... RETURNING` keeps no order: the order is put back by
 # the caller from what each returns.
 #
-# 1 (3.7 step 1): a `confirmed` Booking of a cancelled Show whose payment was captured (Razorpay
-# refunds only money it took; reconciliation captures the rest first). Marked when queued; queued
-# again only once the requeue wait has passed with the payment still `paid`: its task was lost.
+# 1 (3.7 step 1): a Booking of a cancelled Show whose payment was captured (Razorpay refunds only
+# money it took; reconciliation captures the rest first) and has not had everything back: one
+# `confirmed`, or cancelled by its Buyer after the deadline (still `paid`), or one whose
+# ticket-price refund Razorpay has finished, for its top-up (13-14). Marked when queued; queued
+# again only once the requeue wait has passed with the payment unchanged: its task was lost.
 CLAIM_CANCELLED = text(
     "WITH due AS ("
     " SELECT p.id, b.created_at FROM booking b"
     " JOIN payment p ON p.id = b.payment_id JOIN show s ON s.id = p.show_id"
-    " WHERE s.status = 'cancelled' AND b.status = 'confirmed'"
-    " AND p.status = 'paid' AND p.captured_at IS NOT NULL"
+    " WHERE s.status = 'cancelled' AND p.captured_at IS NOT NULL"
+    " AND ((p.status = 'paid' AND b.status IN ('confirmed', 'cancelled'))"
+    " OR (p.status = 'refunded' AND p.first_refund_id IS NULL"
+    " AND p.refund_amount < p.amount))"
     " AND (p.refund_queued_at IS NULL"
     " OR p.refund_queued_at < now() - make_interval(mins => :requeue_minutes))"
     " ORDER BY b.created_at, p.id LIMIT :limit"
@@ -208,6 +236,7 @@ class RefundRow:
     refund_refusals: int
     captured: bool
     waiting: bool
+    first_refund_id: str | None
 
 
 def refund_row(conn: Connection, *, payment_id: UUID) -> RefundRow:
@@ -248,6 +277,15 @@ async def start_refund_async(
     return changed.scalar_one_or_none() is not None
 
 
+def start_top_up(conn: Connection, *, payment_id: UUID, total: Decimal) -> bool:
+    """True when this call started the payment's top-up round; `total` is what a cancelled Show
+    returns in all."""
+    changed = conn.execute(
+        START_TOP_UP, {"payment_id": payment_id, "total": total}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
 def store_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
     changed = conn.execute(
         STORE_REFUND, {"payment_id": payment_id, "refund_id": refund_id}
@@ -255,13 +293,21 @@ def store_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
     return changed is not None
 
 
-def finish_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> UUID | None:
+@dataclass(frozen=True)
+class Finished:
+    booking_id: UUID
+    # The refund was a cancelled Show's top-up, the payment's second (13-14).
+    top_up: bool
+
+
+def finish_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> Finished | None:
     """The refunded Booking, or None when this call changed nothing (a repeat, a late event)."""
     params = {"payment_id": payment_id, "refund_id": refund_id}
-    if conn.execute(FINISH_REFUND, params).scalar_one_or_none() is None:
+    finished = conn.execute(FINISH_REFUND, params).one_or_none()
+    if finished is None:
         return None
     booking_id: UUID = conn.execute(BOOKING_REFUNDED, {"payment_id": payment_id}).scalar_one()
-    return booking_id
+    return Finished(booking_id=booking_id, top_up=finished.top_up)
 
 
 def record_returned(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
@@ -277,6 +323,7 @@ class Refusal:
     sent_to_admin: bool
     account_id: UUID
     booking_id: UUID
+    top_up: bool
 
 
 def record_refusal(conn: Connection, *, payment_id: UUID, refund_id: str | None) -> Refusal | None:

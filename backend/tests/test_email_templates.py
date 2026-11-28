@@ -51,6 +51,8 @@ def test_the_previews_are_written_without_sending(tmp_path: Path) -> None:
         "refund-ticket_prices.txt",
         "refund_delayed.html",
         "refund_delayed.txt",
+        "refund_top_up.html",
+        "refund_top_up.txt",
         "reminder.html",
         "reminder.txt",
         "schedule_change.html",

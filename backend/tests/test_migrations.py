@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0024", True, 1)
+    assert await schema_state(empty_database) == ("0025", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0024", True, 1)
+    assert await schema_state(empty_database) == ("0025", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -821,9 +821,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0024", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0024", "log_level": "info"},
-        {"event": "migrated", "from_version": "0024", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0025", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0025", "log_level": "info"},
+        {"event": "migrated", "from_version": "0025", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -853,7 +853,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0024"
+    assert migrated["to_version"] == "0025"
     assert migrated["service"] == "migrate"
 
 
@@ -1138,12 +1138,50 @@ async def test_0024_up_down_up_adds_and_drops_the_date_change_email(empty_databa
     before = (
         "email_kind: ticket, organizer_decision, reminder, refund, money_returning, refund_delayed"
     )
-    await migrate("upgrade", "head", database=empty_database)
+    await migrate("upgrade", "0024", database=empty_database)
     labels, constraints, _, _ = await email_objects(empty_database)
     assert labels[0] == f"{before}, schedule_change"
     await migrate("downgrade", "0023", database=empty_database)
     labels, constraints, _, _ = await email_objects(empty_database)
     assert (labels[0], "email_subject_check" in constraints) == (before, True)
-    await migrate("upgrade", "head", database=empty_database)
+    await migrate("upgrade", "0024", database=empty_database)
     labels, _, _, _ = await email_objects(empty_database)
     assert labels[0] == f"{before}, schedule_change"
+
+
+async def test_0025_up_down_up_adds_and_drops_the_top_up_columns_check_and_email(
+    empty_database: str,
+) -> None:
+    # The cancelled Show's top-up (13-14): the first refund's ID and amount, the total check and
+    # the top-up email.
+    before = (
+        "email_kind: ticket, organizer_decision, reminder, refund, money_returning, "
+        "refund_delayed, schedule_change"
+    )
+
+    async def present() -> tuple[list[str], int]:
+        conn = await connect_as_migrator(empty_database)
+        try:
+            rows = await conn.fetch(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'payment' "
+                "AND column_name LIKE 'first_refund%' ORDER BY column_name"
+            )
+            checks: int = await conn.fetchval(
+                "SELECT count(*) FROM pg_constraint WHERE conname = 'payment_refund_total_check' "
+                "AND convalidated"
+            )
+        finally:
+            await conn.close()
+        return [row["column_name"] for row in rows], checks
+
+    added = (["first_refund_amount", "first_refund_id"], 1)
+    await migrate("upgrade", "0025", database=empty_database)
+    labels, _, _, _ = await email_objects(empty_database)
+    assert (labels[0], await present()) == (f"{before}, refund_top_up", added)
+    await migrate("downgrade", "0024", database=empty_database)
+    labels, constraints, _, _ = await email_objects(empty_database)
+    assert (labels[0], "email_subject_check" in constraints) == (before, True)
+    assert await present() == ([], 0)
+    await migrate("upgrade", "0025", database=empty_database)
+    labels, _, _, _ = await email_objects(empty_database)
+    assert (labels[0], await present()) == (f"{before}, refund_top_up", added)

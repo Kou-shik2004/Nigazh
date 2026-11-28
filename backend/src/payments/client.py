@@ -360,14 +360,16 @@ class RazorpayClient:
         """A refund at normal speed (3.7: 5 to 7 working days, free). `X-Refund-Idempotency` makes
         a repeat of the same request answer the same refund at Razorpay (its refunds API docs,
         read 28 Nov), which covers two runs that both found no refund in `payment_refunds`.
-        `receipt` is our payment, as for its order."""
+        `receipt` is the same key: Razorpay refuses a receipt used before on the payment
+        ("Duplicate receipt found", test mode, 28 Nov), so a top-up, the payment's second refund,
+        and a new try after a refusal each need their own (13-14)."""
         _check_payment_id(gateway_payment_id)
         with self._call("create_refund", payment_id, gateway_payment_id):
             answer = _parse(
                 models.RefundAnswer,
                 self._sdk.payment.refund(
                     gateway_payment_id,
-                    {"amount": to_paise(amount), "speed": "normal", "receipt": str(payment_id)},
+                    {"amount": to_paise(amount), "speed": "normal", "receipt": idempotency_key},
                     headers={"X-Refund-Idempotency": idempotency_key},
                 ),
             )

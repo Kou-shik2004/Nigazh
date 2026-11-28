@@ -18,6 +18,7 @@ the last place. Log lines carry the row, the kind and the Booking, never the add
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
@@ -180,7 +181,7 @@ def _content(
                 organizer_name=cast(str, row.organization_name),
                 approved=row.profile_status == "approved",
             )
-        case Kind.REFUND | Kind.REFUND_DELAYED | Kind.MONEY_RETURNING:
+        case Kind.REFUND | Kind.REFUND_TOP_UP | Kind.REFUND_DELAYED | Kind.MONEY_RETURNING:
             return _refund_content(engine, row)
         case Kind.SCHEDULE_CHANGE:
             # A date change row names its Booking (`email_subject_check`). The Tickets as they
@@ -217,8 +218,12 @@ def _content(
 
 
 def _refund_content(engine: Engine, row: notifications_repository.ToSend) -> emails.Content | None:
-    """The three refund emails (3.7 steps 3, 4 and 7), from the payment as it is now. A
-    `money_returning` row names its payment, the other two their Booking (`email_subject_check`)."""
+    """The four refund emails (3.7 steps 1, 3, 4 and 7), from the payment as it is now. A
+    `money_returning` row names its payment, the others their Booking (`email_subject_check`).
+
+    A cancelled Show's top-up is a second round on the same payment row (13-14), so each email
+    reads the round it is about: the first refund's from `first_refund_amount` once the top-up has
+    begun, the top-up's from the refund columns."""
     with engine.connect() as conn:
         facts = notifications_repository.refund_facts(
             conn, booking_id=row.booking_id, payment_id=row.payment_id
@@ -227,14 +232,26 @@ def _refund_content(engine: Engine, row: notifications_repository.ToSend) -> ema
         return emails.MoneyReturningEmail(
             buyer_name=row.account_name, show_name=facts.show_name, amount=facts.amount
         )
+    booking_id = cast(UUID, row.booking_id)
+    booking_code = cast(str, facts.booking_code)
+    top_up_begun = facts.first_refund_amount is not None
+    if row.kind == Kind.REFUND and top_up_begun:
+        # The first refund, told after the top-up began: its own amount. A top-up follows only a
+        # ticket-price refund.
+        return emails.RefundEmail(
+            buyer_name=row.account_name,
+            show_name=facts.show_name,
+            booking_id=booking_id,
+            booking_code=booking_code,
+            amount=cast(Decimal, facts.first_refund_amount),
+            show_cancelled=False,
+        )
     # A refund is told once Razorpay has sent it (3.7 step 3), which also fixed the amount
     # (13-02); a delay only while the refund still waits (step 4): one the Admin's retry got
     # through is told by the refund email instead.
-    waits_on = "refunded" if row.kind == Kind.REFUND else "refund_pending"
+    waits_on = "refund_pending" if row.kind == Kind.REFUND_DELAYED else "refunded"
     if facts.payment_status != waits_on or facts.refund_amount is None:
         return None
-    booking_id = cast(UUID, row.booking_id)
-    booking_code = cast(str, facts.booking_code)
     if row.kind == Kind.REFUND:
         return emails.RefundEmail(
             buyer_name=row.account_name,
@@ -244,6 +261,21 @@ def _refund_content(engine: Engine, row: notifications_repository.ToSend) -> ema
             amount=facts.refund_amount,
             show_cancelled=facts.refund_reason == "show_cancelled",
         )
+    if row.kind == Kind.REFUND_TOP_UP:
+        if not top_up_begun:
+            return None
+        return emails.RefundTopUpEmail(
+            buyer_name=row.account_name,
+            show_name=facts.show_name,
+            booking_id=booking_id,
+            booking_code=booking_code,
+            amount=facts.refund_amount,
+            earlier_amount=cast(Decimal, facts.first_refund_amount),
+        )
+    if top_up_begun and not facts.on_admin_list:
+        # The first refund's delay, still unsent when the top-up began: that refund got through.
+        # A top-up's own delay is written when it reaches the Admin's list.
+        return None
     return emails.RefundDelayedEmail(
         buyer_name=row.account_name,
         show_name=facts.show_name,

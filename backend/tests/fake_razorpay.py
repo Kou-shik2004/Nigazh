@@ -338,7 +338,9 @@ class RefundBook:
     call answer that status (with `retry_after`); `refuse_creates` makes every create a 400;
     `on_create` runs after a refund is made, before its answer; `hold_first_list` holds the
     first list until `release_list`, then answers 503 (a worker killed meanwhile never sees it).
-    Each create's body and `X-Refund-Idempotency` header are kept in `creates`."""
+    Each create's body and `X-Refund-Idempotency` header are kept in `creates`. As test mode
+    showed (28 Nov): a create with a key seen before answers that key's refund, and a receipt used
+    before on the payment is refused ("Duplicate receipt found")."""
 
     def __init__(
         self,
@@ -361,6 +363,7 @@ class RefundBook:
         self._retry_after = retry_after
         self._refuse = refuse_creates
         self._lock = threading.Lock()
+        self._by_key: dict[tuple[str, str], dict[str, Any]] = {}
         server.expect_request(
             re.compile(r"^/v1/payments/[^/]+/refund$"), method="POST"
         ).respond_with_handler(self._create)
@@ -384,14 +387,22 @@ class RefundBook:
     def _create(self, request: Request) -> Response:
         payment_id = request.path.split("/")[3]
         body = json.loads(request.data)
+        key = request.headers.get("X-Refund-Idempotency")
         with self._lock:
-            self.creates.append((payment_id, body, request.headers.get("X-Refund-Idempotency")))
+            self.creates.append((payment_id, body, key))
             failure = self._failure()
             if failure is not None:
                 return failure
+            if key is not None and (payment_id, key) in self._by_key:
+                return json_answer(200, self._by_key[(payment_id, key)])
             if self._refuse:
                 return refused("The amount must be at least INR 1.00.")
-            refund = self.add(payment_id=payment_id, amount=body["amount"])
+            receipt = body.get("receipt")
+            if any(r["payment_id"] == payment_id and r["receipt"] == receipt for r in self.refunds):
+                return refused("Duplicate receipt found for this refund request.")
+            refund = self.add(payment_id=payment_id, amount=body["amount"], receipt=receipt)
+            if key is not None:
+                self._by_key[(payment_id, key)] = refund
         if self._on_create is not None:
             # Something that happens at Razorpay's answer, before the caller stores it.
             self._on_create()

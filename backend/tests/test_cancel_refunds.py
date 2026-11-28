@@ -3,7 +3,8 @@
 
 Each run does three things, each with the batch limit and its marker (standard 06):
 1. one refund task per `confirmed` Booking of a cancelled Show whose payment is captured, a Booking
-   that landed during the cancel too (D37: it is found by the next run);
+   that landed during the cancel too (D37: it is found by the next run); the Bookings that got
+   less than everything before the cancel are found too (13-14, `test_cancel_top_up`);
 2. a payment left `refund_pending` with no refund at Razorpay and no refusal, queued over 10 minutes
    ago, is queued again, whatever started it (a lost task; the refused ones are job 4's);
 3. a refund pending at Razorpay is asked about 1 hour after it was made, then once a day, through
@@ -147,10 +148,9 @@ async def test_each_confirmed_booking_of_a_cancelled_show_gets_one_refund_task(
     cancelled = await a_show()
     first = await a_booking(cancelled, [0, 1])
     second = await a_booking(cancelled, [2, 3])
-    # Left: a Buyer's own cancel (D1: after the deadline, no refund), a payment whose capture
-    # has not gone through (Razorpay refunds no money it has not taken; reconciliation captures
-    # it first), a refund already started, and a Booking of a Show still on sale.
-    buyer_cancelled = await a_booking(cancelled, [4], status="cancelled")
+    # Left: a payment whose capture has not gone through (Razorpay refunds no money it has not
+    # taken; reconciliation captures it first), a refund already started, and a Booking of a Show
+    # still on sale. A Buyer's own cancel after the deadline is found too: `test_cancel_top_up`.
     uncaptured = await a_booking(cancelled, [5])
     await set_payment(uncaptured, "captured_at = NULL")
     started = await a_refund_waiting(requested_ago_minutes=1)
@@ -162,7 +162,7 @@ async def test_each_confirmed_booking_of_a_cancelled_show_gets_one_refund_task(
     assert sorted(queued_tasks(REFUND)) == sorted(
         [[str(first), "show_cancelled"], [str(second), "show_cancelled"]]
     )
-    for left in (buyer_cancelled, uncaptured, on_sale):
+    for left in (uncaptured, on_sale):
         assert await payment_status(left) == "paid"
     assert started not in result.requeued
 

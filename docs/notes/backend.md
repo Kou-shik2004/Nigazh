@@ -551,5 +551,11 @@ connection without ending the chunked body, and `httpx` raises `RemoteProtocolEr
   and the same body (`amount`, `speed`, `receipt`) answered 200 with the first refund's ID, and the payment's refund
   list still held one refund. The refund task's key is `<our payment id>-<refusals>`: one key per try, because a key
   keeps its refund even when Razorpay refuses it.
+- **Several partial refunds of one payment** (13-14, test mode, payment `pay_U5g4wbxjxP6lFX`, 28 Nov). Razorpay
+  accepted a second, third and fourth refund while the first was still `pending`; one paisa over the payment was
+  refused ("The total refund amount is greater than the refund payment amount"), and a refund after everything was
+  back too ("The payment has been fully refunded already"). A `receipt` used before on the payment is refused
+  ("Duplicate receipt found for this refund request.") even with a new idempotency key, so the refund's receipt is
+  its key. A 41-character receipt was accepted.
 - **A test-mode refund at normal speed is `processed` at once**: the create already answered `"status": "processed"`.
   Live mode takes 5 to 7 working days (3.7), so only the live webhook shows the `pending` stage.

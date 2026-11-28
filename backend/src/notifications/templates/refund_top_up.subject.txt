@@ -1,0 +1,1 @@
+The rest of your refund for {{ show_name }} is on its way

@@ -31,6 +31,7 @@ from src.payments import pricing, refund_repository
 log = structlog.get_logger(__name__)
 
 Status = payments_models.PaymentStatus
+Reason = payments_models.RefundReason
 
 
 def refund(
@@ -45,16 +46,23 @@ def refund(
     `paid` payment whose capture is not confirmed is left too: Razorpay refunds only money it
     took, and the cancel finder comes back to it (13-05). Razorpay out of reach raises, for the
     task's retry; a refusal is stored with its next try (3.14).
+
+    A cancelled Show's refund of a payment whose ticket-price refund is done is its top-up, the
+    rest (13-14): a second refund of the same Razorpay payment, in a second round on the row.
     """
     with engine.begin() as conn:
         row = refund_repository.refund_row(conn, payment_id=payment_id)
-        if row.status == Status.PAID:
+        top_up = row.status == Status.REFUNDED and reason is Reason.SHOW_CANCELLED
+        if row.status == Status.PAID or top_up:
             seats = refund_repository.refund_seats(conn, payment_id=payment_id)
             # Fixed here, once: a rerun reads it from the row, never works it out again.
             amount = pricing.refund_amount(seats, reason)
-            refund_repository.start_refund(
-                conn, payment_id=payment_id, amount=amount, reason=reason.value
-            )
+            if top_up:
+                refund_repository.start_top_up(conn, payment_id=payment_id, total=amount)
+            else:
+                refund_repository.start_refund(
+                    conn, payment_id=payment_id, amount=amount, reason=reason.value
+                )
             row = refund_repository.refund_row(conn, payment_id=payment_id)
     if row.status != Status.REFUND_PENDING:
         log.info("refund_not_started", payment_id=str(payment_id), status=row.status)
@@ -72,12 +80,13 @@ def refund(
         return
     assert row.gateway_payment_id is not None  # noqa: S101 (written with `paid`)
     assert row.refund_amount is not None  # noqa: S101 (written with `refund_pending`)
+    # In a top-up's round, the first refund is Razorpay's too, and is not this one.
     held = [
         item
         for item in razorpay.payment_refunds(
             payment_id=payment_id, gateway_payment_id=row.gateway_payment_id
         )
-        if item.status != "failed"
+        if item.status != "failed" and item.id != row.first_refund_id
     ]
     if held:
         # Made by a run that crashed before storing it: kept, and no second one asked.
@@ -87,13 +96,15 @@ def refund(
             "refund_already_requested", payment_id=str(payment_id), razorpay_refund_id=held[0].id
         )
         return
+    # One key per try after a refusal: Razorpay keeps a key's refund, failed or not; a top-up's
+    # keys are its own (13-14).
+    round_mark = "" if row.first_refund_id is None else "t"
     try:
         made = razorpay.create_refund(
             payment_id=payment_id,
             gateway_payment_id=row.gateway_payment_id,
             amount=row.refund_amount,
-            # One key per try after a refusal: Razorpay keeps a key's refund, failed or not.
-            idempotency_key=f"{payment_id}-{row.refund_refusals}",
+            idempotency_key=f"{payment_id}-{round_mark}{row.refund_refusals}",
         )
     except payments_models.RazorpayRefused as error:
         _refused(
@@ -200,13 +211,14 @@ def _refused(
 
 
 def _delayed_email(conn: Connection, refusal: refund_repository.Refusal) -> None:
-    # Once per Booking: a refusal after an Admin's retry puts it back on the list, not in a
-    # second email.
+    # Once per refund of the Booking: a refusal after an Admin's retry puts it back on the list,
+    # not in a second email; a top-up has its own (13-14).
+    round_mark = ":top_up" if refusal.top_up else ""
     notifications_service.add_email(
         conn,
         kind=notifications_models.EmailKind.REFUND_DELAYED,
         account_id=refusal.account_id,
-        dedupe_key=f"refund_delayed:{refusal.booking_id}",
+        dedupe_key=f"refund_delayed:{refusal.booking_id}{round_mark}",
         booking_id=refusal.booking_id,
     )
 
@@ -236,21 +248,25 @@ def _processed(
                 else None
             )
         else:
-            booking_id = refund_repository.finish_refund(
+            finished = refund_repository.finish_refund(
                 conn, payment_id=payment_id, refund_id=refund_id
             )
-            changed = booking_id is not None
-            email_id = (
-                notifications_service.add_email(
+            booking_id = None if finished is None else finished.booking_id
+            changed = finished is not None
+            email_id = None
+            if finished is not None:
+                kind, key = (
+                    (notifications_models.EmailKind.REFUND_TOP_UP, "refund_top_up")
+                    if finished.top_up
+                    else (notifications_models.EmailKind.REFUND, "refund")
+                )
+                email_id = notifications_service.add_email(
                     conn,
-                    kind=notifications_models.EmailKind.REFUND,
+                    kind=kind,
                     account_id=row.account_id,
-                    dedupe_key=f"refund:{booking_id}",
+                    dedupe_key=f"{key}:{booking_id}",
                     booking_id=booking_id,
                 )
-                if booking_id is not None
-                else None
-            )
     if not changed:
         log.info("refund_already_applied", payment_id=str(payment_id), razorpay_refund_id=refund_id)
         return
