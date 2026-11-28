@@ -149,6 +149,7 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
             # reads, so a large cancelled Show takes at most its slots and never a settle's.
             payments_models.REFUND_PAYMENT: {"queue": "refunds"},
             payments_models.APPLY_REFUND: {"queue": "refunds"},
+            payments_models.FIND_REFUSED_REFUNDS: {"queue": "refunds"},
         },
         # The scheduler's entries (3.12, 3.14). `expires`: a run that waited a whole period
         # (the `critical` worker down) is dropped by the worker, so a worker back after an hour
@@ -158,6 +159,13 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "task": payments_models.RECONCILE_PAYMENTS,
                 "schedule": float(payments_models.RECONCILE_EVERY_SECONDS),
                 "options": {"expires": payments_models.RECONCILE_EVERY_SECONDS},
+            },
+            # Job 4, every 10 minutes: one statement and at most the batch limit of refund tasks.
+            # Razorpay's refund calls are free and unmetered (3.7), so it costs no quota.
+            "find-refused-refunds": {
+                "task": payments_models.FIND_REFUSED_REFUNDS,
+                "schedule": float(payments_models.FIND_REFUSED_EVERY_SECONDS),
+                "options": {"expires": payments_models.FIND_REFUSED_EVERY_SECONDS},
             },
             # Job 6: one statement batch and at most the batch limit of sends a run.
             "find-unsent-emails": {

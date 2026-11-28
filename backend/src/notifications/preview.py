@@ -54,6 +54,13 @@ PREVIEWS: dict[str, emails.Content] = {
         amount=Decimal("2000.00"),
         show_cancelled=False,
     ),
+    "refund_delayed": emails.RefundDelayedEmail(
+        buyer_name="Asha Rao",
+        show_name="Monsoon Nights",
+        booking_id=_BOOKING,
+        booking_code="K7M2QX",
+        amount=Decimal("2047.20"),
+    ),
     "money_returning": emails.MoneyReturningEmail(
         buyer_name="Asha Rao", show_name="Monsoon Nights", amount=Decimal("1023.60")
     ),

@@ -1,5 +1,6 @@
 """Job 3: refund one Booking's payment exactly once (13-02; 3.7 "Refunds" and refund job step 2),
-and apply what Razorpay's refund events say (13-03; steps 3, 4 and 7).
+apply what Razorpay's refund events say (13-03; steps 3, 4 and 7), and job 4: retry refused
+refunds, and the Admin's list of the refunds that need them (13-04; steps 3 and 4).
 
 Its own module: `service.py` holds settle and is past 800 lines (core rules: split past about 500).
 The order of 3.7 step 2: the row moves to `refund_pending` first, so a crash after it is a row the
@@ -12,15 +13,18 @@ from uuid import UUID
 
 import structlog
 from celery import Celery
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
-from src.core import jobs, telemetry
+from src.accounts import models as accounts_models
+from src.admin import models as admin_models
+from src.admin import service as admin_service
+from src.core import errors, jobs, pages, telemetry
 from src.notifications import models as notifications_models
 from src.notifications import service as notifications_service
 from src.payments import client as payments_client
 from src.payments import models as payments_models
-from src.payments import pricing
-from src.payments import repository as payments_repository
+from src.payments import pricing, refund_repository
 
 log = structlog.get_logger(__name__)
 
@@ -41,15 +45,15 @@ def refund(
     task's retry; a refusal is stored with its next try (3.14).
     """
     with engine.begin() as conn:
-        row = payments_repository.refund_row(conn, payment_id=payment_id)
+        row = refund_repository.refund_row(conn, payment_id=payment_id)
         if row.status == Status.PAID:
-            seats = payments_repository.refund_seats(conn, payment_id=payment_id)
+            seats = refund_repository.refund_seats(conn, payment_id=payment_id)
             # Fixed here, once: a rerun reads it from the row, never works it out again.
             amount = pricing.refund_amount(seats, reason)
-            payments_repository.start_refund(
+            refund_repository.start_refund(
                 conn, payment_id=payment_id, amount=amount, reason=reason.value
             )
-            row = payments_repository.refund_row(conn, payment_id=payment_id)
+            row = refund_repository.refund_row(conn, payment_id=payment_id)
     if row.status != Status.REFUND_PENDING:
         log.info("refund_not_started", payment_id=str(payment_id), status=row.status)
         return
@@ -76,7 +80,7 @@ def refund(
     if held:
         # Made by a run that crashed before storing it: kept, and no second one asked.
         with engine.begin() as conn:
-            payments_repository.store_refund(conn, payment_id=payment_id, refund_id=held[0].id)
+            refund_repository.store_refund(conn, payment_id=payment_id, refund_id=held[0].id)
         log.info(
             "refund_already_requested", payment_id=str(payment_id), razorpay_refund_id=held[0].id
         )
@@ -90,21 +94,16 @@ def refund(
             idempotency_key=f"{payment_id}-{row.refund_refusals}",
         )
     except payments_models.RazorpayRefused as error:
-        with engine.begin() as conn:
-            refusals = payments_repository.record_refusal(
-                conn, payment_id=payment_id, refund_id=None
-            )
-        telemetry.count_refund("refused")
-        log.warning(
-            "refund_refused",
-            payment_id=str(payment_id),
-            refusals=refusals,
+        _refused(
+            engine,
+            payment_id,
+            None,
             razorpay_code=error.code,
             razorpay_reason=error.reason,
         )
         return
     with engine.begin() as conn:
-        stored = payments_repository.store_refund(conn, payment_id=payment_id, refund_id=made.id)
+        stored = refund_repository.store_refund(conn, payment_id=payment_id, refund_id=made.id)
     if not stored:
         # The refund's event finished the row between Razorpay's answer and this store.
         log.info("refund_already_applied", payment_id=str(payment_id), razorpay_refund_id=made.id)
@@ -141,7 +140,7 @@ def apply_refund(
     order of that same payment.
     """
     with engine.connect() as conn:
-        row = payments_repository.refund_row(conn, payment_id=payment_id)
+        row = refund_repository.refund_row(conn, payment_id=payment_id)
     found = [
         item
         for item in razorpay.payment_refunds(
@@ -162,25 +161,56 @@ def apply_refund(
         log.info("refund_still_pending", payment_id=str(payment_id), razorpay_refund_id=refund_id)
 
 
-def _refused(engine: Engine, payment_id: UUID, refund_id: str) -> None:
+def _refused(
+    engine: Engine,
+    payment_id: UUID,
+    refund_id: str | None,
+    **about: str | None,
+) -> None:
+    """A refusal, at the create (`refund_id` None) or by `refund.failed`: counted with its next
+    try (3.14). The refusal of the third retry puts the refund on the Admin's list and writes the
+    "refund delayed" email in the same transaction (3.7 step 4). The re-send finder sends it
+    (job 6, every minute): a notice that waits a minute costs nothing, and the task needs no
+    sender."""
     with engine.begin() as conn:
-        refusals = payments_repository.record_refusal(
-            conn, payment_id=payment_id, refund_id=refund_id
-        )
-    if refusals is None:
+        refusal = refund_repository.record_refusal(conn, payment_id=payment_id, refund_id=refund_id)
+        if refusal is not None and refusal.sent_to_admin:
+            _delayed_email(conn, refusal)
+    if refusal is None:
         log.info("refund_already_applied", payment_id=str(payment_id), razorpay_refund_id=refund_id)
         return
     telemetry.count_refund("refused")
     log.warning(
         "refund_refused",
         payment_id=str(payment_id),
-        refusals=refusals,
+        refusals=refusal.refusals,
         razorpay_refund_id=refund_id,
+        **about,
+    )
+    if not refusal.sent_to_admin:
+        return
+    log.error(
+        "refund_sent_to_admin",
+        payment_id=str(payment_id),
+        booking_id=str(refusal.booking_id),
+        refusals=refusal.refusals,
+    )
+
+
+def _delayed_email(conn: Connection, refusal: refund_repository.Refusal) -> None:
+    # Once per Booking: a refusal after an Admin's retry puts it back on the list, not in a
+    # second email.
+    notifications_service.add_email(
+        conn,
+        kind=notifications_models.EmailKind.REFUND_DELAYED,
+        account_id=refusal.account_id,
+        dedupe_key=f"refund_delayed:{refusal.booking_id}",
+        booking_id=refusal.booking_id,
     )
 
 
 def _processed(
-    engine: Engine, celery: Celery, row: payments_repository.RefundRow, refund_id: str
+    engine: Engine, celery: Celery, row: refund_repository.RefundRow, refund_id: str
 ) -> None:
     payment_id = row.id
     # B6: money is captured only after a Booking, and 13-02 refunds only captured payments. So a
@@ -189,7 +219,7 @@ def _processed(
     with engine.begin() as conn:
         if returning:
             booking_id = None
-            changed = payments_repository.record_returned(
+            changed = refund_repository.record_returned(
                 conn, payment_id=payment_id, refund_id=refund_id
             )
             email_id = (
@@ -204,7 +234,7 @@ def _processed(
                 else None
             )
         else:
-            booking_id = payments_repository.finish_refund(
+            booking_id = refund_repository.finish_refund(
                 conn, payment_id=payment_id, refund_id=refund_id
             )
             changed = booking_id is not None
@@ -241,3 +271,86 @@ def _processed(
     telemetry.count_refund("succeeded")
     log.info("refund_succeeded", payment_id=str(payment_id), razorpay_refund_id=refund_id)
     log.info("booking_refunded", booking_id=str(booking_id), payment_id=str(payment_id))
+
+
+# Job 4 (3.14): the refused-refund finder.
+
+REFUSED_FINDER_LABEL = "find_refused_refunds"
+
+
+def find_refused(
+    engine: Engine, celery: Celery, settings: payments_models.PaymentsSettings
+) -> list[UUID]:
+    """One run: mark and queue one refund task per refused refund whose next try has come, after
+    the commit (standard 06, find then enqueue). No retries: the next run, 10 minutes later,
+    takes a row whose send failed once its requeue wait has passed. Returns what was queued."""
+    with engine.begin() as conn:
+        due = refund_repository.claim_refused(
+            conn,
+            requeue_minutes=settings.refund_requeue_minutes,
+            limit=settings.refund_batch_limit,
+        )
+    queued = [
+        row.id
+        for row in due
+        if jobs.send_sync(celery, payments_models.REFUND_PAYMENT, str(row.id), row.refund_reason)
+    ]
+    telemetry.record_finder_run(REFUSED_FINDER_LABEL, payments_models.FIND_REFUSED_EVERY_SECONDS)
+    log.info("refused_refunds_found", queued=len(queued), not_sent=len(due) - len(queued))
+    return queued
+
+
+# The Admin's list and retry (low-level 2, Admin; 3.7 steps 3 and 4).
+
+
+async def list_problems(
+    engine: AsyncEngine,
+    settings: payments_models.PaymentsSettings,
+    query: payments_models.FailedRefundsQuery,
+) -> pages.CursorPage[payments_models.FailedRefund]:
+    position = query.position
+    async with engine.connect() as conn:
+        rows = await refund_repository.list_problems(
+            conn,
+            stuck_days=settings.refund_stuck_days,
+            limit=query.limit + 1,
+            after=None if position is None else (position.at, position.id),
+        )
+    items = [payments_models.FailedRefund.model_validate(row, from_attributes=True) for row in rows]
+    return pages.CursorPage.of(
+        items, limit=query.limit, position=lambda item: (item.since, item.payment_id)
+    )
+
+
+async def retry_refund(
+    engine: AsyncEngine, celery: Celery, admin: accounts_models.Account, payment_id: UUID
+) -> None:
+    """Takes a refused refund off the Admin's list and queues its task, after the commit. The
+    change and its `admin_action` row are one transaction (low-level 1). A refund pending at
+    Razorpay is not retried here: Razorpay holds it, and a second one would refund twice."""
+    async with engine.begin() as conn:
+        reason = await refund_repository.retry_refused(conn, payment_id=payment_id)
+        if reason is None:
+            if await refund_repository.payment_exists(conn, payment_id=payment_id):
+                raise errors.ConflictError(
+                    payments_models.ErrorCode.REFUND_NOT_REFUSED,
+                    "This refund is not on the list of refused refunds",
+                )
+            raise errors.NotFoundError(
+                payments_models.ErrorCode.PAYMENT_NOT_FOUND, "No such payment"
+            )
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.REFUND_RETRIED,
+            target_type=admin_models.TargetType.PAYMENT,
+            target_id=payment_id,
+            changes={"onAdminList": {"old": True, "new": False}},
+        )
+    # A lost send leaves the row due: job 4 queues it once its requeue wait has passed.
+    await jobs.send(celery, payments_models.REFUND_PAYMENT, str(payment_id), reason)
+    log.info(
+        admin_models.Action.REFUND_RETRIED.value,
+        payment_id=str(payment_id),
+        account_id=str(admin.id),
+    )

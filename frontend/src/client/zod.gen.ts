@@ -12,7 +12,8 @@ export const zAction = z.enum([
     'organizer_approved',
     'organizer_rejected',
     'queue_turned_on',
-    'show_cancelled'
+    'show_cancelled',
+    'refund_retried'
 ]);
 
 /**
@@ -142,6 +143,14 @@ export const zErrorAction = z.object({
     message: z.string(),
     value: z.string()
 });
+
+/**
+ * FailedRefundProblem
+ *
+ * Why a refund is on the Admin's list (3.7): refused after its retries (step 4), or still
+ * pending at Razorpay past 14 days (step 3).
+ */
+export const zFailedRefundProblem = z.enum(['refused', 'pending_at_gateway']);
 
 /**
  * FailureReason
@@ -340,6 +349,47 @@ export const zQueueEntry = z.object({
  */
 export const zQueueTurnOn = z.object({
     queueEnabled: z.literal(true)
+});
+
+/**
+ * RefundReason
+ *
+ * Why a payment is refunded, which decides the amount (3.7): a cancelled Show refunds
+ * everything; a Buyer's cancel before the deadline and a date change refund the ticket prices.
+ * The same list is the column's check (migration 0020).
+ */
+export const zRefundReason = z.enum([
+    'show_cancelled',
+    'buyer_cancel',
+    'schedule_change'
+]);
+
+/**
+ * FailedRefund
+ *
+ * One refund on the Admin's list (`GET /admin/failed-refunds`).
+ */
+export const zFailedRefund = z.object({
+    paymentId: z.uuid(),
+    bookingId: z.uuid(),
+    bookingCode: z.string(),
+    accountId: z.uuid(),
+    showId: z.uuid(),
+    showName: z.string(),
+    amount: z.string(),
+    reason: zRefundReason,
+    refusals: z.int(),
+    problem: zFailedRefundProblem,
+    since: z.iso.datetime(),
+    gatewayRefundId: z.string().nullable()
+});
+
+/**
+ * CursorPage[FailedRefund]
+ */
+export const zCursorPageFailedRefund = z.object({
+    data: z.array(zFailedRefund),
+    nextCursor: z.string().nullable()
 });
 
 /**
@@ -562,7 +612,11 @@ export const zMeResponse = z.object({
  *
  * What an action acted on: the table, in the singular.
  */
-export const zTargetType = z.enum(['organizer_profile', 'show']);
+export const zTargetType = z.enum([
+    'organizer_profile',
+    'show',
+    'payment'
+]);
 
 /**
  * AdminAction
@@ -1049,6 +1103,20 @@ export const zPaymentsReadPaymentResponse = zPaymentStatusRead;
 export const zPaymentsTakeCheckoutResultBody = zCheckoutResult;
 
 export const zPaymentsTakeCheckoutResultPath = z.object({
+    paymentId: z.uuid()
+});
+
+export const zAdminPaymentsListFailedRefundsQuery = z.object({
+    cursor: z.string().max(200).nullish(),
+    limit: z.int().gte(1).lte(200).optional().default(50)
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminPaymentsListFailedRefundsResponse = zCursorPageFailedRefund;
+
+export const zAdminPaymentsRetryRefundPath = z.object({
     paymentId: z.uuid()
 });
 

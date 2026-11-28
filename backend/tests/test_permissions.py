@@ -79,7 +79,9 @@ def test_each_role_has_exactly_its_permissions() -> None:
         # 05-06 adds `reservation:read_own`, the Buyer's read of their own Reservation; 09-02 adds
         # `booking:create`, the Buyer's payment for the Seats they hold; 09-04 adds
         # `booking:read_own`, the Buyer's read of their own payment (and later their Bookings);
-        # 12-03 adds `queue:join`, the Buyer's place in a Show's queue.
+        # 12-03 adds `queue:join`, the Buyer's place in a Show's queue; 13-01 adds the Show
+        # cancels, the Organizer's own and the Admin's any; 13-04 the Admin's failed-refunds list
+        # and retry.
         "buyer": [
             "account:read_own",
             "booking:create",
@@ -96,6 +98,7 @@ def test_each_role_has_exactly_its_permissions() -> None:
             "organizer_profile:apply",
             "organizer_profile:read_own",
             "sales:read_own",
+            "show:cancel_own",
             "show:create",
             "show:edit_own",
             "show:read",
@@ -108,6 +111,9 @@ def test_each_role_has_exactly_its_permissions() -> None:
             "admin_action:read",
             "organizer:approve",
             "organizer_profile:read_any",
+            "refund:read_any",
+            "refund:retry",
+            "show:cancel_any",
             "show:enable_queue",
             "show:read",
             "venue:read",

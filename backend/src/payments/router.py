@@ -1,19 +1,20 @@
 """`POST /payments` (low-level 2; 3.7 step 1), the checkout result and the status read (3.7 steps
-2 and 6), and Razorpay's webhook (3.7 step 4)."""
+2 and 6), Razorpay's webhook (3.7 step 4), and the Admin's failed refunds and retry (13-04)."""
 
 import re
 from typing import Annotated
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Depends, Header, Path, Request, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from fastapi.security import APIKeyHeader
 from pydantic import ValidationError
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database, errors, jobs, ratelimit, stores, telemetry
+from src.core import database, errors, jobs, pages, ratelimit, stores, telemetry
 from src.payments import models as payments_models
+from src.payments import refunds as payments_refunds
 from src.payments import service as payments_service
 
 log = structlog.get_logger(__name__)
@@ -224,3 +225,60 @@ async def receive_razorpay_event(
         if isinstance(event, payments_models.RazorpayRefundEvent)
         else None,
     )
+
+
+# The Admin's refunds (low-level 2, Admin; 3.7 steps 3 and 4).
+
+FailedRefundReader = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.REFUND_READ_ANY)),
+]
+RefundRetrier = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.REFUND_RETRY)),
+]
+
+admin_router = APIRouter(
+    prefix="/admin",
+    tags=["admin-payments"],
+    responses=accounts_router.AUTH_RESPONSES,
+    dependencies=[accounts_router.BROWSE],
+)
+
+
+@admin_router.get(
+    "/failed-refunds",
+    summary="The refunds that need the Admin: refused after their retries, or pending at "
+    "Razorpay past 14 days; oldest first, a page at a time",
+)
+async def list_failed_refunds(
+    _admin: FailedRefundReader,
+    query: Annotated[payments_models.FailedRefundsQuery, Query()],
+    request: Request,
+    engine: database.Engine,
+) -> pages.CursorPage[payments_models.FailedRefund]:
+    return await payments_refunds.list_problems(engine, request.app.state.payments_settings, query)
+
+
+@admin_router.post(
+    "/payments/{paymentId}/refund-retries",
+    status_code=202,
+    summary="Retry a refused refund: it leaves the list and its refund task is queued",
+    responses={
+        202: {"description": "Queued: the refund task asks Razorpay again."},
+        404: {"model": errors.ErrorBody, "description": "PAYMENT_NOT_FOUND"},
+        409: {
+            "model": errors.ErrorBody,
+            "description": "REFUND_NOT_REFUSED: the payment's refund is not on the list after "
+            "its refusals (a refund pending at Razorpay is asked about at Razorpay)",
+        },
+    },
+)
+async def retry_refund(
+    admin: RefundRetrier,
+    payment_id: Annotated[UUID, Path(alias="paymentId")],
+    engine: database.Engine,
+    celery: jobs.Sender,
+) -> Response:
+    await payments_refunds.retry_refund(engine, celery, admin, payment_id)
+    return Response(status_code=202)

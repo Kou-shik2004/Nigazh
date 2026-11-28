@@ -3429,6 +3429,219 @@
         }
       }
     },
+    "/api/v1/admin/failed-refunds": {
+      "get": {
+        "tags": [
+          "admin-payments"
+        ],
+        "summary": "The refunds that need the Admin: refused after their retries, or pending at Razorpay past 14 days; oldest first, a page at a time",
+        "operationId": "admin-payments-list_failed_refunds",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_FailedRefund_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payments/{paymentId}/refund-retries": {
+      "post": {
+        "tags": [
+          "admin-payments"
+        ],
+        "summary": "Retry a refused refund: it leaves the list and its refund task is queued",
+        "operationId": "admin-payments-retry_refund",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Paymentid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued: the refund task asks Razorpay again.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "PAYMENT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "REFUND_NOT_REFUSED: the payment's refund is not on the list after its refusals (a refund pending at Razorpay is asked about at Razorpay)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bookings": {
       "get": {
         "tags": [
@@ -4255,7 +4468,8 @@
           "organizer_approved",
           "organizer_rejected",
           "queue_turned_on",
-          "show_cancelled"
+          "show_cancelled",
+          "refund_retried"
         ],
         "title": "Action",
         "description": "The kinds of `admin_action` row, which are also the names of the business events logged\nafter the commit (low-level 7). Each layer adds its own."
@@ -4994,6 +5208,34 @@
         ],
         "title": "CursorPage[Buyer]"
       },
+      "CursorPage_FailedRefund_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FailedRefund"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "title": "CursorPage[FailedRefund]"
+      },
       "ErrorAction": {
         "properties": {
           "type": {
@@ -5063,6 +5305,94 @@
         ],
         "title": "ErrorBody",
         "description": "Standard 03: `action` is left out unless the client must do something next."
+      },
+      "FailedRefund": {
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Paymentid"
+          },
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Bookingid"
+          },
+          "bookingCode": {
+            "type": "string",
+            "title": "Bookingcode"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Accountid"
+          },
+          "showId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Showid"
+          },
+          "showName": {
+            "type": "string",
+            "title": "Showname"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RefundReason"
+          },
+          "refusals": {
+            "type": "integer",
+            "title": "Refusals"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/FailedRefundProblem"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "gatewayRefundId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gatewayrefundid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paymentId",
+          "bookingId",
+          "bookingCode",
+          "accountId",
+          "showId",
+          "showName",
+          "amount",
+          "reason",
+          "refusals",
+          "problem",
+          "since",
+          "gatewayRefundId"
+        ],
+        "title": "FailedRefund",
+        "description": "One refund on the Admin's list (`GET /admin/failed-refunds`)."
+      },
+      "FailedRefundProblem": {
+        "type": "string",
+        "enum": [
+          "refused",
+          "pending_at_gateway"
+        ],
+        "title": "FailedRefundProblem",
+        "description": "Why a refund is on the Admin's list (3.7): refused after its retries (step 4), or still\npending at Razorpay past 14 days (step 3)."
       },
       "FailureReason": {
         "type": "string",
@@ -5739,6 +6069,16 @@
         "title": "QueueTurnOn",
         "description": "The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The\ntext, date and Poster fields of this request are B12's."
       },
+      "RefundReason": {
+        "type": "string",
+        "enum": [
+          "show_cancelled",
+          "buyer_cancel",
+          "schedule_change"
+        ],
+        "title": "RefundReason",
+        "description": "Why a payment is refunded, which decides the amount (3.7): a cancelled Show refunds\neverything; a Buyer's cancel before the deadline and a date change refund the ticket prices.\nThe same list is the column's check (migration 0020)."
+      },
       "RefundStatus": {
         "type": "string",
         "enum": [
@@ -6357,7 +6697,8 @@
         "type": "string",
         "enum": [
           "organizer_profile",
-          "show"
+          "show",
+          "payment"
         ],
         "title": "TargetType",
         "description": "What an action acted on: the table, in the singular."

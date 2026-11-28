@@ -161,6 +161,9 @@ class Permission(StrEnum):
     SHOW_QUEUE_ENABLE = "show:enable_queue"
     # A Buyer joins a Show's queue: one place per account (3.8, 3.23).
     QUEUE_JOIN = "queue:join"
+    # The Admin reads the refunds that need them and retries a refused one (3.7 step 4, 3.23).
+    REFUND_READ_ANY = "refund:read_any"
+    REFUND_RETRY = "refund:retry"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -203,6 +206,8 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.ADMIN_ACTION_READ,
             Permission.SHOW_QUEUE_ENABLE,
             Permission.SHOW_CANCEL_ANY,
+            Permission.REFUND_READ_ANY,
+            Permission.REFUND_RETRY,
         }
     ),
 }

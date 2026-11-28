@@ -20,6 +20,7 @@ class Action(StrEnum):
     ORGANIZER_REJECTED = "organizer_rejected"
     QUEUE_TURNED_ON = "queue_turned_on"
     SHOW_CANCELLED = "show_cancelled"
+    REFUND_RETRIED = "refund_retried"
 
 
 class TargetType(StrEnum):
@@ -27,6 +28,7 @@ class TargetType(StrEnum):
 
     ORGANIZER_PROFILE = "organizer_profile"
     SHOW = "show"
+    PAYMENT = "payment"
 
 
 class AdminAction(ResponseModel):

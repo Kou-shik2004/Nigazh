@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block title %}Your refund for {{ show_name }} is delayed{% endblock %}
+{% block body %}
+<p style="margin:0 0 16px 0;">Hi{% if buyer_name %} {{ buyer_name }}{% endif %},</p>
+<p style="margin:0 0 16px 0;">We tried to refund your booking of {{ show_name }}, and the payment provider refused it each time. Our team now has it and will send it by hand. You do not need to do anything.</p>
+<p style="margin:0 0 4px 0;font-size:20px;font-weight:bold;">{{ amount }}</p>
+<p style="margin:0 0 24px 0;color:#3f3f46;">Booking code: <strong>{{ booking_code }}</strong></p>
+<p style="margin:0;"><a href="{{ link(booking_path) }}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;">Your booking</a></p>
+{% endblock %}

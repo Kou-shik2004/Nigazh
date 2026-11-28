@@ -1,0 +1,263 @@
+"""The refund statements (13-02 to 13-05; 3.7 "Refunds", 3.14 jobs 3, 4 and 7).
+
+Their own module: `repository.py` holds payment and settle and passed 450 lines (core rules: split
+past about 500). Every time is Postgres's `now()`, so the waits of 3.14 hold whatever a worker's
+clock says, and a test writes past times into the rows (`testing.md`).
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from src.payments import pricing
+
+# The refund task (13-02; 3.7 step 2, job 3) runs on the worker's sync connection. Each write is
+# a conditional update on the state it expects (low-level 1), so a second run changes nothing.
+# A row is on the Admin's list from the refusal of the third retry until the Admin retries it
+# (3.7 step 4), and the refund task leaves it alone meanwhile, as it leaves a refusal's wait.
+REFUND_ROW = text(
+    "SELECT id, account_id, status::text AS status, gateway_payment_id, refund_amount, "
+    "gateway_refund_id, refund_refusals, captured_at IS NOT NULL AS captured, "
+    "coalesce(next_refund_at > now(), false) OR refund_sent_to_admin_at IS NOT NULL AS waiting "
+    "FROM payment WHERE id = :payment_id"
+)
+REFUND_SEATS = text(
+    "SELECT ticket_price, ticket_gst, fee, fee_gst FROM payment_seat WHERE payment_id = :payment_id"
+)
+# First, before Razorpay is asked (3.7 step 2): a crash after it leaves a row job 7 re-queues
+# (3.14). Only a captured payment: Razorpay refunds no money it has not taken.
+START_REFUND = text(
+    "UPDATE payment SET status = 'refund_pending', refund_amount = :amount, "
+    "refund_reason = :reason, refund_requested_at = now() "
+    "WHERE id = :payment_id AND status = 'paid' AND captured_at IS NOT NULL RETURNING id"
+)
+# The refund Razorpay made, and when: job 7 asks about it an hour later, and the Admin's list
+# shows it 14 days later if it is still pending (3.7 step 3).
+STORE_REFUND = text(
+    "UPDATE payment SET gateway_refund_id = :refund_id, gateway_refund_at = now() "
+    "WHERE id = :payment_id AND status = 'refund_pending' AND gateway_refund_id IS NULL "
+    "RETURNING id"
+)
+# A refusal (Razorpay's 4xx at the create, or `refund.failed` for the refund the row holds):
+# counted once, the refund ID cleared, and the next try 1 h, 6 h or 24 h later on the database's
+# clock (3.14, job 4). The refusal of the third retry, the fourth in all, puts the row on the
+# Admin's list with no next try; so does any later one, after an Admin's retry (3.7 step 4).
+# `refund_refusals` on the right is the count before this refusal.
+RECORD_REFUSAL = text(
+    "UPDATE payment SET refund_refusals = refund_refusals + 1, gateway_refund_id = NULL, "
+    "gateway_refund_at = NULL, "
+    "next_refund_at = now() + CASE refund_refusals WHEN 0 THEN interval '1 hour' "
+    "WHEN 1 THEN interval '6 hours' WHEN 2 THEN interval '24 hours' END, "
+    "refund_sent_to_admin_at = CASE WHEN refund_refusals >= :retries THEN now() END "
+    "WHERE id = :payment_id AND status = 'refund_pending' "
+    "AND gateway_refund_id IS NOT DISTINCT FROM CAST(:refund_id AS text) "
+    "RETURNING refund_refusals AS refusals, refund_sent_to_admin_at IS NOT NULL AS sent_to_admin, "
+    "account_id, (SELECT id FROM booking WHERE payment_id = payment.id) AS booking_id"
+)
+# The retries after the first refusal (3.7 step 4: "retried 3 times").
+RETRIES = 3
+
+# `refund.processed` (13-03; 3.7 step 3). Our refund: the row waits on it, or on none yet (the
+# event can come before the task stored its ID). Or a Booking whose capture never went through,
+# whose money Razorpay returned by itself at the end of the capture window (group 28 review). A
+# repeat or a late event finds the row `refunded` and changes nothing.
+FINISH_REFUND = text(
+    "UPDATE payment SET status = 'refunded', refunded_at = now(), gateway_refund_id = :refund_id "
+    "WHERE id = :payment_id AND ((status = 'refund_pending' "
+    "AND (gateway_refund_id IS NULL OR gateway_refund_id = :refund_id)) "
+    "OR (status = 'paid' AND captured_at IS NULL)) RETURNING id"
+)
+BOOKING_REFUNDED = text(
+    "UPDATE booking SET status = 'refunded' "
+    "WHERE payment_id = :payment_id AND status <> 'refunded' RETURNING id"
+)
+# 3.7 step 7: a payment never captured (B6: only a booked one is), which Razorpay returned by
+# itself. Only recorded: the row keeps its status.
+RECORD_RETURNED = text(
+    "UPDATE payment SET refunded_at = now(), gateway_refund_id = :refund_id "
+    "WHERE id = :payment_id AND status IN ('created', 'failed') AND refunded_at IS NULL "
+    "RETURNING id"
+)
+
+# Job 4 (3.14): the refused refunds whose next try has come and that are not on the Admin's list,
+# longest waiting first, at most the limit. Each gets the marker in the same statement (standard
+# 06), and a marked row is taken again only once the requeue wait has passed with it still due:
+# its task was lost. `SKIP LOCKED`: a row a task is changing now is left for the next run.
+CLAIM_REFUSED = text(
+    "WITH due AS ("
+    " SELECT id FROM payment"
+    " WHERE status = 'refund_pending' AND gateway_refund_id IS NULL AND refund_refusals > 0"
+    " AND refund_sent_to_admin_at IS NULL AND next_refund_at <= now()"
+    " AND (refund_queued_at IS NULL"
+    " OR refund_queued_at < now() - make_interval(mins => :requeue_minutes))"
+    " ORDER BY next_refund_at, id LIMIT :limit"
+    " FOR UPDATE SKIP LOCKED"
+    ") UPDATE payment p SET refund_queued_at = now() FROM due WHERE p.id = due.id"
+    " RETURNING p.id, p.refund_reason, p.next_refund_at"
+)
+
+# The Admin's list (low-level 2; 3.7 steps 3 and 4): refunds on it after their refusals, and
+# refunds still pending at Razorpay `stuck_days` after they were made. `since` is when the
+# problem began, the list's order; the payment ID breaks ties.
+_PROBLEMS = (
+    "SELECT p.id AS payment_id, b.id AS booking_id, b.code AS booking_code, p.account_id, "
+    "p.show_id, s.name AS show_name, p.refund_amount AS amount, p.refund_reason AS reason, "
+    "p.refund_refusals AS refusals, "
+    "CASE WHEN p.refund_sent_to_admin_at IS NOT NULL THEN 'refused' "
+    "ELSE 'pending_at_gateway' END AS problem, "
+    "coalesce(p.refund_sent_to_admin_at, p.gateway_refund_at) AS since, "
+    "p.gateway_refund_id "
+    "FROM payment p JOIN booking b ON b.payment_id = p.id JOIN show s ON s.id = p.show_id "
+    "WHERE p.status = 'refund_pending' AND (p.refund_sent_to_admin_at IS NOT NULL "
+    "OR (p.gateway_refund_id IS NOT NULL "
+    "AND p.gateway_refund_at < now() - make_interval(days => :stuck_days)))"
+)
+LIST_PROBLEMS = text(
+    f"SELECT * FROM ({_PROBLEMS}) problem "  # noqa: S608 (fixed text, values bound)
+    "ORDER BY since, payment_id LIMIT :limit"
+)
+LIST_PROBLEMS_AFTER = text(
+    f"SELECT * FROM ({_PROBLEMS}) problem "  # noqa: S608 (fixed text, values bound)
+    "WHERE (since, payment_id) > (:cursor_at, :cursor_id) ORDER BY since, payment_id LIMIT :limit"
+)
+
+# The Admin's retry (3.7 step 4): only a row on the list after its refusals. It comes off the
+# list with its next try now; the route queues the task after the commit, and the marker says so.
+RETRY_REFUSED = text(
+    "UPDATE payment SET refund_sent_to_admin_at = NULL, next_refund_at = now(), "
+    "refund_queued_at = now() WHERE id = :payment_id AND status = 'refund_pending' "
+    "AND refund_sent_to_admin_at IS NOT NULL RETURNING refund_reason"
+)
+PAYMENT_EXISTS = text("SELECT EXISTS (SELECT 1 FROM payment WHERE id = :payment_id)")
+
+
+@dataclass(frozen=True)
+class RefundRow:
+    id: UUID
+    account_id: UUID
+    status: str
+    gateway_payment_id: str | None
+    refund_amount: Decimal | None
+    gateway_refund_id: str | None
+    refund_refusals: int
+    captured: bool
+    waiting: bool
+
+
+def refund_row(conn: Connection, *, payment_id: UUID) -> RefundRow:
+    return RefundRow(**conn.execute(REFUND_ROW, {"payment_id": payment_id}).one()._mapping)
+
+
+def refund_seats(conn: Connection, *, payment_id: UUID) -> list[pricing.SeatPrice]:
+    rows = conn.execute(REFUND_SEATS, {"payment_id": payment_id})
+    return [pricing.SeatPrice(**row._mapping) for row in rows]
+
+
+def start_refund(conn: Connection, *, payment_id: UUID, amount: Decimal, reason: str) -> bool:
+    """True when this call moved the row from `paid` to `refund_pending`."""
+    changed = conn.execute(
+        START_REFUND, {"payment_id": payment_id, "amount": amount, "reason": reason}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
+def store_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
+    changed = conn.execute(
+        STORE_REFUND, {"payment_id": payment_id, "refund_id": refund_id}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
+def finish_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> UUID | None:
+    """The refunded Booking, or None when this call changed nothing (a repeat, a late event)."""
+    params = {"payment_id": payment_id, "refund_id": refund_id}
+    if conn.execute(FINISH_REFUND, params).scalar_one_or_none() is None:
+        return None
+    booking_id: UUID = conn.execute(BOOKING_REFUNDED, {"payment_id": payment_id}).scalar_one()
+    return booking_id
+
+
+def record_returned(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
+    changed = conn.execute(
+        RECORD_RETURNED, {"payment_id": payment_id, "refund_id": refund_id}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
+@dataclass(frozen=True)
+class Refusal:
+    refusals: int
+    sent_to_admin: bool
+    account_id: UUID
+    booking_id: UUID
+
+
+def record_refusal(conn: Connection, *, payment_id: UUID, refund_id: str | None) -> Refusal | None:
+    """The refusal as counted, or None when the row no longer waits on that refund."""
+    row = conn.execute(
+        RECORD_REFUSAL, {"payment_id": payment_id, "refund_id": refund_id, "retries": RETRIES}
+    ).one_or_none()
+    return None if row is None else Refusal(**row._mapping)
+
+
+@dataclass(frozen=True)
+class Claimed:
+    id: UUID
+    refund_reason: str
+    next_refund_at: datetime
+
+
+def claim_refused(conn: Connection, *, requeue_minutes: int, limit: int) -> list[Claimed]:
+    rows = conn.execute(CLAIM_REFUSED, {"requeue_minutes": requeue_minutes, "limit": limit})
+    # `UPDATE ... RETURNING` keeps no order: the claim's order is put back here.
+    return sorted((Claimed(**row._mapping) for row in rows), key=lambda c: (c.next_refund_at, c.id))
+
+
+@dataclass(frozen=True)
+class Problem:
+    payment_id: UUID
+    booking_id: UUID
+    booking_code: str
+    account_id: UUID
+    show_id: UUID
+    show_name: str
+    amount: Decimal
+    reason: str
+    refusals: int
+    problem: str
+    since: datetime
+    gateway_refund_id: str | None
+
+
+async def list_problems(
+    conn: AsyncConnection,
+    *,
+    stuck_days: int,
+    limit: int,
+    after: tuple[datetime, UUID] | None,
+) -> list[Problem]:
+    """`limit` rows from `after` on (a cursor's position), oldest problem first."""
+    params: dict[str, object] = {"stuck_days": stuck_days, "limit": limit}
+    statement = LIST_PROBLEMS
+    if after is not None:
+        statement = LIST_PROBLEMS_AFTER
+        params |= {"cursor_at": after[0], "cursor_id": after[1]}
+    result = await conn.execute(statement, params)
+    return [Problem(**row._mapping) for row in result]
+
+
+async def retry_refused(conn: AsyncConnection, *, payment_id: UUID) -> str | None:
+    """The refund's reason when the row was on the list and is now off it; else None."""
+    reason: str | None = (
+        await conn.execute(RETRY_REFUSED, {"payment_id": payment_id})
+    ).scalar_one_or_none()
+    return reason
+
+
+async def payment_exists(conn: AsyncConnection, *, payment_id: UUID) -> bool:
+    found: bool = (await conn.execute(PAYMENT_EXISTS, {"payment_id": payment_id})).scalar_one()
+    return found

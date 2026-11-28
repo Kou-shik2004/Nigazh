@@ -2,7 +2,8 @@
 webhook (09-05) and reconciliation (09-06), all by name (`payments_models.SETTLE_PAYMENT`); the
 route sends it to `critical` (`core/celery_app.py`). Job 2: the reconciliation finder, sent every
 minute by the scheduler (`beat_schedule`), also on `critical`. Job 3: refund one Booking, on
-`refunds` (13-02), and what a refund event says (13-03), also on `refunds`.
+`refunds` (13-02), and what a refund event says (13-03), also on `refunds`. Job 4: the
+refused-refund finder (13-04), every 10 minutes, on `refunds`.
 
 A worker loads this module; the API never imports it.
 """
@@ -164,3 +165,17 @@ def apply_refund(
         if error.retry_after is None:
             raise
         raise _wait_for_razorpay(self, error, error.retry_after) from error
+
+
+@shared_task(
+    base=JobTask,
+    name=payments_models.FIND_REFUSED_REFUNDS,
+    bind=True,
+    # None (3.14 job 4): the next run, 10 minutes later, repairs whatever this one did not.
+    max_retries=0,
+    # 3.14: one statement and at most the batch limit of sends to the broker.
+    time_limit=30,
+)
+def find_refused_refunds(self: Task[Any, Any]) -> None:
+    app = cast(ConcertCelery, self.app)
+    payments_refunds.find_refused(app.sync_engine, app, app.payments_settings)

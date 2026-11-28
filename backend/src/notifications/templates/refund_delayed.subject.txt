@@ -1,0 +1,1 @@
+Your refund of {{ amount }} for {{ show_name }} is delayed

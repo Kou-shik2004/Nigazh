@@ -10,7 +10,7 @@ export type ClientOptions = {
  * The kinds of `admin_action` row, which are also the names of the business events logged
  * after the commit (low-level 7). Each layer adds its own.
  */
-export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled';
+export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled' | 'refund_retried';
 
 /**
  * AdminAction
@@ -470,6 +470,20 @@ export type CursorPageBuyer = {
 };
 
 /**
+ * CursorPage[FailedRefund]
+ */
+export type CursorPageFailedRefund = {
+    /**
+     * Data
+     */
+    data: Array<FailedRefund>;
+    /**
+     * Nextcursor
+     */
+    nextCursor: string | null;
+};
+
+/**
  * ErrorAction
  */
 export type ErrorAction = {
@@ -515,6 +529,64 @@ export type ErrorBody = {
     errors: Array<FieldError>;
     action?: ErrorAction | null;
 };
+
+/**
+ * FailedRefund
+ *
+ * One refund on the Admin's list (`GET /admin/failed-refunds`).
+ */
+export type FailedRefund = {
+    /**
+     * Paymentid
+     */
+    paymentId: string;
+    /**
+     * Bookingid
+     */
+    bookingId: string;
+    /**
+     * Bookingcode
+     */
+    bookingCode: string;
+    /**
+     * Accountid
+     */
+    accountId: string;
+    /**
+     * Showid
+     */
+    showId: string;
+    /**
+     * Showname
+     */
+    showName: string;
+    /**
+     * Amount
+     */
+    amount: string;
+    reason: RefundReason;
+    /**
+     * Refusals
+     */
+    refusals: number;
+    problem: FailedRefundProblem;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Gatewayrefundid
+     */
+    gatewayRefundId: string | null;
+};
+
+/**
+ * FailedRefundProblem
+ *
+ * Why a refund is on the Admin's list (3.7): refused after its retries (step 4), or still
+ * pending at Razorpay past 14 days (step 3).
+ */
+export type FailedRefundProblem = 'refused' | 'pending_at_gateway';
 
 /**
  * FailureReason
@@ -947,6 +1019,15 @@ export type QueueTurnOn = {
 };
 
 /**
+ * RefundReason
+ *
+ * Why a payment is refunded, which decides the amount (3.7): a cancelled Show refunds
+ * everything; a Buyer's cancel before the deadline and a date change refund the ticket prices.
+ * The same list is the column's check (migration 0020).
+ */
+export type RefundReason = 'show_cancelled' | 'buyer_cancel' | 'schedule_change';
+
+/**
  * RefundStatus
  *
  * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
@@ -1305,7 +1386,7 @@ export type Status = 'active' | 'suspended' | 'deleted';
  *
  * What an action acted on: the table, in the singular.
  */
-export type TargetType = 'organizer_profile' | 'show';
+export type TargetType = 'organizer_profile' | 'show' | 'payment';
 
 /**
  * TicketRead
@@ -2961,6 +3042,108 @@ export type PaymentsTakeCheckoutResultError = PaymentsTakeCheckoutResultErrors[k
 export type PaymentsTakeCheckoutResultResponses = {
     /**
      * Settling: read the payment at `Location` until it is final.
+     */
+    202: unknown;
+};
+
+export type AdminPaymentsListFailedRefundsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/admin/failed-refunds';
+};
+
+export type AdminPaymentsListFailedRefundsErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminPaymentsListFailedRefundsError = AdminPaymentsListFailedRefundsErrors[keyof AdminPaymentsListFailedRefundsErrors];
+
+export type AdminPaymentsListFailedRefundsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CursorPageFailedRefund;
+};
+
+export type AdminPaymentsListFailedRefundsResponse = AdminPaymentsListFailedRefundsResponses[keyof AdminPaymentsListFailedRefundsResponses];
+
+export type AdminPaymentsRetryRefundData = {
+    body?: never;
+    path: {
+        /**
+         * Paymentid
+         */
+        paymentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/payments/{paymentId}/refund-retries';
+};
+
+export type AdminPaymentsRetryRefundErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * PAYMENT_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * REFUND_NOT_REFUSED: the payment's refund is not on the list after its refusals (a refund pending at Razorpay is asked about at Razorpay)
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminPaymentsRetryRefundError = AdminPaymentsRetryRefundErrors[keyof AdminPaymentsRetryRefundErrors];
+
+export type AdminPaymentsRetryRefundResponses = {
+    /**
+     * Queued: the refund task asks Razorpay again.
      */
     202: unknown;
 };

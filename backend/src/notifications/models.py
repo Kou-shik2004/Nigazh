@@ -22,6 +22,8 @@ class EmailKind(StrEnum):
     # A late payment's money, never taken, is on its way back (3.7 step 7). Its subject is the
     # payment: there is no Booking.
     MONEY_RETURNING = "money_returning"
+    # A refund refused after its retries is with the Admin (3.7 step 4).
+    REFUND_DELAYED = "refund_delayed"
 
 
 # Who goes first near the daily cap (3.20): 1 ticket; 2 refund, the Organizer's decision; 3
@@ -31,6 +33,7 @@ PRIORITY: dict[EmailKind, int] = {
     EmailKind.ORGANIZER_DECISION: 2,
     EmailKind.REFUND: 2,
     EmailKind.MONEY_RETURNING: 2,
+    EmailKind.REFUND_DELAYED: 2,
     EmailKind.REMINDER: 3,
 }
 

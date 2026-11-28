@@ -1,0 +1,7 @@
+{% extends "layout.txt" %}{% block body %}Hi{% if buyer_name %} {{ buyer_name }}{% endif %},
+
+We tried to refund {{ amount }} for your booking of {{ show_name }}, and the payment provider refused it each time. Our team now has it and will send it by hand. You do not need to do anything.
+
+Booking code: {{ booking_code }}
+
+Your booking: {{ link(booking_path) }}{% endblock %}

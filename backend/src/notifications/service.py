@@ -180,31 +180,8 @@ def _content(
                 organizer_name=cast(str, row.organization_name),
                 approved=row.profile_status == "approved",
             )
-        case Kind.REFUND:
-            with engine.connect() as conn:
-                facts = notifications_repository.refund_facts(
-                    conn, booking_id=row.booking_id, payment_id=None
-                )
-            # Only once Razorpay has sent it (3.7 step 3), which also fixed the amount (13-02).
-            if facts.payment_status != "refunded" or facts.refund_amount is None:
-                return None
-            return emails.RefundEmail(
-                buyer_name=row.account_name,
-                show_name=facts.show_name,
-                # A refund row names its Booking (`email_subject_check`).
-                booking_id=cast(UUID, row.booking_id),
-                booking_code=cast(str, facts.booking_code),
-                amount=facts.refund_amount,
-                show_cancelled=facts.refund_reason == "show_cancelled",
-            )
-        case Kind.MONEY_RETURNING:
-            with engine.connect() as conn:
-                facts = notifications_repository.refund_facts(
-                    conn, booking_id=None, payment_id=row.payment_id
-                )
-            return emails.MoneyReturningEmail(
-                buyer_name=row.account_name, show_name=facts.show_name, amount=facts.amount
-            )
+        case Kind.REFUND | Kind.REFUND_DELAYED | Kind.MONEY_RETURNING:
+            return _refund_content(engine, row)
         case Kind.REMINDER:
             # A reminder row names its Booking (`email_subject_check`).
             booking_id = cast(UUID, row.booking_id)
@@ -220,6 +197,43 @@ def _content(
                 booking_id=booking_id,
                 booking_code=show.code,
             )
+
+
+def _refund_content(engine: Engine, row: notifications_repository.ToSend) -> emails.Content | None:
+    """The three refund emails (3.7 steps 3, 4 and 7), from the payment as it is now. A
+    `money_returning` row names its payment, the other two their Booking (`email_subject_check`)."""
+    with engine.connect() as conn:
+        facts = notifications_repository.refund_facts(
+            conn, booking_id=row.booking_id, payment_id=row.payment_id
+        )
+    if row.kind == Kind.MONEY_RETURNING:
+        return emails.MoneyReturningEmail(
+            buyer_name=row.account_name, show_name=facts.show_name, amount=facts.amount
+        )
+    # A refund is told once Razorpay has sent it (3.7 step 3), which also fixed the amount
+    # (13-02); a delay only while the refund still waits (step 4): one the Admin's retry got
+    # through is told by the refund email instead.
+    waits_on = "refunded" if row.kind == Kind.REFUND else "refund_pending"
+    if facts.payment_status != waits_on or facts.refund_amount is None:
+        return None
+    booking_id = cast(UUID, row.booking_id)
+    booking_code = cast(str, facts.booking_code)
+    if row.kind == Kind.REFUND:
+        return emails.RefundEmail(
+            buyer_name=row.account_name,
+            show_name=facts.show_name,
+            booking_id=booking_id,
+            booking_code=booking_code,
+            amount=facts.refund_amount,
+            show_cancelled=facts.refund_reason == "show_cancelled",
+        )
+    return emails.RefundDelayedEmail(
+        buyer_name=row.account_name,
+        show_name=facts.show_name,
+        booking_id=booking_id,
+        booking_code=booking_code,
+        amount=facts.refund_amount,
+    )
 
 
 def _about(row_id: UUID, kind: str, booking_id: UUID | None) -> dict[str, str | None]:

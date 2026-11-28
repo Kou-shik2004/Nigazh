@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, adminShowsCancelAnyShow, adminShowsReadAnyShow, adminShowsUpdateAnyShow, bookingsDownloadTicket, bookingsListBookings, bookingsReadBooking, type Options, organizerSalesListBuyers, organizerSalesReadSales, organizersApply, organizerShowsCancelOwnShow, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsReplaceShowPoster, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, queueJoinQueue, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
-import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, AdminShowsCancelAnyShowData, AdminShowsCancelAnyShowError, AdminShowsCancelAnyShowResponse, AdminShowsReadAnyShowData, AdminShowsReadAnyShowError, AdminShowsReadAnyShowResponse, AdminShowsUpdateAnyShowData, AdminShowsUpdateAnyShowError, AdminShowsUpdateAnyShowResponse, BookingsDownloadTicketData, BookingsDownloadTicketError, BookingsDownloadTicketResponse, BookingsListBookingsData, BookingsListBookingsError, BookingsListBookingsResponse, BookingsReadBookingData, BookingsReadBookingError, BookingsReadBookingResponse, OrganizerSalesListBuyersData, OrganizerSalesListBuyersError, OrganizerSalesListBuyersResponse, OrganizerSalesReadSalesData, OrganizerSalesReadSalesError, OrganizerSalesReadSalesResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCancelOwnShowData, OrganizerShowsCancelOwnShowError, OrganizerShowsCancelOwnShowResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterError, OrganizerShowsReplaceShowPosterResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, QueueJoinQueueData, QueueJoinQueueError, QueueJoinQueueResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
+import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, adminPaymentsListFailedRefunds, adminPaymentsRetryRefund, adminShowsCancelAnyShow, adminShowsReadAnyShow, adminShowsUpdateAnyShow, bookingsDownloadTicket, bookingsListBookings, bookingsReadBooking, type Options, organizerSalesListBuyers, organizerSalesReadSales, organizersApply, organizerShowsCancelOwnShow, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsReplaceShowPoster, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, queueJoinQueue, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
+import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, AdminPaymentsListFailedRefundsData, AdminPaymentsListFailedRefundsError, AdminPaymentsListFailedRefundsResponse, AdminPaymentsRetryRefundData, AdminPaymentsRetryRefundError, AdminShowsCancelAnyShowData, AdminShowsCancelAnyShowError, AdminShowsCancelAnyShowResponse, AdminShowsReadAnyShowData, AdminShowsReadAnyShowError, AdminShowsReadAnyShowResponse, AdminShowsUpdateAnyShowData, AdminShowsUpdateAnyShowError, AdminShowsUpdateAnyShowResponse, BookingsDownloadTicketData, BookingsDownloadTicketError, BookingsDownloadTicketResponse, BookingsListBookingsData, BookingsListBookingsError, BookingsListBookingsResponse, BookingsReadBookingData, BookingsReadBookingError, BookingsReadBookingResponse, OrganizerSalesListBuyersData, OrganizerSalesListBuyersError, OrganizerSalesListBuyersResponse, OrganizerSalesReadSalesData, OrganizerSalesReadSalesError, OrganizerSalesReadSalesResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCancelOwnShowData, OrganizerShowsCancelOwnShowError, OrganizerShowsCancelOwnShowResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterError, OrganizerShowsReplaceShowPosterResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, QueueJoinQueueData, QueueJoinQueueError, QueueJoinQueueResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -698,6 +698,71 @@ export const paymentsTakeCheckoutResultMutation = (options?: Partial<Options<Pay
     const mutationOptions: UseMutationOptions<unknown, PaymentsTakeCheckoutResultError, Options<PaymentsTakeCheckoutResultData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await paymentsTakeCheckoutResult({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const adminPaymentsListFailedRefundsQueryKey = (options?: Options<AdminPaymentsListFailedRefundsData>) => createQueryKey('adminPaymentsListFailedRefunds', options);
+
+/**
+ * The refunds that need the Admin: refused after their retries, or pending at Razorpay past 14 days; oldest first, a page at a time
+ */
+export const adminPaymentsListFailedRefundsOptions = (options?: Options<AdminPaymentsListFailedRefundsData>) => queryOptions<AdminPaymentsListFailedRefundsResponse, AdminPaymentsListFailedRefundsError, AdminPaymentsListFailedRefundsResponse, ReturnType<typeof adminPaymentsListFailedRefundsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await adminPaymentsListFailedRefunds({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: adminPaymentsListFailedRefundsQueryKey(options)
+});
+
+export const adminPaymentsListFailedRefundsInfiniteQueryKey = (options?: Options<AdminPaymentsListFailedRefundsData>): QueryKey<Options<AdminPaymentsListFailedRefundsData>> => createQueryKey('adminPaymentsListFailedRefunds', options, true);
+
+/**
+ * The refunds that need the Admin: refused after their retries, or pending at Razorpay past 14 days; oldest first, a page at a time
+ */
+export const adminPaymentsListFailedRefundsInfiniteOptions = (options?: Options<AdminPaymentsListFailedRefundsData>) => {
+    const opts = infiniteQueryOptions<AdminPaymentsListFailedRefundsResponse, AdminPaymentsListFailedRefundsError, InfiniteData<AdminPaymentsListFailedRefundsResponse>, QueryKey<Options<AdminPaymentsListFailedRefundsData>>, string | null | Pick<QueryKey<Options<AdminPaymentsListFailedRefundsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<AdminPaymentsListFailedRefundsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await adminPaymentsListFailedRefunds({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: adminPaymentsListFailedRefundsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Retry a refused refund: it leaves the list and its refund task is queued
+ */
+export const adminPaymentsRetryRefundMutation = (options?: Partial<Options<AdminPaymentsRetryRefundData>>): UseMutationOptions<unknown, AdminPaymentsRetryRefundError, Options<AdminPaymentsRetryRefundData>> => {
+    const mutationOptions: UseMutationOptions<unknown, AdminPaymentsRetryRefundError, Options<AdminPaymentsRetryRefundData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await adminPaymentsRetryRefund({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

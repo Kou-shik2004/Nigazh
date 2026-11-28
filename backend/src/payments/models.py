@@ -1,5 +1,6 @@
 """Payments: settings, the Razorpay client's errors and the fields of its answers (3.7)."""
 
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any, Self
@@ -9,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.models import RequestModel, ResponseModel
+from src.core.pages import CursorQuery
 
 # Job 1 (3.14), sent by name: the API never imports a worker's code. Its route is `critical`
 # (`core/celery_app.py`).
@@ -20,6 +22,9 @@ RECONCILE_EVERY_SECONDS = 60
 REFUND_PAYMENT = "payments.refund_payment"
 # Job 3's second half (3.7 steps 3, 4, 7): what a refund event says, read again from Razorpay.
 APPLY_REFUND = "payments.apply_refund"
+# Job 4 (3.14): the refused-refund finder, every 10 minutes, on `refunds`.
+FIND_REFUSED_REFUNDS = "payments.find_refused_refunds"
+FIND_REFUSED_EVERY_SECONDS = 600
 
 
 class PaymentStatus(StrEnum):
@@ -70,6 +75,8 @@ class ErrorCode(StrEnum):
     # The webhook (3.7 step 4): the signature did not match, or a signed event cannot be read.
     INVALID_SIGNATURE = "INVALID_SIGNATURE"
     INVALID_EVENT = "INVALID_EVENT"
+    # The Admin's retry (3.7 step 4): only a refund on the list after its refusals.
+    REFUND_NOT_REFUSED = "REFUND_NOT_REFUSED"
 
 
 class PaymentsSettings(BaseSettings):
@@ -113,6 +120,14 @@ class PaymentsSettings(BaseSettings):
     reconcile_give_up_hours: int = Field(default=72, ge=1)
     # 3.14 job 2: the rows one run queues; the oldest marker goes first, so every row is reached.
     reconcile_batch_limit: int = Field(default=500, ge=1)
+    # 3.14 job 4: the refused refunds one run queues, the longest waiting first.
+    refund_batch_limit: int = Field(default=500, ge=1)
+    # 3.14 job 7: a refund task queued this long ago with its row still due was lost, and is
+    # queued again. A task's three tries take under a minute (3.14 job 3), so 10 is ample.
+    refund_requeue_minutes: int = Field(default=10, ge=1)
+    # 3.7 step 3: a refund still pending at Razorpay this long after it was made goes on the
+    # Admin's list (Razorpay's normal time is 5 to 7 working days).
+    refund_stuck_days: int = Field(default=14, ge=1)
 
     @model_validator(mode="after")
     def _previous_secret_with_its_end(self) -> Self:
@@ -389,3 +404,36 @@ class RefundsAnswer(BaseModel):
     """`GET /v1/payments/{id}/refunds`: a collection of the payment's refunds."""
 
     items: list[RefundAnswer]
+
+
+class FailedRefundProblem(StrEnum):
+    """Why a refund is on the Admin's list (3.7): refused after its retries (step 4), or still
+    pending at Razorpay past 14 days (step 3)."""
+
+    REFUSED = "refused"
+    PENDING_AT_GATEWAY = "pending_at_gateway"
+
+
+class FailedRefund(ResponseModel):
+    """One refund on the Admin's list (`GET /admin/failed-refunds`)."""
+
+    payment_id: UUID
+    booking_id: UUID
+    booking_code: str
+    # The Buyer's account.
+    account_id: UUID
+    show_id: UUID
+    show_name: str
+    amount: Decimal
+    reason: RefundReason
+    refusals: int
+    problem: FailedRefundProblem
+    # When the problem began: the refusal that put it on the list, or Razorpay's refund made.
+    since: datetime
+    # Razorpay's refund, for the Admin to look up there; none after a refusal.
+    gateway_refund_id: str | None
+
+
+class FailedRefundsQuery(CursorQuery):
+    # 3.17: the Admin's lists are 50 by default, at most 200.
+    limit: int = Field(default=50, ge=1, le=200)

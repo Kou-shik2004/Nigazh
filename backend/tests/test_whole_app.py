@@ -455,6 +455,9 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         # the table).
         "GET /api/v1/payments/{paymentId}": "browse",
         "PUT /api/v1/payments/{paymentId}/checkout-result": "browse",
+        # 13-04: the Admin's failed-refunds list and retry count in Browse, as the Admin's others.
+        "GET /api/v1/admin/failed-refunds": "browse",
+        "POST /api/v1/admin/payments/{paymentId}/refund-retries": "browse",
         # 09-07: "My tickets" and the Booking page are reads a person clicks (3.9).
         "GET /api/v1/bookings": "browse",
         "GET /api/v1/bookings/{bookingId}": "browse",
@@ -567,6 +570,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "payments-start_payment",
         "payments-read_payment",
         "payments-take_checkout_result",
+        "admin-payments-list_failed_refunds",
+        "admin-payments-retry_refund",
         "bookings-list_bookings",
         "bookings-read_booking",
         "bookings-download_ticket",
