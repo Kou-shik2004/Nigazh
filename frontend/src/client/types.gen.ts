@@ -17,7 +17,7 @@ export type AccountSort = 'createdAt';
  * The kinds of `admin_action` row, which are also the names of the business events logged
  * after the commit (low-level 7). Each layer adds its own.
  */
-export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled' | 'refund_retried' | 'account_suspended' | 'suspension_lifted';
+export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled' | 'refund_retried' | 'account_suspended' | 'suspension_lifted' | 'show_updated' | 'poster_replaced';
 
 /**
  * AdminAccount
@@ -135,7 +135,8 @@ export type AdminProfile = {
 /**
  * AdminShow
  *
- * A Show as the Admin reads it; B12 adds the rest.
+ * A Show as the Admin reads it: what the edit form needs, and whether the Admin may edit its
+ * text (`organizerDeleted`). The version is in the `ETag` only, as for the Organizer.
  */
 export type AdminShow = {
     /**
@@ -147,9 +148,25 @@ export type AdminShow = {
      */
     organizerId: string;
     /**
+     * Organizerdeleted
+     */
+    organizerDeleted: boolean;
+    /**
+     * Venueid
+     */
+    venueId: string;
+    /**
      * Name
      */
     name: string;
+    /**
+     * Performer
+     */
+    performer: string;
+    /**
+     * Description
+     */
+    description: string | null;
     /**
      * Startsat
      */
@@ -162,12 +179,105 @@ export type AdminShow = {
      * Bookingclosesat
      */
     bookingClosesAt: string;
-    status: ShowStatus;
+    /**
+     * Refunddeadline
+     */
+    refundDeadline: string;
+    /**
+     * Ticketlimit
+     */
+    ticketLimit: number;
     /**
      * Queueenabled
      */
     queueEnabled: boolean;
+    status: ShowStatus;
+    /**
+     * Schedulechangedat
+     */
+    scheduleChangedAt: string | null;
+    /**
+     * Cancelledat
+     */
+    cancelledAt: string | null;
 };
+
+/**
+ * AdminShowCard
+ *
+ * One line of the Admin's list: the Organizer's card, whose Show it is, and whether the Admin
+ * may edit its text (its Organizer deleted their account).
+ */
+export type AdminShowCard = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Performer
+     */
+    performer: string;
+    venue: Venue;
+    /**
+     * Startsat
+     */
+    startsAt: string;
+    /**
+     * Bookingopensat
+     */
+    bookingOpensAt: string;
+    status: ShowStatus;
+    /**
+     * Organizerid
+     */
+    organizerId: string;
+    /**
+     * Organizerdeleted
+     */
+    organizerDeleted: boolean;
+};
+
+/**
+ * AdminShowPatch
+ *
+ * The Admin's edit of any Show (low-level 2), a merge like the Organizer's: the queue, only
+ * turned on and only during a sale (3.8); and the text, date and time, only when the Show's
+ * Organizer deleted their account (13-09). Nothing else: the Venue, the booking window, the
+ * refund deadline and the Blocks stay as their Organizer left them.
+ */
+export type AdminShowPatch = {
+    /**
+     * Queueenabled
+     */
+    queueEnabled?: true | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Performer
+     */
+    performer?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Startsat
+     */
+    startsAt?: string | null;
+};
+
+/**
+ * AdminShowSort
+ *
+ * The only order of the Admin's Show list (3.17): Show date, newest first.
+ */
+export type AdminShowSort = 'startsAt';
 
 /**
  * Block
@@ -758,6 +868,32 @@ export type NumberedPageAdminProfile = {
 };
 
 /**
+ * NumberedPage[AdminShowCard]
+ */
+export type NumberedPageAdminShowCard = {
+    /**
+     * Data
+     */
+    data: Array<AdminShowCard>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Totalpages
+     */
+    totalPages: number;
+};
+
+/**
  * NumberedPage[BrowseCard]
  */
 export type NumberedPageBrowseCard = {
@@ -1067,19 +1203,6 @@ export type QueueEntry = {
      * Place
      */
     place: number;
-};
-
-/**
- * QueueTurnOn
- *
- * The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The
- * text, date and Poster fields of this request are B12's.
- */
-export type QueueTurnOn = {
-    /**
-     * Queueenabled
-     */
-    queueEnabled: true;
 };
 
 /**
@@ -2576,6 +2699,65 @@ export type OrganizerShowsCancelOwnShowResponses = {
 
 export type OrganizerShowsCancelOwnShowResponse = OrganizerShowsCancelOwnShowResponses[keyof OrganizerShowsCancelOwnShowResponses];
 
+export type AdminShowsListAnyShowsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Pagesize
+         */
+        pageSize?: number;
+        sortBy?: AdminShowSort;
+        /**
+         * Status
+         */
+        status?: ShowStatus | null;
+        /**
+         * Organizerid
+         */
+        organizerId?: string | null;
+    };
+    url: '/api/v1/admin/shows';
+};
+
+export type AdminShowsListAnyShowsErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminShowsListAnyShowsError = AdminShowsListAnyShowsErrors[keyof AdminShowsListAnyShowsErrors];
+
+export type AdminShowsListAnyShowsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NumberedPageAdminShowCard;
+};
+
+export type AdminShowsListAnyShowsResponse = AdminShowsListAnyShowsResponses[keyof AdminShowsListAnyShowsResponses];
+
 export type AdminShowsReadAnyShowData = {
     body?: never;
     path: {
@@ -2627,7 +2809,7 @@ export type AdminShowsReadAnyShowResponses = {
 export type AdminShowsReadAnyShowResponse = AdminShowsReadAnyShowResponses[keyof AdminShowsReadAnyShowResponses];
 
 export type AdminShowsUpdateAnyShowData = {
-    body: QueueTurnOn;
+    body: AdminShowPatch;
     headers?: {
         /**
          * If-Match
@@ -2662,7 +2844,7 @@ export type AdminShowsUpdateAnyShowErrors = {
      */
     404: ErrorBody;
     /**
-     * SALE_NOT_LIVE, BOOKING_CLOSED or SHOW_CANCELLED
+     * SALE_NOT_LIVE, BOOKING_CLOSED, SHOW_CANCELLED or ORGANIZER_NOT_DELETED
      */
     409: ErrorBody;
     /**
@@ -2693,6 +2875,64 @@ export type AdminShowsUpdateAnyShowResponses = {
 };
 
 export type AdminShowsUpdateAnyShowResponse = AdminShowsUpdateAnyShowResponses[keyof AdminShowsUpdateAnyShowResponses];
+
+export type AdminShowsReplaceAnyShowPosterData = {
+    body: Blob | File;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/shows/{showId}/poster';
+};
+
+export type AdminShowsReplaceAnyShowPosterErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SHOW_CANCELLED or ORGANIZER_NOT_DELETED
+     */
+    409: ErrorBody;
+    /**
+     * PAYLOAD_TOO_LARGE
+     */
+    413: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * POSTERS_UNAVAILABLE
+     */
+    503: ErrorBody;
+};
+
+export type AdminShowsReplaceAnyShowPosterError = AdminShowsReplaceAnyShowPosterErrors[keyof AdminShowsReplaceAnyShowPosterErrors];
+
+export type AdminShowsReplaceAnyShowPosterResponses = {
+    /**
+     * Successful Response
+     */
+    200: PosterLinks;
+};
+
+export type AdminShowsReplaceAnyShowPosterResponse = AdminShowsReplaceAnyShowPosterResponses[keyof AdminShowsReplaceAnyShowPosterResponses];
 
 export type AdminShowsCancelAnyShowData = {
     body?: never;

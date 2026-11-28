@@ -116,8 +116,9 @@ def test_each_role_has_exactly_its_permissions() -> None:
             "refund:read_any",
             "refund:retry",
             "show:cancel_any",
-            "show:enable_queue",
+            "show:edit_any",
             "show:read",
+            "show:read_any",
             "venue:read",
         ],
     }

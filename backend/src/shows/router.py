@@ -61,9 +61,14 @@ def poster_store(request: Request) -> posters_client.PosterStore:
     return store
 
 
-QueueEnabler = Annotated[
+AnyShowReader = Annotated[
     accounts_models.Account,
-    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_QUEUE_ENABLE)),
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_READ_ANY)),
+]
+
+AnyShowEditor = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_EDIT_ANY)),
 ]
 
 Posters = Annotated[posters_client.PosterStore, Depends(poster_store)]
@@ -282,10 +287,21 @@ async def replace_show_poster(
     try:
         return await shows_posters.replace(engine, store, organizer, show_id, request.stream())
     except ClientDisconnect as error:
-        # The browser left while sending: no one reads this answer, and it is no bug of ours.
-        raise errors.BadRequestError(
-            errors.ErrorCode.VALIDATION_FAILED, "The upload did not finish"
-        ) from error
+        raise _unfinished_upload() from error
+
+
+def _unfinished_upload() -> errors.BadRequestError:
+    # The browser left while sending: no one reads this answer, and it is no bug of ours.
+    return errors.BadRequestError(errors.ErrorCode.VALIDATION_FAILED, "The upload did not finish")
+
+
+@admin_router.get("/shows", summary="Every Show, a numbered page, newest start first")
+async def list_any_shows(
+    _admin: AnyShowReader,
+    query: Annotated[shows_models.AdminShowsQuery, Query()],
+    engine: database.Engine,
+) -> pages.NumberedPage[shows_models.AdminShowCard]:
+    return await shows_service.list_any_shows(engine, query)
 
 
 @admin_router.get(
@@ -294,7 +310,7 @@ async def replace_show_poster(
     responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
 )
 async def read_any_show(
-    _admin: QueueEnabler,
+    _admin: AnyShowReader,
     show_id: Annotated[UUID, Path(alias="showId")],
     response: Response,
     engine: database.Engine,
@@ -306,33 +322,68 @@ async def read_any_show(
 
 @admin_router.patch(
     "/shows/{showId}",
-    summary="Turn a Show's queue on during its sale, checked against its ETag",
+    summary=(
+        "Turn a Show's queue on during its sale, or edit the text, date and time of a Show whose "
+        "Organizer deleted their account: a merge, checked against its ETag"
+    ),
     responses={
         404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
         409: {
             "model": errors.ErrorBody,
-            "description": "SALE_NOT_LIVE, BOOKING_CLOSED or SHOW_CANCELLED",
+            "description": (
+                "SALE_NOT_LIVE, BOOKING_CLOSED, SHOW_CANCELLED or ORGANIZER_NOT_DELETED"
+            ),
         },
         412: {"model": errors.ErrorBody, "description": "SHOW_CHANGED"},
         428: {"model": errors.ErrorBody, "description": "PRECONDITION_REQUIRED"},
     },
 )
 async def update_any_show(
-    admin: QueueEnabler,
+    admin: AnyShowEditor,
     version: Annotated[int, Depends(expected_version)],
     show_id: Annotated[UUID, Path(alias="showId")],
-    _body: shows_models.QueueTurnOn,
+    body: shows_models.AdminShowPatch,
     response: Response,
     engine: database.Engine,
     store: stores.KeptStore,
 ) -> shows_models.AdminShow:
-    show, new_version, turned_on = await shows_service.turn_queue_on(
-        engine, admin, show_id, version
+    show, new_version, turned_on = await shows_service.edit_any_show(
+        engine, admin, show_id, version, body
     )
     if turned_on:
         await queue_service.turn_on(store, show_id, starts_at=show.starts_at)
     response.headers["ETag"] = etag(new_version)
     return show
+
+
+@admin_router.put(
+    "/shows/{showId}/poster",
+    summary=(
+        "Replace the Poster of a Show whose Organizer deleted their account: a JPEG, PNG or WebP "
+        "of at most 5 MB"
+    ),
+    openapi_extra=POSTER_BODY,
+    responses={
+        404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
+        409: {
+            "model": errors.ErrorBody,
+            "description": "SHOW_CANCELLED or ORGANIZER_NOT_DELETED",
+        },
+        413: {"model": errors.ErrorBody, "description": "PAYLOAD_TOO_LARGE"},
+        503: {"model": errors.ErrorBody, "description": "POSTERS_UNAVAILABLE"},
+    },
+)
+async def replace_any_show_poster(
+    admin: AnyShowEditor,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    request: Request,
+    engine: database.Engine,
+    store: Posters,
+) -> shows_models.PosterLinks:
+    try:
+        return await shows_posters.replace_any(engine, store, admin, show_id, request.stream())
+    except ClientDisconnect as error:
+        raise _unfinished_upload() from error
 
 
 # Cancel is an action, so a noun under the Show (low-level 2). It takes no body: there is nothing

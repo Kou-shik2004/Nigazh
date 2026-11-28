@@ -11,9 +11,10 @@ from uuid import UUID
 import structlog
 from cashews import Cache
 from celery import Celery
+from pydantic import TypeAdapter
 from pydantic.alias_generators import to_camel
 from sqlalchemy import Connection
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.accounts import models as accounts_models
 from src.admin import models as admin_models
@@ -307,6 +308,25 @@ def _stale() -> errors.PreconditionFailedError:
     )
 
 
+async def list_any_shows(
+    engine: AsyncEngine, query: shows_models.AdminShowsQuery
+) -> pages.NumberedPage[shows_models.AdminShowCard]:
+    """The Admin's list of every Show (3.17)."""
+    status = query.status.value if query.status is not None else None
+    async with engine.connect() as conn:
+        total = await shows_repository.count_for_admin(
+            conn, status=status, organizer_id=query.organizer_id
+        )
+        cards = await shows_repository.list_for_admin(
+            conn,
+            status=status,
+            organizer_id=query.organizer_id,
+            limit=query.page_size,
+            offset=query.offset,
+        )
+    return pages.NumberedPage.of(cards, total=total, query=query)
+
+
 async def admin_show(engine: AsyncEngine, show_id: UUID) -> tuple[shows_models.AdminShow, int]:
     """Any Show, for the Admin, with its version."""
     async with engine.connect() as conn:
@@ -314,6 +334,17 @@ async def admin_show(engine: AsyncEngine, show_id: UUID) -> tuple[shows_models.A
     if row is None:
         raise shows_models.show_not_found()
     return shows_models.AdminShow.model_validate(row), row["version"]
+
+
+_TIME = TypeAdapter(datetime)
+
+
+def _recorded(value: Any) -> Any:
+    """A value as an Admin action's `changes` holds it: a time as the API writes it (RFC 3339 in
+    UTC with `Z`, standard 03), so the history reads like the Show it describes."""
+    if isinstance(value, datetime):
+        return _TIME.dump_python(value.astimezone(UTC), mode="json")
+    return value
 
 
 def _cancelled() -> errors.ConflictError:
@@ -337,24 +368,118 @@ def _check_sale_is_live(current: dict[str, Any], *, now: datetime) -> None:
         )
 
 
-async def turn_queue_on(
-    engine: AsyncEngine, admin: accounts_models.Account, show_id: UUID, version: int
+async def edit_any_show(
+    engine: AsyncEngine,
+    admin: accounts_models.Account,
+    show_id: UUID,
+    version: int,
+    patch: shows_models.AdminShowPatch,
 ) -> tuple[shows_models.AdminShow, int, bool]:
-    """The Show, its version, and whether this call turned its queue on. The change and its
-    `admin_action` row are one transaction (low-level 1)."""
+    """The Admin's merge into the Show read at `version` (low-level 2): the queue on during a sale
+    (3.8), and the text, date and time of a Show whose Organizer deleted their account, under the
+    Organizer's own rules. Returns the Show, its version, and whether this call turned the queue
+    on. The change and its `admin_action` rows are one transaction (low-level 1)."""
+    _check_admin_body(patch)
+    given = patch.model_fields_set
     async with engine.begin() as conn:
         current = await shows_repository.get_for_admin(conn, show_id=show_id)
         if current is None:
             raise shows_models.show_not_found()
         if current["version"] != version:
             raise _stale()
-        if current["queue_enabled"]:
+        # A field sent with the value it has is no change (RFC 7396), so a form that resends
+        # what it read is not refused for it, whoever owns the Show.
+        text = {
+            name: getattr(patch, name)
+            for name in shows_models.ORPHAN_FIELDS
+            if name in given and getattr(patch, name) != current[name]
+        }
+        turn_on = "queue_enabled" in given and not current["queue_enabled"]
+        if not text and not turn_on:
             # Nothing changes, so nothing is recorded and nobody is admitted again.
             return shows_models.AdminShow.model_validate(current), version, False
-        _check_sale_is_live(current, now=datetime.now(UTC))
-        row = await shows_repository.turn_queue_on(conn, show_id=show_id, version=version)
+        _check_admin_edit(current, text, turn_on=turn_on)
+        moved = "starts_at" in text
+        # The Organizer's own update: the row's Organizer and the version read are in its `WHERE`.
+        row = await shows_repository.update_show(
+            conn,
+            show_id=show_id,
+            organizer_id=current["organizer_id"],
+            version=version,
+            changes=text | ({"queue_enabled": True} if turn_on else {}),
+            schedule_changed=moved,
+        )
         if row is None:
             raise _stale()
+        # Job 10 (3.12, 13-07): as an Organizer's move does.
+        emails = (
+            await notifications_repository.add_schedule_changes(conn, show_id=show_id)
+            if moved
+            else 0
+        )
+        await _record_admin_edit(conn, admin, show_id, current, text, turn_on=turn_on)
+    # After the commit (low-level 7).
+    account_id = str(admin.id)
+    if turn_on:
+        log.info(
+            admin_models.Action.QUEUE_TURNED_ON.value, show_id=str(show_id), account_id=account_id
+        )
+    if text:
+        log.info(
+            admin_models.Action.SHOW_UPDATED.value, show_id=str(show_id), account_id=account_id
+        )
+    if moved:
+        log.info("show_schedule_changed", show_id=str(show_id), account_id=account_id)
+        log.info("schedule_change_emails_written", show_id=str(show_id), emails=emails)
+    return shows_models.AdminShow.model_validate(current | row), row["version"], turn_on
+
+
+def _check_admin_body(patch: shows_models.AdminShowPatch) -> None:
+    """What the body alone decides, before any read: a field to change, and only the description
+    cleared, as for the Organizer."""
+    given = patch.model_fields_set
+    if not given:
+        raise errors.invalid_fields(
+            [errors.FieldError(field="body", error="must name at least one field")]
+        )
+    found = [
+        errors.FieldError(field=to_camel(name), error="cannot be cleared")
+        for name in shows_models.AdminShowPatch.model_fields
+        if name in given and name != "description" and getattr(patch, name) is None
+    ]
+    if found:
+        raise errors.invalid_fields(found)
+
+
+def _check_admin_edit(current: dict[str, Any], text: dict[str, Any], *, turn_on: bool) -> None:
+    """The rules of a real change: never on a cancelled Show (13-01); the text, date and time only
+    of a deleted Organizer's Show, under the Organizer's rules (low-level 2); the queue only during
+    the sale (3.8)."""
+    if current["status"] == shows_models.ShowStatus.CANCELLED:
+        raise _cancelled()
+    if text and not current["organizer_deleted"]:
+        raise shows_models.organizer_not_deleted()
+    now = datetime.now(UTC)
+    if text:
+        as_edit = shows_models.ShowPatch.model_construct(_fields_set=set(text), **text)
+        found = check_edit(current, as_edit, now=now, same_layout=True)
+        if found:
+            raise errors.invalid_fields(found)
+    if turn_on:
+        _check_sale_is_live(current, now=now)
+
+
+async def _record_admin_edit(
+    conn: AsyncConnection,
+    admin: accounts_models.Account,
+    show_id: UUID,
+    current: dict[str, Any],
+    text: dict[str, Any],
+    *,
+    turn_on: bool,
+) -> None:
+    """One `admin_action` row per kind of change, each with its old and new values (low-level 1)."""
+    if turn_on:
         await admin_service.record(
             conn,
             admin_id=admin.id,
@@ -363,11 +488,18 @@ async def turn_queue_on(
             target_id=show_id,
             changes={"queueEnabled": {"old": False, "new": True}},
         )
-    # After the commit (low-level 7).
-    log.info(
-        admin_models.Action.QUEUE_TURNED_ON.value, show_id=str(show_id), account_id=str(admin.id)
-    )
-    return shows_models.AdminShow.model_validate(row), row["version"], True
+    if text:
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.SHOW_UPDATED,
+            target_type=admin_models.TargetType.SHOW,
+            target_id=show_id,
+            changes={
+                to_camel(name): {"old": _recorded(current[name]), "new": _recorded(value)}
+                for name, value in text.items()
+            },
+        )
 
 
 def _already_cancelled() -> errors.ConflictError:

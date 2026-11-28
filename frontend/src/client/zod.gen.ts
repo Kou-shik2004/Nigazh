@@ -22,8 +22,33 @@ export const zAction = z.enum([
     'show_cancelled',
     'refund_retried',
     'account_suspended',
-    'suspension_lifted'
+    'suspension_lifted',
+    'show_updated',
+    'poster_replaced'
 ]);
+
+/**
+ * AdminShowPatch
+ *
+ * The Admin's edit of any Show (low-level 2), a merge like the Organizer's: the queue, only
+ * turned on and only during a sale (3.8); and the text, date and time, only when the Show's
+ * Organizer deleted their account (13-09). Nothing else: the Venue, the booking window, the
+ * refund deadline and the Blocks stay as their Organizer left them.
+ */
+export const zAdminShowPatch = z.object({
+    queueEnabled: z.literal(true).nullish(),
+    name: z.string().min(1).max(200).nullish(),
+    performer: z.string().min(1).max(200).nullish(),
+    description: z.string().max(5000).nullish(),
+    startsAt: z.iso.datetime().nullish()
+});
+
+/**
+ * AdminShowSort
+ *
+ * The only order of the Admin's Show list (3.17): Show date, newest first.
+ */
+export const zAdminShowSort = z.enum(['startsAt']);
 
 /**
  * Block
@@ -351,16 +376,6 @@ export const zQueueEntry = z.object({
 });
 
 /**
- * QueueTurnOn
- *
- * The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The
- * text, date and Poster fields of this request are B12's.
- */
-export const zQueueTurnOn = z.object({
-    queueEnabled: z.literal(true)
-});
-
-/**
  * RefundReason
  *
  * Why a payment is refunded, which decides the amount (3.7): a cancelled Show refunds
@@ -541,17 +556,26 @@ export const zShowStatus = z.enum(['published', 'cancelled']);
 /**
  * AdminShow
  *
- * A Show as the Admin reads it; B12 adds the rest.
+ * A Show as the Admin reads it: what the edit form needs, and whether the Admin may edit its
+ * text (`organizerDeleted`). The version is in the `ETag` only, as for the Organizer.
  */
 export const zAdminShow = z.object({
     id: z.uuid(),
     organizerId: z.uuid(),
+    organizerDeleted: z.boolean(),
+    venueId: z.uuid(),
     name: z.string(),
+    performer: z.string(),
+    description: z.string().nullable(),
     startsAt: z.iso.datetime(),
     bookingOpensAt: z.iso.datetime(),
     bookingClosesAt: z.iso.datetime(),
+    refundDeadline: z.iso.datetime(),
+    ticketLimit: z.int(),
+    queueEnabled: z.boolean(),
     status: zShowStatus,
-    queueEnabled: z.boolean()
+    scheduleChangedAt: z.iso.datetime().nullable(),
+    cancelledAt: z.iso.datetime().nullable()
 });
 
 /**
@@ -706,6 +730,24 @@ export const zVenue = z.object({
 });
 
 /**
+ * AdminShowCard
+ *
+ * One line of the Admin's list: the Organizer's card, whose Show it is, and whether the Admin
+ * may edit its text (its Organizer deleted their account).
+ */
+export const zAdminShowCard = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    performer: z.string(),
+    venue: zVenue,
+    startsAt: z.iso.datetime(),
+    bookingOpensAt: z.iso.datetime(),
+    status: zShowStatus,
+    organizerId: z.uuid(),
+    organizerDeleted: z.boolean()
+});
+
+/**
  * BookingShow
  *
  * The Show a Booking is for, as "My tickets" and the Booking page show it.
@@ -772,6 +814,17 @@ export const zBrowseCard = z.object({
 export const zCursorPageBookingSummary = z.object({
     data: z.array(zBookingSummary),
     nextCursor: z.string().nullable()
+});
+
+/**
+ * NumberedPage[AdminShowCard]
+ */
+export const zNumberedPageAdminShowCard = z.object({
+    data: z.array(zAdminShowCard),
+    page: z.int(),
+    limit: z.int(),
+    total: z.int(),
+    totalPages: z.int()
 });
 
 /**
@@ -1052,6 +1105,19 @@ export const zOrganizerShowsCancelOwnShowPath = z.object({
  */
 export const zOrganizerShowsCancelOwnShowResponse = zOrganizerShow;
 
+export const zAdminShowsListAnyShowsQuery = z.object({
+    page: z.int().gte(1).lte(1000000).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(50),
+    sortBy: zAdminShowSort.optional().default('startsAt'),
+    status: zShowStatus.nullish(),
+    organizerId: z.uuid().nullish()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminShowsListAnyShowsResponse = zNumberedPageAdminShowCard;
+
 export const zAdminShowsReadAnyShowPath = z.object({
     showId: z.uuid()
 });
@@ -1061,7 +1127,7 @@ export const zAdminShowsReadAnyShowPath = z.object({
  */
 export const zAdminShowsReadAnyShowResponse = zAdminShow;
 
-export const zAdminShowsUpdateAnyShowBody = zQueueTurnOn;
+export const zAdminShowsUpdateAnyShowBody = zAdminShowPatch;
 
 export const zAdminShowsUpdateAnyShowHeaders = z.object({
     'if-match': z.string().nullish()
@@ -1075,6 +1141,17 @@ export const zAdminShowsUpdateAnyShowPath = z.object({
  * Successful Response
  */
 export const zAdminShowsUpdateAnyShowResponse = zAdminShow;
+
+export const zAdminShowsReplaceAnyShowPosterBody = z.string();
+
+export const zAdminShowsReplaceAnyShowPosterPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminShowsReplaceAnyShowPosterResponse = zPosterLinks;
 
 export const zAdminShowsCancelAnyShowPath = z.object({
     showId: z.uuid()

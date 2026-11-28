@@ -312,31 +312,63 @@ async def queued_on_sale(conn: AsyncConnection) -> list[tuple[UUID, datetime]]:
     return [(row.id, row.starts_at) for row in found]
 
 
+# A Show as the Admin reads it (`s`, joined to its Organizer's account `a`): whether the Admin may
+# edit its text is the account's state, read in the same query (low-level 2, 13-09).
 ADMIN_COLUMNS = (
-    "id, organizer_id, name, starts_at, booking_opens_at, booking_closes_at, status, "
-    "queue_enabled, version"
+    ", ".join(f"s.{name}" for name in SHOW_COLUMNS.split(", "))
+    + ", s.organizer_id, a.status = 'deleted' AS organizer_deleted"
 )
-GET_FOR_ADMIN = text(f"SELECT {ADMIN_COLUMNS} FROM show WHERE id = :show_id")  # noqa: S608
-# One conditional update (low-level 1): the version the Admin read decides a race, and goes up.
-TURN_QUEUE_ON = text(
-    "UPDATE show SET queue_enabled = true, version = version + 1 "  # noqa: S608
-    f"WHERE id = :show_id AND version = :version RETURNING {ADMIN_COLUMNS}"
+# `booking_open` from Postgres's clock, as in `GET_OWNED`: the edit rules are the Organizer's.
+GET_FOR_ADMIN = text(
+    f"SELECT {ADMIN_COLUMNS}, s.booking_opens_at <= now() AS booking_open "  # noqa: S608
+    "FROM show s JOIN account a ON a.id = s.organizer_id WHERE s.id = :show_id"
 )
+ADMIN_CARD_COLUMNS = f"{CARD_COLUMNS}, s.organizer_id, a.status = 'deleted' AS organizer_deleted"
+# The Admin's list's filters (3.17), each a fixed clause; a statement per mix, as for the Venues.
+ADMIN_FILTERS = {"status": "s.status = :status", "organizer_id": "s.organizer_id = :organizer_id"}
 
 
 async def get_for_admin(conn: AsyncConnection, *, show_id: UUID) -> dict[str, Any] | None:
+    """The Show's columns, `organizer_id`, `organizer_deleted` and `booking_open`."""
     row = (await conn.execute(GET_FOR_ADMIN, {"show_id": show_id})).one_or_none()
     return dict(row._mapping) if row else None
 
 
-async def turn_queue_on(
-    conn: AsyncConnection, *, show_id: UUID, version: int
-) -> dict[str, Any] | None:
-    """The updated row, or None when the version was no longer the Show's."""
-    row = (
-        await conn.execute(TURN_QUEUE_ON, {"show_id": show_id, "version": version})
-    ).one_or_none()
-    return dict(row._mapping) if row else None
+def _admin_where(filters: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    given = {name: value for name, value in filters.items() if value is not None}
+    clauses = [ADMIN_FILTERS[name] for name in ADMIN_FILTERS if name in given]
+    return (f"WHERE {' AND '.join(clauses)} " if clauses else ""), given
+
+
+async def count_for_admin(
+    conn: AsyncConnection, *, status: str | None, organizer_id: UUID | None
+) -> int:
+    where, params = _admin_where({"status": status, "organizer_id": organizer_id})
+    total: int = (
+        await conn.execute(text(f"SELECT count(*) FROM show s {where}"), params)  # noqa: S608
+    ).scalar_one()
+    return total
+
+
+async def list_for_admin(
+    conn: AsyncConnection,
+    *,
+    status: str | None,
+    organizer_id: UUID | None,
+    limit: int,
+    offset: int,
+) -> list[shows_models.AdminShowCard]:
+    """Every Show, newest start first; the ID breaks ties (3.17)."""
+    where, params = _admin_where({"status": status, "organizer_id": organizer_id})
+    statement = text(
+        f"SELECT {ADMIN_CARD_COLUMNS} FROM show s "  # noqa: S608
+        "JOIN venue v ON v.id = s.venue_id JOIN account a ON a.id = s.organizer_id "
+        f"{where}ORDER BY s.starts_at DESC, s.id DESC LIMIT :limit OFFSET :offset"
+    )
+    result = await conn.execute(statement, params | {"limit": limit, "offset": offset})
+    return [
+        shows_models.AdminShowCard.model_validate(_with_venue(dict(row._mapping))) for row in result
+    ]
 
 
 # Cancel (low-level 1, "Cancel a Show"): one conditional update. `status <> 'cancelled'` decides a
@@ -347,8 +379,11 @@ CANCEL_OWN = text(
     f"{_CANCEL}WHERE id = :show_id AND organizer_id = :organizer_id "
     f"AND status <> 'cancelled' RETURNING {SHOW_COLUMNS}"
 )
+# The same update, joined to the Organizer's account for the Admin's answer.
 CANCEL_ANY = text(
-    f"{_CANCEL}WHERE id = :show_id AND status <> 'cancelled' RETURNING {ADMIN_COLUMNS}"
+    "UPDATE show s SET status = 'cancelled', cancelled_at = now(), version = s.version + 1 "  # noqa: S608
+    "FROM account a WHERE a.id = s.organizer_id AND s.id = :show_id "
+    f"AND s.status <> 'cancelled' RETURNING {ADMIN_COLUMNS}"
 )
 OWNED_EXISTS = text("SELECT 1 FROM show WHERE id = :show_id AND organizer_id = :organizer_id")
 EXISTS = text("SELECT 1 FROM show WHERE id = :show_id")
@@ -575,6 +610,25 @@ async def set_poster(
 ) -> bool:
     values = {"show_id": show_id, "organizer_id": organizer_id, "poster_id": poster_id}
     return (await conn.execute(SET_POSTER, values)).rowcount == 1
+
+
+# The Admin's upload (13-09): the Poster it replaced comes back for the Admin action's `changes`,
+# from the same row lock (Postgres 18's `old` in `RETURNING`), so two uploads at once each record
+# the one before them. The Admin's route has checked the Show before, as the Organizer's has.
+SET_POSTER_ANY = text(
+    "UPDATE show SET poster_id = :poster_id WHERE id = :show_id "
+    "RETURNING old.poster_id AS old_poster_id"
+)
+
+
+async def set_poster_any(
+    conn: AsyncConnection, *, show_id: UUID, poster_id: UUID
+) -> tuple[bool, UUID | None]:
+    """Whether the row was there, and the Poster it named before."""
+    found = (
+        await conn.execute(SET_POSTER_ANY, {"show_id": show_id, "poster_id": poster_id})
+    ).one_or_none()
+    return (found is not None), (found.old_poster_id if found is not None else None)
 
 
 # Settle's writes and read (09-03), on the worker's sync connection, inside the payments

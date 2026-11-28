@@ -114,6 +114,9 @@ class ErrorCode(StrEnum):
     SHOW_ALREADY_CANCELLED = "SHOW_ALREADY_CANCELLED"
     # The upload could not reach the Poster store (3.18).
     POSTERS_UNAVAILABLE = "POSTERS_UNAVAILABLE"
+    # The Admin edits a Show's text, date, time or Poster only when its Organizer deleted their
+    # account (low-level 2). A state of the Show, not of the input, so 409 like SHOW_CANCELLED.
+    ORGANIZER_NOT_DELETED = "ORGANIZER_NOT_DELETED"
 
 
 class SeatTakenError(Exception):
@@ -123,6 +126,15 @@ class SeatTakenError(Exception):
 def show_not_found() -> errors.NotFoundError:
     """Not the caller's and not there are one answer (3.23)."""
     return errors.NotFoundError(ErrorCode.SHOW_NOT_FOUND, "No such show")
+
+
+def organizer_not_deleted() -> errors.ConflictError:
+    """The Admin's text, date, time or Poster edit of a Show whose Organizer still has an account
+    (low-level 2)."""
+    return errors.ConflictError(
+        ErrorCode.ORGANIZER_NOT_DELETED,
+        "Only the Organizer edits this show while their account exists",
+    )
 
 
 class ShowStatus(StrEnum):
@@ -258,24 +270,57 @@ def _the_json_true(value: object) -> object:
     return value
 
 
-class QueueTurnOn(RequestModel):
-    """The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The
-    text, date and Poster fields of this request are B12's."""
+class AdminShowPatch(RequestModel):
+    """The Admin's edit of any Show (low-level 2), a merge like the Organizer's: the queue, only
+    turned on and only during a sale (3.8); and the text, date and time, only when the Show's
+    Organizer deleted their account (13-09). Nothing else: the Venue, the booking window, the
+    refund deadline and the Blocks stay as their Organizer left them."""
 
-    queue_enabled: Annotated[Literal[True], BeforeValidator(_the_json_true)]
+    queue_enabled: Annotated[Literal[True], BeforeValidator(_the_json_true)] | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX_LENGTH)
+    performer: str | None = Field(default=None, min_length=1, max_length=TEXT_MAX_LENGTH)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LENGTH)
+    starts_at: RequestTime | None = None
+
+
+# The Admin's edit fields that belong to the Organizer: only these need a deleted Organizer.
+ORPHAN_FIELDS = ("name", "performer", "description", "starts_at")
 
 
 class AdminShow(ResponseModel):
-    """A Show as the Admin reads it; B12 adds the rest."""
+    """A Show as the Admin reads it: what the edit form needs, and whether the Admin may edit its
+    text (`organizerDeleted`). The version is in the `ETag` only, as for the Organizer."""
 
     id: UUID
     organizer_id: UUID
+    organizer_deleted: bool
+    venue_id: UUID
     name: str
+    performer: str
+    description: str | None
     starts_at: datetime
     booking_opens_at: datetime
     booking_closes_at: datetime
-    status: ShowStatus
+    refund_deadline: datetime
+    ticket_limit: int
     queue_enabled: bool
+    status: ShowStatus
+    schedule_changed_at: datetime | None
+    cancelled_at: datetime | None
+
+
+class AdminShowSort(StrEnum):
+    """The only order of the Admin's Show list (3.17): Show date, newest first."""
+
+    STARTS_AT = "startsAt"
+
+
+class AdminShowsQuery(PageQuery):
+    # 3.17: 50 by default, at most 100.
+    page_size: int = Field(default=50, ge=1, le=100)
+    sort_by: AdminShowSort = AdminShowSort.STARTS_AT
+    status: ShowStatus | None = None
+    organizer_id: UUID | None = None
 
 
 class ShowCard(ResponseModel):
@@ -288,6 +333,14 @@ class ShowCard(ResponseModel):
     starts_at: datetime
     booking_opens_at: datetime
     status: ShowStatus
+
+
+class AdminShowCard(ShowCard):
+    """One line of the Admin's list: the Organizer's card, whose Show it is, and whether the Admin
+    may edit its text (its Organizer deleted their account)."""
+
+    organizer_id: UUID
+    organizer_deleted: bool
 
 
 class PosterLinks(ResponseModel):

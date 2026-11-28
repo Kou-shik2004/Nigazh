@@ -22,19 +22,10 @@ from tests.reservations import open_show, reserve
 from tests.shows import add_venue, query
 from tests.streams import Copy, cookie, live, stream
 from tests.support import make_settings, queue_settings, serving, store_client
+from tests.test_admin_shows import SHOW_KEYS as ADMIN_SHOW_KEYS
 from tests.test_queue_let_in import members, now_ms, passes
 
 FORBIDDEN = ["role", "status", "price", "version", "accountId", "ownerId", "organizerId"]
-ADMIN_SHOW_KEYS = {
-    "id",
-    "organizerId",
-    "name",
-    "startsAt",
-    "bookingOpensAt",
-    "bookingClosesAt",
-    "status",
-    "queueEnabled",
-}
 ON = {"queueEnabled": True}
 
 

@@ -23,6 +23,9 @@ class Action(StrEnum):
     REFUND_RETRIED = "refund_retried"
     ACCOUNT_SUSPENDED = "account_suspended"
     SUSPENSION_LIFTED = "suspension_lifted"
+    # A deleted Organizer's Show: its text, date and time, or its Poster (13-09).
+    SHOW_UPDATED = "show_updated"
+    POSTER_REPLACED = "poster_replaced"
 
 
 class TargetType(StrEnum):

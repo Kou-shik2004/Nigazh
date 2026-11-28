@@ -164,8 +164,11 @@ class Permission(StrEnum):
     BOOKING_READ_OWN = "booking:read_own"
     # A Buyer cancels their own Booking or asks for its refund (3.23, 13-06).
     BOOKING_CANCEL_OWN = "booking:cancel_own"
-    # The Admin reads any Show and turns its queue on during a sale (3.8, 3.23).
-    SHOW_QUEUE_ENABLE = "show:enable_queue"
+    # The Admin lists and reads any Show (3.17, 3.23).
+    SHOW_READ_ANY = "show:read_any"
+    # The Admin turns a Show's queue on during a sale (3.8), and edits the text, date, time and
+    # Poster of a Show whose Organizer deleted their account (low-level 2, 13-09).
+    SHOW_EDIT_ANY = "show:edit_any"
     # A Buyer joins a Show's queue: one place per account (3.8, 3.23).
     QUEUE_JOIN = "queue:join"
     # The Admin reads the refunds that need them and retries a refused one (3.7 step 4, 3.23).
@@ -213,7 +216,8 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.ORGANIZER_PROFILE_READ_ANY,
             Permission.ORGANIZER_APPROVE,
             Permission.ADMIN_ACTION_READ,
-            Permission.SHOW_QUEUE_ENABLE,
+            Permission.SHOW_READ_ANY,
+            Permission.SHOW_EDIT_ANY,
             Permission.SHOW_CANCEL_ANY,
             Permission.REFUND_READ_ANY,
             Permission.REFUND_RETRY,

@@ -15,17 +15,20 @@ Read in Pillow 13.0.0's source and tried in a scratch run (28 Nov):
 import io
 import struct
 import warnings
-from collections.abc import AsyncIterable
+from collections.abc import AsyncIterable, Awaitable, Callable
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 import structlog
 from PIL import Image, ImageOps
 from sqlalchemy import Engine
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from starlette.concurrency import run_in_threadpool
 
 from src.accounts import models as accounts_models
+from src.admin import models as admin_models
+from src.admin import service as admin_service
 from src.core import errors, telemetry
 from src.reservations import models as reservations_models
 from src.shows import client as posters_client
@@ -130,6 +133,18 @@ def _webp(picture: Image.Image, width: int) -> bytes:
     return out.getvalue()
 
 
+# Writes the new Poster's ID into the Show's row, inside the transaction it is given.
+NamePoster = Callable[[AsyncConnection, UUID], Awaitable[None]]
+
+
+def _check_not_cancelled(show: dict[str, Any]) -> None:
+    if show["status"] == shows_models.ShowStatus.CANCELLED:
+        # A cancel is final (13-01): nothing is edited after it, the Poster included.
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
+        )
+
+
 async def replace(
     engine: AsyncEngine,
     store: posters_client.PosterStore,
@@ -137,19 +152,78 @@ async def replace(
     show_id: UUID,
     chunks: AsyncIterable[bytes],
 ) -> shows_models.PosterLinks:
-    """Check the file, store it as two WebP files under a new name, then name them in the row
-    (3.18). The old files stay for the weekly cleanup: Show copies and open pages still name them.
-    """
+    """The Organizer replaces their own Show's Poster (3.18)."""
     # Before the body is read: a Show that is not the caller's costs no upload.
     async with engine.connect() as conn:
         show = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
     if show is None:
         raise shows_models.show_not_found()
-    if show["status"] == shows_models.ShowStatus.CANCELLED:
-        # A cancel is final (13-01): nothing is edited after it, the Poster included.
-        raise errors.ConflictError(
-            reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
+    _check_not_cancelled(show)
+
+    async def name(conn: AsyncConnection, poster_id: UUID) -> None:
+        if not await shows_repository.set_poster(
+            conn, show_id=show_id, organizer_id=organizer.id, poster_id=poster_id
+        ):
+            raise shows_models.show_not_found()
+
+    links = await _upload(engine, store, show_id, chunks, name)
+    # After the commit (low-level 7).
+    log.info("poster_replaced", show_id=str(show_id), organizer_id=str(organizer.id))
+    return links
+
+
+async def replace_any(
+    engine: AsyncEngine,
+    store: posters_client.PosterStore,
+    admin: accounts_models.Account,
+    show_id: UUID,
+    chunks: AsyncIterable[bytes],
+) -> shows_models.PosterLinks:
+    """The Admin replaces the Poster of a Show whose Organizer deleted their account (low-level 2,
+    13-09); the write and its `admin_action` row are one transaction (low-level 1)."""
+    # Before the body is read, as for the Organizer: a refused upload costs nothing.
+    async with engine.connect() as conn:
+        show = await shows_repository.get_for_admin(conn, show_id=show_id)
+    if show is None:
+        raise shows_models.show_not_found()
+    _check_not_cancelled(show)
+    if not show["organizer_deleted"]:
+        raise shows_models.organizer_not_deleted()
+
+    async def name(conn: AsyncConnection, poster_id: UUID) -> None:
+        found, old = await shows_repository.set_poster_any(
+            conn, show_id=show_id, poster_id=poster_id
         )
+        if not found:
+            raise shows_models.show_not_found()
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.POSTER_REPLACED,
+            target_type=admin_models.TargetType.SHOW,
+            target_id=show_id,
+            changes={
+                "posterId": {"old": str(old) if old is not None else None, "new": str(poster_id)}
+            },
+        )
+
+    links = await _upload(engine, store, show_id, chunks, name)
+    log.info(
+        admin_models.Action.POSTER_REPLACED.value, show_id=str(show_id), account_id=str(admin.id)
+    )
+    return links
+
+
+async def _upload(
+    engine: AsyncEngine,
+    store: posters_client.PosterStore,
+    show_id: UUID,
+    chunks: AsyncIterable[bytes],
+    name: NamePoster,
+) -> shows_models.PosterLinks:
+    """Check the file, store it as two WebP files under a new name, then name them in the row
+    (3.18). The old files stay for the weekly cleanup: Show copies and open pages still name them.
+    """
     try:
         data = await read_capped(chunks)
         async with store.encoding:
@@ -170,13 +244,11 @@ async def replace(
                 content_type=CONTENT_TYPE,
                 cache_control=CACHE_CONTROL,
             )
-        await _name_poster(engine, store, organizer, show_id, poster_id)
+        await _name_poster(engine, store, poster_id, name)
     except shows_models.PostersUnavailable as error:
         raise errors.ServiceUnavailableError(
             shows_models.ErrorCode.POSTERS_UNAVAILABLE, "Try again later"
         ) from error
-    # After the commit (low-level 7).
-    log.info("poster_replaced", show_id=str(show_id), organizer_id=str(organizer.id))
     large, small = (store.url(file_key) for file_key in keys(poster_id))
     return shows_models.PosterLinks(large=large, small=small)
 
@@ -192,20 +264,13 @@ def _refusal(reason: shows_models.PosterRefusal) -> errors.AppError:
 
 
 async def _name_poster(
-    engine: AsyncEngine,
-    store: posters_client.PosterStore,
-    organizer: accounts_models.Account,
-    show_id: UUID,
-    poster_id: UUID,
+    engine: AsyncEngine, store: posters_client.PosterStore, poster_id: UUID, name: NamePoster
 ) -> None:
     """Point the row at the new files; when the row is not updated, delete them (3.18)."""
     updated = False
     try:
         async with engine.begin() as conn:
-            if not await shows_repository.set_poster(
-                conn, show_id=show_id, organizer_id=organizer.id, poster_id=poster_id
-            ):
-                raise shows_models.show_not_found()
+            await name(conn, poster_id)
             updated = True
     except Exception:
         # A failed commit may still have happened, so its files stay: a row must never name a

@@ -2313,6 +2313,150 @@
         }
       }
     },
+    "/api/v1/admin/shows": {
+      "get": {
+        "tags": [
+          "admin-shows"
+        ],
+        "summary": "Every Show, a numbered page, newest start first",
+        "operationId": "admin-shows-list_any_shows",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AdminShowSort",
+              "default": "startsAt"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ShowStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "organizerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organizerid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberedPage_AdminShowCard_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/shows/{showId}": {
       "get": {
         "tags": [
@@ -2414,7 +2558,7 @@
         "tags": [
           "admin-shows"
         ],
-        "summary": "Turn a Show's queue on during its sale, checked against its ETag",
+        "summary": "Turn a Show's queue on during its sale, or edit the text, date and time of a Show whose Organizer deleted their account: a merge, checked against its ETag",
         "operationId": "admin-shows-update_any_show",
         "security": [
           {
@@ -2454,7 +2598,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QueueTurnOn"
+                "$ref": "#/components/schemas/AdminShowPatch"
               }
             }
           }
@@ -2531,7 +2675,7 @@
             }
           },
           "409": {
-            "description": "SALE_NOT_LIVE, BOOKING_CLOSED or SHOW_CANCELLED",
+            "description": "SALE_NOT_LIVE, BOOKING_CLOSED, SHOW_CANCELLED or ORGANIZER_NOT_DELETED",
             "content": {
               "application/json": {
                 "schema": {
@@ -2557,6 +2701,147 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/shows/{showId}/poster": {
+      "put": {
+        "tags": [
+          "admin-shows"
+        ],
+        "summary": "Replace the Poster of a Show whose Organizer deleted their account: a JPEG, PNG or WebP of at most 5 MB",
+        "operationId": "admin-shows-replace_any_show_poster",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosterLinks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "POSTERS_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SHOW_CANCELLED or ORGANIZER_NOT_DELETED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
               }
             }
           }
@@ -5073,7 +5358,9 @@
           "show_cancelled",
           "refund_retried",
           "account_suspended",
-          "suspension_lifted"
+          "suspension_lifted",
+          "show_updated",
+          "poster_replaced"
         ],
         "title": "Action",
         "description": "The kinds of `admin_action` row, which are also the names of the business events logged\nafter the commit (low-level 7). Each layer adds its own."
@@ -5284,9 +5571,33 @@
             "format": "uuid",
             "title": "Organizerid"
           },
+          "organizerDeleted": {
+            "type": "boolean",
+            "title": "Organizerdeleted"
+          },
+          "venueId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Venueid"
+          },
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "performer": {
+            "type": "string",
+            "title": "Performer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "startsAt": {
             "type": "string",
@@ -5303,27 +5614,202 @@
             "format": "date-time",
             "title": "Bookingclosesat"
           },
-          "status": {
-            "$ref": "#/components/schemas/ShowStatus"
+          "refundDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refunddeadline"
+          },
+          "ticketLimit": {
+            "type": "integer",
+            "title": "Ticketlimit"
           },
           "queueEnabled": {
             "type": "boolean",
             "title": "Queueenabled"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          },
+          "scheduleChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedulechangedat"
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelledat"
           }
         },
         "type": "object",
         "required": [
           "id",
           "organizerId",
+          "organizerDeleted",
+          "venueId",
           "name",
+          "performer",
+          "description",
           "startsAt",
           "bookingOpensAt",
           "bookingClosesAt",
+          "refundDeadline",
+          "ticketLimit",
+          "queueEnabled",
           "status",
-          "queueEnabled"
+          "scheduleChangedAt",
+          "cancelledAt"
         ],
         "title": "AdminShow",
-        "description": "A Show as the Admin reads it; B12 adds the rest."
+        "description": "A Show as the Admin reads it: what the edit form needs, and whether the Admin may edit its\ntext (`organizerDeleted`). The version is in the `ETag` only, as for the Organizer."
+      },
+      "AdminShowCard": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "performer": {
+            "type": "string",
+            "title": "Performer"
+          },
+          "venue": {
+            "$ref": "#/components/schemas/Venue"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Bookingopensat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          },
+          "organizerId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organizerid"
+          },
+          "organizerDeleted": {
+            "type": "boolean",
+            "title": "Organizerdeleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "performer",
+          "venue",
+          "startsAt",
+          "bookingOpensAt",
+          "status",
+          "organizerId",
+          "organizerDeleted"
+        ],
+        "title": "AdminShowCard",
+        "description": "One line of the Admin's list: the Organizer's card, whose Show it is, and whether the Admin\nmay edit its text (its Organizer deleted their account)."
+      },
+      "AdminShowPatch": {
+        "properties": {
+          "queueEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queueenabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "performer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "startsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startsat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdminShowPatch",
+        "description": "The Admin's edit of any Show (low-level 2), a merge like the Organizer's: the queue, only\nturned on and only during a sale (3.8); and the text, date and time, only when the Show's\nOrganizer deleted their account (13-09). Nothing else: the Venue, the booking window, the\nrefund deadline and the Blocks stay as their Organizer left them."
+      },
+      "AdminShowSort": {
+        "type": "string",
+        "enum": [
+          "startsAt"
+        ],
+        "title": "AdminShowSort",
+        "description": "The only order of the Admin's Show list (3.17): Show date, newest first."
       },
       "Block": {
         "properties": {
@@ -6270,6 +6756,42 @@
         ],
         "title": "NumberedPage[AdminProfile]"
       },
+      "NumberedPage_AdminShowCard_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminShowCard"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "totalPages": {
+            "type": "integer",
+            "title": "Totalpages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ],
+        "title": "NumberedPage[AdminShowCard]"
+      },
       "NumberedPage_BrowseCard_": {
         "properties": {
           "data": {
@@ -6751,22 +7273,6 @@
         ],
         "title": "QueueEntry",
         "description": "A Buyer's place in a Show's queue; 1 is next."
-      },
-      "QueueTurnOn": {
-        "properties": {
-          "queueEnabled": {
-            "type": "boolean",
-            "const": true,
-            "title": "Queueenabled"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "queueEnabled"
-        ],
-        "title": "QueueTurnOn",
-        "description": "The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The\ntext, date and Poster fields of this request are B12's."
       },
       "RefundReason": {
         "type": "string",

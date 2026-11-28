@@ -18,6 +18,7 @@ from tests.bookings import add_booking, show_with_seats, ticket_ids
 from tests.reservations import reserve
 from tests.shows import query
 from tests.support import make_settings, serving
+from tests.test_admin_shows import SHOW_KEYS as ADMIN_SHOW_KEYS
 
 ORGANIZER_SHOW_KEYS = {
     "id",
@@ -38,16 +39,6 @@ ORGANIZER_SHOW_KEYS = {
     "createdAt",
     "updatedAt",
     "blocks",
-}
-ADMIN_SHOW_KEYS = {
-    "id",
-    "organizerId",
-    "name",
-    "startsAt",
-    "bookingOpensAt",
-    "bookingClosesAt",
-    "status",
-    "queueEnabled",
 }
 
 
