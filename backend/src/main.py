@@ -13,6 +13,7 @@ import structlog
 from anyio import to_thread
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
+from redis.asyncio import Redis
 from svix.webhooks import Webhook
 
 from src.accounts import client as clerk_client
@@ -191,7 +192,7 @@ def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
     """The subscriber that feeds this copy's streams, and the jobs on a short clock (low-level 9).
     The answer cancels them, before the store clients close."""
     store = app.state.store
-    jobs = {
+    jobs: dict[str, tuple[float, Callable[[Redis], Awaitable[None]]]] = {
         "seat_flush": (
             reservations_service.FLUSH_SECONDS,
             reservations_service.flush_seat_changes,
@@ -199,6 +200,10 @@ def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
         "reservation_sweep": (
             reservations_service.SWEEP_SECONDS,
             reservations_service.sweep_ended_reservations,
+        ),
+        "queue_places": (
+            queue_service.PLACES_SECONDS,
+            partial(queue_service.push_places, app.state.streams),
         ),
     }
     tasks = [asyncio.create_task(app.state.streams.listen())] + [

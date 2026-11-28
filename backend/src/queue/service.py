@@ -4,18 +4,23 @@ join and the odd-behaviour check share (low-level 5), and the queue pass."""
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import anyio
 import structlog
+from fastapi.sse import ServerSentEvent
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.bookings import repository as bookings_repository
-from src.core import errors, stores, telemetry
+from src.core import errors, sse, stores, telemetry
 from src.queue import client as turnstile_client
 from src.queue import models as queue_models
 from src.queue import repository as queue_repository
@@ -25,6 +30,8 @@ from src.shows import repository as shows_repository
 
 log = structlog.get_logger(__name__)
 
+# 3.8, low-level 9: a waiting Buyer's place is pushed this often, when it changed.
+PLACES_SECONDS = 10
 # Turnstile's documented longest token.
 MAX_TOKEN_CHARS = 2048
 # The join widget's `action`.
@@ -160,6 +167,96 @@ async def join_queue(
     return queue_models.QueueEntry(place=position + 1), added
 
 
+def place_event(place: int) -> ServerSentEvent:
+    return ServerSentEvent(event="place", data={"place": place})
+
+
+def admitted_event(pass_value: str, ends_ms: int) -> ServerSentEvent:
+    return ServerSentEvent(event="admitted", data={"pass": pass_value, "passEndsAt": ends_ms})
+
+
+def queue_event(message: bytes) -> ServerSentEvent:
+    """A message of a Show's queue channel as its event on the wire (low-level 9)."""
+    body = json.loads(message)
+    return ServerSentEvent(event=body["event"], data=body["data"])
+
+
+def queue_recipient(message: bytes) -> str | None:
+    """The account a queue message is for; a pause or resume is for everyone."""
+    account_id: str | None = json.loads(message).get("accountId")
+    return account_id
+
+
+@asynccontextmanager
+async def watch_place(
+    hub: sse.StreamHub,
+    store: Redis,
+    passes: QueuePasses,
+    *,
+    show_id: UUID,
+    account_id: UUID,
+) -> AsyncIterator[sse.Viewer]:
+    """One open place stream. It starts with where the account is now: its place, or its pass again
+    when it was let in. When the account's last stream here ends, its away grace starts (3.8).
+    """
+    channel = queue_repository.events_channel(show_id)
+    try:
+        # Subscribed before the read, so a let-in in between is not lost.
+        async with hub.viewer(
+            "queue", account_id, channel, queue_event, recipient=queue_recipient
+        ) as viewer:
+            position, ends_ms = await stores.booking_step(
+                queue_repository.open_entry(store, show_id=show_id, account_id=account_id)
+            )
+            if ends_ms is not None:
+                pass_value = passes.issue(account_id=account_id, show_id=show_id, ends_ms=ends_ms)
+                viewer.send(admitted_event(pass_value, ends_ms))
+            elif position is not None:
+                _send_place(viewer, position + 1)
+            else:
+                raise errors.NotFoundError(
+                    queue_models.ErrorCode.QUEUE_ENTRY_NOT_FOUND,
+                    "You are not in this show's queue",
+                )
+            yield viewer
+    finally:
+        if not hub.watching(channel, account_id):
+            # Shielded: a browser that went away cancels this request.
+            with anyio.CancelScope(shield=True):
+                await _mark_away(store, show_id=show_id, account_id=account_id)
+
+
+async def _mark_away(store: Redis, *, show_id: UUID, account_id: UUID) -> None:
+    try:
+        await queue_repository.mark_away(store, show_id=show_id, account_id=account_id)
+    except stores.STORE_UNAVAILABLE as error:
+        # The stream is over either way; the place is kept.
+        telemetry.count_store_error("kept", error)
+
+
+def _send_place(viewer: sse.Viewer, place: int) -> None:
+    """Only a changed place goes out. The stream's opening and the 10 s read both come here, and
+    either may be first."""
+    if viewer.last_sent != place:
+        viewer.last_sent = place
+        viewer.send(place_event(place))
+
+
+async def push_places(hub: sse.StreamHub, store: Redis) -> None:
+    """Send each waiting Buyer connected here their place, when it changed: one batch of reads for
+    all of them (low-level 9)."""
+    viewers = hub.viewers_of("queue")
+    if not viewers:
+        return
+    positions = await queue_repository.read_places(
+        store,
+        [(queue_repository.show_of(viewer.channel), viewer.account_id) for viewer in viewers],
+    )
+    for viewer, position in zip(viewers, positions, strict=True):
+        if position is not None:
+            _send_place(viewer, position + 1)
+
+
 async def check_captcha(
     turnstile: turnstile_client.Turnstile,
     *,
@@ -228,11 +325,13 @@ class QueuePasses:
         body = f"{key_id}.{pass_id}.{account_id}.{show_id}.{let_in_ms}.{ends_ms}"
         return f"{body}.{self._signature(key_id, body)}"
 
-    def issue(self, *, account_id: UUID, show_id: UUID) -> str:
-        """A pass that starts now. Its id comes from `secrets` (low-level 10 H5, C10)."""
+    def issue(self, *, account_id: UUID, show_id: UUID, ends_ms: int | None = None) -> str:
+        """A pass that starts now, ending after its life or at `ends_ms`. Its id comes from
+        `secrets` (low-level 10 H5, C10)."""
         pass_id = UUID(bytes=secrets.token_bytes(16), version=4)
         let_in_ms = int(time.time() * 1000)
-        ends_ms = let_in_ms + self.life_seconds * 1000
+        if ends_ms is None:
+            ends_ms = let_in_ms + self.life_seconds * 1000
         return self.value_for(pass_id, account_id, show_id, let_in_ms, ends_ms)
 
     def valid(self, value: str | None, *, account_id: UUID, show_id: UUID) -> bool:

@@ -36,6 +36,8 @@ class ErrorCode(StrEnum):
     QUEUE_NOT_OPEN = "QUEUE_NOT_OPEN"
     # More accounts on one device cookie than one Show allows (3.9).
     DEVICE_LIMIT_REACHED = "DEVICE_LIMIT_REACHED"
+    # The account is neither waiting nor inside this Show's queue: join it (again).
+    QUEUE_ENTRY_NOT_FOUND = "QUEUE_ENTRY_NOT_FOUND"
 
 
 class QueueEntry(ResponseModel):

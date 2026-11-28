@@ -41,6 +41,8 @@ RECONNECT_SECONDS = 1.0
 
 # What a channel's message becomes on the wire.
 Render = Callable[[bytes], ServerSentEvent]
+# The account a message is for, or None for every viewer of the channel.
+Recipient = Callable[[bytes], str | None]
 
 
 def resync() -> ServerSentEvent:
@@ -55,6 +57,8 @@ class Viewer:
         self.stream: telemetry.Stream = stream
         self.account_id = account_id
         self.channel = channel
+        # What was last sent of a state the area reads again and again (the queue's place).
+        self.last_sent: object = None
         # `None` ends the stream.
         self._waiting: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue(WAITING_EVENTS)
         self._closed = False
@@ -96,8 +100,11 @@ class _Channel:
     goes at once; one that comes sooner is held until the interval is over, so the last state is
     always sent."""
 
-    def __init__(self, render: Render, interval: float | None) -> None:
+    def __init__(
+        self, render: Render, interval: float | None, recipient: Recipient | None = None
+    ) -> None:
         self.render = render
+        self.recipient = recipient
         self._interval = interval
         self._sent_at = float("-inf")
         self._held: ServerSentEvent | None = None
@@ -128,9 +135,10 @@ class _Channel:
             self._sent_at = asyncio.get_running_loop().time()
             self.send(held)
 
-    def send(self, event: ServerSentEvent) -> None:
+    def send(self, event: ServerSentEvent, account_id: str | None = None) -> None:
         for viewer in self.viewers:
-            viewer.send(event)
+            if account_id is None or str(viewer.account_id) == account_id:
+                viewer.send(event)
 
 
 class StreamHub:
@@ -153,12 +161,13 @@ class StreamHub:
         render: Render,
         *,
         interval: float | None = None,
+        recipient: Recipient | None = None,
     ) -> AsyncIterator[Viewer]:
         """One stream, fed by the channel from the moment this yields: enter it before the answer
         starts, so no message published after the browser's own full read is lost to a
         subscription still on its way."""
         viewer = Viewer(stream, account_id, channel)
-        watched = self._channels.setdefault(channel, _Channel(render, interval))
+        watched = self._channels.setdefault(channel, _Channel(render, interval, recipient))
         watched.viewers.add(viewer)
         telemetry.count_connection(stream, 1)
         try:
@@ -177,6 +186,15 @@ class StreamHub:
             # store's subscriptions, so the two never disagree.
             watched.viewers.discard(viewer)
             telemetry.count_connection(stream, -1)
+
+    def viewers_of(self, stream: telemetry.Stream) -> list[Viewer]:
+        """This copy's open streams of one kind."""
+        return [viewer for viewer in self._viewers() if viewer.stream == stream]
+
+    def watching(self, channel: str, account_id: UUID) -> bool:
+        """Whether the account still has a stream of this channel open on this copy."""
+        watched = self._channels.get(channel)
+        return watched is not None and any(v.account_id == account_id for v in watched.viewers)
 
     def close_all(self) -> None:
         """Drain (3.14): every stream ends, and the browsers reconnect to another copy."""
@@ -252,7 +270,11 @@ class StreamHub:
             channel.missed = False
             channel.ready.set()
         elif kind == "message":
-            channel.offer(channel.render(data))
+            account_id = None if channel.recipient is None else channel.recipient(data)
+            if account_id is None:
+                channel.offer(channel.render(data))
+            else:
+                channel.send(channel.render(data), account_id)
 
 
 def get_hub(request: Request) -> StreamHub:

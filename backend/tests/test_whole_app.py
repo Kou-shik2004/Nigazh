@@ -212,6 +212,7 @@ def routes_without_a_limit(app: FastAPI) -> list[str]:
 COOKIE_PATHS = {
     "/api/v1/shows/{showId}/seat-map/stream",
     "/api/v1/organizer/shows/{showId}/sales/stream",
+    "/api/v1/shows/{showId}/queue-entries/me/stream",
 }
 
 
@@ -438,6 +439,7 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "GET /api/v1/shows/{showId}/seat-map": "seat_map",
         # 11-01: a stream is opened once per page, so its opens count in Browse (3.9).
         "GET /api/v1/shows/{showId}/seat-map/stream": "browse",
+        "GET /api/v1/shows/{showId}/queue-entries/me/stream": "browse",
         # 11-04: the Organizer's sales read and stream opens count in Browse (3.9).
         "GET /api/v1/organizer/shows/{showId}/sales": "browse",
         "GET /api/v1/organizer/shows/{showId}/sales/stream": "browse",
@@ -553,6 +555,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "reservations-read_seat_map",
         "reservations-stream_seat_map",
         "queue-join_queue",
+        "queue-stream_place",
         "payments-start_payment",
         "payments-read_payment",
         "payments-take_checkout_result",

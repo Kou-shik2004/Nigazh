@@ -948,6 +948,10 @@ export const zQueueJoinQueuePath = z.object({
  */
 export const zQueueJoinQueueResponse = zQueueEntry;
 
+export const zQueueStreamPlacePath = z.object({
+    showId: z.uuid()
+});
+
 export const zPaymentsStartPaymentBody = zStartPaymentRequest;
 
 export const zPaymentsStartPaymentHeaders = z.object({

@@ -2474,6 +2474,54 @@ export type QueueJoinQueueResponses = {
 
 export type QueueJoinQueueResponse = QueueJoinQueueResponses[keyof QueueJoinQueueResponses];
 
+export type QueueStreamPlaceData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/queue-entries/me/stream';
+};
+
+export type QueueStreamPlaceErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * QUEUE_ENTRY_NOT_FOUND: join (again)
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * BOOKING_PAUSED or SERVICE_BUSY
+     */
+    503: ErrorBody;
+};
+
+export type QueueStreamPlaceError = QueueStreamPlaceErrors[keyof QueueStreamPlaceErrors];
+
+export type QueueStreamPlaceResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type PaymentsStartPaymentData = {
     body: StartPaymentRequest;
     headers: {

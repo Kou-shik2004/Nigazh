@@ -158,6 +158,7 @@ SCRIPTS: dict[str, str] = {
     "sweep": reservations_repository.SWEEP_SCRIPT,
     "queue_join": queue_repository.JOIN_SCRIPT,
     "queue_device": queue_repository.DEVICE_SCRIPT,
+    "queue_away": queue_repository.AWAY_SCRIPT,
 }
 
 

@@ -1,19 +1,26 @@
 """`POST /shows/{showId}/queue-entries` (low-level 2; 3.8, 3.10)."""
 
+from collections.abc import AsyncIterable, AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Request, Response
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
-from src.core import database, errors, ratelimit, stores
+from src.core import database, errors, ratelimit, sse, stores
 from src.queue import models as queue_models
 from src.queue import service as queue_service
 
 QueueJoiner = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.QUEUE_JOIN)),
+]
+
+QueueWatcher = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.RequireStreamPermission(accounts_models.Permission.QUEUE_JOIN)),
 ]
 
 router = APIRouter(tags=["queue"], responses=accounts_router.AUTH_RESPONSES)
@@ -74,3 +81,37 @@ async def join_queue(
     if not added:
         response.status_code = 200
     return entry
+
+
+async def place_viewer(
+    buyer: QueueWatcher,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    request: Request,
+    hub: sse.Hub,
+    store: stores.KeptStore,
+) -> AsyncIterator[sse.Viewer]:
+    """A dependency, so the subscription is there and an unknown entry is a 404 before the answer
+    starts."""
+    async with queue_service.watch_place(
+        hub, store, request.app.state.queue_passes, show_id=show_id, account_id=buyer.id
+    ) as viewer:
+        yield viewer
+
+
+@router.get(
+    "/shows/{showId}/queue-entries/me/stream",
+    summary="The caller's place in a Show's queue, then the pass (server-sent events)",
+    response_class=EventSourceResponse,
+    dependencies=[Depends(accounts_router.CheckStreamLimit(ratelimit.Group.BROWSE))],
+    responses={
+        404: {"model": errors.ErrorBody, "description": "QUEUE_ENTRY_NOT_FOUND: join (again)"},
+        503: {"model": errors.ErrorBody, "description": "BOOKING_PAUSED or SERVICE_BUSY"},
+    },
+)
+async def stream_place(
+    viewer: Annotated[sse.Viewer, Depends(place_viewer)],
+) -> AsyncIterable[ServerSentEvent]:
+    """`place` when it changes, `admitted` with the pass, `paused` and `resumed`. Closing it
+    starts the away grace."""
+    async for event in viewer.events():
+        yield event
