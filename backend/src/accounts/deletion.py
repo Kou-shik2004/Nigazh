@@ -21,6 +21,7 @@ from src.accounts import models as accounts_models
 from src.accounts import repository as accounts_repository
 from src.core import jobs, telemetry
 from src.notifications import repository as notifications_repository
+from src.organizers import repository as organizers_repository
 from src.queue import repository as queue_repository
 from src.reservations import repository as reservations_repository
 from src.shows import repository as shows_repository
@@ -53,6 +54,7 @@ def delete_account(engine: Engine, clerk: Clerk, store: SyncRedis, clerk_user_id
     with engine.begin() as conn:
         # The auth step refuses the account from this commit on (3.22).
         accounts_repository.erase_person(conn, account_id=account_id)
+        organizers_repository.erase_contact(conn, account_id=account_id)
         notifications_repository.cancel_unsent(conn, account_id=account_id)
         show_ids = shows_repository.with_live_keys(conn)
     for show_id in show_ids:

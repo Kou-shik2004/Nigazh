@@ -430,3 +430,40 @@ async def test_clerk_down_ends_the_finders_run_and_queues_nothing(
     assert result.failed()
     assert isinstance(result.result, accounts_models.ClerkUnavailableError)
     assert queued("default") == []
+
+
+async def profile_of(account_id: UUID) -> dict[str, Any]:
+    (found,) = await query(
+        "SELECT organization_name, phone, website, about, status::text FROM organizer_profile "
+        "WHERE account_id = $1",
+        account_id,
+    )
+    return found
+
+
+async def test_a_deleted_organizers_profile_keeps_only_the_organization_name(
+    worker_app: celery_app.ConcertCelery, clerk: respx.MockRouter
+) -> None:
+    # Koushik, 29 Nov: the phone, website and about text are the person's; the name stays so their
+    # Shows still say who ran them. `organizer` writes "Raga Live" and these details.
+    gone, _ = await organizer()
+    kept, _ = await organizer()
+    await query("UPDATE organizer_profile SET website = 'https://raga.example'")
+    clerk_has_no(clerk, gone["clerk_user_id"])
+
+    assert delete(worker_app, gone["clerk_user_id"]).successful()
+
+    assert await profile_of(gone["id"]) == {
+        "organization_name": "Raga Live",
+        "phone": "",
+        "website": None,
+        "about": "",
+        "status": "approved",
+    }
+    assert await profile_of(kept["id"]) == {
+        "organization_name": "Raga Live",
+        "phone": "+91 98765 43210",
+        "website": "https://raga.example",
+        "about": "About.",
+        "status": "approved",
+    }

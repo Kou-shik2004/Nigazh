@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.organizers import models as organizers_models
@@ -121,3 +121,15 @@ async def decide(
 async def exists(conn: AsyncConnection, *, profile_id: UUID) -> bool:
     found: bool = (await conn.execute(EXISTS, {"profile_id": profile_id})).scalar_one()
     return found
+
+
+# Job 11 (Koushik, 29 Nov): the phone, website and about text are the person's and are erased; the
+# organization name stays, so their Shows and the Admin's records still say who ran them.
+ERASE_CONTACT = text(
+    "UPDATE organizer_profile SET phone = '', website = NULL, about = '' "
+    "WHERE account_id = :account_id"
+)
+
+
+def erase_contact(conn: Connection, *, account_id: UUID) -> None:
+    conn.execute(ERASE_CONTACT, {"account_id": account_id})
