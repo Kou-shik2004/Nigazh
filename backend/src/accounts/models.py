@@ -16,12 +16,15 @@ from standardwebhooks.webhooks import EmptyWebhookSecretError
 from svix.webhooks import Webhook
 
 from src.core.models import ResponseModel
+from src.core.pages import PageQuery
 from src.organizers.models import ProfileStatus
 
 DEVICE_COOKIE_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 # Job 14's name: the API sends it by this string and never imports the task (a worker does).
 APPLY_CLERK_USER_EVENT = "accounts.apply_clerk_user_event"
+# The ban at Clerk after a suspension, and the unban after it is lifted (3.22, 13-08).
+SYNC_CLERK_BAN = "accounts.sync_clerk_ban"
 # The events the endpoint is subscribed to (3.22); `user.deleted` comes with job 11 (B12).
 HANDLED_CLERK_EVENTS = frozenset({"user.created", "user.updated"})
 # Clerk's own IDs are `user_` and 27 letters and digits; the room above that is for a longer ID
@@ -127,6 +130,8 @@ class Permission(StrEnum):
     # The Admin's account list (B12). Here already, so the refusal path has a real permission to
     # refuse (02-03).
     ACCOUNT_READ_ANY = "account:read_any"
+    # The Admin suspends a Buyer or an Organizer and lifts it (3.23, 13-08).
+    ACCOUNT_SUSPEND = "account:suspend"
     # The Venues, for every role (3.23).
     VENUE_READ = "venue:read"
     # A Buyer (with no payment) or an Organizer applies (3.22); an Organizer reads their own.
@@ -202,6 +207,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
         {
             Permission.ACCOUNT_READ_OWN,
             Permission.ACCOUNT_READ_ANY,
+            Permission.ACCOUNT_SUSPEND,
             Permission.VENUE_READ,
             Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_READ_ANY,
@@ -250,6 +256,35 @@ class MeResponse(ResponseModel):
         )
 
 
+class AdminAccount(ResponseModel):
+    """One account as the Admin sees it (13-08): never the Clerk user ID. The name and email are
+    the copy from Clerk (3.22), null once the deletion job has erased them."""
+
+    id: UUID
+    email: str | None
+    name: str | None
+    role: Role
+    status: Status
+    created_at: datetime
+    updated_at: datetime
+
+
+class AccountSort(StrEnum):
+    """The only order of the Admin's list (3.17): newest sign-up first."""
+
+    CREATED_AT = "createdAt"
+
+
+class AdminAccountsQuery(PageQuery):
+    # 3.17: 50 by default, at most 100.
+    page_size: int = Field(default=50, ge=1, le=100)
+    sort_by: AccountSort = AccountSort.CREATED_AT
+    role: Role | None = None
+    status: Status | None = None
+    # Text the email holds, any case (3.17). 254 is the longest address SMTP carries (RFC 5321).
+    email: str | None = Field(default=None, min_length=1, max_length=254)
+
+
 # Suspension and account deletion publish an account ID here; every app copy closes that account's
 # live streams (3.22, low-level 9).
 STREAMS_CLOSE_CHANNEL = "accounts:streams:close"
@@ -274,6 +309,12 @@ class ErrorCode(StrEnum):
     # The webhook (3.22): the signature did not match, or a signed body has no user to act on.
     INVALID_SIGNATURE = "INVALID_SIGNATURE"
     INVALID_EVENT = "INVALID_EVENT"
+    # The Admin's suspension (13-08): a deleted account is gone for it, like a missing one.
+    ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND"
+    ACCOUNT_ALREADY_SUSPENDED = "ACCOUNT_ALREADY_SUSPENDED"
+    ACCOUNT_NOT_SUSPENDED = "ACCOUNT_NOT_SUSPENDED"
+    # The Admin suspends Buyers and Organizers only, never itself (CIN51).
+    ADMIN_NOT_SUSPENDABLE = "ADMIN_NOT_SUSPENDABLE"
 
 
 class ClerkUser(BaseModel):

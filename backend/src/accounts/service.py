@@ -12,13 +12,16 @@ from uuid import UUID
 import structlog
 from celery import Celery
 from clerk_backend_api import Clerk
+from redis.asyncio import Redis
 from sqlalchemy import Engine
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.accounts import client as clerk_client
 from src.accounts import models as accounts_models
 from src.accounts import repository as accounts_repository
-from src.core import errors, jobs
+from src.admin import models as admin_models
+from src.admin import service as admin_service
+from src.core import errors, jobs, pages, stores, telemetry
 
 log = structlog.get_logger(__name__)
 
@@ -144,6 +147,140 @@ async def make_admin(
             return account, accounts_models.AdminChange.WOULD_MAKE
         await accounts_repository.make_admin(conn, account_id=account.id)
     return account, accounts_models.AdminChange.MADE
+
+
+async def list_for_admin(
+    engine: AsyncEngine, query: accounts_models.AdminAccountsQuery
+) -> pages.NumberedPage[accounts_models.AdminAccount]:
+    filters = {
+        "role": query.role.value if query.role else None,
+        "status": query.status.value if query.status else None,
+        "email": query.email,
+    }
+    async with engine.connect() as conn:
+        total = await accounts_repository.count_for_admin(conn, filters=filters)
+        found = await accounts_repository.list_for_admin(
+            conn, filters=filters, limit=query.page_size, offset=query.offset
+        )
+    return pages.NumberedPage.of(found, total=total, query=query)
+
+
+async def suspend(
+    engine: AsyncEngine,
+    celery: Celery,
+    store: Redis,
+    admin: accounts_models.Account,
+    account_id: UUID,
+) -> accounts_models.AdminAccount:
+    """3.22: works at once, because the auth step reads the row on every request. After the
+    commit, every app copy is told to close the account's streams and the ban at Clerk is queued.
+
+    The Shows of a suspended Organizer stay on sale and a suspended Buyer's Tickets stay valid
+    (Koushik, 28 Nov, 13-08): a suspension stops what the account does next, nothing it did."""
+    async with engine.begin() as conn:
+        account = await accounts_repository.suspend(conn, account_id=account_id)
+        if account is None:
+            raise await _refusal(conn, account_id, suspending=True)
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.ACCOUNT_SUSPENDED,
+            target_type=admin_models.TargetType.ACCOUNT,
+            target_id=account_id,
+            changes={"status": {"old": "active", "new": "suspended"}},
+        )
+    log.info(admin_models.Action.ACCOUNT_SUSPENDED.value, account_id=str(account_id))
+    await _close_streams(store, account_id)
+    await _sync_ban(celery, account_id)
+    return account
+
+
+async def lift_suspension(
+    engine: AsyncEngine, celery: Celery, admin: accounts_models.Account, account_id: UUID
+) -> None:
+    async with engine.begin() as conn:
+        if not await accounts_repository.lift(conn, account_id=account_id):
+            raise await _refusal(conn, account_id, suspending=False)
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.SUSPENSION_LIFTED,
+            target_type=admin_models.TargetType.ACCOUNT,
+            target_id=account_id,
+            changes={"status": {"old": "suspended", "new": "active"}},
+        )
+    log.info(admin_models.Action.SUSPENSION_LIFTED.value, account_id=str(account_id))
+    await _sync_ban(celery, account_id)
+
+
+async def _refusal(conn: AsyncConnection, account_id: UUID, *, suspending: bool) -> errors.AppError:
+    """Why the conditional update changed no row (low-level 5: its 409, or the 404 of a missing
+    row). A deleted account is gone for the Admin's actions."""
+    found = await accounts_repository.role_and_status(conn, account_id=account_id)
+    if found is None or found[1] is accounts_models.Status.DELETED:
+        return errors.NotFoundError(accounts_models.ErrorCode.ACCOUNT_NOT_FOUND, "No such account")
+    role = found[0]
+    if not suspending:
+        return errors.ConflictError(
+            accounts_models.ErrorCode.ACCOUNT_NOT_SUSPENDED, "This account is not suspended"
+        )
+    if role is accounts_models.Role.ADMIN:
+        return errors.ConflictError(
+            accounts_models.ErrorCode.ADMIN_NOT_SUSPENDABLE, "An Admin cannot be suspended"
+        )
+    return errors.ConflictError(
+        accounts_models.ErrorCode.ACCOUNT_ALREADY_SUSPENDED, "Already suspended"
+    )
+
+
+async def _close_streams(store: Redis, account_id: UUID) -> None:
+    """Every copy closes the account's open streams (low-level 9). A store that does not take the
+    message fails nothing: every copy's subscriber is down too, and when it comes back it checks
+    its streams' accounts in the database (`StreamHub`, 13-08)."""
+    try:
+        await store.publish(accounts_models.STREAMS_CLOSE_CHANNEL, str(account_id))
+    except stores.STORE_UNAVAILABLE as error:
+        telemetry.count_store_error("kept", error)
+        log.warning(
+            "streams_close_not_published", account_id=str(account_id), reason=type(error).__name__
+        )
+
+
+async def _sync_ban(celery: Celery, account_id: UUID) -> None:
+    """A failed send is logged and counted by `jobs.send`, and the change stands (the row is the
+    truth, 3.14). No finder (3.14): a lost ban is covered by the auth step; a lost unban leaves
+    the person unable to sign in until the Admin suspends and lifts again (13-08, Decisions)."""
+    await jobs.send(celery, accounts_models.SYNC_CLERK_BAN, str(account_id))
+
+
+async def not_active(engine: AsyncEngine, account_ids: set[UUID]) -> set[UUID]:
+    """The stream hub's check after its subscriber was down (13-08): one indexed read."""
+    async with engine.connect() as conn:
+        return await accounts_repository.not_active(conn, account_ids=list(account_ids))
+
+
+def sync_clerk_ban(engine: Engine, clerk: Clerk, account_id: str) -> None:
+    """The ban job: Clerk is told what the row says now, so a suspension and a lift whose tasks
+    run in either order end as the row does. Ban and unban can both be repeated (tried on Clerk's
+    development instance, 28 Nov). A deleted account has no Clerk user left to tell (job 11)."""
+    with engine.connect() as conn:
+        found = accounts_repository.clerk_id_and_status(conn, account_id=UUID(account_id))
+    clerk_user_id, status = found if found is not None else (None, None)
+    if clerk_user_id is None:
+        log.info("clerk_ban_skipped", account_id=account_id)
+        return
+    try:
+        if status is accounts_models.Status.SUSPENDED:
+            clerk_client.ban_sync(clerk, clerk_user_id)
+        elif status is accounts_models.Status.ACTIVE:
+            clerk_client.unban_sync(clerk, clerk_user_id)
+        else:
+            log.info("clerk_ban_skipped", account_id=account_id)
+            return
+    except accounts_models.ClerkUserMissingError:
+        log.info("clerk_user_missing", account_id=account_id)
+        return
+    log.info("clerk_ban_synced", account_id=account_id, banned=status.value == "suspended")
 
 
 DEVICE_COOKIE_NAME = "__Host-device"

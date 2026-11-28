@@ -102,3 +102,104 @@ async def another_admin(conn: AsyncConnection, *, account_id: UUID) -> str | Non
 
 async def make_admin(conn: AsyncConnection, *, account_id: UUID) -> None:
     await conn.execute(MAKE_ADMIN, {"id": account_id})
+
+
+# The Admin's list (3.17): fixed text per filter, the values always bound parameters; one statement
+# per combination, as `admin_action`'s list does.
+ADMIN_COLUMNS = "id, email, name, role, status, created_at, updated_at"
+ACCOUNT_FILTERS = {
+    "role": "role = CAST(:role AS account_role)",
+    "status": "status = CAST(:status AS account_status)",
+    # `\` escapes the pattern's own `%` and `_` (`like_pattern`), so they are letters here.
+    "email": "email ILIKE :email ESCAPE '\\'",
+}
+
+
+def like_pattern(text: str) -> str:
+    """`text` anywhere in the value, with LIKE's wildcards and its escape taken literally."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _where(filters: dict[str, str | None]) -> tuple[str, dict[str, str]]:
+    given = {name: value for name, value in filters.items() if value is not None}
+    if "email" in given:
+        given["email"] = like_pattern(given["email"])
+    conditions = [ACCOUNT_FILTERS[name] for name in given]
+    return (f" WHERE {' AND '.join(conditions)}" if conditions else ""), given
+
+
+async def count_for_admin(conn: AsyncConnection, *, filters: dict[str, str | None]) -> int:
+    where, params = _where(filters)
+    total: int = (
+        await conn.execute(text(f"SELECT count(*) FROM account{where}"), params)  # noqa: S608
+    ).scalar_one()
+    return total
+
+
+async def list_for_admin(
+    conn: AsyncConnection, *, filters: dict[str, str | None], limit: int, offset: int
+) -> list[accounts_models.AdminAccount]:
+    """Newest sign-up first, the ID breaking ties."""
+    where, params = _where(filters)
+    statement = text(
+        f"SELECT {ADMIN_COLUMNS} FROM account{where} "  # noqa: S608
+        "ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset"
+    )
+    result = await conn.execute(statement, params | {"limit": limit, "offset": offset})
+    return [accounts_models.AdminAccount.model_validate(dict(row._mapping)) for row in result]
+
+
+# Suspend and lift (low-level 1, "How each write is protected"): a conditional update on the
+# expected old status, so two at once have one winner and the other changes no row. An Admin is
+# never suspended (CIN51), so it is never `suspended` and lifting needs no role condition.
+SUSPEND = text(
+    "UPDATE account SET status = 'suspended' "  # noqa: S608
+    f"WHERE id = :id AND status = 'active' AND role <> 'admin' RETURNING {ADMIN_COLUMNS}"
+)
+LIFT = text(
+    "UPDATE account SET status = 'active' "  # noqa: S608
+    f"WHERE id = :id AND status = 'suspended' RETURNING {ADMIN_COLUMNS}"
+)
+ROLE_AND_STATUS = text("SELECT role, status FROM account WHERE id = :id")
+
+
+async def suspend(
+    conn: AsyncConnection, *, account_id: UUID
+) -> accounts_models.AdminAccount | None:
+    row = (await conn.execute(SUSPEND, {"id": account_id})).one_or_none()
+    return accounts_models.AdminAccount.model_validate(dict(row._mapping)) if row else None
+
+
+async def lift(conn: AsyncConnection, *, account_id: UUID) -> bool:
+    return (await conn.execute(LIFT, {"id": account_id})).one_or_none() is not None
+
+
+async def role_and_status(
+    conn: AsyncConnection, *, account_id: UUID
+) -> tuple[accounts_models.Role, accounts_models.Status] | None:
+    row = (await conn.execute(ROLE_AND_STATUS, {"id": account_id})).one_or_none()
+    if row is None:
+        return None
+    return accounts_models.Role(row.role), accounts_models.Status(row.status)
+
+
+# The ban job (13-08) reads what the account is now, whatever order its tasks ran in.
+CLERK_ID_AND_STATUS = text("SELECT clerk_user_id, status FROM account WHERE id = :id")
+
+
+def clerk_id_and_status(
+    conn: Connection, *, account_id: UUID
+) -> tuple[str | None, accounts_models.Status] | None:
+    row = conn.execute(CLERK_ID_AND_STATUS, {"id": account_id}).one_or_none()
+    if row is None:
+        return None
+    return row.clerk_user_id, accounts_models.Status(row.status)
+
+
+# The stream hub's check after its subscriber was down (13-08): a close message may have been lost.
+NOT_ACTIVE = text("SELECT id FROM account WHERE id = ANY(:ids) AND status <> 'active'")
+
+
+async def not_active(conn: AsyncConnection, *, account_ids: list[UUID]) -> set[UUID]:
+    return {row.id for row in await conn.execute(NOT_ACTIVE, {"ids": account_ids})}

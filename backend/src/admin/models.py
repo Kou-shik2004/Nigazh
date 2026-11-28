@@ -21,11 +21,14 @@ class Action(StrEnum):
     QUEUE_TURNED_ON = "queue_turned_on"
     SHOW_CANCELLED = "show_cancelled"
     REFUND_RETRIED = "refund_retried"
+    ACCOUNT_SUSPENDED = "account_suspended"
+    SUSPENSION_LIFTED = "suspension_lifted"
 
 
 class TargetType(StrEnum):
     """What an action acted on: the table, in the singular."""
 
+    ACCOUNT = "account"
     ORGANIZER_PROFILE = "organizer_profile"
     SHOW = "show"
     PAYMENT = "payment"

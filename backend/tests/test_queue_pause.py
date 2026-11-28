@@ -25,7 +25,7 @@ from tests.auth import signed_in
 from tests.fake_razorpay import build, hits, json_answer, kept_store, razorpay_server  # noqa: F401
 from tests.reservations import reserve
 from tests.shows import add_venue, query
-from tests.streams import cookie, live, stream
+from tests.streams import cookie, live, nobody_inactive, stream
 from tests.support import make_settings, serving, store_client
 from tests.test_queue_join import turnstile
 from tests.test_queue_let_in import heard, line_up, members, now_ms, passes, rules, up
@@ -303,7 +303,7 @@ def heard_by(viewer: sse.Viewer) -> list[tuple[str | None, Any]]:
 async def test_each_copy_tells_its_viewers_while_the_store_cannot_be_reached(
     store: Redis, engine: AsyncEngine, closed_port: int
 ) -> None:
-    hub = sse.StreamHub(store, "accounts:streams:close")
+    hub = sse.StreamHub(store, "accounts:streams:close", nobody_inactive)
     dead = Redis(port=closed_port, socket_connect_timeout=0.2)
     watch = queue_pauses.StoreWatch(hub)
     show_id = uuid.uuid4()
@@ -332,7 +332,7 @@ async def test_each_copy_tells_its_viewers_while_the_store_cannot_be_reached(
 async def test_a_store_that_comes_back_empty_closes_the_streams_so_they_join_again(
     store: Redis, engine: AsyncEngine
 ) -> None:
-    hub = sse.StreamHub(store, "accounts:streams:close")
+    hub = sse.StreamHub(store, "accounts:streams:close", nobody_inactive)
     watch = queue_pauses.StoreWatch(hub)
     channel = f"queue:show:{uuid.uuid4()}:events"
     async with hub.viewer("queue", uuid.uuid4(), channel, queue_service.queue_event) as viewer:

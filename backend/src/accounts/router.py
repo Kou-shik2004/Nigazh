@@ -9,12 +9,13 @@ may do: the role and status never come from the token (low-level 10 C2).
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
+from uuid import UUID
 
 import structlog
 from clerk_backend_api import Clerk
 from clerk_backend_api.security import TokenVerificationError, VerifyTokenOptions, verify_token
 from clerk_backend_api.security.machine import is_machine_token
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.security import APIKeyCookie, APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -22,7 +23,7 @@ from svix.webhooks import Webhook, WebhookVerificationError
 
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
-from src.core import database, errors, jobs, ratelimit, telemetry
+from src.core import database, errors, jobs, pages, ratelimit, stores, telemetry
 from src.organizers import service as organizers_service
 
 log = structlog.get_logger(__name__)
@@ -302,6 +303,70 @@ async def read_me(
     if account.role is accounts_models.Role.ORGANIZER:
         profile_status = await organizers_service.profile_status(engine, account.id)
     return accounts_models.MeResponse.of(account, profile_status)
+
+
+AccountReader = Annotated[
+    accounts_models.Account,
+    Depends(require_permission(accounts_models.Permission.ACCOUNT_READ_ANY)),
+]
+Suspender = Annotated[
+    accounts_models.Account,
+    Depends(require_permission(accounts_models.Permission.ACCOUNT_SUSPEND)),
+]
+
+admin_router = APIRouter(
+    prefix="/admin/accounts",
+    tags=["admin-accounts"],
+    responses=AUTH_RESPONSES,
+    dependencies=[BROWSE],
+)
+
+SUSPENSION_RESPONSES: dict[int | str, dict[str, object]] = {
+    404: {"model": errors.ErrorBody, "description": "ACCOUNT_NOT_FOUND"},
+    409: {
+        "model": errors.ErrorBody,
+        "description": "ACCOUNT_ALREADY_SUSPENDED, ACCOUNT_NOT_SUSPENDED, ADMIN_NOT_SUSPENDABLE",
+    },
+}
+
+
+@admin_router.get("", summary="Every account, newest sign-up first")
+async def list_accounts(
+    _admin: AccountReader,
+    query: Annotated[accounts_models.AdminAccountsQuery, Query()],
+    engine: database.Engine,
+) -> pages.NumberedPage[accounts_models.AdminAccount]:
+    return await accounts_service.list_for_admin(engine, query)
+
+
+@admin_router.put(
+    "/{accountId}/suspension",
+    summary="Suspend a Buyer or an Organizer: their next request is refused",
+    responses=SUSPENSION_RESPONSES,
+)
+async def suspend_account(
+    admin: Suspender,
+    account_id: Annotated[UUID, Path(alias="accountId")],
+    engine: database.Engine,
+    celery: jobs.Sender,
+    store: stores.KeptStore,
+) -> accounts_models.AdminAccount:
+    return await accounts_service.suspend(engine, celery, store, admin, account_id)
+
+
+@admin_router.delete(
+    "/{accountId}/suspension",
+    status_code=204,
+    summary="Lift a suspension",
+    responses=SUSPENSION_RESPONSES,
+)
+async def lift_suspension(
+    admin: Suspender,
+    account_id: Annotated[UUID, Path(alias="accountId")],
+    engine: database.Engine,
+    celery: jobs.Sender,
+) -> None:
+    await accounts_service.lift_suspension(engine, celery, admin, account_id)
 
 
 # Clerk's webhook (3.22): outside the version prefix, public, and its signature is its

@@ -152,3 +152,14 @@ def get_user_sync(client: Clerk, clerk_user_id: str) -> accounts_models.ClerkUse
     with _recorded(), _mapped_errors(clerk_user_id):
         user = client.users.get(user_id=clerk_user_id, retries=None)
     return _clerk_user(user)
+
+
+def ban_sync(client: Clerk, clerk_user_id: str) -> None:
+    """Clerk ends every session of the user and refuses their sign-in (Clerk's Backend API, ban)."""
+    with _recorded(), _mapped_errors(clerk_user_id):
+        client.users.ban(user_id=clerk_user_id, retries=None)
+
+
+def unban_sync(client: Clerk, clerk_user_id: str) -> None:
+    with _recorded(), _mapped_errors(clerk_user_id):
+        client.users.unban(user_id=clerk_user_id, retries=None)

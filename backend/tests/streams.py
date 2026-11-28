@@ -107,6 +107,11 @@ async def _blocks(response: httpx.Response) -> AsyncIterator[Event]:
             event.id = value
 
 
+async def nobody_inactive(account_ids: set[Any]) -> set[Any]:
+    """The stream hub's account check, for a hub a test builds by hand: every account is active."""
+    return set()
+
+
 def cookie(headers: dict[str, str], **more: str) -> dict[str, str]:
     """The headers of a same-site `EventSource` for the account these Bearer headers sign in: the
     browser sends the cookie and `Sec-Fetch-Site`, and no `Origin`."""

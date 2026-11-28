@@ -33,3 +33,22 @@ from src.core.celery_app import ConcertCelery, JobTask
 def apply_clerk_user_event(self: Task[Any, Any], clerk_user_id: str) -> None:
     app = cast(ConcertCelery, self.app)
     accounts_service.apply_clerk_user(app.sync_engine, app.sync_clerk, clerk_user_id)
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.SYNC_CLERK_BAN,
+    bind=True,
+    # Job 14's numbers (3.14, low-level 5): a Clerk outage of about two minutes delays the ban and
+    # loses nothing; anything else is our bug and fails at once.
+    autoretry_for=(accounts_models.ClerkUnavailableError,),
+    max_retries=4,
+    retry_backoff=10,
+    retry_backoff_max=30,
+    retry_jitter=True,
+    # One read and one Clerk call (5 s).
+    time_limit=30,
+)
+def sync_clerk_ban(self: Task[Any, Any], account_id: str) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_service.sync_clerk_ban(app.sync_engine, app.sync_clerk, account_id)

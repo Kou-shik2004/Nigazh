@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, adminPaymentsListFailedRefunds, adminPaymentsRetryRefund, adminShowsCancelAnyShow, adminShowsReadAnyShow, adminShowsUpdateAnyShow, bookingsCancelBooking, bookingsDownloadTicket, bookingsListBookings, bookingsReadBooking, bookingsRequestRefund, type Options, organizerSalesListBuyers, organizerSalesReadSales, organizersApply, organizerShowsCancelOwnShow, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsReplaceShowPoster, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, queueJoinQueue, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
-import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, AdminPaymentsListFailedRefundsData, AdminPaymentsListFailedRefundsError, AdminPaymentsListFailedRefundsResponse, AdminPaymentsRetryRefundData, AdminPaymentsRetryRefundError, AdminShowsCancelAnyShowData, AdminShowsCancelAnyShowError, AdminShowsCancelAnyShowResponse, AdminShowsReadAnyShowData, AdminShowsReadAnyShowError, AdminShowsReadAnyShowResponse, AdminShowsUpdateAnyShowData, AdminShowsUpdateAnyShowError, AdminShowsUpdateAnyShowResponse, BookingsCancelBookingData, BookingsCancelBookingError, BookingsCancelBookingResponse, BookingsDownloadTicketData, BookingsDownloadTicketError, BookingsDownloadTicketResponse, BookingsListBookingsData, BookingsListBookingsError, BookingsListBookingsResponse, BookingsReadBookingData, BookingsReadBookingError, BookingsReadBookingResponse, BookingsRequestRefundData, BookingsRequestRefundError, BookingsRequestRefundResponse, OrganizerSalesListBuyersData, OrganizerSalesListBuyersError, OrganizerSalesListBuyersResponse, OrganizerSalesReadSalesData, OrganizerSalesReadSalesError, OrganizerSalesReadSalesResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCancelOwnShowData, OrganizerShowsCancelOwnShowError, OrganizerShowsCancelOwnShowResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterError, OrganizerShowsReplaceShowPosterResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, QueueJoinQueueData, QueueJoinQueueError, QueueJoinQueueResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
+import { accountsReadMe, adminAccountsLiftSuspension, adminAccountsListAccounts, adminAccountsSuspendAccount, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, adminPaymentsListFailedRefunds, adminPaymentsRetryRefund, adminShowsCancelAnyShow, adminShowsReadAnyShow, adminShowsUpdateAnyShow, bookingsCancelBooking, bookingsDownloadTicket, bookingsListBookings, bookingsReadBooking, bookingsRequestRefund, type Options, organizerSalesListBuyers, organizerSalesReadSales, organizersApply, organizerShowsCancelOwnShow, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsReplaceShowPoster, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, queueJoinQueue, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
+import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminAccountsLiftSuspensionData, AdminAccountsLiftSuspensionError, AdminAccountsLiftSuspensionResponse, AdminAccountsListAccountsData, AdminAccountsListAccountsError, AdminAccountsListAccountsResponse, AdminAccountsSuspendAccountData, AdminAccountsSuspendAccountError, AdminAccountsSuspendAccountResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, AdminPaymentsListFailedRefundsData, AdminPaymentsListFailedRefundsError, AdminPaymentsListFailedRefundsResponse, AdminPaymentsRetryRefundData, AdminPaymentsRetryRefundError, AdminShowsCancelAnyShowData, AdminShowsCancelAnyShowError, AdminShowsCancelAnyShowResponse, AdminShowsReadAnyShowData, AdminShowsReadAnyShowError, AdminShowsReadAnyShowResponse, AdminShowsUpdateAnyShowData, AdminShowsUpdateAnyShowError, AdminShowsUpdateAnyShowResponse, BookingsCancelBookingData, BookingsCancelBookingError, BookingsCancelBookingResponse, BookingsDownloadTicketData, BookingsDownloadTicketError, BookingsDownloadTicketResponse, BookingsListBookingsData, BookingsListBookingsError, BookingsListBookingsResponse, BookingsReadBookingData, BookingsReadBookingError, BookingsReadBookingResponse, BookingsRequestRefundData, BookingsRequestRefundError, BookingsRequestRefundResponse, OrganizerSalesListBuyersData, OrganizerSalesListBuyersError, OrganizerSalesListBuyersResponse, OrganizerSalesReadSalesData, OrganizerSalesReadSalesError, OrganizerSalesReadSalesResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCancelOwnShowData, OrganizerShowsCancelOwnShowError, OrganizerShowsCancelOwnShowResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterError, OrganizerShowsReplaceShowPosterResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, QueueJoinQueueData, QueueJoinQueueError, QueueJoinQueueResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -193,6 +193,88 @@ export const adminOrganizersRejectMutation = (options?: Partial<Options<AdminOrg
     const mutationOptions: UseMutationOptions<AdminOrganizersRejectResponse, AdminOrganizersRejectError, Options<AdminOrganizersRejectData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await adminOrganizersReject({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const adminAccountsListAccountsQueryKey = (options?: Options<AdminAccountsListAccountsData>) => createQueryKey('adminAccountsListAccounts', options);
+
+/**
+ * Every account, newest sign-up first
+ */
+export const adminAccountsListAccountsOptions = (options?: Options<AdminAccountsListAccountsData>) => queryOptions<AdminAccountsListAccountsResponse, AdminAccountsListAccountsError, AdminAccountsListAccountsResponse, ReturnType<typeof adminAccountsListAccountsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await adminAccountsListAccounts({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: adminAccountsListAccountsQueryKey(options)
+});
+
+export const adminAccountsListAccountsInfiniteQueryKey = (options?: Options<AdminAccountsListAccountsData>): QueryKey<Options<AdminAccountsListAccountsData>> => createQueryKey('adminAccountsListAccounts', options, true);
+
+/**
+ * Every account, newest sign-up first
+ */
+export const adminAccountsListAccountsInfiniteOptions = (options?: Options<AdminAccountsListAccountsData>) => {
+    const opts = infiniteQueryOptions<AdminAccountsListAccountsResponse, AdminAccountsListAccountsError, InfiniteData<AdminAccountsListAccountsResponse>, QueryKey<Options<AdminAccountsListAccountsData>>, number | Pick<QueryKey<Options<AdminAccountsListAccountsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<AdminAccountsListAccountsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await adminAccountsListAccounts({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: adminAccountsListAccountsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Lift a suspension
+ */
+export const adminAccountsLiftSuspensionMutation = (options?: Partial<Options<AdminAccountsLiftSuspensionData>>): UseMutationOptions<AdminAccountsLiftSuspensionResponse, AdminAccountsLiftSuspensionError, Options<AdminAccountsLiftSuspensionData>> => {
+    const mutationOptions: UseMutationOptions<AdminAccountsLiftSuspensionResponse, AdminAccountsLiftSuspensionError, Options<AdminAccountsLiftSuspensionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await adminAccountsLiftSuspension({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Suspend a Buyer or an Organizer: their next request is refused
+ */
+export const adminAccountsSuspendAccountMutation = (options?: Partial<Options<AdminAccountsSuspendAccountData>>): UseMutationOptions<AdminAccountsSuspendAccountResponse, AdminAccountsSuspendAccountError, Options<AdminAccountsSuspendAccountData>> => {
+    const mutationOptions: UseMutationOptions<AdminAccountsSuspendAccountResponse, AdminAccountsSuspendAccountError, Options<AdminAccountsSuspendAccountData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await adminAccountsSuspendAccount({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

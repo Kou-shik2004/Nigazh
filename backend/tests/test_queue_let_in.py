@@ -27,7 +27,7 @@ from tests.fake_razorpay import OrderBook, PaymentBook, razorpay_server  # noqa:
 from tests.reservations import reserve
 from tests.settle import PAISE, Sale, Worker, make_sale, settle, worker  # noqa: F401
 from tests.shows import add_venue, query
-from tests.streams import cookie, live, stream
+from tests.streams import cookie, live, nobody_inactive, stream
 from tests.support import make_settings, metric_snapshot, queue_settings, serving, store_client
 from tests.test_queue_pass import queued_show
 
@@ -421,7 +421,7 @@ async def test_a_show_that_gets_a_waiting_buyer_back_is_listed_again(store: Redi
 async def test_a_stream_that_missed_its_let_in_gets_the_pass_with_the_next_places(
     store: Redis,
 ) -> None:
-    hub = sse.StreamHub(store, "accounts:streams:close")
+    hub = sse.StreamHub(store, "accounts:streams:close", nobody_inactive)
     show_id, account_id = uuid.uuid4(), uuid.uuid4()
     channel = f"queue:show:{show_id}:events"
     async with hub.viewer("queue", account_id, channel, queue_service.queue_event) as viewer:

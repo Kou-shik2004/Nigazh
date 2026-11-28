@@ -11,11 +11,12 @@ import pytest
 from fastapi import routing
 from fastapi.sse import ServerSentEvent
 from redis.asyncio import Redis
+from structlog.testing import capture_logs
 
 from src.core import sse
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.reservations import open_show, reserve, store_milliseconds
-from tests.shows import add_venue
+from tests.shows import add_venue, query
 from tests.streams import Copy, Stream, cookie, cut_path, live, stream, stream_path
 from tests.support import SERVICES, STORE_DB, make_settings, metric_points, store_client
 
@@ -191,6 +192,38 @@ async def test_a_copy_whose_subscriber_was_cut_tells_its_viewers_to_read_again(
         assert (await reserve(b.http, buyer, show_id, [0])).status_code == 200
         assert (await seen.next()).event == "seats"
         assert await _nothing(seen)
+
+
+async def test_a_copy_whose_subscriber_was_cut_closes_the_streams_of_accounts_no_longer_active(
+    copies: tuple[Copy, Copy], store: Redis
+) -> None:
+    # 13-08: the close message of a suspension sent while the subscriber was down is lost
+    # (pub/sub delivers at most once), so the copy checks its streams' accounts when it is back.
+    a, _ = copies
+    show_id = await _show(a)
+    account, headers = await signed_in("buyer")
+    async with _watching(a, show_id, headers) as suspended, _watching(a, show_id) as stays:
+        await query("UPDATE account SET status = 'suspended' WHERE id = $1", account["id"])
+        assert await _kill_subscribers(store) == 2
+        assert await suspended.ended(within=5)
+        assert (await stays.next(within=5)).event == "resync"
+        assert await _nothing(stays)
+
+
+async def test_a_failed_check_after_the_subscriber_is_back_keeps_the_streams_open() -> None:
+    async def database_down(account_ids: set[UUID]) -> set[UUID]:
+        raise OSError("refused")
+
+    hub = sse.StreamHub(store_client("kept"), "accounts:streams:close", database_down)
+    viewer = sse.Viewer("seat_map", UUID(int=7), "channel")
+    hub._channels["channel"] = sse._Channel(lambda data: None, None, None)
+    hub._channels["channel"].viewers.add(viewer)
+
+    with capture_logs() as logs:
+        await hub._close_inactive()
+
+    assert not viewer._closed
+    assert [line["event"] for line in logs] == ["stream_account_check_failed"]
 
 
 async def _a_ping(opened: Stream) -> None:

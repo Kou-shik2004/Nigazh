@@ -5,12 +5,50 @@ export type ClientOptions = {
 };
 
 /**
+ * AccountSort
+ *
+ * The only order of the Admin's list (3.17): newest sign-up first.
+ */
+export type AccountSort = 'createdAt';
+
+/**
  * Action
  *
  * The kinds of `admin_action` row, which are also the names of the business events logged
  * after the commit (low-level 7). Each layer adds its own.
  */
-export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled' | 'refund_retried';
+export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled' | 'refund_retried' | 'account_suspended' | 'suspension_lifted';
+
+/**
+ * AdminAccount
+ *
+ * One account as the Admin sees it (13-08): never the Clerk user ID. The name and email are
+ * the copy from Clerk (3.22), null once the deletion job has erased them.
+ */
+export type AdminAccount = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Name
+     */
+    name: string | null;
+    role: Role;
+    status: Status;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+};
 
 /**
  * AdminAction
@@ -665,6 +703,32 @@ export type MeResponse = {
      * Updatedat
      */
     updatedAt: string;
+};
+
+/**
+ * NumberedPage[AdminAccount]
+ */
+export type NumberedPageAdminAccount = {
+    /**
+     * Data
+     */
+    data: Array<AdminAccount>;
+    /**
+     * Page
+     */
+    page: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Totalpages
+     */
+    totalPages: number;
 };
 
 /**
@@ -1386,7 +1450,7 @@ export type Status = 'active' | 'suspended' | 'deleted';
  *
  * What an action acted on: the table, in the singular.
  */
-export type TargetType = 'organizer_profile' | 'show' | 'payment';
+export type TargetType = 'account' | 'organizer_profile' | 'show' | 'payment';
 
 /**
  * TicketRead
@@ -1732,6 +1796,177 @@ export type AdminOrganizersRejectResponses = {
 };
 
 export type AdminOrganizersRejectResponse = AdminOrganizersRejectResponses[keyof AdminOrganizersRejectResponses];
+
+export type AdminAccountsListAccountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Pagesize
+         */
+        pageSize?: number;
+        sortBy?: AccountSort;
+        /**
+         * Role
+         */
+        role?: Role | null;
+        /**
+         * Status
+         */
+        status?: Status | null;
+        /**
+         * Email
+         */
+        email?: string | null;
+    };
+    url: '/api/v1/admin/accounts';
+};
+
+export type AdminAccountsListAccountsErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminAccountsListAccountsError = AdminAccountsListAccountsErrors[keyof AdminAccountsListAccountsErrors];
+
+export type AdminAccountsListAccountsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NumberedPageAdminAccount;
+};
+
+export type AdminAccountsListAccountsResponse = AdminAccountsListAccountsResponses[keyof AdminAccountsListAccountsResponses];
+
+export type AdminAccountsLiftSuspensionData = {
+    body?: never;
+    path: {
+        /**
+         * Accountid
+         */
+        accountId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/accounts/{accountId}/suspension';
+};
+
+export type AdminAccountsLiftSuspensionErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * ACCOUNT_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * ACCOUNT_ALREADY_SUSPENDED, ACCOUNT_NOT_SUSPENDED, ADMIN_NOT_SUSPENDABLE
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminAccountsLiftSuspensionError = AdminAccountsLiftSuspensionErrors[keyof AdminAccountsLiftSuspensionErrors];
+
+export type AdminAccountsLiftSuspensionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AdminAccountsLiftSuspensionResponse = AdminAccountsLiftSuspensionResponses[keyof AdminAccountsLiftSuspensionResponses];
+
+export type AdminAccountsSuspendAccountData = {
+    body?: never;
+    path: {
+        /**
+         * Accountid
+         */
+        accountId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/accounts/{accountId}/suspension';
+};
+
+export type AdminAccountsSuspendAccountErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * ACCOUNT_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * ACCOUNT_ALREADY_SUSPENDED, ACCOUNT_NOT_SUSPENDED, ADMIN_NOT_SUSPENDABLE
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminAccountsSuspendAccountError = AdminAccountsSuspendAccountErrors[keyof AdminAccountsSuspendAccountErrors];
+
+export type AdminAccountsSuspendAccountResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminAccount;
+};
+
+export type AdminAccountsSuspendAccountResponse = AdminAccountsSuspendAccountResponses[keyof AdminAccountsSuspendAccountResponses];
 
 export type AdminListActionsData = {
     body?: never;

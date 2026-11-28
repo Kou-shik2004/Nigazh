@@ -3,6 +3,13 @@
 import * as z from 'zod';
 
 /**
+ * AccountSort
+ *
+ * The only order of the Admin's list (3.17): newest sign-up first.
+ */
+export const zAccountSort = z.enum(['createdAt']);
+
+/**
  * Action
  *
  * The kinds of `admin_action` row, which are also the names of the business events logged
@@ -13,7 +20,9 @@ export const zAction = z.enum([
     'organizer_rejected',
     'queue_turned_on',
     'show_cancelled',
-    'refund_retried'
+    'refund_retried',
+    'account_suspended',
+    'suspension_lifted'
 ]);
 
 /**
@@ -592,6 +601,22 @@ export const zStatus = z.enum([
 ]);
 
 /**
+ * AdminAccount
+ *
+ * One account as the Admin sees it (13-08): never the Clerk user ID. The name and email are
+ * the copy from Clerk (3.22), null once the deletion job has erased them.
+ */
+export const zAdminAccount = z.object({
+    id: z.uuid(),
+    email: z.string().nullable(),
+    name: z.string().nullable(),
+    role: zRole,
+    status: zStatus,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime()
+});
+
+/**
  * MeResponse
  *
  * `GET /me` (low-level 2): the caller's own account; never the Clerk user ID.
@@ -608,11 +633,23 @@ export const zMeResponse = z.object({
 });
 
 /**
+ * NumberedPage[AdminAccount]
+ */
+export const zNumberedPageAdminAccount = z.object({
+    data: z.array(zAdminAccount),
+    page: z.int(),
+    limit: z.int(),
+    total: z.int(),
+    totalPages: z.int()
+});
+
+/**
  * TargetType
  *
  * What an action acted on: the table, in the singular.
  */
 export const zTargetType = z.enum([
+    'account',
     'organizer_profile',
     'show',
     'payment'
@@ -862,6 +899,38 @@ export const zAdminOrganizersRejectPath = z.object({
  * Successful Response
  */
 export const zAdminOrganizersRejectResponse = zAdminProfile;
+
+export const zAdminAccountsListAccountsQuery = z.object({
+    page: z.int().gte(1).lte(1000000).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(50),
+    sortBy: zAccountSort.optional().default('createdAt'),
+    role: zRole.nullish(),
+    status: zStatus.nullish(),
+    email: z.string().min(1).max(254).nullish()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminAccountsListAccountsResponse = zNumberedPageAdminAccount;
+
+export const zAdminAccountsLiftSuspensionPath = z.object({
+    accountId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminAccountsLiftSuspensionResponse = z.void();
+
+export const zAdminAccountsSuspendAccountPath = z.object({
+    accountId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminAccountsSuspendAccountResponse = zAdminAccount;
 
 export const zAdminListActionsQuery = z.object({
     cursor: z.string().max(200).nullish(),

@@ -306,6 +306,21 @@ one for a refused key) with `respx`; the waits themselves (a random time up to 1
 with 6 s, so they start their workers with `--no-task-modules` (`tests.worker_processes.Job`, `app_tasks=False`); the job 14 tests pass `app_tasks=True` and 60 s.
 
 
+## Clerk's ban and unban (ticket 13-08, 28 Nov 2026)
+
+Tried on Clerk's development instance (a scratch run, then the app run), with `clerk-backend-api` 7.1.0.
+
+**`users.ban` and `users.unban` can both be repeated.** A second ban answers 200 with `banned: true`, a second unban 200 with `banned: false`; an
+unknown user is a 404 (`SDKError`). Both work on the free plan. So the ban job needs no "already banned" check: it calls the one the row's status asks for.
+
+**A ban ends the user's sessions and refuses their sign-in.** After the worker's ban, a password sign-in at the Frontend API answered 403 with the error
+code `user_banned`; after the unban the same sign-in answered 200 `complete`. A session token minted before the ban still verifies offline until it
+expires (about 60 s): our auth step answers it 403 `ACCOUNT_SUSPENDED` from the row, which is why the row, not Clerk, makes a suspension work at once.
+
+**A pub/sub message published while a subscriber is reconnecting is lost.** The stream hub therefore checks its streams' accounts in the database once
+the store confirms the close channel again, not when the `SUBSCRIBE` is sent: after the confirmation every later publish reaches the copy, and a
+suspension committed before it is in the row the check reads.
+
 ## Job metrics and the scheduler's reads (ticket 08-04)
 
 **Celery's own ping retries a broker that never answers for about 8 s.** Scratch run (24 Nov): a listening port that accepts and never replies, a sender app with 0.6 s socket timeouts,

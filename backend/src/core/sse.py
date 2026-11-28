@@ -9,7 +9,7 @@ every connect (3.3). So whenever this copy may have missed a message it says `re
 
 import asyncio
 import random
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 from uuid import UUID
@@ -19,6 +19,8 @@ from fastapi import Depends, Request
 from fastapi.sse import ServerSentEvent
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from src.core import errors, stores, telemetry
 
@@ -45,6 +47,8 @@ Render = Callable[[bytes], ServerSentEvent | None]
 Recipient = Callable[[bytes], str | None]
 # Told a message, its channel and the tapped streams (`StreamHub.tap`). It must not block.
 Tap = Callable[[bytes, str, set["Viewer"]], None]
+# Of these accounts, the ones no longer `active` (suspended or deleted), read from the database.
+Inactive = Callable[[set[UUID]], Awaitable[set[UUID]]]
 
 
 def resync() -> ServerSentEvent:
@@ -150,10 +154,14 @@ class StreamHub:
     """This copy's open streams and its one subscriber connection. Built in the lifespan, which
     also runs `listen`."""
 
-    def __init__(self, store: Redis, close_channel: str) -> None:
+    def __init__(self, store: Redis, close_channel: str, inactive: Inactive) -> None:
         self._store = store
         # A message here is an account ID: its streams close (3.22).
         self._close_channel = close_channel
+        # A close message sent while the subscriber was down is lost (pub/sub delivers at most
+        # once), so once it is subscribed again the copy asks the database instead (13-08).
+        self._inactive = inactive
+        self._check_accounts = False
         self._channels: dict[str, _Channel] = {}
         self._closing = False
 
@@ -247,10 +255,13 @@ class StreamHub:
         """Run the subscriber until cancelled. A failed connection is made again; every channel
         is subscribed anew, and its viewers are told to read in full."""
         down = False
+        first = True
         while True:
             pubsub = self._store.pubsub()
             try:
                 await pubsub.subscribe(self._close_channel)
+                self._check_accounts = not first
+                first = False
                 if down:
                     log.info("stream_subscriber_back")
                     down = False
@@ -286,7 +297,29 @@ class StreamHub:
                 await pubsub.subscribe(name)
             message = await pubsub.get_message(timeout=POLL_SECONDS)
             if message is not None:
-                self._take(message["type"], message["channel"].decode(), message["data"])
+                name = message["channel"].decode()
+                self._take(message["type"], name, message["data"])
+                # Once the store has confirmed the close channel again, a message sent after the
+                # check reaches this copy, and one sent before it left its row for the check.
+                confirmed = name == self._close_channel and message["type"] == "subscribe"
+                if confirmed and self._check_accounts:
+                    self._check_accounts = False
+                    await self._close_inactive()
+
+    async def _close_inactive(self) -> None:
+        viewers = self._viewers()
+        if not viewers:
+            return
+        try:
+            gone = await self._inactive({viewer.account_id for viewer in viewers})
+        except (OSError, DBAPIError, PoolTimeoutError) as error:
+            # The streams stay open: a suspended account still gets 403 at its next request, and
+            # its stream ends at its next reconnect (3.22).
+            log.warning("stream_account_check_failed", reason=type(error).__name__)
+            return
+        for viewer in viewers:
+            if viewer.account_id in gone:
+                viewer.close()
 
     def _close_account(self, account_id: str) -> None:
         for viewer in self._viewers():

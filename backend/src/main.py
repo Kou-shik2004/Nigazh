@@ -182,7 +182,11 @@ def _drain_on_sigterm(
     the streams, then hands the signal on, so Uvicorn's graceful shutdown still runs. The answer
     is Uvicorn's handler, which the lifespan puts back, and ours, which it installs."""
     app.state.draining = False
-    app.state.streams = sse.StreamHub(app.state.store, accounts_models.STREAMS_CLOSE_CHANNEL)
+    app.state.streams = sse.StreamHub(
+        app.state.store,
+        accounts_models.STREAMS_CLOSE_CHANNEL,
+        partial(accounts_service.not_active, app.state.engine),
+    )
     uvicorn_handler = signal.getsignal(signal.SIGTERM)
 
     def on_sigterm(signum: int, frame: FrameType | None) -> None:
@@ -346,6 +350,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     accounts_router.router,
     organizers_router.organizer_router,
     organizers_router.admin_router,
+    accounts_router.admin_router,
     admin_router.router,
     shows_router.router,
     shows_router.shows_router,
