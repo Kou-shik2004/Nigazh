@@ -38,6 +38,8 @@ ADD_SCHEDULE_CHANGES = text(
     '\'YYYY-MM-DD"T"HH24:MI:SS.US"Z"\'), :priority '
     "FROM show s JOIN payment p ON p.show_id = s.id JOIN booking b ON b.payment_id = p.id "
     "WHERE s.id = :show_id AND s.booking_opens_at <= now() AND b.status = 'confirmed' "
+    # A Booking whose refund has started stays `confirmed` until Razorpay pays: no new Tickets.
+    "AND p.status = 'paid' "
     "AND s.schedule_changed_at IS NOT NULL "
     "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
 )

@@ -361,3 +361,17 @@ async def test_another_buyers_booking_is_not_found_and_other_roles_are_refused(
     assert_error(missing, 404, "BOOKING_NOT_FOUND")
     assert (await state(booking))["booking"] == "confirmed"
     assert queued_refunds() == []
+
+
+async def test_a_refund_request_on_a_cancelled_show_is_refused_so_the_cancel_refunds_all(
+    http: httpx.AsyncClient,
+) -> None:
+    # Group 29 review: a date change, then a cancel. The cancel refunds everything, the fee too
+    # (job 7); a date change refund would keep the fee and stop job 7 from taking the payment.
+    booking = await a_booking(changed_ago=3600, show_status="cancelled")
+
+    response = await post(http, request_path(booking["id"]), booking["headers"])
+
+    assert_error(response, 409, "REFUND_NOT_AVAILABLE")
+    assert (await state(booking))["payment"] == "paid"
+    assert queued_refunds() == []

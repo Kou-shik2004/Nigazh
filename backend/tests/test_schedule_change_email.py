@@ -223,3 +223,21 @@ async def test_a_booking_cancelled_before_its_email_left_gets_none(
 
     [found] = await query("SELECT status::text, failure_reason FROM email WHERE id = $1", row["id"])
     assert (found["status"], found["failure_reason"]) == ("cancelled", "no_longer_applies")
+
+
+async def test_a_booking_whose_refund_has_started_gets_no_date_change_email(
+    http: httpx.AsyncClient,
+) -> None:
+    # Group 29 review: a Buyer who asked for the refund after a first move stays `confirmed`
+    # until Razorpay pays; a second move must not mail them Tickets of a Booking being refunded.
+    show, confirmed, _ = await a_sold_show()
+    await query(
+        "UPDATE payment SET status = 'refund_pending' WHERE id = "
+        "(SELECT payment_id FROM booking WHERE id = $1::uuid)",
+        confirmed[0]["id"],
+    )
+
+    response = await edit(http, show, {"startsAt": FIRST_MOVE})
+
+    assert response.status_code == 200, response.text
+    assert [row["booking_id"] for row in await rows_for(confirmed)] == [confirmed[1]["id"]]

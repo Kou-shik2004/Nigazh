@@ -342,9 +342,12 @@ async def request_refund(
         )
         if row is None:
             raise booking_not_found()
+        # A cancelled Show refunds everything, the fee too (job 7); a date change refund would
+        # keep the fee and take the payment out of job 7's reach (group 29 review).
         if (
             row.booking_status != "confirmed"
             or row.payment_status != "paid"
+            or row.show_cancelled
             or not row.refund_window_open
         ):
             raise errors.ConflictError(
