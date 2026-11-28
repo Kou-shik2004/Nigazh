@@ -1,0 +1,520 @@
+{
+  "id": null,
+  "uid": "concert-browser",
+  "title": "Browser",
+  "description": "What Grafana Faro sends from the browser: Web Vitals per page, browser errors and slow API calls. Development and staging only; production uses Grafana Cloud's Frontend Observability.",
+  "tags": [
+    "concert"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "loki",
+        "label": "Logs",
+        "query": "loki",
+        "hide": 0,
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": "Loki",
+          "value": "loki"
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "LCP p75 per page",
+      "description": "Largest Contentful Paint: when the biggest thing on the page was drawn. The target is 2500 ms at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "quantile_over_time(0.75, {service_name=\"browser\"} | logfmt | kind=\"measurement\" | type=\"web-vitals\" | lcp != \"\" | unwrap lcp | __error__=\"\" [$__range]) by (page_url, browser_mobile)",
+          "legendFormat": "{{page_url}} mobile={{browser_mobile}}",
+          "queryType": "instant",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2500
+              }
+            ]
+          },
+          "custom": {
+            "cellOptions": {
+              "type": "color-text"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "value",
+              "page_url": "page",
+              "browser_mobile": "mobile",
+              "event_data_url_full": "API path",
+              "event_data_status": "status",
+              "event_data_code": "code"
+            },
+            "indexByName": {
+              "page_url": 0,
+              "browser_mobile": 1,
+              "Value #A": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "INP p75 per page",
+      "description": "Interaction to Next Paint: how long a click or key waited for the screen to change. The target is 200 ms at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "quantile_over_time(0.75, {service_name=\"browser\"} | logfmt | kind=\"measurement\" | type=\"web-vitals\" | inp != \"\" | unwrap inp | __error__=\"\" [$__range]) by (page_url, browser_mobile)",
+          "legendFormat": "{{page_url}} mobile={{browser_mobile}}",
+          "queryType": "instant",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 200
+              }
+            ]
+          },
+          "custom": {
+            "cellOptions": {
+              "type": "color-text"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "value",
+              "page_url": "page",
+              "browser_mobile": "mobile",
+              "event_data_url_full": "API path",
+              "event_data_status": "status",
+              "event_data_code": "code"
+            },
+            "indexByName": {
+              "page_url": 0,
+              "browser_mobile": 1,
+              "Value #A": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "CLS p75 per page",
+      "description": "Cumulative Layout Shift: how much the page moved by itself. The target is 0.1 at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "quantile_over_time(0.75, {service_name=\"browser\"} | logfmt | kind=\"measurement\" | type=\"web-vitals\" | cls != \"\" | unwrap cls | __error__=\"\" [$__range]) by (page_url, browser_mobile)",
+          "legendFormat": "{{page_url}} mobile={{browser_mobile}}",
+          "queryType": "instant",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.1
+              }
+            ]
+          },
+          "custom": {
+            "cellOptions": {
+              "type": "color-text"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "value",
+              "page_url": "page",
+              "browser_mobile": "mobile",
+              "event_data_url_full": "API path",
+              "event_data_status": "status",
+              "event_data_code": "code"
+            },
+            "indexByName": {
+              "page_url": 0,
+              "browser_mobile": 1,
+              "Value #A": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Browser errors per page",
+      "description": "Uncaught errors and rejected promises. React's own crashes are in Sentry.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "sum by (page_url) (count_over_time({service_name=\"browser\"} | logfmt | kind=\"exception\" [$__range]))",
+          "legendFormat": "{{page_url}}",
+          "queryType": "instant",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "value",
+              "page_url": "page",
+              "browser_mobile": "mobile",
+              "event_data_url_full": "API path",
+              "event_data_status": "status",
+              "event_data_code": "code"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Expected API errors by code",
+      "description": "Refusals and dropped connections that Sentry leaves out (frontend design 7).",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "sum by (event_data_status, event_data_code) (count_over_time({service_name=\"browser\"} | logfmt | kind=\"event\" | event_name=\"api_error_expected\" [$__range]))",
+          "legendFormat": "{{event_data_status}} {{event_data_code}}",
+          "queryType": "instant",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "value",
+              "page_url": "page",
+              "browser_mobile": "mobile",
+              "event_data_url_full": "API path",
+              "event_data_status": "status",
+              "event_data_code": "code"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Browser error lines",
+      "description": "The error, its stack and the page.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "{service_name=\"browser\"} | logfmt | kind=\"exception\"",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "API call time p95",
+      "description": "How long the browser waited for each API path, over the chosen time.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "quantile_over_time(0.95, {service_name=\"browser\"} | logfmt | kind=\"event\" | event_name=\"faro.tracing.fetch\" | unwrap event_data_duration_ns | __error__=\"\" [$__range]) by (event_data_url_full) / 1000000000",
+          "legendFormat": "{{event_data_url_full}}",
+          "queryType": "instant",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "value",
+              "page_url": "page",
+              "browser_mobile": "mobile",
+              "event_data_url_full": "API path",
+              "event_data_status": "status",
+              "event_data_code": "code"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "logs",
+      "title": "API calls over 1 s",
+      "description": "One line per slow call; its trace ID opens the whole trace in Tempo.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "{service_name=\"browser\"} | logfmt | kind=\"event\" | event_name=\"faro.tracing.fetch\" | event_data_duration_ns > 1000000000",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    }
+  ]
+}

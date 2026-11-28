@@ -30,6 +30,7 @@ DASHBOARD_FILES = [
     ),
     pytest.param("jobs", "concert-jobs", "Jobs", id="jobs"),
     pytest.param("the-sale", "concert-the-sale", "The sale", id="sale"),
+    pytest.param("browser", "concert-browser", "Browser", id="browser"),
 ]
 
 
@@ -266,6 +267,8 @@ def test_the_dashboards_are_loaded_from_the_repo_when_grafana_starts() -> None:
 
 def test_only_the_dashboard_files_are_in_the_folder_grafana_reads() -> None:
     assert sorted(Path(file).name for file in DASHBOARDS.iterdir()) == [
+        # 14-01.
+        "browser.json",
         "jobs.json",
         "overview.json",
         "server-and-stores.json",
@@ -391,3 +394,24 @@ def test_the_sale_picks_shows_from_the_queues_that_report() -> None:
 
     assert show["query"]["query"] == "label_values(concert_queue_waiting, show)"
     assert (show["multi"], show["includeAll"], show["allValue"]) == (True, True, ".*")
+
+
+def test_the_browser_dashboard_shows_each_web_vital_at_p75_against_its_target() -> None:
+    # Frontend design 9: LCP 2.5 s, INP 200 ms, CLS 0.1 at p75, mobile and desktop apart.
+    targets = {"lcp": 2500, "inp": 200, "cls": 0.1}
+    for vital, target in targets.items():
+        (panel,) = [p for p in panels("browser") if p["title"] == f"{vital.upper()} p75 per page"]
+        (query,) = panel["targets"]
+
+        assert query["expr"].startswith("quantile_over_time(0.75, ")
+        assert f"| unwrap {vital} " in query["expr"]
+        assert "by (page_url, browser_mobile)" in query["expr"]
+        assert panel["fieldConfig"]["defaults"]["thresholds"]["steps"][-1]["value"] == target
+
+
+def test_the_browser_dashboard_reads_only_what_the_browser_sent() -> None:
+    queries = expressions("browser")
+
+    assert queries
+    # The app's name in `lib/faro-sdk.ts`; the collector turns it into the service name.
+    assert all('{service_name="browser"}' in query for query in queries)

@@ -247,3 +247,22 @@ describe('readEnv', () => {
     expect(() => readEnv()).toThrow(header + environmentLine)
   })
 })
+
+describe('parseEnv, the Faro address', () => {
+  const faroLine = '  VITE_FARO_URL: must be the address Faro sends to (an http or https address)'
+
+  it.each(['http://localhost:12347/collect', 'https://faro.rowlight.example/collect/app-key'])(
+    'accepts %s',
+    (value) => {
+      expect(parseEnv({ ...valid, VITE_FARO_URL: value }).VITE_FARO_URL).toBe(value)
+    },
+  )
+
+  it.each([
+    ['is empty', ''],
+    ['is not an address', 'localhost'],
+    ['is not http or https', 'ws://localhost:12347/collect'],
+  ])('refuses an address that %s', (_name, value) => {
+    expect(() => parseEnv({ ...valid, VITE_FARO_URL: value })).toThrow(header + faroLine)
+  })
+})

@@ -201,6 +201,9 @@ jobs:
           VITE_ENVIRONMENT: staging
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_SITE_URL: ${{ vars.STAGING_SITE_URL }}
+          # The collector's Faro receiver, which the test edge's CSP allows (compose/edge/headers.conf). Staging's own
+          # receiver is set when staging is made.
+          VITE_FARO_URL: http://localhost:12347/collect
         run: |
           npx vite build
           mv dist/staging/.vite/manifest.json dist/staging.manifest.json

@@ -310,6 +310,9 @@ services:
       VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
       # The address the site is opened at: Open Graph tags need full addresses (E11).
       VITE_SITE_URL: http://localhost:5173
+      # Grafana Faro sends to the collector's receiver, from the browser (low-level 7). Without the collector the
+      # sends fail and the app goes on.
+      VITE_FARO_URL: http://localhost:12347/collect
     volumes:
       - ./frontend/src:/app/frontend/src
     ports:
@@ -401,6 +404,7 @@ services:
     ports:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
+      - "127.0.0.1:12347:12347"
     depends_on:
       lgtm:
         condition: service_healthy

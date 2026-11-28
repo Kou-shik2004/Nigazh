@@ -9,6 +9,7 @@ const siteMessage =
   'must be the address of the site, such as https://example.com (no path, no slash at the end)'
 const dsnMessage = 'must be a Sentry DSN (an https address)'
 const releaseMessage = 'must be the commit SHA (7 to 40 hex characters)'
+const faroMessage = 'must be the address Faro sends to (an http or https address)'
 
 const schema = z
   .object({
@@ -36,6 +37,10 @@ const schema = z
       .string({ error: releaseMessage })
       .regex(/^[0-9a-f]{7,40}$/, { error: releaseMessage })
       .optional(),
+    // Where Faro sends Web Vitals, browser errors and traces (low-level 7, Browser): our collector in development and CI,
+    // Grafana Cloud's endpoint in production (its app key is public). Without it Faro does not start; ticket D sets
+    // production's.
+    VITE_FARO_URL: z.url({ protocol: /^https?$/, error: faroMessage }).optional(),
   })
   .superRefine((env, context) => {
     // Staging and production are reached over https, so an http address there is a mistake; `http` is for a developer's

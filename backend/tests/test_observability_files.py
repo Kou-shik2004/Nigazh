@@ -265,3 +265,30 @@ def test_the_collector_gets_the_store_passwords_and_the_host_read_only() -> None
     # container metrics, in development only.
     assert "/var/run/docker.sock:/var/run/docker.sock:ro" in collector["volumes"]
     assert "/:/hostfs:ro" in collector["volumes"]
+
+
+@pytest.mark.parametrize("name", ["traces", "logs"])
+def test_the_browser_s_data_enters_the_same_pipelines_as_the_app_s(name: str) -> None:
+    # Faro's errors and Web Vitals become logs and its spans become traces, so the personal-data
+    # delete and the memory limit stand in front of them too (14-01).
+    assert "faro" in pipeline(name)["receivers"]
+    assert "faro" not in pipeline("metrics")["receivers"]
+
+
+def test_only_our_own_pages_may_send_to_the_faro_receiver() -> None:
+    receiver = collector_config()["receivers"]["faro"]
+
+    # The dev server and the browser tests' Nginx. The SDK's transport sends its session ID and an
+    # `Idempotency-Key` on every post: a header left out here fails the browser's preflight.
+    assert receiver["endpoint"] == "0.0.0.0:12347"
+    assert receiver["cors"] == {
+        "allowed_origins": ["http://localhost:5173", "http://localhost:8080"],
+        "allowed_headers": ["Content-Type", "X-Faro-Session-Id", "Idempotency-Key"],
+    }
+    assert "127.0.0.1:12347:12347" in service("collector")["ports"]
+
+
+def test_the_dev_server_sends_faro_to_the_collector() -> None:
+    environment = service("web")["environment"]
+
+    assert environment["VITE_FARO_URL"] == "http://localhost:12347/collect"

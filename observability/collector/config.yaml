@@ -10,6 +10,18 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
+  # What the browser's Grafana Faro sends: Web Vitals, errors and events become logs, its spans become traces
+  # (low-level 7, Browser; 14-01). The browser calls it from another origin, so it names the pages that may: the dev
+  # server and the browser tests' Nginx. It checks no password, so Compose publishes it on this machine only; the
+  # receiver is alpha, and production does not use it.
+  faro:
+    endpoint: 0.0.0.0:12347
+    cors:
+      allowed_origins: ["http://localhost:5173", "http://localhost:8080"]
+      # Every header the SDK's transport sends: one left out fails the preflight, and then only what leaves with a
+      # closing page arrives.
+      allowed_headers: ["Content-Type", "X-Faro-Session-Id", "Idempotency-Key"]
+
   # Docker's own log files, `/var/lib/docker/containers/<id>/<id>-json.log`. Read from the end: a file Docker makes
   # after the collector started is read from its first line, so the app's start-up lines are kept because the app
   # starts after the collector (Compose `depends_on`).
@@ -225,7 +237,7 @@ exporters:
 service:
   pipelines:
     traces:
-      receivers: [otlp]
+      receivers: [otlp, faro]
       processors: [memory_limiter, attributes/personal_data, tail_sampling, batch]
       exporters: [otlp_http/lgtm]
     metrics:
@@ -245,6 +257,6 @@ service:
       processors: [memory_limiter, batch]
       exporters: [otlp_http/lgtm]
     logs:
-      receivers: [otlp, file_log]
+      receivers: [otlp, file_log, faro]
       processors: [memory_limiter, attributes/personal_data, batch]
       exporters: [otlp_http/lgtm]

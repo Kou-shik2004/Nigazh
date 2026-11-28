@@ -304,3 +304,25 @@ soonest-first list: the database must hold fewer than 20 other Shows.
 the pinned Playwright image and uploads them as the `visual-baselines` artifact; they are downloaded and committed under
 `frontend/e2e/visual.spec.ts-snapshots/`. A Mac image never matches. `/dev/components` exists only in a development build, so
 that project looks at the `web` dev server, not at the built frontend.
+
+## Grafana Faro in the browser (14-01)
+
+- **The collector's CORS list must name every header the SDK sends**: `Content-Type`, `X-Faro-Session-Id` and
+  `Idempotency-Key` (`faro-web-sdk` 2.14.0 adds the last to every post). With one missing, the preflight is refused
+  and only what leaves with a closing or reloading page arrives, so data still shows up and the fault is easy to miss.
+  `curl` sends no preflight and tests with a stand-in `fetch` check none: only a real browser against the real
+  collector shows it. Read the answers (`202`), not the number of requests.
+- The SDK's `getWebInstrumentations()` also records clicks, the console and file addresses. The app lists the four
+  instrumentations it wants.
+- Every address in an item is cleaned in one place, `beforeSend`: the page becomes its route, and queries, IDs and
+  emails leave every string. Stack frames fall back to the page's address, so cleaning `meta.page` alone is not enough.
+- `ignoreUrls` keeps tracing to our own `/api/`: without it Clerk's calls (its session IDs are in the path) would be
+  traced.
+- Faro patches `window.fetch` when it starts, and Hey API reads `fetch` before its request interceptors run. The
+  client's `fetch` option waits for Faro and then reads `window.fetch`.
+- The fetch spans use the newer names: `url.full`, `http.response.status_code`. In Loki they are
+  `event_data_url_full` and so on, under `service_name="browser"`.
+- The receiver turns each item into one logfmt line (`kind=measurement`, `exception` or `event`).
+- A page that is reloaded within about 1.5 s of an answer loses that call's span (batching delays of the SDK).
+- SDK size, brotli: 34 kB without tracing, 58 kB with it. First-page paint was the same with and without it (middle of
+  7 runs: 772 ms and 760 ms on the test edge).

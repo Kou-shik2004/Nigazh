@@ -20,13 +20,24 @@ function chunkFiles(key, seen = new Set()) {
 const firstPageRoute = 'src/routes/_authed/shows/index.tsx?tsr-split=component'
 const keys = new Set([...chunkFiles('index.html'), ...chunkFiles(firstPageRoute)])
 
+// Faro's SDK loads beside the first page, with `import()` (14-01), so the first page does not wait for it. A first visit
+// still downloads it, so it has a budget of its own: what it adds to the first page's files.
+const faroFiles = [...chunkFiles('src/lib/faro-sdk.ts')].filter((key) => !keys.has(key))
+const paths = (chunks) => [...chunks].map((key) => `dist/production/${manifest[key].file}`)
+
 export default [
   {
     name: 'first page JavaScript (production, brotli)',
-    path: [...keys].map((key) => `dist/production/${manifest[key].file}`),
+    path: paths(keys),
     // Frontend design 9: at most 250 KB, and a lower first build sets the limit to its size plus 10%. The first build of
     // the real first page (22 Nov, 04-11: the entry and the Show list's chunk, Sentry's SDK included) was 199.7 kB:
     // 199.7 x 1.1 = 219.7, so 220 kB. 04-10's 216 kB was measured on a placeholder page that 04-11 replaced.
     limit: '220 kB',
+  },
+  {
+    name: 'Faro JavaScript (production, brotli)',
+    path: paths(faroFiles),
+    // 57.7 kB when added (29 Nov, 14-01): 57.7 x 1.1 = 63.5, so 64 kB.
+    limit: '64 kB',
   },
 ]

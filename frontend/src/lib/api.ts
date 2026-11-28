@@ -1,13 +1,17 @@
 import { client } from '@/client/client.gen'
 import { apiErrorFrom } from '@/lib/errors'
+import { countExpectedError, faroStarted } from '@/lib/faro'
 import { queryClient } from '@/lib/query-client'
 
 // Hey API throws the parsed body of an error answer, or a `TypeError` when the request never got an answer. The error
 // interceptor sees both with the response, so it turns the first into an `ApiError` and leaves the second alone.
-client.interceptors.error.use((error, response) =>
+client.interceptors.error.use((error, response) => {
   // A thrown body is never an `Error`; one that is (a failed second try after a 401) has no answer of its own to show.
-  response && !response.ok && !(error instanceof Error) ? apiErrorFrom(response, error) : error,
-)
+  const failure =
+    response && !response.ok && !(error instanceof Error) ? apiErrorFrom(response, error) : error
+  countExpectedError(failure)
+  return failure
+})
 
 // The server's clock minus the browser's, in milliseconds, from the `Date` header of the last answer (frontend design
 // 3, E2). Countdowns add it to the browser's time so they follow the server's (frontend design 6). Hey API runs
@@ -38,6 +42,12 @@ export function configureApi(): void {
     baseUrl: '',
     // The generated query options already pass it; this makes a direct SDK call throw too (the 401 retry of 04-06).
     throwOnError: true,
+    // Faro patches `window.fetch` when it starts, so a call waits for that and then reads `fetch` afresh: it carries
+    // its `traceparent` (low-level 7, Traces). Without Faro there is nothing to wait for.
+    fetch: async (request) => {
+      await faroStarted()
+      return fetch(request)
+    },
   })
 }
 
