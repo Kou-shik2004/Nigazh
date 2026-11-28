@@ -335,7 +335,8 @@ REFUND: dict[str, Any] = {
 class RefundBook:
     """A Razorpay that keeps each payment's refunds: `POST /v1/payments/{id}/refund` makes one
     (`pending`), `GET /v1/payments/{id}/refunds` lists them, newest first. `fail_with` makes every
-    call answer that status (with `retry_after`); `refuse_creates` makes every create a 400. Each
+    call answer that status (with `retry_after`); `refuse_creates` makes every create a 400;
+    `on_create` runs after a refund is made, before its answer. Each
     create's body and `X-Refund-Idempotency` header are kept in `creates`."""
 
     def __init__(
@@ -345,8 +346,10 @@ class RefundBook:
         fail_with: int | None = None,
         retry_after: int | None = None,
         refuse_creates: bool = False,
+        on_create: Callable[[], None] | None = None,
     ) -> None:
         self.refunds: list[dict[str, Any]] = []
+        self._on_create = on_create
         self.creates: list[tuple[str, dict[str, Any], str | None]] = []
         self.lists: list[str] = []
         self._fail_with = fail_with
@@ -384,6 +387,9 @@ class RefundBook:
             if self._refuse:
                 return refused("The amount must be at least INR 1.00.")
             refund = self.add(payment_id=payment_id, amount=body["amount"])
+        if self._on_create is not None:
+            # Something that happens at Razorpay's answer, before the caller stores it.
+            self._on_create()
         return json_answer(200, refund)
 
     def _list(self, request: Request) -> Response:

@@ -236,9 +236,11 @@ def mark_captured(conn: Connection, *, payment_id: UUID) -> bool:
 
 # The refund task (13-02; 3.7 step 2, job 3), on the worker's sync connection. Each write is a
 # conditional update on the state it expects (low-level 1), so a second run changes nothing.
+# `waiting`: a refused refund's next try has not come yet (3.14 job 4), on the database's clock.
 REFUND_ROW = text(
     "SELECT id, account_id, status::text AS status, gateway_payment_id, refund_amount, "
-    "gateway_refund_id, refund_refusals FROM payment WHERE id = :payment_id"
+    "gateway_refund_id, refund_refusals, captured_at IS NOT NULL AS captured, "
+    "coalesce(next_refund_at > now(), false) AS waiting FROM payment WHERE id = :payment_id"
 )
 REFUND_SEATS = text(
     "SELECT ticket_price, ticket_gst, fee, fee_gst FROM payment_seat WHERE payment_id = :payment_id"
@@ -267,12 +269,14 @@ RECORD_REFUSAL = text(
 
 
 # `refund.processed` (13-03; 3.7 step 3). Our refund: the row waits on it, or on none yet (the
-# event can come before the task stored its ID). A repeat or a late event finds the row
-# `refunded` and changes nothing.
+# event can come before the task stored its ID). Or a Booking whose capture never went through,
+# whose money Razorpay returned by itself at the end of the capture window (group 28 review). A
+# repeat or a late event finds the row `refunded` and changes nothing.
 FINISH_REFUND = text(
     "UPDATE payment SET status = 'refunded', refunded_at = now(), gateway_refund_id = :refund_id "
-    "WHERE id = :payment_id AND status = 'refund_pending' "
-    "AND (gateway_refund_id IS NULL OR gateway_refund_id = :refund_id) RETURNING id"
+    "WHERE id = :payment_id AND ((status = 'refund_pending' "
+    "AND (gateway_refund_id IS NULL OR gateway_refund_id = :refund_id)) "
+    "OR (status = 'paid' AND captured_at IS NULL)) RETURNING id"
 )
 BOOKING_REFUNDED = text(
     "UPDATE booking SET status = 'refunded' "
@@ -296,6 +300,8 @@ class RefundRow:
     refund_amount: Decimal | None
     gateway_refund_id: str | None
     refund_refusals: int
+    captured: bool
+    waiting: bool
 
 
 def refund_row(conn: Connection, *, payment_id: UUID) -> RefundRow:

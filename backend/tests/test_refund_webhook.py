@@ -125,11 +125,19 @@ async def emails_of(account_id: Any) -> list[dict[str, Any]]:
     )
 
 
-def apply(worker: Worker, payment_id: Any, refund_id: str = REFUND_ID) -> None:  # noqa: F811
+def apply(
+    worker: Worker,  # noqa: F811
+    row: dict[str, Any],
+    refund_id: str = REFUND_ID,
+) -> None:
+    """The task as the webhook queues it: our payment, the refund, and the Razorpay payment the
+    event names: `row["gateway_payment_id"]`, or `row["event_payment_id"]` when the row has
+    none."""
+    gateway = row.get("event_payment_id") or row["gateway_payment_id"]
     within(
         30,
         lambda: payments_refunds.apply_refund(
-            worker.engine, worker.razorpay, worker.celery, payment_id, refund_id
+            worker.engine, worker.razorpay, worker.celery, row["id"], refund_id, gateway
         ),
     )
 
@@ -150,7 +158,7 @@ async def test_a_signed_refund_event_queues_one_apply_on_refunds_and_is_stored(
 
     assert (first.status_code, again.status_code) == (200, 200)
     assert [(m["headers"]["task"], args_of(m)) for m in queued("refunds")] == [
-        (APPLY, [str(sale["id"]), REFUND_ID])
+        (APPLY, [str(sale["id"]), REFUND_ID, sale["gateway_payment_id"]])
     ]
     assert queued("critical") == []
     assert await stored_events() == [(EVENT_ID, kind)]
@@ -188,8 +196,8 @@ async def test_a_processed_refund_marks_the_payment_and_the_booking_refunded_wit
     metric_points("concert.refunds")
 
     with capture_logs() as logs:
-        apply(worker, sale["id"])
-        apply(worker, sale["id"])
+        apply(worker, sale)
+        apply(worker, sale)
 
     found = await payment(sale["id"])
     assert (found["status"], found["done"]) == ("refunded", True)
@@ -224,10 +232,45 @@ async def test_a_processed_refund_that_comes_before_its_id_was_stored_is_applied
     )
     PaymentBook(razorpay_server).add(id=sale["gateway_payment_id"], captured=True)
 
-    apply(worker, sale["id"])
+    apply(worker, sale)
 
     found = await payment(sale["id"])
     assert (found["status"], found["gateway_refund_id"]) == ("refunded", REFUND_ID)
+
+
+async def test_a_booking_whose_capture_never_went_through_is_refunded_when_razorpay_returns_it(
+    razorpay_server: HTTPServer,  # noqa: F811
+    worker: Worker,  # noqa: F811
+) -> None:
+    # Settle booked it, every capture failed until the capture window ended, and Razorpay
+    # returned the money by itself (group 28 review). The Tickets must not stay valid.
+    sale = await a_booking(refund_pending=False)
+    await query("UPDATE payment SET captured_at = NULL WHERE id = $1", sale["id"])
+    RefundBook(razorpay_server).add(
+        id=REFUND_ID, payment_id=sale["gateway_payment_id"], status="processed"
+    )
+    PaymentBook(razorpay_server).add(
+        id=sale["gateway_payment_id"], status="refunded", captured=False
+    )
+
+    with capture_logs() as logs:
+        apply(worker, sale)
+        apply(worker, sale)
+
+    found = await payment(sale["id"])
+    assert (found["status"], found["done"], found["gateway_refund_id"]) == (
+        "refunded",
+        True,
+        REFUND_ID,
+    )
+    [booking] = await query(
+        "SELECT status::text FROM booking WHERE id = $1::uuid", sale["booking_id"]
+    )
+    assert booking["status"] == "refunded"
+    [email] = await emails_of(sale["account_id"])
+    assert (email["kind"], email["booking_id"]) == ("refund", sale["booking_id"])
+    events = [x["event"] for x in logs]
+    assert events.count("uncaptured_booking_returned") == 1
 
 
 async def test_a_refund_razorpay_still_holds_as_pending_changes_nothing(
@@ -238,7 +281,7 @@ async def test_a_refund_razorpay_still_holds_as_pending_changes_nothing(
     RefundBook(razorpay_server).add(id=REFUND_ID, payment_id=sale["gateway_payment_id"])
     PaymentBook(razorpay_server).add(id=sale["gateway_payment_id"], captured=True)
 
-    apply(worker, sale["id"])
+    apply(worker, sale)
 
     assert (await payment(sale["id"]))["status"] == "refund_pending"
     assert await emails_of(sale["account_id"]) == []
@@ -262,9 +305,9 @@ async def test_a_failed_refund_is_counted_once_with_its_next_try(
     PaymentBook(razorpay_server).add(id=sale["gateway_payment_id"], captured=True)
 
     with capture_logs() as logs:
-        apply(worker, sale["id"])
+        apply(worker, sale)
         # The same event again (or out of order after the next try): the row no longer waits on it.
-        apply(worker, sale["id"])
+        apply(worker, sale)
 
     found = await payment(sale["id"])
     assert (found["status"], found["refund_refusals"], found["gateway_refund_id"]) == (
@@ -293,8 +336,8 @@ async def test_a_never_captured_payments_refund_is_only_recorded_with_one_email(
         id=late["gateway_payment_id"], status="refunded", captured=False
     )
 
-    apply(worker, late["id"])
-    apply(worker, late["id"])
+    apply(worker, late)
+    apply(worker, late)
 
     found = await payment(late["id"])
     assert (found["status"], found["done"], found["gateway_refund_id"]) == (
@@ -312,6 +355,29 @@ async def test_a_never_captured_payments_refund_is_only_recorded_with_one_email(
     assert [args_of(m) for m in queued("email")] == [[str(email["id"])]]
 
 
+async def test_a_late_payment_settle_failed_with_no_razorpay_payment_stored_is_recorded(
+    razorpay_server: HTTPServer,  # noqa: F811
+    worker: Worker,  # noqa: F811
+) -> None:
+    # Settle's `failed` writes no Razorpay payment ID (MARK_FAILED): the event's is the one used.
+    late = await a_late_payment()
+    await query("UPDATE payment SET gateway_payment_id = NULL WHERE id = $1", late["id"])
+    event_payment = late["gateway_payment_id"]
+    RefundBook(razorpay_server).add(id=REFUND_ID, payment_id=event_payment, status="processed")
+    PaymentBook(razorpay_server).add(id=event_payment, status="refunded", captured=False)
+
+    apply(worker, late | {"gateway_payment_id": None, "event_payment_id": event_payment})
+
+    found = await payment(late["id"])
+    assert (found["status"], found["done"], found["gateway_refund_id"]) == (
+        "failed",
+        True,
+        REFUND_ID,
+    )
+    [email] = await emails_of(late["account_id"])
+    assert email["kind"] == "money_returning"
+
+
 # C9 and the sales numbers
 
 
@@ -325,7 +391,7 @@ async def test_a_settle_replayed_after_a_refund_books_nothing_and_captures_nothi
     )
     book = PaymentBook(razorpay_server)
     book.add(id=sale["gateway_payment_id"], status="refunded", captured=True)
-    apply(worker, sale["id"])
+    apply(worker, sale)
 
     within(
         30,
@@ -371,7 +437,7 @@ async def test_the_sales_numbers_drop_the_refunded_booking_on_the_next_read(
                 payments_models.RefundReason.SHOW_CANCELLED,
             ),
         )
-        apply(worker, sale["id"])
+        apply(worker, sale)
         after = await gold(http, path, show.organizer_headers)
 
     # Its Seats stay booked (3.7): sold, never sold again, and their money no longer counted.

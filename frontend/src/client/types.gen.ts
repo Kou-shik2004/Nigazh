@@ -2178,6 +2178,10 @@ export type OrganizerShowsReplaceShowPosterErrors = {
      */
     404: ErrorBody;
     /**
+     * SHOW_CANCELLED
+     */
+    409: ErrorBody;
+    /**
      * PAYLOAD_TOO_LARGE
      */
     413: ErrorBody;

@@ -60,6 +60,10 @@ def refund(
             razorpay_refund_id=row.gateway_refund_id,
         )
         return
+    if row.waiting:
+        # A refusal's next try has not come (3.14 job 4): an early message or finder leaves it.
+        log.info("refund_waiting", payment_id=str(payment_id), refusals=row.refund_refusals)
+        return
     assert row.gateway_payment_id is not None  # noqa: S101 (written with `paid`)
     assert row.refund_amount is not None  # noqa: S101 (written with `refund_pending`)
     held = [
@@ -100,7 +104,11 @@ def refund(
         )
         return
     with engine.begin() as conn:
-        payments_repository.store_refund(conn, payment_id=payment_id, refund_id=made.id)
+        stored = payments_repository.store_refund(conn, payment_id=payment_id, refund_id=made.id)
+    if not stored:
+        # The refund's event finished the row between Razorpay's answer and this store.
+        log.info("refund_already_applied", payment_id=str(payment_id), razorpay_refund_id=made.id)
+        return
     telemetry.count_refund("requested")
     log.info(
         "refund_requested",
@@ -118,6 +126,7 @@ def apply_refund(
     celery: Celery,
     payment_id: UUID,
     refund_id: str,
+    gateway_payment_id: str,
 ) -> None:
     """What a refund event says, read again from Razorpay (3.7: events come out of order, and the
     event's body is never trusted). Idempotent: each change is a conditional update.
@@ -126,15 +135,17 @@ def apply_refund(
     and writes the refund email (3.7 step 3); a late payment that was never captured (the row
     `created` or `failed`) is only recorded, with the "money on its way back" email (step 7).
     Failed: the refusal is stored with its next try (step 4, 3.14). Still pending: nothing.
+
+    `gateway_payment_id` is the payment the signed event names, not the row's: settle's `failed`
+    stores none, and an order's other tries have other IDs. The webhook found our row by the
+    order of that same payment.
     """
     with engine.connect() as conn:
         row = payments_repository.refund_row(conn, payment_id=payment_id)
-    # A row with a refund event has the Razorpay payment the event was about.
-    assert row.gateway_payment_id is not None  # noqa: S101 (the webhook found it by its order)
     found = [
         item
         for item in razorpay.payment_refunds(
-            payment_id=payment_id, gateway_payment_id=row.gateway_payment_id
+            payment_id=payment_id, gateway_payment_id=gateway_payment_id
         )
         if item.id == refund_id
     ]
@@ -216,6 +227,16 @@ def _processed(
         jobs.send_sync(celery, notifications_models.QUEUE_EMAIL, str(email_id))
     if returning:
         log.info("money_returned", payment_id=str(payment_id), razorpay_refund_id=refund_id)
+        return
+    if row.status == Status.PAID and not row.captured:
+        # Booked, but no capture went through in the capture window: Razorpay returned the money
+        # by itself, so the Booking ends refunded (group 28 review). Not our refund: not counted.
+        log.warning(
+            "uncaptured_booking_returned",
+            payment_id=str(payment_id),
+            booking_id=str(booking_id),
+            razorpay_refund_id=refund_id,
+        )
         return
     telemetry.count_refund("succeeded")
     log.info("refund_succeeded", payment_id=str(payment_id), razorpay_refund_id=refund_id)

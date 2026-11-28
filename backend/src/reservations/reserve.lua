@@ -8,7 +8,9 @@
 -- KEYS[9..] (mode 'seats' only) one lock key per requested Seat.
 -- Every Seat that changes is written into the pending map in this same step (low-level 9), so the
 -- next flush publishes it: `r<end time in ms>` for a Seat reserved, `a` for one freed.
--- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms, ARGV[3] the Reservation length in ms,
+-- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms of a new hold (a change of Seats keeps
+-- the hold's end: its locks live to that end plus the grace, ARGV[2] - ARGV[3]), ARGV[3] the
+-- Reservation length in ms,
 -- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`), ARGV[6] the mode,
 -- ARGV[7] the account ID, ARGV[8] the grab-and-release count's life in ms.
 --   Mode 'seats': ARGV[9..] the requested Seat indexes, in index order and in the order of KEYS[9..].
@@ -49,9 +51,18 @@ if own_id then
     return {1, own_id, own_ends_ms, 'unchanged', redis.call('HGET', KEYS[2], 'seats')}
   end
   -- A change of Seats while the hold lasts keeps its end time (Koushik, 28 Nov): changing Seats never
-  -- adds time, so swapping between two sets cannot keep Seats blocked for ever (3.8).
+  -- adds time, so swapping between two sets cannot keep Seats blocked for ever (3.8). A paid hold is
+  -- not kept: settle leaves its hash here, so a reserve after a payment is a new hold of full length.
   if own_live then
-    ends_ms = own_ends_ms
+    local paid = false
+    for seat in string.gmatch(redis.call('HGET', KEYS[2], 'seats'), '[^,]+') do
+      if redis.call('SISMEMBER', KEYS[6], seat) == 1 then
+        paid = true
+      end
+    end
+    if not paid then
+      ends_ms = own_ends_ms
+    end
   end
 end
 -- The locks and the Buyer's hash live until the end and the grace after it (ARGV[2] - ARGV[3]).

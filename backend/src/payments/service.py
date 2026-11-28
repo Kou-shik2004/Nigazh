@@ -350,7 +350,9 @@ async def take_razorpay_event(
     elif not await (
         jobs.send(celery, payments_models.SETTLE_PAYMENT, str(payment_id), gateway_payment_id)
         if refund_id is None
-        else jobs.send(celery, payments_models.APPLY_REFUND, str(payment_id), refund_id)
+        else jobs.send(
+            celery, payments_models.APPLY_REFUND, str(payment_id), refund_id, gateway_payment_id
+        )
     ):
         raise errors.ServiceUnavailableError(
             errors.ErrorCode.SERVICE_UNAVAILABLE,

@@ -267,6 +267,7 @@ async def update_own_show(
     openapi_extra=POSTER_BODY,
     responses={
         404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
+        409: {"model": errors.ErrorBody, "description": "SHOW_CANCELLED"},
         413: {"model": errors.ErrorBody, "description": "PAYLOAD_TOO_LARGE"},
         503: {"model": errors.ErrorBody, "description": "POSTERS_UNAVAILABLE"},
     },

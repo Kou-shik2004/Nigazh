@@ -1791,6 +1791,16 @@
               }
             }
           },
+          "409": {
+            "description": "SHOW_CANCELLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "413": {
             "description": "PAYLOAD_TOO_LARGE",
             "content": {

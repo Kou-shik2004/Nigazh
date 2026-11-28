@@ -27,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from src.accounts import models as accounts_models
 from src.core import errors, telemetry
+from src.reservations import models as reservations_models
 from src.shows import client as posters_client
 from src.shows import models as shows_models
 from src.shows import repository as shows_repository
@@ -141,11 +142,14 @@ async def replace(
     """
     # Before the body is read: a Show that is not the caller's costs no upload.
     async with engine.connect() as conn:
-        if (
-            await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
-            is None
-        ):
-            raise shows_models.show_not_found()
+        show = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
+    if show is None:
+        raise shows_models.show_not_found()
+    if show["status"] == shows_models.ShowStatus.CANCELLED:
+        # A cancel is final (13-01): nothing is edited after it, the Poster included.
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
+        )
     try:
         data = await read_capped(chunks)
         async with store.encoding:

@@ -93,6 +93,18 @@ async def test_an_upload_stores_two_files_and_the_row_names_them(posters_bucket:
         assert (image.format, image.size) == ("WEBP", size)
 
 
+async def test_a_cancelled_shows_poster_is_not_replaced(posters_bucket: S3Client) -> None:
+    # A cancel is final (13-01): nothing is edited after it, the Poster included.
+    show_id, headers = await own_show()
+    await query("UPDATE show SET status = 'cancelled' WHERE id = $1::uuid", show_id)
+    async with serving(main.create_app(make_settings())) as http:
+        response = await upload(http, headers, show_id, picture())
+
+    assert_error(response, 409, "SHOW_CANCELLED")
+    assert (await row(show_id))["poster_id"] is None
+    assert stored(posters_bucket) == []
+
+
 MIB_5 = 5 * 1024 * 1024
 NOT_A_PICTURE = [{"field": "file", "error": "must be a JPEG, PNG or WebP picture"}]
 TOO_MANY_PIXELS = [{"field": "file", "error": "must be at most 25 million pixels"}]

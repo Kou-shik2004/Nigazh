@@ -544,3 +544,12 @@ connection without ending the chunked body, and `httpx` raises `RemoteProtocolEr
   One script writes both.
 - **A second subscription on one stream doubles its wait while the store is down** (a stream waits up to 1 s for each).
   The second one is not waited for when the first one is not there.
+
+## Refunds (tickets 13-02 and 13-03, 28 Nov 2026)
+
+- **`X-Refund-Idempotency` returns the same refund** (test mode, app run 28 Nov). A create repeated with the task's key
+  and the same body (`amount`, `speed`, `receipt`) answered 200 with the first refund's ID, and the payment's refund
+  list still held one refund. The refund task's key is `<our payment id>-<refusals>`: one key per try, because a key
+  keeps its refund even when Razorpay refuses it.
+- **A test-mode refund at normal speed is `processed` at once**: the create already answered `"status": "processed"`.
+  Live mode takes 5 to 7 working days (3.7), so only the live webhook shows the `pending` stage.

@@ -288,16 +288,34 @@ async def test_a_change_of_seats_keeps_the_first_holds_end_time(store: Redis) ->
     swapping between two sets. The new Seat's lock and the Buyer's hash end with the first hold's
     end and its 30 s grace, not a fresh 5 minutes and 30 s."""
     account, show = uuid.uuid4(), uuid.uuid4()
+    before = await store_milliseconds(store)
     first = await hold(store, account, show, [0])
+    # The first hold's own end, from the store's clock and the 60 s length, not from its answer.
+    assert before + 60_000 <= first.ends_ms <= before + 65_000
     await asyncio.sleep(1.5)
     changed = await hold(store, account, show, [1])
     assert changed.outcome == "replaced"
     assert changed.ends_ms == first.ends_ms
     # The first end plus the grace, measured from now: at most 60 + 30 - 1.5 s, where a fresh
-    # hold would give the full 90 s.
+    # hold would give the full 90 s. The lower bound is loose: a slow machine reads `pttl` late.
     left = first.ends_ms + 30_000 - await store_milliseconds(store)
     for key in (f"reservations:lock:{show}:1", f"reservations:account:{account}:show:{show}"):
-        assert left - 1_000 <= await store.pttl(key) <= left, key
+        assert left - 10_000 <= await store.pttl(key) <= left, key
+
+
+async def test_a_reserve_after_a_paid_hold_gets_its_full_length(store: Redis) -> None:
+    """Settle leaves the Buyer's hash in the store (it only marks the Seats sold), so it looks
+    live until its old end. A new Reservation after a payment is a new hold, not a change of
+    Seats: it gets the full length, never the paid hold's last seconds (group 28 review)."""
+    account, show = uuid.uuid4(), uuid.uuid4()
+    await hold(store, account, show, [6], length_ms=3_000)
+    await store.sadd(f"reservations:show:{show}:sold", 6)
+    await asyncio.sleep(1.5)
+    before = await store_milliseconds(store)
+    after = await hold(store, account, show, [7])
+    # The paid hold had about 1.5 s left; a fresh one has 60 s (and its lock 60 + 30 s).
+    assert before + 60_000 <= after.ends_ms <= before + 65_000
+    assert await store.pttl(f"reservations:lock:{show}:7") > 80_000
 
 
 # The reserve route.

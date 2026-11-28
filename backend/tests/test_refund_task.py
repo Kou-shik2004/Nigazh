@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from pytest_httpserver import HTTPServer
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from structlog.testing import capture_logs
 
@@ -262,6 +263,63 @@ async def test_a_refused_refund_is_stored_with_its_next_try_an_hour_later(
     assert (line["payment_id"], line["refusals"]) == (str(payment_id), 1)
     points = metric_points("concert.refunds")
     assert [(p.attributes["result"], p.value) for p in points] == [("refused", 1)]
+
+
+@pytest.mark.parametrize(("next_in", "asks"), [(3600, False), (-1, True)])
+async def test_a_refused_refund_is_asked_again_only_once_its_next_try_has_come(
+    razorpay_server: HTTPServer,  # noqa: F811
+    worker: Worker,  # noqa: F811
+    next_in: int,
+    asks: bool,
+) -> None:
+    # 3.14 job 4: 1 h, 6 h, 24 h after a refusal. Any caller that queues the task earlier (a
+    # second message, the cancel finder) finds the row waiting and leaves it.
+    book = RefundBook(razorpay_server)
+    payment_id = await a_paid_booking(show_status="cancelled")
+    await query(
+        "UPDATE payment SET status = 'refund_pending', refund_amount = 2047.20, "
+        "refund_reason = 'show_cancelled', refund_requested_at = now(), refund_refusals = 1, "
+        "next_refund_at = now() + make_interval(secs => $2) WHERE id = $1",
+        payment_id,
+        next_in,
+    )
+
+    refund(worker, payment_id, Reason.SHOW_CANCELLED)
+
+    assert [key for _, _, key in book.creates] == ([f"{payment_id}-1"] if asks else [])
+    assert (book.lists != []) == asks
+    assert (await payment(payment_id))["gateway_refund_id"] == (
+        "rfnd_example0001" if asks else None
+    )
+
+
+async def test_a_refund_the_webhook_finished_first_is_not_counted_as_requested(
+    razorpay_server: HTTPServer,  # noqa: F811
+    worker: Worker,  # noqa: F811
+) -> None:
+    # Test mode refunds at once: `refund.processed` can mark the row `refunded` between Razorpay's
+    # answer and the task's store, which then stores nothing (group 28 review).
+    payment_id = await a_paid_booking(show_status="cancelled")
+
+    def finished_by_the_webhook() -> None:
+        with worker.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE payment SET status = 'refunded', refunded_at = now(), "
+                    "gateway_refund_id = 'rfnd_example0001' WHERE id = :id"
+                ),
+                {"id": payment_id},
+            )
+
+    RefundBook(razorpay_server, on_create=finished_by_the_webhook)
+    metric_points("concert.refunds")
+
+    with capture_logs() as logs:
+        refund(worker, payment_id, Reason.SHOW_CANCELLED)
+
+    events = [x["event"] for x in logs]
+    assert (events.count("refund_requested"), events.count("refund_already_applied")) == (0, 1)
+    assert metric_points("concert.refunds") == []
 
 
 # What the task declares (3.14 job 3)

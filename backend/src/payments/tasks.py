@@ -152,11 +152,13 @@ def refund_payment(self: Task[Any, Any], payment_id: str, reason: str) -> None:
     # One Razorpay call of 5 s and the database.
     time_limit=30,
 )
-def apply_refund(self: Task[Any, Any], payment_id: str, refund_id: str) -> None:
+def apply_refund(
+    self: Task[Any, Any], payment_id: str, refund_id: str, gateway_payment_id: str
+) -> None:
     app = cast(ConcertCelery, self.app)
     try:
         payments_refunds.apply_refund(
-            app.sync_engine, app.razorpay, app, UUID(payment_id), refund_id
+            app.sync_engine, app.razorpay, app, UUID(payment_id), refund_id, gateway_payment_id
         )
     except payments_models.RazorpayUnavailable as error:
         if error.retry_after is None:
