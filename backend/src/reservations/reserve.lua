@@ -48,7 +48,14 @@ if own_id then
   if own_live and redis.call('HGET', KEYS[2], 'asked') == asked then
     return {1, own_id, own_ends_ms, 'unchanged', redis.call('HGET', KEYS[2], 'seats')}
   end
+  -- A change of Seats while the hold lasts keeps its end time (Koushik, 28 Nov): changing Seats never
+  -- adds time, so swapping between two sets cannot keep Seats blocked for ever (3.8).
+  if own_live then
+    ends_ms = own_ends_ms
+  end
 end
+-- The locks and the Buyer's hash live until the end and the grace after it (ARGV[2] - ARGV[3]).
+local lock_ms = ends_ms - now_ms + tonumber(ARGV[2]) - tonumber(ARGV[3])
 
 -- The Buyer's own earlier Reservation ended, and neither the sweep nor the count before this reserve
 -- counted it yet (it ended between that count and this step): count it here, before the new end time
@@ -156,7 +163,7 @@ if own_id then
 end
 
 for i, seat in ipairs(seats) do
-  redis.call('SET', locks[i], ARGV[1], 'PX', ARGV[2])
+  redis.call('SET', locks[i], ARGV[1], 'PX', lock_ms)
   redis.call('ZADD', KEYS[1], ends_ms, seat)
   -- A Seat the Buyer has just paid for (their own lock still lets this through) stays booked on
   -- the maps.
@@ -169,7 +176,7 @@ redis.call('SADD', KEYS[5], ARGV[4])
 -- so the key only has to go away once a Show has no Reservation any more.
 redis.call('PEXPIRE', KEYS[1], 86400000)
 redis.call('HSET', KEYS[2], 'id', ARGV[1], 'ends_ms', ends_ms, 'seats', seats_text, 'asked', asked)
-redis.call('PEXPIRE', KEYS[2], ARGV[2])
+redis.call('PEXPIRE', KEYS[2], lock_ms)
 redis.call('SADD', KEYS[3], ARGV[4])
 -- The account's newest end time (a replace moves it): the sweep, the release and the count before a
 -- reserve read it to count an end that came without a Booking once (3.8). Kept like the reserved set.

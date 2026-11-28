@@ -283,6 +283,23 @@ async def test_a_reserve_does_not_count_a_live_or_paid_reservation_of_its_own(st
     assert await count_of(store, paid, show) == 0
 
 
+async def test_a_change_of_seats_keeps_the_first_holds_end_time(store: Redis) -> None:
+    """Koushik, 28 Nov: changing Seats never adds time, so a bot cannot hold Seats for ever by
+    swapping between two sets. The new Seat's lock and the Buyer's hash end with the first hold's
+    end and its 30 s grace, not a fresh 5 minutes and 30 s."""
+    account, show = uuid.uuid4(), uuid.uuid4()
+    first = await hold(store, account, show, [0])
+    await asyncio.sleep(1.5)
+    changed = await hold(store, account, show, [1])
+    assert changed.outcome == "replaced"
+    assert changed.ends_ms == first.ends_ms
+    # The first end plus the grace, measured from now: at most 60 + 30 - 1.5 s, where a fresh
+    # hold would give the full 90 s.
+    left = first.ends_ms + 30_000 - await store_milliseconds(store)
+    for key in (f"reservations:lock:{show}:1", f"reservations:account:{account}:show:{show}"):
+        assert left - 1_000 <= await store.pttl(key) <= left, key
+
+
 # The reserve route.
 
 
