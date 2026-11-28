@@ -842,6 +842,6 @@ async def test_the_finder_records_its_run(engine: Engine, celery: Celery) -> Non
     points = [
         point
         for point in metric_points("concert.jobs.finder_every_seconds")
-        if dict(point.attributes) == {"job": "emails"}
+        if dict(point.attributes) == {"finder": "emails"}
     ]
     assert [point.value for point in points] == [60]

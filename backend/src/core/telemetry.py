@@ -323,11 +323,12 @@ def count_task(task: str, outcome: TaskOutcome) -> None:
     _TASKS.add(1, {"task": task, "outcome": outcome})
 
 
-def record_finder_run(job: str, every_seconds: int) -> None:
+def record_finder_run(finder: str, every_seconds: int) -> None:
     """A finder calls this when a run ends: when it ran and how often it should, so the alert can
-    tell three missed runs from a slow one (low-level 7)."""
-    _FINDER_LAST_RUN.set(time.time(), {"job": job})
-    _FINDER_EVERY.set(every_seconds, {"job": job})
+    tell three missed runs from a slow one (low-level 7). The label is `finder`: Prometheus keeps
+    `job` for the service's name and drops an attribute of that name."""
+    _FINDER_LAST_RUN.set(time.time(), {"finder": finder})
+    _FINDER_EVERY.set(every_seconds, {"finder": finder})
 
 
 def count_payment(status: PaymentResult) -> None:

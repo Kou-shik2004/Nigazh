@@ -131,12 +131,12 @@ def test_a_run_records_when_it_ran_and_that_it_runs_weekly(
     [ran] = [
         point
         for point in found["concert.jobs.finder_last_run_seconds"]
-        if point.attributes == {"job": "posters"}
+        if point.attributes == {"finder": "posters"}
     ]
     [every] = [
         point
         for point in found["concert.jobs.finder_every_seconds"]
-        if point.attributes == {"job": "posters"}
+        if point.attributes == {"finder": "posters"}
     ]
     assert ran.value >= before
     assert every.value == 7 * 24 * 60 * 60
@@ -194,7 +194,7 @@ def test_a_refused_delete_does_not_stop_the_later_pages_and_still_fails_the_run(
     assert [
         point.value
         for point in metric_snapshot().get("concert.jobs.finder_last_run_seconds", [])
-        if point.attributes == {"job": "posters"} and point.value >= before
+        if point.attributes == {"finder": "posters"} and point.value >= before
     ] == []
 
 

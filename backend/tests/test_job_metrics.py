@@ -78,8 +78,8 @@ def test_a_finder_run_records_its_time_and_its_interval(
     snapshot = metric_snapshot()
     last_points = snapshot["concert.jobs.finder_last_run_seconds"]
     every_points = snapshot["concert.jobs.finder_every_seconds"]
-    last_run = {p.attributes["job"]: p.value for p in last_points}
-    interval = {p.attributes["job"]: p.value for p in every_points}
+    last_run = {p.attributes["finder"]: p.value for p in last_points}
+    interval = {p.attributes["finder"]: p.value for p in every_points}
     # A gauge keeps its last value of every job from the earlier case, so only this job is read.
     assert last_run[job] == start
     assert interval[job] == every
@@ -97,3 +97,14 @@ def test_the_names_the_dashboard_and_the_alerts_read_are_the_ones_made() -> None
         "concert.jobs.finder_last_run_seconds",
         "concert.jobs.finder_every_seconds",
     } <= names
+
+
+def test_a_finder_is_named_by_a_label_prometheus_keeps() -> None:
+    # Prometheus sets `job` (the service's name) and `instance` itself, so an attribute with
+    # either name is dropped and every finder's reading looks the same.
+    telemetry.record_finder_run("a_finder", 60)
+
+    snapshot = metric_snapshot()
+
+    for name in ("concert.jobs.finder_last_run_seconds", "concert.jobs.finder_every_seconds"):
+        assert {"finder": "a_finder"} in [dict(point.attributes) for point in snapshot[name]]

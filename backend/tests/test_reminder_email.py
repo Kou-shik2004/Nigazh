@@ -307,7 +307,7 @@ async def test_a_run_records_its_time_and_logs_its_counts(
         find(engine)
 
     snapshot = metric_snapshot()
-    mine = {"job": "reminders"}
+    mine = {"finder": "reminders"}
     [last] = [p for p in snapshot["concert.jobs.finder_last_run_seconds"] if p.attributes == mine]
     assert before <= last.value <= time.time()
     [every] = [p for p in snapshot["concert.jobs.finder_every_seconds"] if p.attributes == mine]

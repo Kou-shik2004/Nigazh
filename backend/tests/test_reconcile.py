@@ -267,7 +267,7 @@ async def test_a_run_records_its_time_counts_and_queued_rows(
     snapshot = metric_snapshot()
     # A gauge keeps one reading per label for the life of the process, and other tests in this
     # xdist worker record other finders (a full run held 4): this run's own label is read.
-    mine = {"job": "reconcile_payments"}
+    mine = {"finder": "reconcile_payments"}
     [last] = [p for p in snapshot["concert.jobs.finder_last_run_seconds"] if p.attributes == mine]
     assert before <= last.value <= time.time()
     [every] = [p for p in snapshot["concert.jobs.finder_every_seconds"] if p.attributes == mine]
