@@ -7,12 +7,14 @@ without padding.
 """
 
 import hmac
+import json
 import secrets
 import time
 from uuid import UUID
 
 import pytest
 import time_machine
+from structlog.testing import capture_logs
 
 from src import main
 from src.queue import models as queue_models
@@ -250,3 +252,21 @@ def test_the_openapi_document_names_the_queue_pass_header() -> None:
     headers = [p["name"] for p in put["parameters"] if p["in"] == "header"]
 
     assert headers == ["Queue-Pass"]
+
+
+@pytest.mark.parametrize(("sent", "header"), [(False, {}), (True, {"Queue-Pass": "forged.value"})])
+async def test_a_refused_pass_is_a_security_event_that_never_holds_the_value(
+    sent: bool, header: dict[str, str]
+) -> None:
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    app = main.create_app(make_settings())
+    async with serving(app) as http:
+        show_id = await queued_show(http, venue_id)
+        _, headers = await signed_in("buyer")
+        with capture_logs() as logs:
+            response = await reserve(http, headers | header, show_id, [0])
+
+    assert_error(response, 403, "QUEUE_PASS_REQUIRED")
+    [event] = [line for line in logs if line["event"] == "queue_pass_refused"]
+    assert (event["log_level"], event["show_id"], event["pass_sent"]) == ("warning", show_id, sent)
+    assert "forged.value" not in json.dumps(logs, default=str)

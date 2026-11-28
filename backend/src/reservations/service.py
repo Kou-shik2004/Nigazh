@@ -108,6 +108,14 @@ async def reserve_seats(
         if (result := REFUSAL_RESULTS.get(error.code)) is not None:
             telemetry.count_reservation(result)
         raise
+    except errors.ForbiddenError as error:
+        # A security event (low-level 7): someone reached a queued Show without a good pass. The
+        # value is never logged.
+        if error.code == ErrorCode.QUEUE_PASS_REQUIRED:
+            log.warning(
+                "queue_pass_refused", show_id=str(show_id), pass_sent=queue_pass is not None
+            )
+        raise
 
 
 def _seat_taken() -> errors.ConflictError:

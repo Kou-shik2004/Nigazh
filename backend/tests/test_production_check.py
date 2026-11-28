@@ -118,6 +118,28 @@ def test_production_names_a_weak_device_cookie_key_by_its_id() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("setting", "line"),
+    [
+        (
+            {"turnstile_hostname": "example.com"},
+            "CONCERT_QUEUE_TURNSTILE_HOSTNAME: example.com is the test keys' answer; name the "
+            "site's own host",
+        ),
+        (
+            {"turnstile_url": "http://challenges.cloudflare.com/turnstile/v0/siteverify"},
+            "CONCERT_QUEUE_TURNSTILE_URL: must be https in production",
+        ),
+    ],
+)
+def test_production_refuses_the_development_turnstile_values(
+    setting: dict[str, str], line: str
+) -> None:
+    queue = queue_settings(**setting)
+
+    assert refusal(dataclasses.replace(make_settings(**PRODUCTION), queue=queue)) == [line]
+
+
 def test_production_names_a_weak_pass_key_by_its_id() -> None:
     queue = queue_settings(pass_keys={"1": "p" * 40, "2": "short"})
 

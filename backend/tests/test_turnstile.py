@@ -147,6 +147,8 @@ async def test_a_missing_or_over_long_token_is_refused_without_a_call(
 
     assert_refused(raised)
     assert events(logs) == [("captcha_refused", "warning")]
+    # The step is named, so abuse of the join and of the reserve check can be told apart.
+    assert logs[0]["action"] == "join"
 
 
 async def test_a_token_of_the_longest_length_is_checked(
@@ -164,6 +166,9 @@ async def test_a_token_of_the_longest_length_is_checked(
         httpx.Response(500, text="<html>error</html>"),
         httpx.Response(503, json=refused("invalid-input-response")),
         httpx.Response(429, text="slow down"),
+        # An error page over the size limit is still an outage, not our fault.
+        httpx.Response(503, content=b"x" * 20000),
+        httpx.Response(429, content=b"x" * 20000),
         httpx.Response(200, json=refused("internal-error")),
         httpx.ConnectTimeout("connect"),
         httpx.ReadTimeout("read"),

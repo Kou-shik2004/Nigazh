@@ -29,7 +29,7 @@ async def check_captcha(
     `action` is the widget's, so a token solved for one step cannot be used on another.
     """
     if not token or len(token) > MAX_TOKEN_CHARS:
-        raise _refused("no_token" if not token else "token_too_long")
+        raise _refused("no_token" if not token else "token_too_long", action)
     try:
         answer = await turnstile.siteverify(token, remote_ip)
     except queue_models.TurnstileUnavailableError as error:
@@ -47,7 +47,7 @@ async def check_captcha(
     return queue_models.CaptchaResult.PASSED
 
 
-def _refused(reason: str, action: str | None = None) -> errors.BadRequestError:
+def _refused(reason: str, action: str) -> errors.BadRequestError:
     log.warning("captcha_refused", action=action, reason=reason)
     return errors.BadRequestError(
         queue_models.ErrorCode.CAPTCHA_FAILED, "The check that you are a person failed. Try again."

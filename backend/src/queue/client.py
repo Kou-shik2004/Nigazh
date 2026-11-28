@@ -60,8 +60,6 @@ class Turnstile:
         except (httpx.TransportError, TimeoutError) as error:
             # The type only: a message could repeat what was sent.
             raise queue_models.TurnstileUnavailableError(type(error).__name__) from None
-        if status == HTTPStatus.TOO_MANY_REQUESTS or status >= HTTPStatus.INTERNAL_SERVER_ERROR:
-            raise queue_models.TurnstileUnavailableError(str(status))
         # A 4xx has the same shape (a wrong secret answers 400), so the codes decide.
         try:
             answer = queue_models.SiteverifyAnswer.model_validate_json(body)
@@ -84,6 +82,11 @@ class Turnstile:
         async with self.http.stream(
             "POST", self.url, data={"secret": self._secret.get_secret_value()} | form
         ) as response:
+            # Before the body is read: an outage's error page may be any size, and it is still an
+            # outage.
+            status = response.status_code
+            if status == HTTPStatus.TOO_MANY_REQUESTS or status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+                raise queue_models.TurnstileUnavailableError(str(status))
             async for chunk in response.aiter_bytes():
                 body += chunk
                 if len(body) > MAX_ANSWER_BYTES:

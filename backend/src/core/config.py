@@ -331,14 +331,23 @@ def _poster_store_problems(shows: shows_models.ShowsSettings) -> list[str]:
 
 
 def _turnstile_problems(queue: queue_models.QueueSettings) -> list[str]:
-    """Cloudflare's published test secrets are long enough to pass the secret rule, and one of
-    them passes every token."""
+    """Development's values are refused. Cloudflare's published test secrets are long enough to
+    pass the secret rule, and one of them passes every token; with the test keys' hostname every
+    real token would be refused; the secret travels in the call, so it needs https."""
+    lines = []
     if queue.turnstile_secret_key.get_secret_value() in queue_models.TURNSTILE_TEST_SECRETS:
-        return [
+        lines.append(
             "CONCERT_QUEUE_TURNSTILE_SECRET_KEY: Cloudflare's test secrets are refused in "
             "production"
-        ]
-    return []
+        )
+    if queue.turnstile_hostname == "example.com":
+        lines.append(
+            "CONCERT_QUEUE_TURNSTILE_HOSTNAME: example.com is the test keys' answer; name the "
+            "site's own host"
+        )
+    if not queue.turnstile_url.startswith("https://"):
+        lines.append("CONCERT_QUEUE_TURNSTILE_URL: must be https in production")
+    return lines
 
 
 def _describe(error: ValidationError, prefix: str) -> list[str]:
