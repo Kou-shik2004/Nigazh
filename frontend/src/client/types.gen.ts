@@ -10,7 +10,7 @@ export type ClientOptions = {
  * The kinds of `admin_action` row, which are also the names of the business events logged
  * after the commit (low-level 7). Each layer adds its own.
  */
-export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on';
+export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on' | 'show_cancelled';
 
 /**
  * AdminAction
@@ -2202,6 +2202,60 @@ export type OrganizerShowsReplaceShowPosterResponses = {
 
 export type OrganizerShowsReplaceShowPosterResponse = OrganizerShowsReplaceShowPosterResponses[keyof OrganizerShowsReplaceShowPosterResponses];
 
+export type OrganizerShowsCancelOwnShowData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/organizer/shows/{showId}/cancellation';
+};
+
+export type OrganizerShowsCancelOwnShowErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SHOW_ALREADY_CANCELLED
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type OrganizerShowsCancelOwnShowError = OrganizerShowsCancelOwnShowErrors[keyof OrganizerShowsCancelOwnShowErrors];
+
+export type OrganizerShowsCancelOwnShowResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrganizerShow;
+};
+
+export type OrganizerShowsCancelOwnShowResponse = OrganizerShowsCancelOwnShowResponses[keyof OrganizerShowsCancelOwnShowResponses];
+
 export type AdminShowsReadAnyShowData = {
     body?: never;
     path: {
@@ -2319,6 +2373,60 @@ export type AdminShowsUpdateAnyShowResponses = {
 };
 
 export type AdminShowsUpdateAnyShowResponse = AdminShowsUpdateAnyShowResponses[keyof AdminShowsUpdateAnyShowResponses];
+
+export type AdminShowsCancelAnyShowData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/shows/{showId}/cancellation';
+};
+
+export type AdminShowsCancelAnyShowErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SHOW_ALREADY_CANCELLED
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminShowsCancelAnyShowError = AdminShowsCancelAnyShowErrors[keyof AdminShowsCancelAnyShowErrors];
+
+export type AdminShowsCancelAnyShowResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminShow;
+};
+
+export type AdminShowsCancelAnyShowResponse = AdminShowsCancelAnyShowResponses[keyof AdminShowsCancelAnyShowResponses];
 
 export type ReservationsReleaseReservationData = {
     body?: never;

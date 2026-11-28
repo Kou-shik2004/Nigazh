@@ -245,6 +245,9 @@ async def update_show(
             raise shows_models.show_not_found()
         if current["version"] != version:
             raise _stale()
+        if current["status"] == shows_models.ShowStatus.CANCELLED:
+            # A cancel is final (13-01): its refunds have started, so nothing is edited after it.
+            raise _cancelled()
         current_blocks = await shows_repository.list_blocks(conn, show_id=show_id)
         same_layout = patch.blocks is not None and layout_of(patch.blocks) == layout_of(
             current_blocks
@@ -303,13 +306,17 @@ async def admin_show(engine: AsyncEngine, show_id: UUID) -> tuple[shows_models.A
     return shows_models.AdminShow.model_validate(row), row["version"]
 
 
+def _cancelled() -> errors.ConflictError:
+    return errors.ConflictError(
+        reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
+    )
+
+
 def _check_sale_is_live(current: dict[str, Any], *, now: datetime) -> None:
     """3.8: the Admin turns the queue on during a sale. Before it, the queue is the Organizer's
     to set; after it, there is nothing to queue for."""
     if current["status"] == shows_models.ShowStatus.CANCELLED:
-        raise errors.ConflictError(
-            reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
-        )
+        raise _cancelled()
     if now < current["booking_opens_at"]:
         raise errors.ConflictError(
             shows_models.ErrorCode.SALE_NOT_LIVE, "Booking has not opened for this show"
@@ -351,6 +358,55 @@ async def turn_queue_on(
         admin_models.Action.QUEUE_TURNED_ON.value, show_id=str(show_id), account_id=str(admin.id)
     )
     return shows_models.AdminShow.model_validate(row), row["version"], True
+
+
+def _already_cancelled() -> errors.ConflictError:
+    return errors.ConflictError(shows_models.ErrorCode.SHOW_ALREADY_CANCELLED, "Already cancelled")
+
+
+async def cancel_own_show(
+    engine: AsyncEngine, organizer: accounts_models.Account, show_id: UUID
+) -> shows_models.OrganizerShow:
+    """The Organizer cancels their own Show (13-01). Its refunds are jobs that find it (13-05)."""
+    async with engine.begin() as conn:
+        row = await shows_repository.cancel_own(conn, show_id=show_id, organizer_id=organizer.id)
+        if row is None:
+            if await shows_repository.show_exists(conn, show_id=show_id, organizer_id=organizer.id):
+                raise _already_cancelled()
+            raise shows_models.show_not_found()
+        blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+    # After the commit (low-level 7).
+    log.info("show_cancelled", show_id=str(show_id), account_id=str(organizer.id))
+    return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
+
+
+async def cancel_any_show(
+    engine: AsyncEngine, admin: accounts_models.Account, show_id: UUID
+) -> tuple[shows_models.AdminShow, int]:
+    """The Admin cancels any Show; the change and its `admin_action` row are one transaction."""
+    async with engine.begin() as conn:
+        row = await shows_repository.cancel_any(conn, show_id=show_id)
+        if row is None:
+            if await shows_repository.show_exists(conn, show_id=show_id, organizer_id=None):
+                raise _already_cancelled()
+            raise shows_models.show_not_found()
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.SHOW_CANCELLED,
+            target_type=admin_models.TargetType.SHOW,
+            target_id=show_id,
+            changes={
+                "status": {
+                    "old": shows_models.ShowStatus.PUBLISHED.value,
+                    "new": shows_models.ShowStatus.CANCELLED.value,
+                }
+            },
+        )
+    log.info(
+        admin_models.Action.SHOW_CANCELLED.value, show_id=str(show_id), account_id=str(admin.id)
+    )
+    return shows_models.AdminShow.model_validate(row), row["version"]
 
 
 async def get_show(

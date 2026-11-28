@@ -339,6 +339,45 @@ async def turn_queue_on(
     return dict(row._mapping) if row else None
 
 
+# Cancel (low-level 1, "Cancel a Show"): one conditional update. `status <> 'cancelled'` decides a
+# repeat and a race (the loser's update waits for the winner's row lock, then sees `cancelled` and
+# matches nothing); the version goes up so a form opened before the cancel is refused (412).
+_CANCEL = "UPDATE show SET status = 'cancelled', cancelled_at = now(), version = version + 1 "
+CANCEL_OWN = text(
+    f"{_CANCEL}WHERE id = :show_id AND organizer_id = :organizer_id "
+    f"AND status <> 'cancelled' RETURNING {SHOW_COLUMNS}"
+)
+CANCEL_ANY = text(
+    f"{_CANCEL}WHERE id = :show_id AND status <> 'cancelled' RETURNING {ADMIN_COLUMNS}"
+)
+OWNED_EXISTS = text("SELECT 1 FROM show WHERE id = :show_id AND organizer_id = :organizer_id")
+EXISTS = text("SELECT 1 FROM show WHERE id = :show_id")
+
+
+async def cancel_own(
+    conn: AsyncConnection, *, show_id: UUID, organizer_id: UUID
+) -> dict[str, Any] | None:
+    """The cancelled row, or None when the Show is not the Organizer's or is already cancelled."""
+    params = {"show_id": show_id, "organizer_id": organizer_id}
+    row = (await conn.execute(CANCEL_OWN, params)).one_or_none()
+    return dict(row._mapping) if row else None
+
+
+async def cancel_any(conn: AsyncConnection, *, show_id: UUID) -> dict[str, Any] | None:
+    """The cancelled row, or None when there is no such Show or it is already cancelled."""
+    row = (await conn.execute(CANCEL_ANY, {"show_id": show_id})).one_or_none()
+    return dict(row._mapping) if row else None
+
+
+async def show_exists(conn: AsyncConnection, *, show_id: UUID, organizer_id: UUID | None) -> bool:
+    """Whether the Show is there (and, with an Organizer, theirs): tells a 404 from a 409."""
+    if organizer_id is None:
+        found = await conn.execute(EXISTS, {"show_id": show_id})
+    else:
+        found = await conn.execute(OWNED_EXISTS, {"show_id": show_id, "organizer_id": organizer_id})
+    return found.one_or_none() is not None
+
+
 NOT_SELLING = text(
     "SELECT id FROM show WHERE id = ANY(:show_ids) AND "
     "(status = 'cancelled' OR booking_opens_at > now() OR booking_closes_at <= now())"

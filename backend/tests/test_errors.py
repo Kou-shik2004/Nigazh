@@ -658,7 +658,7 @@ def test_the_openapi_document_shows_400_and_never_422() -> None:
     # PDF (09-08), the seat map's stream (11-01), and the Organizer's sales and their stream
     # (11-04), and the Buyer list (11-05), the queue's join and place stream (12-03, 12-04), and
     # the Admin's read and edit of a Show (12-07).
-    assert len(operations) == 40
+    assert len(operations) == 42
     for operation in operations:
         assert "422" not in operation["responses"]
         assert operation["responses"]["400"]["content"]["application/json"]["schema"] == {

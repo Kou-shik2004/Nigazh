@@ -110,6 +110,8 @@ class ErrorCode(StrEnum):
     SALE_NOT_LIVE = "SALE_NOT_LIVE"
     # Not the caller's and not there are the same answer (3.23).
     SHOW_NOT_FOUND = "SHOW_NOT_FOUND"
+    # A second cancel, or the loser of two at once (low-level 1, "Cancel a Show").
+    SHOW_ALREADY_CANCELLED = "SHOW_ALREADY_CANCELLED"
     # The upload could not reach the Poster store (3.18).
     POSTERS_UNAVAILABLE = "POSTERS_UNAVAILABLE"
 

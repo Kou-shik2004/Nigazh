@@ -3,8 +3,8 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, adminShowsReadAnyShow, adminShowsUpdateAnyShow, bookingsDownloadTicket, bookingsListBookings, bookingsReadBooking, type Options, organizerSalesListBuyers, organizerSalesReadSales, organizersApply, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsReplaceShowPoster, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, queueJoinQueue, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
-import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, AdminShowsReadAnyShowData, AdminShowsReadAnyShowError, AdminShowsReadAnyShowResponse, AdminShowsUpdateAnyShowData, AdminShowsUpdateAnyShowError, AdminShowsUpdateAnyShowResponse, BookingsDownloadTicketData, BookingsDownloadTicketError, BookingsDownloadTicketResponse, BookingsListBookingsData, BookingsListBookingsError, BookingsListBookingsResponse, BookingsReadBookingData, BookingsReadBookingError, BookingsReadBookingResponse, OrganizerSalesListBuyersData, OrganizerSalesListBuyersError, OrganizerSalesListBuyersResponse, OrganizerSalesReadSalesData, OrganizerSalesReadSalesError, OrganizerSalesReadSalesResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterError, OrganizerShowsReplaceShowPosterResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, QueueJoinQueueData, QueueJoinQueueError, QueueJoinQueueResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
+import { accountsReadMe, adminListActions, adminOrganizersApprove, adminOrganizersListProfiles, adminOrganizersReject, adminShowsCancelAnyShow, adminShowsReadAnyShow, adminShowsUpdateAnyShow, bookingsDownloadTicket, bookingsListBookings, bookingsReadBooking, type Options, organizerSalesListBuyers, organizerSalesReadSales, organizersApply, organizerShowsCancelOwnShow, organizerShowsCreateShow, organizerShowsListOwnShows, organizerShowsReadOwnShow, organizerShowsReplaceShowPoster, organizerShowsUpdateOwnShow, organizersReadProfile, paymentsReadPayment, paymentsStartPayment, paymentsTakeCheckoutResult, queueJoinQueue, reservationsReadReservation, reservationsReadSeatMap, reservationsReleaseReservation, reservationsReserveSeats, showsBrowseShows, showsReadShow, systemReadHealth, venuesListVenues, venuesReadVenue, webhooksReceiveClerkEvent, webhooksReceiveRazorpayEvent } from '../sdk.gen';
+import type { AccountsReadMeData, AccountsReadMeError, AccountsReadMeResponse, AdminListActionsData, AdminListActionsError, AdminListActionsResponse, AdminOrganizersApproveData, AdminOrganizersApproveError, AdminOrganizersApproveResponse, AdminOrganizersListProfilesData, AdminOrganizersListProfilesError, AdminOrganizersListProfilesResponse, AdminOrganizersRejectData, AdminOrganizersRejectError, AdminOrganizersRejectResponse, AdminShowsCancelAnyShowData, AdminShowsCancelAnyShowError, AdminShowsCancelAnyShowResponse, AdminShowsReadAnyShowData, AdminShowsReadAnyShowError, AdminShowsReadAnyShowResponse, AdminShowsUpdateAnyShowData, AdminShowsUpdateAnyShowError, AdminShowsUpdateAnyShowResponse, BookingsDownloadTicketData, BookingsDownloadTicketError, BookingsDownloadTicketResponse, BookingsListBookingsData, BookingsListBookingsError, BookingsListBookingsResponse, BookingsReadBookingData, BookingsReadBookingError, BookingsReadBookingResponse, OrganizerSalesListBuyersData, OrganizerSalesListBuyersError, OrganizerSalesListBuyersResponse, OrganizerSalesReadSalesData, OrganizerSalesReadSalesError, OrganizerSalesReadSalesResponse, OrganizersApplyData, OrganizersApplyError, OrganizersApplyResponse, OrganizerShowsCancelOwnShowData, OrganizerShowsCancelOwnShowError, OrganizerShowsCancelOwnShowResponse, OrganizerShowsCreateShowData, OrganizerShowsCreateShowError, OrganizerShowsCreateShowResponse, OrganizerShowsListOwnShowsData, OrganizerShowsListOwnShowsError, OrganizerShowsListOwnShowsResponse, OrganizerShowsReadOwnShowData, OrganizerShowsReadOwnShowError, OrganizerShowsReadOwnShowResponse, OrganizerShowsReplaceShowPosterData, OrganizerShowsReplaceShowPosterError, OrganizerShowsReplaceShowPosterResponse, OrganizerShowsUpdateOwnShowData, OrganizerShowsUpdateOwnShowError, OrganizerShowsUpdateOwnShowResponse, OrganizersReadProfileData, OrganizersReadProfileError, OrganizersReadProfileResponse, PaymentsReadPaymentData, PaymentsReadPaymentError, PaymentsReadPaymentResponse, PaymentsStartPaymentData, PaymentsStartPaymentError, PaymentsStartPaymentResponse, PaymentsTakeCheckoutResultData, PaymentsTakeCheckoutResultError, QueueJoinQueueData, QueueJoinQueueError, QueueJoinQueueResponse, ReservationsReadReservationData, ReservationsReadReservationError, ReservationsReadReservationResponse, ReservationsReadSeatMapData, ReservationsReadSeatMapError, ReservationsReadSeatMapResponse, ReservationsReleaseReservationData, ReservationsReleaseReservationError, ReservationsReleaseReservationResponse, ReservationsReserveSeatsData, ReservationsReserveSeatsError, ReservationsReserveSeatsResponse, ShowsBrowseShowsData, ShowsBrowseShowsError, ShowsBrowseShowsResponse, ShowsReadShowData, ShowsReadShowError, ShowsReadShowResponse, SystemReadHealthData, SystemReadHealthError, SystemReadHealthResponse, VenuesListVenuesData, VenuesListVenuesError, VenuesListVenuesResponse, VenuesReadVenueData, VenuesReadVenueError, VenuesReadVenueResponse, WebhooksReceiveClerkEventData, WebhooksReceiveClerkEventError, WebhooksReceiveRazorpayEventData, WebhooksReceiveRazorpayEventError } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -500,6 +500,23 @@ export const organizerShowsReplaceShowPosterMutation = (options?: Partial<Option
     return mutationOptions;
 };
 
+/**
+ * Cancel one of the Organizer's own Shows; its refunds follow as jobs
+ */
+export const organizerShowsCancelOwnShowMutation = (options?: Partial<Options<OrganizerShowsCancelOwnShowData>>): UseMutationOptions<OrganizerShowsCancelOwnShowResponse, OrganizerShowsCancelOwnShowError, Options<OrganizerShowsCancelOwnShowData>> => {
+    const mutationOptions: UseMutationOptions<OrganizerShowsCancelOwnShowResponse, OrganizerShowsCancelOwnShowError, Options<OrganizerShowsCancelOwnShowData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await organizerShowsCancelOwnShow({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const adminShowsReadAnyShowQueryKey = (options: Options<AdminShowsReadAnyShowData>) => createQueryKey('adminShowsReadAnyShow', options);
 
 /**
@@ -525,6 +542,23 @@ export const adminShowsUpdateAnyShowMutation = (options?: Partial<Options<AdminS
     const mutationOptions: UseMutationOptions<AdminShowsUpdateAnyShowResponse, AdminShowsUpdateAnyShowError, Options<AdminShowsUpdateAnyShowData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await adminShowsUpdateAnyShow({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Cancel any Show; its refunds follow as jobs
+ */
+export const adminShowsCancelAnyShowMutation = (options?: Partial<Options<AdminShowsCancelAnyShowData>>): UseMutationOptions<AdminShowsCancelAnyShowResponse, AdminShowsCancelAnyShowError, Options<AdminShowsCancelAnyShowData>> => {
+    const mutationOptions: UseMutationOptions<AdminShowsCancelAnyShowResponse, AdminShowsCancelAnyShowError, Options<AdminShowsCancelAnyShowData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await adminShowsCancelAnyShow({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

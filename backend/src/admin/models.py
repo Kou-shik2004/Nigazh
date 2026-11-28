@@ -19,6 +19,7 @@ class Action(StrEnum):
     ORGANIZER_APPROVED = "organizer_approved"
     ORGANIZER_REJECTED = "organizer_rejected"
     QUEUE_TURNED_ON = "queue_turned_on"
+    SHOW_CANCELLED = "show_cancelled"
 
 
 class TargetType(StrEnum):

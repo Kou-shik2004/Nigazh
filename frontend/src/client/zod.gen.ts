@@ -11,7 +11,8 @@ import * as z from 'zod';
 export const zAction = z.enum([
     'organizer_approved',
     'organizer_rejected',
-    'queue_turned_on'
+    'queue_turned_on',
+    'show_cancelled'
 ]);
 
 /**
@@ -919,6 +920,15 @@ export const zOrganizerShowsReplaceShowPosterPath = z.object({
  */
 export const zOrganizerShowsReplaceShowPosterResponse = zPosterLinks;
 
+export const zOrganizerShowsCancelOwnShowPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zOrganizerShowsCancelOwnShowResponse = zOrganizerShow;
+
 export const zAdminShowsReadAnyShowPath = z.object({
     showId: z.uuid()
 });
@@ -942,6 +952,15 @@ export const zAdminShowsUpdateAnyShowPath = z.object({
  * Successful Response
  */
 export const zAdminShowsUpdateAnyShowResponse = zAdminShow;
+
+export const zAdminShowsCancelAnyShowPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminShowsCancelAnyShowResponse = zAdminShow;
 
 export const zReservationsReleaseReservationPath = z.object({
     showId: z.uuid()

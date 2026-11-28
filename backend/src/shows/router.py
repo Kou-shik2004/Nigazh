@@ -3,7 +3,7 @@ Organizer's Show routes (one `APIRouter` per role group, low-level 4). The seat 
 reservations area's (low-level 4)."""
 
 import re
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
@@ -42,6 +42,17 @@ ShowReader = Annotated[
 ShowEditor = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_EDIT_OWN)),
+]
+
+
+ShowCanceller = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_CANCEL_OWN)),
+]
+
+AnyShowCanceller = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_CANCEL_ANY)),
 ]
 
 
@@ -320,4 +331,44 @@ async def update_any_show(
     if turned_on:
         await queue_service.turn_on(store, show_id, starts_at=show.starts_at)
     response.headers["ETag"] = etag(new_version)
+    return show
+
+
+# Cancel is an action, so a noun under the Show (low-level 2). It takes no body: there is nothing
+# for the client to choose, so C3's fields cannot reach it. A repeat is 409, so no key is needed.
+CANCEL_RESPONSES: dict[int | str, dict[str, Any]] = {
+    404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
+    409: {"model": errors.ErrorBody, "description": "SHOW_ALREADY_CANCELLED"},
+}
+
+
+@organizer_router.post(
+    "/shows/{showId}/cancellation",
+    summary="Cancel one of the Organizer's own Shows; its refunds follow as jobs",
+    responses=CANCEL_RESPONSES,
+)
+async def cancel_own_show(
+    organizer: ShowCanceller,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    response: Response,
+    engine: database.Engine,
+) -> shows_models.OrganizerShow:
+    show = await shows_service.cancel_own_show(engine, organizer, show_id)
+    response.headers["ETag"] = etag(show.version)
+    return show
+
+
+@admin_router.post(
+    "/shows/{showId}/cancellation",
+    summary="Cancel any Show; its refunds follow as jobs",
+    responses=CANCEL_RESPONSES,
+)
+async def cancel_any_show(
+    admin: AnyShowCanceller,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    response: Response,
+    engine: database.Engine,
+) -> shows_models.AdminShow:
+    show, version = await shows_service.cancel_any_show(engine, admin, show_id)
+    response.headers["ETag"] = etag(version)
     return show
