@@ -13,6 +13,7 @@ from uuid import UUID
 
 import redis
 import structlog
+from celery import Celery
 from fastapi.sse import ServerSentEvent
 from sqlalchemy import Connection, Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -22,8 +23,9 @@ from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
 from src.bookings import pdf as bookings_pdf
 from src.bookings import repository as bookings_repository
-from src.core import errors, pages, stores, telemetry
-from src.payments import pricing
+from src.core import errors, jobs, pages, stores, telemetry
+from src.payments import models as payments_models
+from src.payments import pricing, refund_repository
 from src.shows import models as shows_models
 from src.shows import service as shows_service
 
@@ -249,6 +251,120 @@ def _refund_request_ends_at(
     if changed_at is None:
         return None
     return min(changed_at + timedelta(seconds=settings.refund_request_window_seconds), starts_at)
+
+
+# The Buyer's cancel and refund request (13-06; low-level 2, 3.7 step 6, D1).
+
+
+def _not_cancellable() -> errors.ConflictError:
+    return errors.ConflictError(
+        bookings_models.ErrorCode.BOOKING_NOT_CANCELLABLE,
+        "This booking is already cancelled or refunded, or its refund has started",
+    )
+
+
+def _settling() -> errors.ConflictError:
+    # Razorpay refunds only money it took; reconciliation captures it within minutes (09-06).
+    return errors.ConflictError(
+        bookings_models.ErrorCode.PAYMENT_SETTLING,
+        "Your payment is still being completed; try again in a few minutes",
+    )
+
+
+async def cancel_booking(
+    engine: AsyncEngine,
+    celery: Celery,
+    settings: bookings_models.BookingsSettings,
+    buyer: accounts_models.Account,
+    booking_id: UUID,
+) -> tuple[bookings_models.BookingRead, bool]:
+    """The whole Booking is cancelled; the Seats stay `booked` (D1). Before the refund deadline,
+    or for a cancelled Show, the payment moves to `refund_pending` with the amount `cancelRefund`
+    showed, in the same transaction, and the refund task is queued after the commit: a lost send
+    is repaired by job 7. Returns the Booking as it is now and whether a refund started.
+
+    The Booking and its payment are locked first, so two cancels, or a cancel and a refund
+    request, take turns: the second finds the first's change and is refused (low-level 2).
+    """
+    async with engine.begin() as conn:
+        row = await bookings_repository.lock_for_change(
+            conn,
+            booking_id=booking_id,
+            account_id=buyer.id,
+            window_seconds=settings.refund_request_window_seconds,
+        )
+        if row is None:
+            raise booking_not_found()
+        if row.booking_status != "confirmed" or row.payment_status != "paid":
+            raise _not_cancellable()
+        refund = row.show_cancelled or row.before_deadline
+        reason = (
+            payments_models.RefundReason.SHOW_CANCELLED
+            if row.show_cancelled
+            else payments_models.RefundReason.BUYER_CANCEL
+        )
+        if refund and not row.captured:
+            raise _settling()
+        await bookings_repository.cancel(conn, booking_id=booking_id)
+        if refund:
+            await refund_repository.start_refund_async(
+                conn, payment_id=row.payment_id, reason=reason
+            )
+    if refund:
+        await jobs.send(celery, payments_models.REFUND_PAYMENT, str(row.payment_id), reason.value)
+    log.info(
+        "booking_cancelled",
+        booking_id=str(booking_id),
+        payment_id=str(row.payment_id),
+        show_id=str(row.show_id),
+        account_id=str(buyer.id),
+        refund=refund,
+    )
+    return await read_booking(engine, settings, buyer, booking_id), refund
+
+
+async def request_refund(
+    engine: AsyncEngine,
+    celery: Celery,
+    settings: bookings_models.BookingsSettings,
+    buyer: accounts_models.Account,
+    booking_id: UUID,
+) -> bookings_models.BookingRead:
+    """A refund of the whole Booking's ticket prices after a date or time change, inside the
+    window and while the Show is in the future (3.7; the parked rule's default: the whole
+    Booking, 13-06). The Booking stays `confirmed` until Razorpay has sent the money."""
+    async with engine.begin() as conn:
+        row = await bookings_repository.lock_for_change(
+            conn,
+            booking_id=booking_id,
+            account_id=buyer.id,
+            window_seconds=settings.refund_request_window_seconds,
+        )
+        if row is None:
+            raise booking_not_found()
+        if (
+            row.booking_status != "confirmed"
+            or row.payment_status != "paid"
+            or not row.refund_window_open
+        ):
+            raise errors.ConflictError(
+                bookings_models.ErrorCode.REFUND_NOT_AVAILABLE,
+                "A refund can be asked for only once, within the days after the show's date or "
+                "time changed, before it starts",
+            )
+        if not row.captured:
+            raise _settling()
+        reason = payments_models.RefundReason.SCHEDULE_CHANGE
+        await refund_repository.start_refund_async(conn, payment_id=row.payment_id, reason=reason)
+    await jobs.send(celery, payments_models.REFUND_PAYMENT, str(row.payment_id), reason.value)
+    log.info(
+        "refund_request_accepted",
+        booking_id=str(booking_id),
+        payment_id=str(row.payment_id),
+        show_id=str(row.show_id),
+        account_id=str(buyer.id),
+    )
+    return await read_booking(engine, settings, buyer, booking_id)
 
 
 # 3.19: the HMAC-SHA256 is cut to 128 bits, which is far past guessing and keeps the QR small.

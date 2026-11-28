@@ -81,9 +81,10 @@ def test_each_role_has_exactly_its_permissions() -> None:
         # `booking:read_own`, the Buyer's read of their own payment (and later their Bookings);
         # 12-03 adds `queue:join`, the Buyer's place in a Show's queue; 13-01 adds the Show
         # cancels, the Organizer's own and the Admin's any; 13-04 the Admin's failed-refunds list
-        # and retry.
+        # and retry; 13-06 the Buyer's cancel and refund request of their own Booking.
         "buyer": [
             "account:read_own",
+            "booking:cancel_own",
             "booking:create",
             "booking:read_own",
             "organizer_profile:apply",

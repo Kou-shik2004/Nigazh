@@ -89,6 +89,12 @@ class ErrorCode(StrEnum):
     BOOKING_NOT_FOUND = "BOOKING_NOT_FOUND"
     TICKET_NOT_FOUND = "TICKET_NOT_FOUND"
     TICKET_NOT_VALID = "TICKET_NOT_VALID"
+    # 13-06: a cancel of a Booking already cancelled or refunded, or whose refund has started.
+    BOOKING_NOT_CANCELLABLE = "BOOKING_NOT_CANCELLABLE"
+    # 13-06: no refund to ask for: no date change, past its window, the Show started, or asked.
+    REFUND_NOT_AVAILABLE = "REFUND_NOT_AVAILABLE"
+    # 13-06: the payment's capture has not gone through yet; reconciliation finishes it.
+    PAYMENT_SETTLING = "PAYMENT_SETTLING"
 
 
 def ticket_valid(booking: BookingStatus, show: shows_models.ShowStatus) -> bool:

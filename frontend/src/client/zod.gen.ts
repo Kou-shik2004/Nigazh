@@ -1140,6 +1140,24 @@ export const zBookingsReadBookingPath = z.object({
  */
 export const zBookingsReadBookingResponse = zBookingRead;
 
+export const zBookingsCancelBookingPath = z.object({
+    bookingId: z.uuid()
+});
+
+/**
+ * Cancelled after the refund deadline: no refund.
+ */
+export const zBookingsCancelBookingResponse = zBookingRead;
+
+export const zBookingsRequestRefundPath = z.object({
+    bookingId: z.uuid()
+});
+
+/**
+ * Asked; the refund is on its way (refundStatus `pending`).
+ */
+export const zBookingsRequestRefundResponse = zBookingRead;
+
 export const zBookingsDownloadTicketPath = z.object({
     ticketId: z.uuid()
 });

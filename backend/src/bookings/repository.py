@@ -197,6 +197,53 @@ async def list_tickets(
     return [TicketRow(**row._mapping) for row in result]
 
 
+# The Buyer's cancel and refund request (13-06). The Booking and its payment are locked, so two
+# changes of one Booking take turns (low-level 2: "one request moves the Booking"); every time is
+# Postgres's `now()`, the clock the tests write into. The owner filter is in the same query.
+LOCK_FOR_CHANGE = text(
+    "SELECT b.status::text AS booking_status, p.id AS payment_id, "
+    "p.status::text AS payment_status, p.captured_at IS NOT NULL AS captured, p.show_id, "
+    "s.status = 'cancelled' AS show_cancelled, now() < s.refund_deadline AS before_deadline, "
+    "coalesce(now() < s.schedule_changed_at + make_interval(secs => :window_seconds) "
+    "AND now() < s.starts_at, false) AS refund_window_open "
+    "FROM booking b JOIN payment p ON p.id = b.payment_id JOIN show s ON s.id = p.show_id "
+    "WHERE b.id = :booking_id AND b.account_id = :account_id FOR UPDATE OF b, p"
+)
+CANCEL = text("UPDATE booking SET status = 'cancelled' WHERE id = :booking_id")
+
+
+@dataclass(frozen=True)
+class Changeable:
+    booking_status: str
+    payment_id: UUID
+    payment_status: str
+    captured: bool
+    show_id: UUID
+    show_cancelled: bool
+    before_deadline: bool
+    refund_window_open: bool
+
+
+async def lock_for_change(
+    conn: AsyncConnection, *, booking_id: UUID, account_id: UUID, window_seconds: int
+) -> Changeable | None:
+    row = (
+        await conn.execute(
+            LOCK_FOR_CHANGE,
+            {
+                "booking_id": booking_id,
+                "account_id": account_id,
+                "window_seconds": window_seconds,
+            },
+        )
+    ).one_or_none()
+    return None if row is None else Changeable(**row._mapping)
+
+
+async def cancel(conn: AsyncConnection, *, booking_id: UUID) -> None:
+    await conn.execute(CANCEL, {"booking_id": booking_id})
+
+
 # A Ticket with everything its PDF page shows: the Show as it is now (3.19: a PDF always shows
 # the current date), and the two states its validity reads (3.4).
 _PRINTED_TICKET = (

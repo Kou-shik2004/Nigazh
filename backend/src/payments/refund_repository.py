@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from src.payments import models as payments_models
 from src.payments import pricing
 
 # The refund task (13-02; 3.7 step 2, job 3) runs on the worker's sync connection. Each write is
@@ -224,6 +225,27 @@ def start_refund(conn: Connection, *, payment_id: UUID, amount: Decimal, reason:
         START_REFUND, {"payment_id": payment_id, "amount": amount, "reason": reason}
     ).scalar_one_or_none()
     return changed is not None
+
+
+async def start_refund_async(
+    conn: AsyncConnection, *, payment_id: UUID, reason: payments_models.RefundReason
+) -> bool:
+    """A Buyer's cancel or refund request (13-06) moves the payment to `refund_pending` in its
+    own transaction, with the amount the refund task would fix (the same `pricing` function), so
+    a lost task is repaired by job 7 and `cancelRefund` and the refund never disagree. Here and
+    not in `refunds.py`: that module imports `notifications.service`, which imports the bookings
+    area, so the bookings area importing it would make a cycle. True when the row moved."""
+    rows = await conn.execute(REFUND_SEATS, {"payment_id": payment_id})
+    seats = [pricing.SeatPrice(**row._mapping) for row in rows]
+    changed = await conn.execute(
+        START_REFUND,
+        {
+            "payment_id": payment_id,
+            "amount": pricing.refund_amount(seats, reason),
+            "reason": reason.value,
+        },
+    )
+    return changed.scalar_one_or_none() is not None
 
 
 def store_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:

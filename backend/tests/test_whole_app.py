@@ -461,6 +461,9 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         # 09-07: "My tickets" and the Booking page are reads a person clicks (3.9).
         "GET /api/v1/bookings": "browse",
         "GET /api/v1/bookings/{bookingId}": "browse",
+        # 13-06: the Buyer's cancel and refund request are clicks on "My tickets" (3.9).
+        "POST /api/v1/bookings/{bookingId}/cancellation": "browse",
+        "POST /api/v1/bookings/{bookingId}/refund-requests": "browse",
         # 09-08: a ticket download is a read a person clicks (3.9).
         "GET /api/v1/tickets/{ticketId}/pdf": "browse",
     }
@@ -574,6 +577,8 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "admin-payments-retry_refund",
         "bookings-list_bookings",
         "bookings-read_booking",
+        "bookings-cancel_booking",
+        "bookings-request_refund",
         "bookings-download_ticket",
         "organizer-sales-read_sales",
         "organizer-sales-list_buyers",

@@ -157,6 +157,8 @@ class Permission(StrEnum):
     BOOKING_CREATE = "booking:create"
     # A Buyer reads their own payments and Bookings (3.23; the owner filter is in the query).
     BOOKING_READ_OWN = "booking:read_own"
+    # A Buyer cancels their own Booking or asks for its refund (3.23, 13-06).
+    BOOKING_CANCEL_OWN = "booking:cancel_own"
     # The Admin reads any Show and turns its queue on during a sale (3.8, 3.23).
     SHOW_QUEUE_ENABLE = "show:enable_queue"
     # A Buyer joins a Show's queue: one place per account (3.8, 3.23).
@@ -178,6 +180,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.RESERVATION_READ_OWN,
             Permission.BOOKING_CREATE,
             Permission.BOOKING_READ_OWN,
+            Permission.BOOKING_CANCEL_OWN,
             Permission.QUEUE_JOIN,
         }
     ),

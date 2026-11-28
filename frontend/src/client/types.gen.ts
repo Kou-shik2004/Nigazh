@@ -3249,6 +3249,118 @@ export type BookingsReadBookingResponses = {
 
 export type BookingsReadBookingResponse = BookingsReadBookingResponses[keyof BookingsReadBookingResponses];
 
+export type BookingsCancelBookingData = {
+    body?: never;
+    path: {
+        /**
+         * Bookingid
+         */
+        bookingId: string;
+    };
+    query?: never;
+    url: '/api/v1/bookings/{bookingId}/cancellation';
+};
+
+export type BookingsCancelBookingErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * BOOKING_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * BOOKING_NOT_CANCELLABLE (already cancelled or refunded, or its refund has started), or PAYMENT_SETTLING (the payment is still being completed)
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type BookingsCancelBookingError = BookingsCancelBookingErrors[keyof BookingsCancelBookingErrors];
+
+export type BookingsCancelBookingResponses = {
+    /**
+     * Cancelled after the refund deadline: no refund.
+     */
+    200: BookingRead;
+    /**
+     * Cancelled; the refund is on its way (refundStatus `pending`).
+     */
+    202: BookingRead;
+};
+
+export type BookingsCancelBookingResponse = BookingsCancelBookingResponses[keyof BookingsCancelBookingResponses];
+
+export type BookingsRequestRefundData = {
+    body?: never;
+    path: {
+        /**
+         * Bookingid
+         */
+        bookingId: string;
+    };
+    query?: never;
+    url: '/api/v1/bookings/{bookingId}/refund-requests';
+};
+
+export type BookingsRequestRefundErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * BOOKING_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * REFUND_NOT_AVAILABLE (no change, past the window, the Show started, already asked, or the Booking cancelled), or PAYMENT_SETTLING
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type BookingsRequestRefundError = BookingsRequestRefundErrors[keyof BookingsRequestRefundErrors];
+
+export type BookingsRequestRefundResponses = {
+    /**
+     * Asked; the refund is on its way (refundStatus `pending`).
+     */
+    202: BookingRead;
+};
+
+export type BookingsRequestRefundResponse = BookingsRequestRefundResponses[keyof BookingsRequestRefundResponses];
+
 export type BookingsDownloadTicketData = {
     body?: never;
     path: {

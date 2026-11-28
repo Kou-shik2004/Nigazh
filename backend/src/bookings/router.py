@@ -1,5 +1,6 @@
-"""The Buyer's Bookings: "My tickets" and the Booking page (09-07; low-level 2, Tickets). And the
-Organizer's views of their own Show's Bookings: the live sales (11-04) and the Buyers (11-05)."""
+"""The Buyer's Bookings: "My tickets" and the Booking page (09-07; low-level 2, Tickets), and
+the Buyer's cancel and refund request (13-06). And the Organizer's views of their own Show's
+Bookings: the live sales (11-04) and the Buyers (11-05)."""
 
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Annotated, Any
@@ -13,11 +14,16 @@ from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.bookings import models as bookings_models
 from src.bookings import service as bookings_service
-from src.core import database, errors, pages, ratelimit, sse
+from src.core import database, errors, jobs, pages, ratelimit, sse
 
 BookingReader = Annotated[
     accounts_models.Account,
     Depends(accounts_router.require_permission(accounts_models.Permission.BOOKING_READ_OWN)),
+]
+
+BookingCanceller = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.BOOKING_CANCEL_OWN)),
 ]
 
 router = APIRouter(
@@ -149,6 +155,69 @@ async def read_booking(
 ) -> bookings_models.BookingRead:
     return await bookings_service.read_booking(
         engine, request.app.state.bookings_settings, buyer, booking_id
+    )
+
+
+@router.post(
+    "/bookings/{bookingId}/cancellation",
+    status_code=202,
+    summary="Cancel the whole Booking: before the refund deadline its ticket prices are refunded "
+    "(202), after it nothing is (200); the Seats stay unsold",
+    responses={
+        200: {
+            "model": bookings_models.BookingRead,
+            "description": "Cancelled after the refund deadline: no refund.",
+        },
+        202: {"description": "Cancelled; the refund is on its way (refundStatus `pending`)."},
+        404: {"model": errors.ErrorBody, "description": "BOOKING_NOT_FOUND"},
+        409: {
+            "model": errors.ErrorBody,
+            "description": "BOOKING_NOT_CANCELLABLE (already cancelled or refunded, or its refund "
+            "has started), or PAYMENT_SETTLING (the payment is still being completed)",
+        },
+    },
+)
+async def cancel_booking(
+    buyer: BookingCanceller,
+    booking_id: Annotated[UUID, Path(alias="bookingId")],
+    request: Request,
+    response: Response,
+    engine: database.Engine,
+    celery: jobs.Sender,
+) -> bookings_models.BookingRead:
+    booking, refund = await bookings_service.cancel_booking(
+        engine, celery, request.app.state.bookings_settings, buyer, booking_id
+    )
+    # Low-level 2: a cancel with no refund is done at once; a refund is work that follows.
+    if not refund:
+        response.status_code = 200
+    return booking
+
+
+@router.post(
+    "/bookings/{bookingId}/refund-requests",
+    status_code=202,
+    summary="Ask for the Booking's refund after the Show's date or time changed, within the "
+    "days after the change and before the Show starts",
+    responses={
+        202: {"description": "Asked; the refund is on its way (refundStatus `pending`)."},
+        404: {"model": errors.ErrorBody, "description": "BOOKING_NOT_FOUND"},
+        409: {
+            "model": errors.ErrorBody,
+            "description": "REFUND_NOT_AVAILABLE (no change, past the window, the Show started, "
+            "already asked, or the Booking cancelled), or PAYMENT_SETTLING",
+        },
+    },
+)
+async def request_refund(
+    buyer: BookingCanceller,
+    booking_id: Annotated[UUID, Path(alias="bookingId")],
+    request: Request,
+    engine: database.Engine,
+    celery: jobs.Sender,
+) -> bookings_models.BookingRead:
+    return await bookings_service.request_refund(
+        engine, celery, request.app.state.bookings_settings, buyer, booking_id
     )
 
 
