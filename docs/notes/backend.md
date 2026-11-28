@@ -532,3 +532,15 @@ connection without ending the chunked body, and `httpx` raises `RemoteProtocolEr
   `success: false`. Read the codes, not only the status.
 - **httpx's timeouts are per operation** (connect, each read, each write, pool), not for the whole call. A server
   that sends one byte every 0.2 s never trips a 2 s read timeout; `asyncio.timeout` around the call bounds it.
+
+## The queue's pauses (ticket 12-06, 28 Nov 2026)
+
+- **pybreaker leaves `open` only inside a call** (1.4.1, `CircuitOpenState.before_call`). Anything that waits for the
+  state to become `closed` while it also stops the calls waits for ever. The queue's once-a-second run makes the test
+  call itself once the breaker's wait is over.
+- **A restart of the store does not drop a browser's stream to the app**, so "the browser rejoins on reconnect" never
+  happens by itself. The app closes its open place streams when it sees the store came back empty.
+- **A marker written before the pauses would race:** another copy sees the marker, finds no pause and lets people in.
+  One script writes both.
+- **A second subscription on one stream doubles its wait while the store is down** (a stream waits up to 1 s for each).
+  The second one is not waited for when the first one is not there.

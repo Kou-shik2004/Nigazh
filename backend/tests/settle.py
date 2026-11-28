@@ -21,7 +21,7 @@ from src.core import celery_app, database, stores
 from src.payments import client as payments_client
 from src.payments import service as payments_service
 from src.queue import models as queue_models
-from src.queue import service as queue_service
+from src.queue import passes as queue_passes
 from tests.fake_razorpay import razorpay_server  # noqa: F401
 from tests.payments import buyer_with_seats, pay, settings_for
 from tests.shows import query
@@ -39,7 +39,7 @@ class Worker:
     # Where settle sends the ticket email's claim (10-03): this pytest worker's queues.
     celery: celery_app.ConcertCelery
     # The queue's let-in after a Booking (12-05).
-    passes: queue_service.QueuePasses
+    passes: queue_passes.QueuePasses
     queue_settings: queue_models.QueueSettings
 
 
@@ -59,7 +59,7 @@ def build_worker(server: HTTPServer) -> Worker:
         store,
         payments_client.build_client(settings.payments, store, connections=1),
         celery_app.build_celery(settings.core),
-        queue_service.QueuePasses(settings.queue),
+        queue_passes.QueuePasses(settings.queue),
         settings.queue,
     )
 

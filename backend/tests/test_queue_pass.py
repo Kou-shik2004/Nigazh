@@ -18,7 +18,7 @@ from structlog.testing import capture_logs
 
 from src import main
 from src.queue import models as queue_models
-from src.queue import service as queue_service
+from src.queue import passes as queue_passes
 from tests.assertions import assert_error
 from tests.auth import clerk_refuses_every_call, signed_in
 from tests.reservations import open_show, reservation_keys, reserve
@@ -37,8 +37,8 @@ VALUE = f"1.{PASS_ID}.{ACCOUNT}.{SHOW}.{LET_IN_MS}.{ENDS_MS}.{SIGNATURE}"
 DURING = 1796000060.0
 
 
-def passes(**settings: object) -> queue_service.QueuePasses:
-    return queue_service.QueuePasses(queue_settings(**settings))
+def passes(**settings: object) -> queue_passes.QueuePasses:
+    return queue_passes.QueuePasses(queue_settings(**settings))
 
 
 def test_the_value_is_the_key_id_the_pass_the_account_the_show_the_times_and_a_signature() -> None:

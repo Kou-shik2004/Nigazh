@@ -300,14 +300,15 @@ GET_FOR_RESERVE = text(
 )
 
 
+QUEUED_ON_SALE = text(
+    "SELECT id, starts_at FROM show WHERE queue_enabled AND status <> 'cancelled' "
+    "AND booking_opens_at <= now() AND booking_closes_at > now()"
+)
+
+
 async def queued_on_sale(conn: AsyncConnection) -> list[tuple[UUID, datetime]]:
     """Every queued Show whose booking is open now, with its start."""
-    found = await conn.execute(
-        text(
-            "SELECT id, starts_at FROM show WHERE queue_enabled AND status <> 'cancelled' "
-            "AND booking_opens_at <= now() AND booking_closes_at > now()"
-        )
-    )
+    found = await conn.execute(QUEUED_ON_SALE)
     return [(row.id, row.starts_at) for row in found]
 
 
@@ -338,12 +339,16 @@ async def turn_queue_on(
     return dict(row._mapping) if row else None
 
 
-async def not_open_yet(conn: AsyncConnection, *, show_ids: list[UUID]) -> set[UUID]:
-    """Of these Shows, the ones whose booking has not opened, by the database's clock."""
-    found = await conn.execute(
-        text("SELECT id FROM show WHERE id = ANY(:show_ids) AND booking_opens_at > now()"),
-        {"show_ids": show_ids},
-    )
+NOT_SELLING = text(
+    "SELECT id FROM show WHERE id = ANY(:show_ids) AND "
+    "(status = 'cancelled' OR booking_opens_at > now() OR booking_closes_at <= now())"
+)
+
+
+async def not_selling(conn: AsyncConnection, *, show_ids: list[UUID]) -> set[UUID]:
+    """Of these Shows, the ones whose booking is not open now (not yet, over, or cancelled), by
+    the database's clock."""
+    found = await conn.execute(NOT_SELLING, {"show_ids": show_ids})
     return set(found.scalars())
 
 

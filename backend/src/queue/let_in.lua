@@ -68,5 +68,8 @@ local waiting = redis.call('ZCARD', KEYS[1])
 -- A paused Show stays listed, so the run still reads it and can resume it.
 if waiting == 0 and redis.call('EXISTS', KEYS[4]) == 0 then
   redis.call('SREM', KEYS[5], ARGV[1])
+elseif waiting > 0 then
+  -- A Buyer sent to the back may be the only one waiting, in a Show no longer listed.
+  redis.call('SADD', KEYS[5], ARGV[1])
 end
 return {now_ms, admitted, dropped, waiting, redis.call('ZCARD', KEYS[2])}

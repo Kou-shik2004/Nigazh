@@ -44,7 +44,7 @@ Render = Callable[[bytes], ServerSentEvent | None]
 # The account a message is for, or None for every viewer of the channel.
 Recipient = Callable[[bytes], str | None]
 # Told a message, its channel and the tapped streams (`StreamHub.tap`). It must not block.
-Tap = Callable[[bytes, str, list["Viewer"]], None]
+Tap = Callable[[bytes, str, set["Viewer"]], None]
 
 
 def resync() -> ServerSentEvent:
@@ -111,8 +111,9 @@ class _Channel:
         self._sent_at = float("-inf")
         self._held: ServerSentEvent | None = None
         self.viewers: set[Viewer] = set()
-        # Streams of another channel whose area also wants to hear this one.
-        self.tapped: dict[Viewer, Tap] = {}
+        # Streams of another channel whose area also wants to hear this one, by who hears it, so
+        # a message costs nothing per stream here.
+        self.tapped: dict[Tap, set[Viewer]] = {}
         # Set while the store has confirmed the subscription.
         self.ready = asyncio.Event()
         # A message may have passed these viewers by: the next confirmation tells them.
@@ -208,7 +209,7 @@ class StreamHub:
         """While this holds, `heard` is also told the messages of a second channel, with the
         streams tapped into it. Nothing of that channel is written to them by the hub."""
         watched = self._channels.setdefault(channel, _Channel(lambda _: None, None))
-        watched.tapped[viewer] = heard
+        watched.tapped.setdefault(heard, set()).add(viewer)
         try:
             # No second wait for a stream whose own channel is not there either: a store that is
             # down would hold its opening twice as long.
@@ -219,7 +220,10 @@ class StreamHub:
                 watched.missed = True
             yield
         finally:
-            watched.tapped.pop(viewer, None)
+            viewers = watched.tapped.get(heard, set())
+            viewers.discard(viewer)
+            if not viewers:
+                watched.tapped.pop(heard, None)
 
     def viewers_of(self, stream: telemetry.Stream) -> list[Viewer]:
         """This copy's open streams of one kind."""
@@ -308,8 +312,8 @@ class StreamHub:
 
     @staticmethod
     def _deliver(channel: _Channel, name: str, data: bytes) -> None:
-        for heard in set(channel.tapped.values()):
-            heard(data, name, [v for v, tap in channel.tapped.items() if tap == heard])
+        for heard, viewers in channel.tapped.items():
+            heard(data, name, viewers)
         if not channel.viewers or (event := channel.render(data)) is None:
             return
         account_id = None if channel.recipient is None else channel.recipient(data)

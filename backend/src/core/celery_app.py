@@ -22,7 +22,7 @@ from src.notifications import models as notifications_models
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 from src.queue import models as queue_models
-from src.queue import service as queue_service
+from src.queue import passes as queue_passes
 from src.shows import client as posters_client
 from src.shows import models as shows_models
 
@@ -118,7 +118,7 @@ class ConcertCelery(Celery):
     posters: posters_client.PosterStore
     # The queue's pass and settings, for the let-in after a Booking (3.8); plain, set before the
     # fork.
-    queue_passes: queue_service.QueuePasses
+    queue_passes: queue_passes.QueuePasses
     queue_settings: queue_models.QueueSettings
     # The reconciliation finder's numbers (09-06); set before the fork, the same in every child.
     payments_settings: payments_models.PaymentsSettings

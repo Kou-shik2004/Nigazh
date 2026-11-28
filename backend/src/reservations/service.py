@@ -19,6 +19,7 @@ from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
 from src.queue import models as queue_models
+from src.queue import passes as queue_passes
 from src.queue import repository as queue_repository
 from src.queue import service as queue_service
 from src.reservations import models as reservations_models
@@ -89,7 +90,7 @@ async def reserve_seats(
     buyer: accounts_models.Account,
     show_id: UUID,
     request: reservations_models.ReserveRequest,
-    passes: queue_service.QueuePasses,
+    passes: queue_passes.QueuePasses,
     queue_pass: str | None,
     queue_settings: queue_models.QueueSettings,
     device_id: UUID | None,
@@ -323,7 +324,7 @@ async def read_reservation(
 
 async def release_reservation(
     store: Redis,
-    passes: queue_service.QueuePasses,
+    passes: queue_passes.QueuePasses,
     queue_settings: queue_models.QueueSettings,
     buyer: accounts_models.Account,
     show_id: UUID,

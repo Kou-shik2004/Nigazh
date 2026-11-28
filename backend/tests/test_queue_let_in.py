@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from structlog.testing import capture_logs
 
 from src import main
-from src.core import database
+from src.core import database, sse
+from src.queue import passes as queue_passes
 from src.queue import repository as queue_repository
 from src.queue import service as queue_service
 from tests.assertions import assert_error
@@ -55,8 +56,8 @@ async def up() -> bool:
     return False
 
 
-def passes() -> queue_service.QueuePasses:
-    return queue_service.QueuePasses(queue_settings())
+def passes() -> queue_passes.QueuePasses:
+    return queue_passes.QueuePasses(queue_settings())
 
 
 async def now_ms(store: Redis) -> int:
@@ -385,3 +386,82 @@ async def test_nobody_is_let_in_before_booking_opens(store: Redis, engine: Async
     )
     await queue_service.let_in_all(engine, store, passes(), rules(), up)
     assert await members(store, UUID(show_id), "inside") == [early]
+
+
+@pytest.mark.parametrize(
+    "change", ["booking_closes_at = now() - interval '1 second'", "status = 'cancelled'"]
+)
+async def test_nobody_is_let_in_when_the_sale_is_over(
+    store: Redis, engine: AsyncEngine, change: str
+) -> None:
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    async with serving(main.create_app(make_settings())) as http:
+        show_id = await queued_show(http, venue_id)
+    await query(f"UPDATE show SET {change} WHERE id = $1::uuid", show_id)  # noqa: S608
+    buyer = uuid.uuid4()
+    await line_up(store, UUID(show_id), buyer)
+    await queue_service.let_in_all(engine, store, passes(), rules(), up)
+    assert await members(store, UUID(show_id), "inside") == []
+    assert await members(store, UUID(show_id), "waiting") == [buyer]
+
+
+async def test_a_show_that_gets_a_waiting_buyer_back_is_listed_again(store: Redis) -> None:
+    show_id, unpaid = uuid.uuid4(), uuid.uuid4()
+    now = await now_ms(store)
+    # More inside than the space, nobody waiting, so the Show is on no list.
+    await store.zadd(
+        f"queue:show:{show_id}:inside", {str(unpaid): now - 1, str(uuid.uuid4()): now + 60_000}
+    )
+    await reservation(store, unpaid, show_id, now - 1)
+    await let_in(store, show_id, space_inside=1)
+    assert await members(store, show_id, "waiting") == [unpaid]
+    assert await store.sismember("queue:waiting-shows", str(show_id))
+
+
+async def test_a_stream_that_missed_its_let_in_gets_the_pass_with_the_next_places(
+    store: Redis,
+) -> None:
+    hub = sse.StreamHub(store, "accounts:streams:close")
+    show_id, account_id = uuid.uuid4(), uuid.uuid4()
+    channel = f"queue:show:{show_id}:events"
+    async with hub.viewer("queue", account_id, channel, queue_service.queue_event) as viewer:
+        ends = await now_ms(store) + 60_000
+        # Let in, and the message never reached this stream.
+        await store.zadd(f"queue:show:{show_id}:inside", {str(account_id): ends})
+        await queue_service.push_places(hub, store, passes())
+        await queue_service.push_places(hub, store, passes())
+        sent = []
+        while not viewer._waiting.empty():
+            sent.append(viewer._waiting.get_nowait())
+    assert [(event.event, event.data["passEndsAt"]) for event in sent if event] == [
+        ("admitted", ends)
+    ]
+
+
+async def test_a_reservation_made_as_the_pass_ends_keeps_the_buyer_inside(store: Redis) -> None:
+    show_id, account_id = uuid.uuid4(), uuid.uuid4()
+    ends = await now_ms(store) + 300_000
+    # The once-a-second run took the account out between the pass check and the Reservation.
+    await queue_repository.hold_inside(store, show_id=show_id, account_id=account_id, ends_ms=ends)
+    assert await store.zscore(f"queue:show:{show_id}:inside", str(account_id)) == ends
+    assert await store.expiretime(f"queue:show:{show_id}:inside") > 0
+
+
+async def test_a_second_settle_run_ends_a_pass_the_first_one_left(
+    razorpay_server: HTTPServer,  # noqa: F811
+    worker: Worker,  # noqa: F811
+    store: Redis,
+) -> None:
+    OrderBook(razorpay_server)
+    book = PaymentBook(razorpay_server)
+    sale: Sale = await make_sale(razorpay_server)
+    book.add(amount=PAISE)
+    show_id = UUID(sale.show_id)
+    settle(worker, sale)
+    # As a worker that died after the Booking leaves it: not captured, the Buyer still inside.
+    await query("UPDATE payment SET captured_at = NULL")
+    await store.zadd(
+        f"queue:show:{show_id}:inside", {sale.account_id: await now_ms(store) + 60_000}
+    )
+    settle(worker, sale)
+    assert await members(store, show_id, "inside") == []

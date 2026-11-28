@@ -43,6 +43,8 @@ from src.payments import client as payments_client
 from src.payments import router as payments_router
 from src.payments import service as payments_service
 from src.queue import client as turnstile_client
+from src.queue import passes as queue_passes
+from src.queue import pauses as queue_pauses
 from src.queue import router as queue_router
 from src.queue import service as queue_service
 from src.reservations import router as reservations_router
@@ -76,7 +78,7 @@ def _open_limits(app: FastAPI, settings: config.Settings) -> None:
     app.state.reservation_settings = settings.reservations
     app.state.bookings_settings = settings.bookings
     app.state.qr_signer = bookings_service.QrSigner(settings.bookings)
-    app.state.queue_passes = queue_service.QueuePasses(settings.queue)
+    app.state.queue_passes = queue_passes.QueuePasses(settings.queue)
     app.state.queue_settings = settings.queue
     app.state.seat_map_admitter = queue_service.SeatMapAdmitter(
         app.state.store, app.state.queue_passes, settings.queue
@@ -192,7 +194,7 @@ def _drain_on_sigterm(
     return uvicorn_handler, on_sigterm
 
 
-async def _let_in(app: FastAPI, watch: queue_service.StoreWatch, store: Redis) -> None:
+async def _let_in(app: FastAPI, watch: queue_pauses.StoreWatch, store: Redis) -> None:
     gateway_down = partial(payments_service.gateway_down, store, app.state.razorpay)
     await watch.run(
         store,
@@ -205,6 +207,10 @@ async def _let_in(app: FastAPI, watch: queue_service.StoreWatch, store: Redis) -
             gateway_down,
         ),
     )
+
+
+async def _push_places(app: FastAPI, store: Redis) -> None:
+    await queue_service.push_places(app.state.streams, store, app.state.queue_passes)
 
 
 def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
@@ -222,11 +228,11 @@ def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
         ),
         "queue_let_in": (
             queue_service.LET_IN_SECONDS,
-            partial(_let_in, app, queue_service.StoreWatch(app.state.streams)),
+            partial(_let_in, app, queue_pauses.StoreWatch(app.state.streams)),
         ),
         "queue_places": (
             queue_service.PLACES_SECONDS,
-            partial(queue_service.push_places, app.state.streams),
+            partial(_push_places, app),
         ),
     }
     tasks = [asyncio.create_task(app.state.streams.listen())] + [

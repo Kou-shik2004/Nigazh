@@ -98,10 +98,14 @@ async def test_the_first_message_is_the_place_and_it_is_sent_again_only_when_it_
     async with live() as copy, watching(copy, show_id, headers) as seen:
         event = await seen.next()
         assert (event.event, event.data, event.id) == ("place", {"place": 2}, None)
-        await queue_service.push_places(copy.app.state.streams, copy.app.state.store)
+        await queue_service.push_places(
+            copy.app.state.streams, copy.app.state.store, copy.app.state.queue_passes
+        )
         await nothing(seen)
         await store.zrem(f"queue:show:{show_id}:waiting", str(first))
-        await queue_service.push_places(copy.app.state.streams, copy.app.state.store)
+        await queue_service.push_places(
+            copy.app.state.streams, copy.app.state.store, copy.app.state.queue_passes
+        )
         event = await seen.next()
         assert (event.event, event.data) == ("place", {"place": 1})
 
@@ -194,7 +198,9 @@ async def test_the_place_read_heals_an_away_mark_left_by_another_copy(
         async with watching(b, show_id, headers) as closed:
             await closed.next()
         await until_away(store, show_id, [str(account_id)])
-        await queue_service.push_places(a.app.state.streams, a.app.state.store)
+        await queue_service.push_places(
+            a.app.state.streams, a.app.state.store, a.app.state.queue_passes
+        )
         assert await away(store, show_id) == []
 
 

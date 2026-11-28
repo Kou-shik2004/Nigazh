@@ -29,6 +29,7 @@ from src.payments import models as payments_models
 from src.payments import pricing
 from src.payments import repository as payments_repository
 from src.queue import models as queue_models
+from src.queue import passes as queue_passes
 from src.queue import service as queue_service
 from src.reservations import repository as reservations_repository
 from src.reservations import service as reservations_service
@@ -407,7 +408,7 @@ def settle(
     razorpay: payments_client.RazorpayClient,
     celery: Celery,
     *,
-    passes: queue_service.QueuePasses,
+    passes: queue_passes.QueuePasses,
     queue_settings: queue_models.QueueSettings,
     payment_id: UUID,
     gateway_payment_id: str | None,
@@ -423,11 +424,7 @@ def settle(
         row = payments_repository.settle_row(conn, payment_id=payment_id)
         seats = payments_repository.payment_seats(conn, payment_id=payment_id)
     if row.status == Status.PAID and row.captured_at is None:
-        # The cut of 3.14 "booked, before capture": a later run takes the money.
-        # The run that booked may have stopped before it told the seat map.
-        _show_sold(store, row, seats)
-        _capture(engine, razorpay, row, None)
-        bookings_service.publish_sales(engine, store, show_id=row.show_id)
+        _finish_booked(engine, store, razorpay, row, seats, passes, queue_settings)
         return
     if row.status != Status.CREATED:
         log.info("payment_already_settled", payment_id=str(row.id), status=row.status)
@@ -491,6 +488,28 @@ def settle(
     # finder sends it (3.14, "Captured, before the email"), as it does when this send fails.
     jobs.send_sync(celery, notifications_models.QUEUE_EMAIL, str(booked.email_id))
     # Last: a read of the numbers that fails must hold back neither the money nor the email.
+    bookings_service.publish_sales(engine, store, show_id=row.show_id)
+
+
+def _finish_booked(
+    engine: Engine,
+    store: redis.Redis,
+    razorpay: payments_client.RazorpayClient,
+    row: payments_repository.SettleRow,
+    seats: list[payments_repository.PaymentSeat],
+    passes: queue_passes.QueuePasses,
+    queue_settings: queue_models.QueueSettings,
+) -> None:
+    """The cut of 3.14 "booked, before capture": a later run takes the money. The run that booked
+    may have stopped before it told the seat map or ended the Buyer's pass."""
+    _show_sold(store, row, seats)
+    # Only while the locks still hold this Reservation: after that the Buyer may be in a new turn.
+    with suppress(*stores.STORE_UNAVAILABLE):
+        if _holds_seats(store, row, seats):
+            queue_service.end_pass_sync(
+                store, passes, queue_settings, show_id=row.show_id, account_id=row.account_id
+            )
+    _capture(engine, razorpay, row, None)
     bookings_service.publish_sales(engine, store, show_id=row.show_id)
 
 

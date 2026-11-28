@@ -24,7 +24,7 @@ from src.core import logging as core_logging
 from src.notifications import client as notifications_client
 from src.notifications import service as notifications_service
 from src.payments import client as payments_client
-from src.queue import service as queue_service
+from src.queue import passes as queue_passes
 from src.shows import client as posters_client
 
 log = structlog.get_logger(__name__)
@@ -122,7 +122,7 @@ def _wire(
     # Plain data, no connection: set here, before the fork, so every child has it.
     app.payments_settings = settings.payments
     app.notifications_settings = settings.notifications
-    app.queue_passes = queue_service.QueuePasses(settings.queue)
+    app.queue_passes = queue_passes.QueuePasses(settings.queue)
     app.queue_settings = settings.queue
 
     @signals.setup_logging.connect(weak=False)

@@ -18,6 +18,7 @@ from src import main
 from src.core import database, sse, stores
 from src.payments import breaker as payments_breaker
 from src.payments import service as payments_service
+from src.queue import pauses as queue_pauses
 from src.queue import service as queue_service
 from tests.assertions import assert_error
 from tests.auth import signed_in
@@ -163,7 +164,7 @@ async def test_a_stream_of_a_paused_queue_says_so_and_hears_the_resume(
         assert (await seen.next()).event == "place"
         first = await seen.next()
         assert (first.event, first.data) == ("paused", {"reason": "payments"})
-        await queue_service.update_pause(store, rules(), show_id, gateway_down=False)
+        await queue_pauses.update_pause(store, rules(), show_id, gateway_down=False)
         second = await seen.next()
         assert (second.event, second.data) == ("resumed", {"reason": "payments"})
 
@@ -198,7 +199,7 @@ async def test_an_empty_store_pauses_the_sale_and_then_raffles_the_places(
         assert await paused(store, show_id) == b"store"
         await store.set(EPOCH, await now_ms(store) - 121_000)
         async with heard(store, show_id) as messages:
-            await queue_service.update_pause(store, rules(), show_id, gateway_down=False)
+            await queue_pauses.update_pause(store, rules(), show_id, gateway_down=False)
         assert said(messages) == [("resumed", "store")]
         with turnstile():
             late = await join(http, show_id)
@@ -239,7 +240,7 @@ async def test_two_copies_that_find_the_empty_store_at_once_pause_it_once(
         async def notice(client: Redis) -> None:
             await client.ping()
             await start.wait()
-            await queue_service.notice_restart(engine, client)
+            await queue_pauses.notice_restart(engine, client)
 
         async with heard(store, show_id) as messages:
             await asyncio.gather(notice(one), notice(two))
@@ -256,7 +257,7 @@ async def test_the_gateway_still_down_when_the_raffle_ends_keeps_the_queue_pause
     await store.set(EPOCH, await now_ms(store) - 121_000)
     await store.set(f"queue:show:{show_id}:paused", "store")
     async with heard(store, show_id) as messages:
-        await queue_service.update_pause(store, rules(), show_id, gateway_down=True)
+        await queue_pauses.update_pause(store, rules(), show_id, gateway_down=True)
     assert await paused(store, show_id) == b"payments"
     assert said(messages) == [("paused", "payments")]
 
@@ -304,7 +305,7 @@ async def test_each_copy_tells_its_viewers_while_the_store_cannot_be_reached(
 ) -> None:
     hub = sse.StreamHub(store, "accounts:streams:close")
     dead = Redis(port=closed_port, socket_connect_timeout=0.2)
-    watch = queue_service.StoreWatch(hub)
+    watch = queue_pauses.StoreWatch(hub)
     show_id = uuid.uuid4()
     channel = f"queue:show:{show_id}:events"
     await line_up(store, show_id, uuid.uuid4())
@@ -332,7 +333,7 @@ async def test_a_store_that_comes_back_empty_closes_the_streams_so_they_join_aga
     store: Redis, engine: AsyncEngine
 ) -> None:
     hub = sse.StreamHub(store, "accounts:streams:close")
-    watch = queue_service.StoreWatch(hub)
+    watch = queue_pauses.StoreWatch(hub)
     channel = f"queue:show:{uuid.uuid4()}:events"
     async with hub.viewer("queue", uuid.uuid4(), channel, queue_service.queue_event) as viewer:
         await watch.run(store, lambda: run(engine, store))

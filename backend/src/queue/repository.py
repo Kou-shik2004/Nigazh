@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
@@ -27,6 +28,15 @@ SCAN_COUNT = 1000
 WAITING_SHOWS_KEY = "queue:waiting-shows"
 # When the store was last found empty (ms, its own clock). A restart loses it (3.11).
 EPOCH_KEY = "queue:store-epoch"
+
+
+# Every `queue:show:*` key of a Show ends this long after the Show starts (low-level 9).
+KEYS_LIVE_AFTER_START = timedelta(days=1)
+
+
+def keys_end(starts_at: datetime) -> int:
+    """When a Show's queue keys expire (unix seconds)."""
+    return int((starts_at + KEYS_LIVE_AFTER_START).timestamp())
 
 
 def waiting_key(show_id: UUID) -> str:
@@ -126,16 +136,25 @@ async def open_entry(
     return position, None if ends is None else int(ends), _text(reason)
 
 
-async def read_places(store: Redis, viewers: list[tuple[UUID, UUID]]) -> list[int | None]:
-    """The 0-based rank of each (Show, account) that is waiting, in one batch. Each is connected,
-    so none of them is away: a mark left by a tab closed on another copy goes.
+async def read_places(
+    store: Redis, viewers: list[tuple[UUID, UUID]]
+) -> list[tuple[int | None, int | None]]:
+    """For each (Show, account): its 0-based rank among the waiting, and the end of its place
+    inside (ms), each None when it has none; one batch. Each is connected, so none of them is
+    away: a mark left by a tab closed on another copy goes.
     """
     async with store.pipeline(transaction=False) as pipe:
         for show_id, account_id in viewers:
             pipe.zrank(waiting_key(show_id), str(account_id))
+            pipe.zscore(inside_key(show_id), str(account_id))
             pipe.zrem(away_key(show_id), str(account_id))
-        replies = await pipe.execute()
-    return cast(list[int | None], replies[0::2])
+        pipe.time()
+        *replies, (seconds, microseconds) = await pipe.execute()
+    now_ms = seconds * 1000 + microseconds // 1000
+    return [
+        (position, None if ends is None or ends <= now_ms else int(ends))
+        for position, ends in zip(replies[0::3], replies[1::3], strict=True)
+    ]
 
 
 async def mark_away(store: Redis, *, show_id: UUID, account_id: UUID) -> None:
@@ -224,7 +243,7 @@ async def admit(
     """The store's time (ms) and each account's end inside."""
     script = store.register_script(ADMIT_SCRIPT)
     now_ms, *ends = await script(
-        keys=[inside_key(show_id)],
+        keys=[inside_key(show_id), waiting_key(show_id)],
         args=[pass_life_ms, expires_at, *(str(account_id) for account_id in account_ids)],
     )
     return now_ms, ends
@@ -300,8 +319,13 @@ async def change_pause(store: Redis, show_id: UUID, *, was: str | None, now: str
 
 async def hold_inside(store: Redis, *, show_id: UUID, account_id: UUID, ends_ms: int) -> None:
     """The Reservation's end is now the account's end inside, whether that is sooner or later
-    than the pass alone would have run: one go per turn (3.8)."""
-    await store.zadd(inside_key(show_id), {str(account_id): ends_ms}, xx=True)
+    than the pass alone would have run: one go per turn (3.8). Added even if the once-a-second
+    run took the account out since its pass was checked, as it holds Seats now."""
+    async with store.pipeline(transaction=True) as pipe:
+        pipe.zadd(inside_key(show_id), {str(account_id): ends_ms})
+        # Only a set made by this call has no life of its own yet.
+        pipe.expireat(inside_key(show_id), ends_ms // 1000 + 86400, nx=True)
+        await pipe.execute()
 
 
 async def leave(store: Redis, *, show_id: UUID, account_id: UUID) -> None:

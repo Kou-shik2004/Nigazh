@@ -24,6 +24,7 @@ from src import main
 from src.accounts import client as clerk_client
 from src.accounts import models as accounts_models
 from src.core import copies, ratelimit, stores, telemetry
+from src.queue import service as queue_service
 from tests.assertions import assert_error
 from tests.auth import signed_in
 from tests.reservations import best_available, block_id, open_show, reserve
@@ -367,8 +368,10 @@ async def test_the_seat_map_counts_a_store_that_fails_under_it() -> None:
 
 
 async def test_a_dead_kept_store_counts_the_limiter_and_the_reserve_step_each_once(
-    closed_port: int,
+    closed_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The once-a-second queue run would count its own failure if the test takes over a second.
+    monkeypatch.setattr(queue_service, "LET_IN_SECONDS", 3600)
     app = main.create_app(make_settings(store_url=f"redis://127.0.0.1:{closed_port}/0"))
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     async with serving(app) as http:
