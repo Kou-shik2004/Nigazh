@@ -13,9 +13,11 @@ from uuid import UUID
 import pytest
 from pytest_httpserver import HTTPServer
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 from structlog.testing import capture_logs
 
 from src import main
+from src.core import database
 from src.queue import repository as queue_repository
 from src.queue import service as queue_service
 from tests.assertions import assert_error
@@ -23,7 +25,7 @@ from tests.auth import clerk_refuses_every_call, signed_in
 from tests.fake_razorpay import OrderBook, PaymentBook, razorpay_server  # noqa: F401
 from tests.reservations import reserve
 from tests.settle import PAISE, Sale, Worker, make_sale, settle, worker  # noqa: F401
-from tests.shows import add_venue
+from tests.shows import add_venue, query
 from tests.streams import cookie, live, stream
 from tests.support import make_settings, metric_snapshot, queue_settings, serving, store_client
 from tests.test_queue_pass import queued_show
@@ -36,6 +38,13 @@ async def store() -> AsyncIterator[Redis]:
     client = store_client("kept")
     yield client
     await client.aclose()
+
+
+@pytest.fixture
+async def engine() -> AsyncIterator[AsyncEngine]:
+    built = database.build_engine(make_settings().core)
+    yield built
+    await built.dispose()
 
 
 def rules(**changes: Any) -> Any:
@@ -239,7 +248,9 @@ async def test_the_once_a_second_run_lets_a_waiting_viewer_in(
         assert events[-1] == "admitted"
 
 
-async def test_the_queue_numbers_carry_the_show_while_its_queue_is_open(store: Redis) -> None:
+async def test_the_queue_numbers_carry_the_show_while_its_queue_is_open(
+    store: Redis, engine: AsyncEngine
+) -> None:
     show_id = uuid.uuid4()
     await line_up(store, show_id, uuid.uuid4(), uuid.uuid4(), uuid.uuid4())
 
@@ -247,14 +258,14 @@ async def test_the_queue_numbers_carry_the_show_while_its_queue_is_open(store: R
         return [p.value for p in snapshot.get(name, []) if p.attributes == {"show": str(show_id)}]
 
     metric_snapshot()
-    await queue_service.let_in_all(store, passes(), rules(space_inside=1))
+    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=1))
     snapshot = metric_snapshot()
     assert points(snapshot, "concert.queue.waiting") == [2]
     assert points(snapshot, "concert.queue.inside") == [1]
     assert points(snapshot, "concert.queue.admitted") == [1]
     # The queue closes: the gauges drop the Show.
-    await queue_service.let_in_all(store, passes(), rules(space_inside=10))
-    await queue_service.let_in_all(store, passes(), rules(space_inside=10))
+    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=10))
+    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=10))
     snapshot = metric_snapshot()
     assert points(snapshot, "concert.queue.waiting") == []
     assert points(snapshot, "concert.queue.inside") == []
@@ -347,3 +358,26 @@ async def test_a_booking_ends_the_pass_and_lets_the_next_buyer_in(
     settle(worker, sale)
     assert await members(store, show_id, "inside") == [waiting]
     assert await members(store, show_id, "waiting") == []
+
+
+async def test_nobody_is_let_in_before_booking_opens(store: Redis, engine: AsyncEngine) -> None:
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    async with serving(main.create_app(make_settings())) as http:
+        show_id = await queued_show(http, venue_id)
+    await query(
+        "UPDATE show SET booking_opens_at = now() + interval '10 minutes' WHERE id = $1::uuid",
+        show_id,
+    )
+    early, gone = uuid.uuid4(), uuid.uuid4()
+    await line_up(store, UUID(show_id), early, gone)
+    await store.zadd(f"queue:show:{show_id}:away", {str(gone): await now_ms(store) - 121_000})
+    await queue_service.let_in_all(engine, store, passes(), rules())
+    assert await members(store, UUID(show_id), "inside") == []
+    # A place away longer than the grace is dropped in the countdown too.
+    assert await members(store, UUID(show_id), "waiting") == [early]
+    await query(
+        "UPDATE show SET booking_opens_at = now() - interval '1 second' WHERE id = $1::uuid",
+        show_id,
+    )
+    await queue_service.let_in_all(engine, store, passes(), rules())
+    assert await members(store, UUID(show_id), "inside") == [early]

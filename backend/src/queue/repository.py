@@ -135,7 +135,7 @@ class LetIn:
 
 
 def _let_in_call(
-    show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int
+    show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int, opened: bool
 ) -> tuple[list[str], list[str | int]]:
     keys = [
         waiting_key(show_id),
@@ -145,7 +145,7 @@ def _let_in_call(
         WAITING_SHOWS_KEY,
     ]
     before, after = reservations_repository.account_key_parts(show_id)
-    return keys, [str(show_id), space, pass_life_ms, grace_ms, before, after]
+    return keys, [str(show_id), space, pass_life_ms, grace_ms, before, after, int(opened)]
 
 
 def _let_in_reply(reply: list[Any]) -> LetIn:
@@ -160,16 +160,21 @@ def _let_in_reply(reply: list[Any]) -> LetIn:
 
 
 async def let_in(
-    store: Redis, show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int
+    store: Redis, show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int, opened: bool
 ) -> LetIn:
-    keys, args = _let_in_call(show_id, space=space, pass_life_ms=pass_life_ms, grace_ms=grace_ms)
+    keys, args = _let_in_call(
+        show_id, space=space, pass_life_ms=pass_life_ms, grace_ms=grace_ms, opened=opened
+    )
     return _let_in_reply(await store.register_script(LET_IN_SCRIPT)(keys=keys, args=args))
 
 
 def let_in_sync(
     store: SyncRedis, show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int
 ) -> LetIn:
-    keys, args = _let_in_call(show_id, space=space, pass_life_ms=pass_life_ms, grace_ms=grace_ms)
+    # Only a Booking runs this one, so the Show's booking is open.
+    keys, args = _let_in_call(
+        show_id, space=space, pass_life_ms=pass_life_ms, grace_ms=grace_ms, opened=True
+    )
     return _let_in_reply(
         cast(list[Any], store.register_script(LET_IN_SCRIPT)(keys=keys, args=args))
     )

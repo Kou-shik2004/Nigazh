@@ -203,21 +203,34 @@ def _announcements(show_id: UUID, passes: QueuePasses, done: queue_repository.Le
 
 
 async def let_in(
-    store: Redis, passes: QueuePasses, settings: queue_models.QueueSettings, show_id: UUID
+    store: Redis,
+    passes: QueuePasses,
+    settings: queue_models.QueueSettings,
+    show_id: UUID,
+    *,
+    opened: bool = True,
 ) -> queue_repository.LetIn:
-    done = await queue_repository.let_in(store, show_id, **_let_in_args(settings))
+    """`opened` is False only in the countdown. A release or a Booking means booking is open."""
+    done = await queue_repository.let_in(store, show_id, opened=opened, **_let_in_args(settings))
     for message in _announcements(show_id, passes, done):
         await store.publish(queue_repository.events_channel(show_id), message)
     return done
 
 
 async def let_in_all(
-    store: Redis, passes: QueuePasses, settings: queue_models.QueueSettings
+    engine: AsyncEngine,
+    store: Redis,
+    passes: QueuePasses,
+    settings: queue_models.QueueSettings,
 ) -> None:
     """The once-a-second run, over every Show with Buyers waiting. Every app copy runs it."""
     open_queues: dict[str, tuple[int, int]] = {}
-    for show_id in await queue_repository.waiting_shows(store):
-        done = await let_in(store, passes, settings, show_id)
+    show_ids = await queue_repository.waiting_shows(store)
+    if show_ids:
+        async with engine.connect() as conn:
+            countdown = await shows_repository.not_open_yet(conn, show_ids=show_ids)
+    for show_id in show_ids:
+        done = await let_in(store, passes, settings, show_id, opened=show_id not in countdown)
         if done.waiting:
             open_queues[str(show_id)] = (done.waiting, done.inside)
     telemetry.show_queues(open_queues)

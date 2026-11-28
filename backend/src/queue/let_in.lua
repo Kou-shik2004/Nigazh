@@ -8,6 +8,8 @@
 -- ARGV[1] the Show ID, ARGV[2] the space inside, ARGV[3] the pass life in ms, ARGV[4] the away
 -- grace in ms, ARGV[5] and ARGV[6] what comes before and after an account ID in its Reservation
 -- hash key. Those keys are built here, not passed in KEYS: the one kept store of 3.11.
+-- ARGV[7] '0' before the Show's booking opens: nobody is let in yet, so the countdown's joiners get
+-- their random places at the opening (3.8).
 -- Returns {now in ms, accounts let in, accounts dropped, how many wait, how many are inside}.
 local time = redis.call('TIME')
 local now_ms = time[1] * 1000 + math.floor(time[2] / 1000)
@@ -44,7 +46,7 @@ if redis.call('EXISTS', KEYS[4]) == 0 then
     end
   end
   local free = tonumber(ARGV[2]) - redis.call('ZCARD', KEYS[2])
-  if free > 0 then
+  if ARGV[7] == '1' and free > 0 then
     -- An away Buyer inside the grace keeps its turn: it uses one free place and the rest go on.
     for _, account in ipairs(redis.call('ZRANGE', KEYS[1], 0, free - 1)) do
       if not redis.call('ZSCORE', KEYS[3], account) then

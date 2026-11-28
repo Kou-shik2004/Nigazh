@@ -42,7 +42,6 @@ from src.organizers import router as organizers_router
 from src.payments import client as payments_client
 from src.payments import router as payments_router
 from src.queue import client as turnstile_client
-from src.queue import models as queue_models
 from src.queue import router as queue_router
 from src.queue import service as queue_service
 from src.reservations import router as reservations_router
@@ -189,10 +188,10 @@ def _drain_on_sigterm(
     return uvicorn_handler, on_sigterm
 
 
-async def _let_in(
-    passes: queue_service.QueuePasses, settings: queue_models.QueueSettings, store: Redis
-) -> None:
-    await queue_service.let_in_all(store, passes, settings)
+async def _let_in(app: FastAPI, store: Redis) -> None:
+    await queue_service.let_in_all(
+        app.state.engine, store, app.state.queue_passes, app.state.queue_settings
+    )
 
 
 def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
@@ -210,7 +209,7 @@ def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
         ),
         "queue_let_in": (
             queue_service.LET_IN_SECONDS,
-            partial(_let_in, app.state.queue_passes, app.state.queue_settings),
+            partial(_let_in, app),
         ),
         "queue_places": (
             queue_service.PLACES_SECONDS,

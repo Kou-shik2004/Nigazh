@@ -299,6 +299,15 @@ GET_FOR_RESERVE = text(
 )
 
 
+async def not_open_yet(conn: AsyncConnection, *, show_ids: list[UUID]) -> set[UUID]:
+    """Of these Shows, the ones whose booking has not opened, by the database's clock."""
+    found = await conn.execute(
+        text("SELECT id FROM show WHERE id = ANY(:show_ids) AND booking_opens_at > now()"),
+        {"show_ids": show_ids},
+    )
+    return set(found.scalars())
+
+
 async def get_for_reserve(conn: AsyncConnection, *, show_id: UUID) -> dict[str, Any] | None:
     row = (await conn.execute(GET_FOR_RESERVE, {"show_id": show_id})).one_or_none()
     return dict(row._mapping) if row else None
