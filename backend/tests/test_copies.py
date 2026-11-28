@@ -80,7 +80,13 @@ async def test_a_lock_whose_holder_is_slow_runs_out_and_the_next_reader_fills_it
         first = asyncio.create_task(
             copies.read_through(cache, "slow-fill", 60, copies.Copy[int], slow, cache="show_page")
         )
-        await asyncio.sleep(0.1)  # the slow reader holds the lock
+        # The slow reader holds the lock once its fill has started: waited for, not assumed after
+        # a fixed sleep (a loaded run had not started it within 0.1 s; the quick one filled first).
+        for _ in range(100):
+            if fills:
+                break
+            await asyncio.sleep(0.01)
+        assert fills == ["slow"], fills
         started = time.monotonic()
         answer = await copies.read_through(
             cache, "slow-fill", 60, copies.Copy[int], quick, cache="show_page"

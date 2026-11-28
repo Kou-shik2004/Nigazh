@@ -17,6 +17,7 @@ RELEASE_SCRIPT = (Path(__file__).parent / "release.lua").read_text()
 SEAT_MAP_SCRIPT = (Path(__file__).parent / "seat_map.lua").read_text()
 FLUSH_SCRIPT = (Path(__file__).parent / "flush.lua").read_text()
 SWEEP_SCRIPT = (Path(__file__).parent / "sweep.lua").read_text()
+GRAB_SCRIPT = (Path(__file__).parent / "grab.lua").read_text()
 
 # The version and the sold Seats end a day after their last write (low-level 9).
 DAY_MS = 86_400_000
@@ -35,14 +36,31 @@ def reserved_key(show_id: UUID | str) -> str:
     return f"reservations:show:{show_id}:reserved"
 
 
-def account_key_parts(show_id: UUID) -> tuple[str, str]:
+def account_key_parts(show_id: UUID | str) -> tuple[str, str]:
     """What comes before and after the account ID in `account_key`, for a script that builds the
-    keys itself (the queue's let-in)."""
+    keys itself (the queue's let-in, the sweep)."""
     return "reservations:account:", f":show:{show_id}"
 
 
 def account_key(account_id: UUID, show_id: UUID) -> str:
     before, after = account_key_parts(show_id)
+    return f"{before}{account_id}{after}"
+
+
+def ends_key(show_id: UUID | str) -> str:
+    """Each account's newest Reservation end time for the Show (12-08): how the sweep knows whose
+    Reservation ended, for the grab-and-release count."""
+    return f"reservations:show:{show_id}:ends"
+
+
+def grab_key_parts(show_id: UUID | str) -> tuple[str, str]:
+    """What comes before and after the account ID in `grab_key`, for the sweep."""
+    return "reservations:grab:", f":{show_id}"
+
+
+def grab_key(account_id: UUID, show_id: UUID) -> str:
+    """The account's Reservations of the Show that ended unpaid (3.8, low-level 9)."""
+    before, after = grab_key_parts(show_id)
     return f"{before}{account_id}{after}"
 
 
@@ -79,6 +97,7 @@ def _reserve_keys(account_id: UUID, show_id: UUID) -> list[str]:
         pending_key(show_id),
         PENDING_SHOWS_KEY,
         sold_key(show_id),
+        ends_key(show_id),
     ]
 
 
@@ -135,6 +154,7 @@ async def reserve(
         str(show_id),
         lock_prefix(show_id),
         "seats",
+        str(account_id),
         *seat_indexes,
     ]
     return _held(await script(keys=keys, args=args))
@@ -164,6 +184,7 @@ async def best_available(
         str(show_id),
         lock_prefix(show_id),
         "best",
+        str(account_id),
         count,
         block["first_index"],
         block["row_count"],
@@ -212,8 +233,34 @@ def seat_holders(store: SyncRedis, *, show_id: UUID, seat_indexes: list[int]) ->
     return [None if value is None else value.decode() for value in values]
 
 
-async def release(store: Redis, *, show_id: UUID, account_id: UUID) -> list[int] | None:
-    """Free the Buyer's Seats at once. The Seats of the Reservation, or None when there was none."""
+@dataclass(frozen=True)
+class Grab:
+    """The account's grab-and-release count for a Show, and how long it has left (0 with none)."""
+
+    count: int
+    ms_left: int
+
+
+async def grab_count(store: Redis, *, show_id: UUID, account_id: UUID, grab_ms: int) -> Grab:
+    """The count before a reserve, with an end the sweep has not reached yet counted first."""
+    script = store.register_script(GRAB_SCRIPT)
+    count, ms_left = await script(
+        keys=[
+            ends_key(show_id),
+            account_key(account_id, show_id),
+            sold_key(show_id),
+            grab_key(account_id, show_id),
+        ],
+        args=[str(account_id), grab_ms],
+    )
+    return Grab(int(count), int(ms_left))
+
+
+async def release(
+    store: Redis, *, show_id: UUID, account_id: UUID, grab_ms: int
+) -> list[int] | None:
+    """Free the Buyer's Seats at once, and count the end if unpaid. The Seats of the Reservation,
+    or None when there was none."""
     script = store.register_script(RELEASE_SCRIPT)
     reply = await script(
         keys=[
@@ -222,8 +269,10 @@ async def release(store: Redis, *, show_id: UUID, account_id: UUID) -> list[int]
             pending_key(show_id),
             PENDING_SHOWS_KEY,
             sold_key(show_id),
+            ends_key(show_id),
+            grab_key(account_id, show_id),
         ],
-        args=[lock_prefix(show_id), str(show_id)],
+        args=[lock_prefix(show_id), str(show_id), str(account_id), grab_ms],
     )
     if reply[0] == 0:
         return None
@@ -279,8 +328,9 @@ async def flush(store: Redis) -> None:
         )
 
 
-async def sweep(store: Redis) -> None:
-    """Free the ended Reservations of every Show that has reserved Seats, by the sweep script."""
+async def sweep(store: Redis, *, grab_ms: int) -> None:
+    """Free the ended Reservations of every Show that has reserved Seats, and count the unpaid
+    ones, by the sweep script."""
     script = store.register_script(SWEEP_SCRIPT)
     shows = await cast(Awaitable[set[bytes]], store.smembers(RESERVED_SHOWS_KEY))
     for member in shows:
@@ -292,6 +342,12 @@ async def sweep(store: Redis) -> None:
                 sold_key(show_id),
                 RESERVED_SHOWS_KEY,
                 PENDING_SHOWS_KEY,
+                ends_key(show_id),
             ],
-            args=[show_id],
+            args=[
+                show_id,
+                *account_key_parts(show_id),
+                *grab_key_parts(show_id),
+                grab_ms,
+            ],
         )

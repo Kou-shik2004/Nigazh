@@ -224,7 +224,10 @@ def _start_live_updates(app: FastAPI) -> Callable[[], Awaitable[None]]:
         ),
         "reservation_sweep": (
             reservations_service.SWEEP_SECONDS,
-            reservations_service.sweep_ended_reservations,
+            partial(
+                reservations_service.sweep_ended_reservations,
+                grab_ms=app.state.reservation_settings.grab_ms,
+            ),
         ),
         "queue_let_in": (
             queue_service.LET_IN_SECONDS,

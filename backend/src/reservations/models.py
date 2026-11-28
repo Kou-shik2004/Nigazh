@@ -32,6 +32,8 @@ class ErrorCode(StrEnum):
     NO_SEATS_TOGETHER = "NO_SEATS_TOGETHER"
     # The Buyer has no live Reservation for the Show (never made, ended, released).
     RESERVATION_NOT_FOUND = "RESERVATION_NOT_FOUND"
+    # The account let the cap of this Show's Reservations end unpaid (3.8, grab and release).
+    UNPAID_LIMIT_REACHED = "UNPAID_LIMIT_REACHED"
 
 
 class ReservationSettings(BaseSettings):
@@ -42,6 +44,14 @@ class ReservationSettings(BaseSettings):
     # 3.7: the lock lives 30 s longer than the 5 minutes the Buyer sees, so a payment made at 4:59
     # can still settle.
     lock_grace_seconds: int = Field(default=30, ge=0)
+    # 3.8 (Claude's values, 13 Nov): 3 unpaid ends leave room for a declined card and a retry; for
+    # 30 minutes a bot cannot keep Seats blocked, and a real Buyer can still buy after.
+    grab_cap: int = Field(default=3, ge=1)
+    grab_cap_seconds: int = Field(default=1800, ge=1)
+
+    @property
+    def grab_ms(self) -> int:
+        return self.grab_cap_seconds * 1000
 
     @property
     def length_ms(self) -> int:

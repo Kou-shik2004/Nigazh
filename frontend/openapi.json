@@ -2202,7 +2202,7 @@
             }
           },
           "409": {
-            "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED or DEVICE_LIMIT_REACHED",
+            "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED, DEVICE_LIMIT_REACHED or UNPAID_LIMIT_REACHED (with Retry-After)",
             "content": {
               "application/json": {
                 "schema": {

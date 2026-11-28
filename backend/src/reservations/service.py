@@ -2,6 +2,7 @@
 Postgres: a Seat is reserved only in the kept store (3.1)."""
 
 import json
+import math
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -107,6 +108,7 @@ async def reserve_seats(
     has_pass = times is not None and await stores.booking_step(
         queue_service.holds_place(engine, store, show_id=show_id, account_id=buyer.id, times=times)
     )
+    await check_grab_cap(store, settings, buyer, show_id)
 
     async def check_device(starts_at: datetime) -> None:
         """The join's device check, here too because a Show with no queue has no join (3.10)."""
@@ -159,6 +161,34 @@ async def reserve_seats(
                 "queue_pass_refused", show_id=str(show_id), pass_sent=queue_pass is not None
             )
         raise
+
+
+async def check_grab_cap(
+    store: Redis,
+    settings: reservations_models.ReservationSettings,
+    buyer: accounts_models.Account,
+    show_id: UUID,
+) -> None:
+    """Grab and release is capped (3.8): an account whose Reservations of this Show ended unpaid
+    `grab_cap` times cannot reserve it again until the count expires. One store step before any
+    database read, on every Show, with or without a queue."""
+    grab = await stores.booking_step(
+        reservations_repository.grab_count(
+            store, show_id=show_id, account_id=buyer.id, grab_ms=settings.grab_ms
+        )
+    )
+    if grab.count < settings.grab_cap:
+        return
+    telemetry.count_reservation("grab_capped")
+    log.warning("reservation_grab_capped", show_id=str(show_id), unpaid=grab.count)
+    seconds = math.ceil(grab.ms_left / 1000)
+    minutes = math.ceil(seconds / 60)
+    raise errors.ConflictError(
+        ErrorCode.UNPAID_LIMIT_REACHED,
+        f"You let {grab.count} reservations of this show end without paying. "
+        f"You can reserve it again in {minutes} minute{'' if minutes == 1 else 's'}.",
+        headers={"Retry-After": str(seconds)},
+    )
 
 
 def _seat_taken() -> errors.ConflictError:
@@ -324,15 +354,18 @@ async def read_reservation(
 
 async def release_reservation(
     store: Redis,
+    settings: reservations_models.ReservationSettings,
     passes: queue_passes.QueuePasses,
     queue_settings: queue_models.QueueSettings,
     buyer: accounts_models.Account,
     show_id: UUID,
 ) -> None:
-    """Free the Buyer's Seats at once (3.2). Releasing nothing is not an error: a `DELETE` is
-    idempotent by effect (standard 03)."""
+    """Free the Buyer's Seats at once (3.2); an unpaid one counts toward the grab-and-release cap
+    (3.8). Releasing nothing is not an error: a `DELETE` is idempotent by effect (standard 03)."""
     seats = await stores.booking_step(
-        reservations_repository.release(store, show_id=show_id, account_id=buyer.id)
+        reservations_repository.release(
+            store, show_id=show_id, account_id=buyer.id, grab_ms=settings.grab_ms
+        )
     )
     if seats is not None:
         log.info("reservation_released", show_id=str(show_id), seat_count=len(seats))
@@ -347,8 +380,8 @@ FLUSH_SECONDS = 0.5
 SWEEP_SECONDS = 1.0
 
 
-async def sweep_ended_reservations(store: Redis) -> None:
-    await reservations_repository.sweep(store)
+async def sweep_ended_reservations(store: Redis, *, grab_ms: int) -> None:
+    await reservations_repository.sweep(store, grab_ms=grab_ms)
 
 
 async def flush_seat_changes(store: Redis) -> None:

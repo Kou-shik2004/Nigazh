@@ -57,7 +57,8 @@ router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONS
         409: {
             "model": errors.ErrorBody,
             "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, "
-            "BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED or DEVICE_LIMIT_REACHED",
+            "BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED, DEVICE_LIMIT_REACHED or UNPAID_LIMIT_REACHED "
+            "(with Retry-After)",
         },
         503: {
             "model": errors.ErrorBody,
@@ -133,6 +134,7 @@ async def release_reservation(
 ) -> None:
     await reservations_service.release_reservation(
         store,
+        request.app.state.reservation_settings,
         request.app.state.queue_passes,
         request.app.state.queue_settings,
         buyer,

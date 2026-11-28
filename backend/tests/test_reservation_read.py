@@ -188,21 +188,25 @@ async def test_a_release_leaves_no_trace_in_the_store() -> None:
     store = store_client("kept")
     async with serving(main.create_app(make_settings())) as http:
         show_id = await open_show(http, venue_id)
-        _, headers = await signed_in("buyer")
+        account, headers = await signed_in("buyer")
         assert (await reserve(http, headers, show_id, [0, 1])).status_code == 200
         released = await release(http, headers, show_id)
 
     try:
         assert released.status_code == 204
-        # Left: the set of Shows with reserved Seats (the sweep's to empty, 11-03), and the seat
-        # map's own notes of the change (11-02), which the flush may or may not have taken yet.
+        # Left: the set of Shows with reserved Seats (the sweep's to empty, 11-03), the seat
+        # map's own notes of the change (11-02), which the flush may or may not have taken yet,
+        # and the unpaid end's grab-and-release count (12-08), which ends by its own expiry.
         notes = {
             b"reservations:pending-shows",
             f"reservations:show:{show_id}:pending".encode(),
             f"reservations:show:{show_id}:version".encode(),
         }
-        kept = [key for key in await reservation_keys(store) if key not in notes]
-        assert kept == [b"reservations:reserved-shows"]
+        kept = {key for key in await reservation_keys(store) if key not in notes}
+        assert kept == {
+            b"reservations:reserved-shows",
+            f"reservations:grab:{account['id']}:{show_id}".encode(),
+        }
     finally:
         await store.aclose()
 
@@ -413,7 +417,7 @@ def test_the_openapi_document_lists_every_answer_of_both_routes() -> None:
 
 
 async def test_every_script_is_loaded_at_start_and_a_forgetful_store_is_served_again() -> None:
-    """The three scripts of the area are in the store right after start-up (`SCRIPT EXISTS`), and
+    """The four scripts read here are in the store right after start-up (`SCRIPT EXISTS`), and
     after a flush (a store restart) the release and the map load their scripts themselves.
 
     The cache is server-wide and tests run in parallel, so another worker may load the reserve
@@ -426,6 +430,7 @@ async def test_every_script_is_loaded_at_start_and_a_forgetful_store_is_served_a
             reservations_repository.RESERVE_SCRIPT,
             reservations_repository.RELEASE_SCRIPT,
             reservations_repository.SEAT_MAP_SCRIPT,
+            reservations_repository.GRAB_SCRIPT,
         )
     ]
     await store.script_flush()
@@ -437,10 +442,10 @@ async def test_every_script_is_loaded_at_start_and_a_forgetful_store_is_served_a
         await store.script_flush()
         released = await release(http, headers, show_id)
         read_map = await http.get(f"/api/v1/shows/{show_id}/seat-map", headers=headers)
-        loaded_again = await store.script_exists(*shas[1:])
+        loaded_again = await store.script_exists(*shas[1:3])
 
     try:
-        assert loaded_at_start == [True, True, True]
+        assert loaded_at_start == [True, True, True, True]
         assert released.status_code == 204, released.text
         assert read_map.status_code == 200, read_map.text
         assert loaded_again == [True, True]

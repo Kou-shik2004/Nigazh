@@ -3,14 +3,16 @@
 -- KEYS[1] the Show's reserved sorted set, KEYS[2] the Buyer's Reservation hash,
 -- KEYS[3] the set of Shows with reserved Seats, KEYS[4] the Show's pending map of changed Seats,
 -- KEYS[5] the set of Shows with pending changes, KEYS[6] the Show's sold Seats,
--- KEYS[7..] (mode 'seats' only) one lock key per requested Seat.
+-- KEYS[7] the Show's end times by account (the grab-and-release count reads it, 12-08),
+-- KEYS[8..] (mode 'seats' only) one lock key per requested Seat.
 -- Every Seat that changes is written into the pending map in this same step (low-level 9), so the
 -- next flush publishes it: `r<end time in ms>` for a Seat reserved, `a` for one freed.
 -- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms, ARGV[3] the Reservation length in ms,
--- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`), ARGV[6] the mode.
---   Mode 'seats': ARGV[7..] the requested Seat indexes, in index order and in the order of KEYS[7..].
---   Mode 'best' (3.1, best available): ARGV[7] the count, ARGV[8] the Block's first Seat index,
---   ARGV[9] its rows, ARGV[10] its Seats per row, ARGV[11] its ID, ARGV[12..] the Block's booked Seat
+-- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`), ARGV[6] the mode,
+-- ARGV[7] the account ID.
+--   Mode 'seats': ARGV[8..] the requested Seat indexes, in index order and in the order of KEYS[8..].
+--   Mode 'best' (3.1, best available): ARGV[8] the count, ARGV[9] the Block's first Seat index,
+--   ARGV[10] its rows, ARGV[11] its Seats per row, ARGV[12] its ID, ARGV[13..] the Block's booked Seat
 --   indexes. The script picks the Seats itself, so the pick and the locks are one step.
 -- The lock keys of old and picked Seats are built here from ARGV[5], not passed in KEYS: this runs on
 -- the one kept store of 3.11. A clustered store would need them declared (or one hash tag per Show).
@@ -26,12 +28,12 @@ local mode = ARGV[6]
 local seats = {}
 local asked
 if mode == 'seats' then
-  for i = 7, #ARGV do
+  for i = 8, #ARGV do
     seats[#seats + 1] = ARGV[i]
   end
   asked = table.concat(seats, ',')
 else
-  asked = 'best:' .. ARGV[11] .. ':' .. ARGV[7]
+  asked = 'best:' .. ARGV[12] .. ':' .. ARGV[8]
 end
 
 -- The same request asked again while the Reservation lasts: the same Reservation, nothing written, so
@@ -51,7 +53,7 @@ local locks = {}
 if mode == 'seats' then
   -- Check every Seat first, so that a taken Seat leaves nothing behind (all or none). A Seat the Buyer
   -- holds through their own earlier Reservation is theirs to ask for again.
-  for i = 7, #KEYS do
+  for i = 8, #KEYS do
     local holder = redis.call('GET', KEYS[i])
     if holder and holder ~= own_id then
       return {0}
@@ -62,12 +64,12 @@ else
   -- Best available (3.1): the first row with a run of `count` free Seats side by side, and in it the
   -- run whose centre is nearest the row's centre; a tie goes to the lower Seat number. A Seat is free
   -- when it is not booked and has no lock, or its lock is the Buyer's own earlier Reservation.
-  local count = tonumber(ARGV[7])
-  local first = tonumber(ARGV[8])
-  local rows = tonumber(ARGV[9])
-  local per_row = tonumber(ARGV[10])
+  local count = tonumber(ARGV[8])
+  local first = tonumber(ARGV[9])
+  local rows = tonumber(ARGV[10])
+  local per_row = tonumber(ARGV[11])
   local booked = {}
-  for i = 12, #ARGV do
+  for i = 13, #ARGV do
     booked[tonumber(ARGV[i])] = true
   end
   for row = 0, rows - 1 do
@@ -148,4 +150,8 @@ redis.call('PEXPIRE', KEYS[1], 86400000)
 redis.call('HSET', KEYS[2], 'id', ARGV[1], 'ends_ms', ends_ms, 'seats', seats_text, 'asked', asked)
 redis.call('PEXPIRE', KEYS[2], ARGV[2])
 redis.call('SADD', KEYS[3], ARGV[4])
+-- The account's newest end time (a replace moves it): the sweep, the release and the count before a
+-- reserve read it to count an end that came without a Booking once (3.8). Kept like the reserved set.
+redis.call('ZADD', KEYS[7], ends_ms, ARGV[7])
+redis.call('PEXPIRE', KEYS[7], 86400000)
 return {1, ARGV[1], ends_ms, own_live and 'replaced' or 'created', seats_text}

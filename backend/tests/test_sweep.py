@@ -71,7 +71,7 @@ def _id() -> str:
 async def test_only_an_ended_reservation_is_freed(store: Redis) -> None:
     show_id = _id()
     await _held(store, show_id, {2: -1, 4: 60_000, 7: -5_000})
-    await reservations_repository.sweep(store)
+    await reservations_repository.sweep(store, grab_ms=60_000)
     assert await _state(store, show_id) == ([4], {2: "a", 7: "a"}, True, True)
 
 
@@ -79,7 +79,7 @@ async def test_the_show_leaves_the_set_once_nothing_is_reserved(store: Redis) ->
     ended, running = _id(), _id()
     await _held(store, ended, {1: -1})
     await _held(store, running, {1: 60_000})
-    await reservations_repository.sweep(store)
+    await reservations_repository.sweep(store, grab_ms=60_000)
     assert await _state(store, ended) == ([], {1: "a"}, False, True)
     assert await _state(store, running) == ([1], {}, True, False)
 
@@ -90,7 +90,7 @@ async def test_a_sold_seat_whose_reservation_ends_is_not_published_as_available(
     show_id = _id()
     await _held(store, show_id, {1: -1, 2: -1})
     await store.sadd(f"reservations:show:{show_id}:sold", 1)
-    await reservations_repository.sweep(store)
+    await reservations_repository.sweep(store, grab_ms=60_000)
     assert await _state(store, show_id) == ([], {2: "a"}, False, True)
 
 
@@ -108,7 +108,7 @@ async def test_a_booked_seat_stays_booked_after_its_reservation_ends(
     book.add(amount=PAISE)
     settle(worker, sale)
     await _held(store, sale.show_id, {0: -1, 1: -1})
-    await reservations_repository.sweep(store)
+    await reservations_repository.sweep(store, grab_ms=60_000)
     assert await _state(store, sale.show_id) == ([], {0: "b", 1: "b"}, False, True)
 
 
@@ -121,7 +121,7 @@ async def test_two_copies_sweeping_at_once_publish_it_once(store: Redis) -> None
     await _held(store, show_id, {3: -1})
 
     async def tick(copy: Redis) -> None:
-        await reservations_repository.sweep(copy)
+        await reservations_repository.sweep(copy, grab_ms=60_000)
         await reservations_repository.flush(copy)
 
     await asyncio.gather(*(tick(copy) for copy in copies))
@@ -210,7 +210,7 @@ async def test_the_app_runs_the_sweep_and_stops_every_loop_at_shutdown(
     monkeypatch.setattr(reservations_service, "SWEEP_SECONDS", 0.02)
     runs: list[int] = []
 
-    async def counted(_store: Redis) -> None:
+    async def counted(_store: Redis, *, grab_ms: int) -> None:
         runs.append(len(runs))
 
     monkeypatch.setattr(reservations_service, "sweep_ended_reservations", counted)

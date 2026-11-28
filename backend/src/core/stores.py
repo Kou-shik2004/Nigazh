@@ -156,6 +156,7 @@ SCRIPTS: dict[str, str] = {
     "seat_map": reservations_repository.SEAT_MAP_SCRIPT,
     "flush": reservations_repository.FLUSH_SCRIPT,
     "sweep": reservations_repository.SWEEP_SCRIPT,
+    "grab": reservations_repository.GRAB_SCRIPT,
     "queue_join": queue_repository.JOIN_SCRIPT,
     "queue_device": queue_repository.DEVICE_SCRIPT,
     "queue_away": queue_repository.AWAY_SCRIPT,

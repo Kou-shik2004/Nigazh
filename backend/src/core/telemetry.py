@@ -224,7 +224,7 @@ DegradedPath = Literal[
     "reconcile_queued",
     "captcha_skipped",
 ]
-ReservationResult = Literal["created", "seat_taken", "limit_reached"]
+ReservationResult = Literal["created", "seat_taken", "limit_reached", "grab_capped"]
 StoreName = Literal["kept", "cache"]
 CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
 WebhookProvider = Literal["clerk", "razorpay"]
