@@ -13,10 +13,15 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
+import { Route as AuthedOrganizerRouteImport } from './routes/_authed/_organizer'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
+import { Route as AuthedOrganizerApprovedRouteImport } from './routes/_authed/_organizer/_approved'
 import { Route as AuthedAccountSplatRouteImport } from './routes/_authed/account.$'
+import { Route as AuthedOrganizerApplyRouteImport } from './routes/_authed/organizer/apply'
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
+import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
+import { Route as AuthedOrganizerApprovedOrganizerShowsIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/index'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -37,6 +42,10 @@ const AuthedIndexRoute = AuthedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedOrganizerRoute = AuthedOrganizerRouteImport.update({
+  id: '/_organizer',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const SignInSplatRoute = SignInSplatRouteImport.update({
   id: '/sign-in/$',
   path: '/sign-in/$',
@@ -47,9 +56,18 @@ const SignUpSplatRoute = SignUpSplatRouteImport.update({
   path: '/sign-up/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedOrganizerApprovedRoute = AuthedOrganizerApprovedRouteImport.update({
+  id: '/_approved',
+  getParentRoute: () => AuthedOrganizerRoute,
+} as any)
 const AuthedAccountSplatRoute = AuthedAccountSplatRouteImport.update({
   id: '/account/$',
   path: '/account/$',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedOrganizerApplyRoute = AuthedOrganizerApplyRouteImport.update({
+  id: '/organizer/apply',
+  path: '/organizer/apply',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedShowsIndexRoute = AuthedShowsIndexRouteImport.update({
@@ -57,6 +75,17 @@ const AuthedShowsIndexRoute = AuthedShowsIndexRouteImport.update({
   path: '/shows/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const OrganizerSignUpSplatRoute = OrganizerSignUpSplatRouteImport.update({
+  id: '/organizer/sign-up/$',
+  path: '/organizer/sign-up/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedOrganizerApprovedOrganizerShowsIndexRoute =
+  AuthedOrganizerApprovedOrganizerShowsIndexRouteImport.update({
+    id: '/organizer/shows/',
+    path: '/organizer/shows/',
+    getParentRoute: () => AuthedOrganizerApprovedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -65,27 +94,38 @@ export interface FileRoutesByFullPath {
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/account/$': typeof AuthedAccountSplatRoute
+  '/organizer/apply': typeof AuthedOrganizerApplyRoute
+  '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows/': typeof AuthedShowsIndexRoute
+  '/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
 }
 export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/': typeof AuthedIndexRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
-  '/': typeof AuthedIndexRoute
   '/account/$': typeof AuthedAccountSplatRoute
+  '/organizer/apply': typeof AuthedOrganizerApplyRoute
+  '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows': typeof AuthedShowsIndexRoute
+  '/organizer/shows': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authed': typeof AuthedRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/_authed/_organizer': typeof AuthedOrganizerRouteWithChildren
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/_authed/_organizer/_approved': typeof AuthedOrganizerApprovedRouteWithChildren
   '/_authed/account/$': typeof AuthedAccountSplatRoute
+  '/_authed/organizer/apply': typeof AuthedOrganizerApplyRoute
+  '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
+  '/_authed/_organizer/_approved/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -96,26 +136,37 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/sign-up/$'
     | '/account/$'
+    | '/organizer/apply'
+    | '/organizer/sign-up/$'
     | '/shows/'
+    | '/organizer/shows/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/privacy'
     | '/terms'
+    | '/'
     | '/sign-in/$'
     | '/sign-up/$'
-    | '/'
     | '/account/$'
+    | '/organizer/apply'
+    | '/organizer/sign-up/$'
     | '/shows'
+    | '/organizer/shows'
   id:
     | '__root__'
     | '/_authed'
     | '/privacy'
     | '/terms'
+    | '/_authed/_organizer'
     | '/sign-in/$'
     | '/sign-up/$'
     | '/_authed/'
+    | '/_authed/_organizer/_approved'
     | '/_authed/account/$'
+    | '/_authed/organizer/apply'
+    | '/organizer/sign-up/$'
     | '/_authed/shows/'
+    | '/_authed/_organizer/_approved/organizer/shows/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -124,6 +175,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   SignInSplatRoute: typeof SignInSplatRoute
   SignUpSplatRoute: typeof SignUpSplatRoute
+  OrganizerSignUpSplatRoute: typeof OrganizerSignUpSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -156,6 +208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/_organizer': {
+      id: '/_authed/_organizer'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthedOrganizerRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/sign-in/$': {
       id: '/sign-in/$'
       path: '/sign-in/$'
@@ -170,11 +229,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignUpSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/_organizer/_approved': {
+      id: '/_authed/_organizer/_approved'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthedOrganizerApprovedRouteImport
+      parentRoute: typeof AuthedOrganizerRoute
+    }
     '/_authed/account/$': {
       id: '/_authed/account/$'
       path: '/account/$'
       fullPath: '/account/$'
       preLoaderRoute: typeof AuthedAccountSplatRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/organizer/apply': {
+      id: '/_authed/organizer/apply'
+      path: '/organizer/apply'
+      fullPath: '/organizer/apply'
+      preLoaderRoute: typeof AuthedOrganizerApplyRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/shows/': {
@@ -184,18 +257,63 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShowsIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/organizer/sign-up/$': {
+      id: '/organizer/sign-up/$'
+      path: '/organizer/sign-up/$'
+      fullPath: '/organizer/sign-up/$'
+      preLoaderRoute: typeof OrganizerSignUpSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/_organizer/_approved/organizer/shows/': {
+      id: '/_authed/_organizer/_approved/organizer/shows/'
+      path: '/organizer/shows'
+      fullPath: '/organizer/shows/'
+      preLoaderRoute: typeof AuthedOrganizerApprovedOrganizerShowsIndexRouteImport
+      parentRoute: typeof AuthedOrganizerApprovedRoute
+    }
   }
 }
 
+interface AuthedOrganizerApprovedRouteChildren {
+  AuthedOrganizerApprovedOrganizerShowsIndexRoute: typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
+}
+
+const AuthedOrganizerApprovedRouteChildren: AuthedOrganizerApprovedRouteChildren =
+  {
+    AuthedOrganizerApprovedOrganizerShowsIndexRoute:
+      AuthedOrganizerApprovedOrganizerShowsIndexRoute,
+  }
+
+const AuthedOrganizerApprovedRouteWithChildren =
+  AuthedOrganizerApprovedRoute._addFileChildren(
+    AuthedOrganizerApprovedRouteChildren,
+  )
+
+interface AuthedOrganizerRouteChildren {
+  AuthedOrganizerApprovedRoute: typeof AuthedOrganizerApprovedRouteWithChildren
+}
+
+const AuthedOrganizerRouteChildren: AuthedOrganizerRouteChildren = {
+  AuthedOrganizerApprovedRoute: AuthedOrganizerApprovedRouteWithChildren,
+}
+
+const AuthedOrganizerRouteWithChildren = AuthedOrganizerRoute._addFileChildren(
+  AuthedOrganizerRouteChildren,
+)
+
 interface AuthedRouteChildren {
+  AuthedOrganizerRoute: typeof AuthedOrganizerRouteWithChildren
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedAccountSplatRoute: typeof AuthedAccountSplatRoute
+  AuthedOrganizerApplyRoute: typeof AuthedOrganizerApplyRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
+  AuthedOrganizerRoute: AuthedOrganizerRouteWithChildren,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedAccountSplatRoute: AuthedAccountSplatRoute,
+  AuthedOrganizerApplyRoute: AuthedOrganizerApplyRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
 }
 
@@ -208,6 +326,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   SignInSplatRoute: SignInSplatRoute,
   SignUpSplatRoute: SignUpSplatRoute,
+  OrganizerSignUpSplatRoute: OrganizerSignUpSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

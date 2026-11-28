@@ -57,7 +57,20 @@ export function insertTestShow() {
   `)
 }
 
-// A test user's row in our own table, made by their first request. Only for an account that owns nothing.
+// A test user's rows in our own tables, made by their first request and their application. Only for an account that
+// owns nothing else.
 export function removeAccount(email: string) {
-  psql(`DELETE FROM account WHERE email = '${email}';`)
+  const id = `(SELECT id FROM account WHERE email = '${email}')`
+  psql(`
+    DELETE FROM organizer_profile WHERE account_id = ${id};
+    DELETE FROM account WHERE email = '${email}';
+  `)
+}
+
+// The Admin's decision, written straight in: the Admin's own pages are F4's.
+export function decideProfile(email: string, status: 'approved' | 'rejected') {
+  psql(`
+    UPDATE organizer_profile SET status = '${status}'
+    WHERE account_id = (SELECT id FROM account WHERE email = '${email}');
+  `)
 }

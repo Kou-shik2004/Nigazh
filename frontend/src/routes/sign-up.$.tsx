@@ -1,5 +1,5 @@
 import { SignUp } from '@clerk/react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 
 import { AcceptNotices } from '@/components/accept-notices'
 import { pageHead } from '@/lib/page-head'
@@ -18,6 +18,16 @@ function SignUpPage() {
         {strings.site.description}
       </p>
       <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" forceRedirectUrl="/shows" />
+      <p className="type-body-sm text-muted-foreground">
+        {strings.organizerSignUp.ask}{' '}
+        <Link
+          to="/organizer/sign-up/$"
+          params={{ _splat: '' }}
+          className="text-primary underline underline-offset-4"
+        >
+          {strings.organizerSignUp.link}
+        </Link>
+      </p>
       <AcceptNotices />
     </div>
   )

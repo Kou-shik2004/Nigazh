@@ -2,7 +2,8 @@ import { clerk, clerkSetup } from '@clerk/testing/playwright'
 import { expect, test as setup } from '@playwright/test'
 
 import { ensureUser } from './clerk'
-import { insertTestShow } from './fixture'
+import { decideProfile, insertTestShow } from './fixture'
+import { apply, organizerEmail } from './organizer'
 
 // The Buyer is signed in by a server-side sign-in token, never a password: Device Trust interrupts a fresh test browser
 // (Clerk's testing docs).
@@ -37,4 +38,24 @@ setup('sign the Buyer in and keep the session', async ({ page }) => {
   await page.goto('/shows')
   await expect(page.getByRole('heading', { level: 1, name: 'Shows' })).toBeVisible()
   await page.context().storageState({ path: 'playwright/.clerk/buyer.json' })
+})
+
+// An approved Organizer (14-03): signed in once, applies through the real form when this stack has not seen them, and is
+// approved by SQL.
+setup('sign the Organizer in, approve them and keep the session', async ({ page }) => {
+  await ensureUser(organizerEmail, 'E2E')
+  await page.goto('/')
+  await clerk.signIn({ page, emailAddress: organizerEmail })
+  await page.goto('/organizer/apply')
+  const send = page.getByRole('button', { name: 'Send application' })
+  const done = page.getByRole('heading', { level: 1, name: 'Become an Organizer' })
+  await expect(done).toBeVisible()
+  if (await send.isVisible()) {
+    await apply(page)
+    await expect(page.getByText('We will tell you by email.')).toBeVisible()
+  }
+  decideProfile(organizerEmail, 'approved')
+  await page.goto('/organizer/shows')
+  await expect(page.getByRole('heading', { level: 1, name: 'Your Shows' })).toBeVisible()
+  await page.context().storageState({ path: 'playwright/.clerk/organizer.json' })
 })

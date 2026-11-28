@@ -16,6 +16,36 @@ export const strings = {
   },
   // Under the sign-in form; the two links are the notice and the terms.
   signInNotices: { before: 'By continuing you accept the', between: 'and have read the' },
+  // Under Buyer sign-up, and above Organizer sign-up.
+  organizerSignUp: {
+    ask: 'Do you want to sell tickets for your Shows?',
+    link: 'Sign up as an Organizer',
+    intro: 'Make your account, then tell us about your organization. The Admin decides.',
+  },
+  organizerApply: {
+    intro: 'Tell us about your organization. You can create Shows once the Admin approves it.',
+    fields: {
+      organizationName: 'Organization name',
+      phone: 'Phone',
+      website: 'Website (optional)',
+      about: 'About your organization',
+    },
+    invalid: {
+      organizationName: 'Enter the name of your organization (up to 200 characters).',
+      phone: 'Enter a phone number of 7 to 20 digits, such as +91 98765 43210.',
+      website: 'Enter an address that starts with http:// or https://, or leave it empty.',
+      about: 'Tell us about your organization (up to 2000 characters).',
+    },
+    send: 'Send application',
+    pendingTitle: 'Your application is waiting for the Admin.',
+    pendingText: 'We will tell you by email.',
+    rejectedTitle: 'Your application was not accepted.',
+    rejectedText: 'You can change your details and send them again.',
+    applyAgain: 'Apply again',
+    approvedTitle: 'Your application is approved.',
+    approvedAction: 'Go to your Shows',
+    admin: 'The Admin account cannot apply. Use another email to be an Organizer.',
+  },
   // The header's controls for a signed-in person.
   header: { account: 'Account', signOut: 'Sign out' },
   // The ready accounts a visitor can try the app with, beside sign-in (3.27).
@@ -34,6 +64,9 @@ export const strings = {
     signIn: 'Sign in',
     signUp: 'Sign up',
     account: 'Account',
+    organizerSignUp: 'Organizer sign-up',
+    organizerApply: 'Become an Organizer',
+    organizerShows: 'Your Shows',
     privacy: 'Privacy notice',
     terms: 'Terms of use',
     error: 'Something went wrong',
@@ -240,5 +273,7 @@ export const strings = {
     POSTERS_UNAVAILABLE: 'Poster upload is not available right now. Try again soon.',
     SIGN_IN_UNAVAILABLE: 'Sign-in is unavailable right now. We are trying again.',
     INTERNAL_SERVER_ERROR: 'Something went wrong on our side. Please try again.',
+    ACCOUNT_HAS_PAYMENTS:
+      'This account has bought tickets, so it stays a Buyer account. Sign up with another email to be an Organizer.',
   },
 }

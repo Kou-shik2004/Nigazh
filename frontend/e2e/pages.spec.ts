@@ -25,6 +25,17 @@ const pages: {
     ready: (page) => expect(page.getByRole('textbox').first()).toBeVisible(),
   },
   {
+    name: 'Organizer sign-up',
+    path: '/organizer/sign-up',
+    signedOut: true,
+    ready: (page) => expect(page.getByRole('textbox').first()).toBeVisible(),
+  },
+  {
+    name: 'apply page',
+    path: '/organizer/apply',
+    ready: (page) => expect(page.getByRole('textbox', { name: 'Organization name' })).toBeVisible(),
+  },
+  {
     name: 'account page',
     path: '/account',
     ready: (page) => expect(page.locator('.cl-userProfile-root')).toBeVisible(),
