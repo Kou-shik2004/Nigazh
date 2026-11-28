@@ -78,12 +78,14 @@ def test_each_role_has_exactly_its_permissions() -> None:
         # 05-04 adds `reservation:write` to the Buyer alone: only a Buyer holds Seats (3.23);
         # 05-06 adds `reservation:read_own`, the Buyer's read of their own Reservation; 09-02 adds
         # `booking:create`, the Buyer's payment for the Seats they hold; 09-04 adds
-        # `booking:read_own`, the Buyer's read of their own payment (and later their Bookings).
+        # `booking:read_own`, the Buyer's read of their own payment (and later their Bookings);
+        # 12-03 adds `queue:join`, the Buyer's place in a Show's queue.
         "buyer": [
             "account:read_own",
             "booking:create",
             "booking:read_own",
             "organizer_profile:apply",
+            "queue:join",
             "reservation:read_own",
             "reservation:write",
             "show:read",

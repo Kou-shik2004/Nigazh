@@ -1952,7 +1952,7 @@
             }
           },
           "409": {
-            "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED",
+            "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED or DEVICE_LIMIT_REACHED",
             "content": {
               "application/json": {
                 "schema": {
@@ -2340,6 +2340,143 @@
           },
           "404": {
             "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shows/{showId}/queue-entries": {
+      "post": {
+        "tags": [
+          "queue"
+        ],
+        "summary": "Join a Show's queue: one place per account",
+        "operationId": "queue-join_queue",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          },
+          {
+            "name": "Captcha-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Turnstile widget's token, action `queue_join`. Not needed when already in the queue",
+              "title": "Captcha-Token"
+            },
+            "description": "The Turnstile widget's token, action `queue_join`. Not needed when already in the queue"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or CAPTCHA_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "BOOKING_PAUSED (the kept store is down or full) or SERVICE_BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already in the queue: the same place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SHOW_CANCELLED, QUEUE_NOT_ENABLED, QUEUE_NOT_OPEN, BOOKING_CLOSED, DEVICE_LIMIT_REACHED or TICKET_LIMIT_EXCEEDED",
             "content": {
               "application/json": {
                 "schema": {
@@ -4907,6 +5044,20 @@
           "rejected"
         ],
         "title": "ProfileStatus"
+      },
+      "QueueEntry": {
+        "properties": {
+          "place": {
+            "type": "integer",
+            "title": "Place"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place"
+        ],
+        "title": "QueueEntry",
+        "description": "A Buyer's place in a Show's queue; 1 is next."
       },
       "RefundStatus": {
         "type": "string",

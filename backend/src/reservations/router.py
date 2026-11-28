@@ -56,7 +56,7 @@ router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONS
         409: {
             "model": errors.ErrorBody,
             "description": "SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, "
-            "BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED",
+            "BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED or DEVICE_LIMIT_REACHED",
         },
         503: {
             "model": errors.ErrorBody,
@@ -91,6 +91,9 @@ async def reserve_seats(
         body,
         request.app.state.queue_passes,
         queue_pass,
+        request.app.state.queue_settings,
+        # The device the IP middleware verified, if the request had one (3.9).
+        getattr(request.state, "device_id", None),
     )
 
 

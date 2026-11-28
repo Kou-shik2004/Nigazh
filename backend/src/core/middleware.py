@@ -169,11 +169,14 @@ class RequestContextMiddleware:
         span = trace.get_current_span()
         span.set_attribute("request_id", request_id)
         scope.setdefault("state", {})["span"] = span
+        client_ip = _client_ip(scope, headers, self.client_ip_source)
+        # For the CAPTCHA check, which sends the Buyer's address to the provider (low-level 5).
+        scope["state"]["client_ip"] = client_ip
         before = structlog.contextvars.get_contextvars()
         structlog.contextvars.bind_contextvars(
             request_id=request_id,
             cf_id=headers.get("x-amz-cf-id"),
-            client_ip=_client_ip(scope, headers, self.client_ip_source),
+            client_ip=client_ip,
             method=scope["method"],
             # Bound after routing by `bind_route`; an unknown path has none.
             route=None,

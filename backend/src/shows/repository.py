@@ -294,7 +294,7 @@ async def booked_seats(conn: AsyncConnection, *, show_id: UUID) -> list[int] | N
 
 # What a Buyer's reserve needs to know about the Show (05-04).
 GET_FOR_RESERVE = text(
-    "SELECT status, booking_opens_at, booking_closes_at, ticket_limit, queue_enabled "
+    "SELECT status, starts_at, booking_opens_at, booking_closes_at, ticket_limit, queue_enabled "
     "FROM show WHERE id = :show_id"
 )
 

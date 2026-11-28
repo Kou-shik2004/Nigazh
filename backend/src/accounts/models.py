@@ -154,6 +154,8 @@ class Permission(StrEnum):
     BOOKING_CREATE = "booking:create"
     # A Buyer reads their own payments and Bookings (3.23; the owner filter is in the query).
     BOOKING_READ_OWN = "booking:read_own"
+    # A Buyer joins a Show's queue: one place per account (3.8, 3.23).
+    QUEUE_JOIN = "queue:join"
 
 
 # The one permission map (3.23): routes ask for a permission, never compare role names.
@@ -168,6 +170,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.RESERVATION_READ_OWN,
             Permission.BOOKING_CREATE,
             Permission.BOOKING_READ_OWN,
+            Permission.QUEUE_JOIN,
         }
     ),
     Role.ORGANIZER: frozenset(

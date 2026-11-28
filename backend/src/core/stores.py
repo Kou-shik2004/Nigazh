@@ -5,7 +5,7 @@ clients. They are checked at start and by the health route (`core/health.py`).
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -21,7 +21,8 @@ from redis.exceptions import OutOfMemoryError, RedisError, ResponseError
 from redis.exceptions import TimeoutError as StoreTimeoutError
 from redis.retry import Retry as SyncRetry
 
-from src.core import config
+from src.core import config, errors, telemetry
+from src.queue import repository as queue_repository
 from src.reservations import repository as reservations_repository
 
 log = structlog.get_logger(__name__)
@@ -128,6 +129,17 @@ class StoreScriptError(RuntimeError):
 STORE_UNAVAILABLE = (StoreConnectionError, StoreTimeoutError, OutOfMemoryError)
 
 
+async def booking_step[T](step: Awaitable[T]) -> T:
+    """Run a kept store call that booking depends on: a store that is down, hung or full pauses
+    reserving and joining the queue (3.11)."""
+    try:
+        return await step
+    except STORE_UNAVAILABLE as error:
+        log.warning("booking_paused", reason=type(error).__name__)
+        telemetry.count_store_error("kept", error)
+        raise errors.BookingPausedError from error
+
+
 def get_kept_store(request: Request) -> Redis:
     store: Redis = request.app.state.store
     return store
@@ -144,6 +156,8 @@ SCRIPTS: dict[str, str] = {
     "seat_map": reservations_repository.SEAT_MAP_SCRIPT,
     "flush": reservations_repository.FLUSH_SCRIPT,
     "sweep": reservations_repository.SWEEP_SCRIPT,
+    "queue_join": queue_repository.JOIN_SCRIPT,
+    "queue_device": queue_repository.DEVICE_SCRIPT,
 }
 
 

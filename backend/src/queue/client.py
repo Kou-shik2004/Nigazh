@@ -34,7 +34,7 @@ class Turnstile:
             settings.turnstile_secret_key.get_secret_value() in queue_models.TURNSTILE_TEST_SECRETS
         )
 
-    async def siteverify(self, token: str, remote_ip: str) -> queue_models.SiteverifyAnswer:
+    async def siteverify(self, token: str, remote_ip: str | None) -> queue_models.SiteverifyAnswer:
         """Turnstile's answer about the token: good, or refused for the token's own fault.
 
         One point in `concert.outside_call.duration` with how the call ended.
@@ -51,7 +51,7 @@ class Turnstile:
             telemetry.record_outside_call("turnstile", outcome, time.perf_counter() - started)
         return answer
 
-    async def _ask(self, token: str, remote_ip: str) -> queue_models.SiteverifyAnswer:
+    async def _ask(self, token: str, remote_ip: str | None) -> queue_models.SiteverifyAnswer:
         try:
             # httpx's timeouts are for each connect, read and write; this one is for them all, so
             # an answer that trickles in cannot hold the Buyer longer.
@@ -75,10 +75,11 @@ class Turnstile:
             f"status {status}, error codes {answer.error_codes}"
         )
 
-    async def _post(self, token: str, remote_ip: str) -> tuple[int, bytes]:
+    async def _post(self, token: str, remote_ip: str | None) -> tuple[int, bytes]:
         body = bytearray()
         # The secret is read here, in the call, and kept in no variable of its own.
-        form = {"response": token, "remoteip": remote_ip}
+        # The address is left out when the connection has none (a unix socket).
+        form = {"response": token} | ({"remoteip": remote_ip} if remote_ip else {})
         async with self.http.stream(
             "POST", self.url, data={"secret": self._secret.get_secret_value()} | form
         ) as response:

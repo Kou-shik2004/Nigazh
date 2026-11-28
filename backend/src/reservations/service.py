@@ -2,7 +2,7 @@
 Postgres: a Seat is reserved only in the kept store (3.1)."""
 
 import json
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -18,6 +18,7 @@ from src.accounts import models as accounts_models
 from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
+from src.queue import models as queue_models
 from src.queue import service as queue_service
 from src.reservations import models as reservations_models
 from src.reservations import repository as reservations_repository
@@ -33,6 +34,8 @@ ErrorCode = reservations_models.ErrorCode
 # this far behind, inside the "about a second" of the live map requirement.
 BOOKED_COPY_SECONDS = 1
 BOOKED_COPY = copies_module.Copy[list[int] | None]
+# The device check of one reserve, called with the Show's start (its key's expiry follows it).
+DeviceCheck = Callable[[datetime], Awaitable[None]]
 
 # The refusals of a Buyer's own choice that `concert.reservations` counts, by error code.
 REFUSAL_RESULTS: dict[str, telemetry.ReservationResult] = {
@@ -87,6 +90,8 @@ async def reserve_seats(
     request: reservations_models.ReserveRequest,
     passes: queue_service.QueuePasses,
     queue_pass: str | None,
+    queue_settings: queue_models.QueueSettings,
+    device_id: UUID | None,
 ) -> reservations_models.Reservation:
     """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1).
 
@@ -96,13 +101,33 @@ async def reserve_seats(
     of the design's label set, so they are not counted here.
     """
     has_pass = passes.valid(queue_pass, account_id=buyer.id, show_id=show_id)
+
+    async def check_device(starts_at: datetime) -> None:
+        """The join's device check, here too because a Show with no queue has no join (3.10)."""
+        await queue_service.check_device(
+            store,
+            queue_settings,
+            show_id=show_id,
+            starts_at=starts_at,
+            account_id=buyer.id,
+            device_id=device_id,
+        )
+
     try:
         if request.block_id is not None and request.count is not None:
             return await _reserve_best_available(
-                engine, store, settings, buyer, show_id, request.block_id, request.count, has_pass
+                engine,
+                store,
+                settings,
+                buyer,
+                show_id,
+                request.block_id,
+                request.count,
+                has_pass,
+                check_device,
             )
         return await _reserve_by_index(
-            engine, store, settings, buyer, show_id, sorted(request.seats), has_pass
+            engine, store, settings, buyer, show_id, sorted(request.seats), has_pass, check_device
         )
     except errors.ConflictError as error:
         if (result := REFUSAL_RESULTS.get(error.code)) is not None:
@@ -122,16 +147,6 @@ def _seat_taken() -> errors.ConflictError:
     return errors.ConflictError(
         ErrorCode.SEAT_TAKEN, "A Seat you chose was just taken. Pick again."
     )
-
-
-async def _store_step[T](step: Awaitable[T]) -> T:
-    """Run a store call; a store that is down, hung or full pauses booking (3.11)."""
-    try:
-        return await step
-    except stores.STORE_UNAVAILABLE as error:
-        log.warning("booking_paused", reason=type(error).__name__)
-        telemetry.count_store_error("kept", error)
-        raise errors.BookingPausedError from error
 
 
 def _answer(
@@ -169,6 +184,7 @@ async def _reserve_by_index(
     show_id: UUID,
     indexes: list[int],
     has_pass: bool,
+    check_device: DeviceCheck,
 ) -> reservations_models.Reservation:
     async with engine.connect() as conn:
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
@@ -187,7 +203,11 @@ async def _reserve_by_index(
         rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=indexes)
     check_seats(rows, indexes)
     seats = [reservations_models.ReservedSeat.model_validate(row) for row in rows]
-    held = await _store_step(
+    # Last before the store step, so a refusal by the Show's or Postgres's rules takes no slot. A
+    # reserve the script then refuses is still counted: the set holds the accounts seen
+    # (low-level 9).
+    await check_device(show["starts_at"])
+    held = await stores.booking_step(
         reservations_repository.reserve(
             store,
             show_id=show_id,
@@ -213,6 +233,7 @@ async def _reserve_best_available(
     block_id: UUID,
     count: int,
     has_pass: bool,
+    check_device: DeviceCheck,
 ) -> reservations_models.Reservation:
     """The Show's rules and the Block come from Postgres; the pick and the locks are one step in
     the store (3.1), so two Buyers asking for the last run can never both get it."""
@@ -235,7 +256,8 @@ async def _reserve_best_available(
         raise errors.BadRequestError(
             ErrorCode.BLOCK_NOT_FOUND, "This block does not exist in this show"
         )
-    held = await _store_step(
+    await check_device(show["starts_at"])
+    held = await stores.booking_step(
         reservations_repository.best_available(
             store,
             show_id=show_id,
@@ -264,7 +286,7 @@ async def live_reservation(
     """The Buyer's own Reservation for the Show while it lasts, from the store alone. The store key
     holds the account, so it can only ever be theirs: a Show with none, one that ended and another
     Buyer's get the same refusal. A payment starts from this (09-02)."""
-    live = await _store_step(
+    live = await stores.booking_step(
         reservations_repository.read(store, show_id=show_id, account_id=buyer.id)
     )
     if live is None:
@@ -285,7 +307,7 @@ async def read_reservation(
 async def release_reservation(store: Redis, buyer: accounts_models.Account, show_id: UUID) -> None:
     """Free the Buyer's Seats at once (3.2). Releasing nothing is not an error: a `DELETE` is
     idempotent by effect (standard 03)."""
-    seats = await _store_step(
+    seats = await stores.booking_step(
         reservations_repository.release(store, show_id=show_id, account_id=buyer.id)
     )
     if seats is not None:

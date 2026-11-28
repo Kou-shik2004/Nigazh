@@ -32,13 +32,14 @@ KEY_PREFIX = "ratelimit"
 
 class Group(StrEnum):
     """The route groups of 3.9's limits table. A later route names one of these, or adds a value
-    here with its setting (reserve, payment and queue join come with B4's later tickets and B8)."""
+    here with its setting."""
 
     BROWSE = "browse"
     SEARCH = "search"
     SEAT_MAP = "seat_map"
     RESERVE = "reserve"
     START_PAYMENT = "start_payment"
+    QUEUE_JOIN = "queue_join"
 
 
 class Window(StrEnum):
@@ -158,16 +159,17 @@ def group_limits(core: config.CoreSettings) -> dict[Group, int]:
         Group.SEAT_MAP: core.seat_map_limit_per_minute,
         Group.RESERVE: core.reserve_limit_per_minute,
         Group.START_PAYMENT: core.start_payment_limit_per_minute,
+        Group.QUEUE_JOIN: core.queue_join_limit_per_minute,
     }
 
 
 def global_caps(core: config.CoreSettings) -> dict[Group, int]:
     """The requests a second all clients together may send to a group's route, read once at
-    start-up. Only the routes bots abuse have one (3.9): reserve here, payment and queue join
-    when they are built."""
+    start-up. Only the routes bots abuse have one (3.9): reserve, payment and queue join."""
     return {
         Group.RESERVE: core.reserve_global_limit_per_second,
         Group.START_PAYMENT: core.start_payment_global_limit_per_second,
+        Group.QUEUE_JOIN: core.queue_join_global_limit_per_second,
     }
 
 

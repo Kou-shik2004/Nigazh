@@ -5,7 +5,6 @@ import hashlib
 import json
 import math
 import time
-from collections.abc import Awaitable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -51,16 +50,6 @@ class Started:
     replayed: bool
 
 
-async def _store_step[T](step: Awaitable[T]) -> T:
-    """Run a store call; a store that is down, hung or full pauses booking (3.11)."""
-    try:
-        return await step
-    except stores.STORE_UNAVAILABLE as error:
-        log.warning("booking_paused", reason=type(error).__name__)
-        telemetry.count_store_error("kept", error)
-        raise errors.BookingPausedError from error
-
-
 def _idempotency_key(account_id: UUID, key: UUID) -> str:
     # Both parts are UUIDs we parsed, so no client text becomes part of the key (H8).
     return f"payments:idem:{account_id}:{key}"
@@ -68,12 +57,12 @@ def _idempotency_key(account_id: UUID, key: UUID) -> str:
 
 async def _begin(store: Redis, name: str, body_hash: str) -> Started | None:
     """None when this request owns the key and must run; the saved answer when it is a repeat."""
-    began = await _store_step(
+    began = await stores.booking_step(
         store.set(name, json.dumps({"hash": body_hash}), nx=True, ex=IN_FLIGHT_SECONDS)
     )
     if began:
         return None
-    raw = await _store_step(store.get(name))
+    raw = await stores.booking_step(store.get(name))
     # Gone between the two commands: the first request ended without an answer. Say "try again".
     saved = json.loads(raw) if raw else {"hash": body_hash}
     if saved["hash"] != body_hash:
@@ -116,14 +105,14 @@ async def start_payment(
         # Only an answer is kept: a refusal or a failure runs again with the same key, and nothing
         # it did before the failure is done twice (the Reservation has one payment, the payment
         # one order).
-        await _store_step(store.delete(name))
+        await stores.booking_step(store.delete(name))
         raise
     saved = {
         "hash": body_hash,
         "status": started.status,
         "answer": started.answer.model_dump_json(by_alias=True),
     }
-    await _store_step(store.set(name, json.dumps(saved), ex=SAVED_SECONDS))
+    await stores.booking_step(store.set(name, json.dumps(saved), ex=SAVED_SECONDS))
     return started
 
 

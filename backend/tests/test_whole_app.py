@@ -429,6 +429,8 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
         "PATCH /api/v1/organizer/shows/{showId}": "browse",
         "PUT /api/v1/organizer/shows/{showId}/poster": "browse",
         "PUT /api/v1/shows/{showId}/reservation": "reserve",
+        # 12-03: joining a queue has its own group (3.9).
+        "POST /api/v1/shows/{showId}/queue-entries": "queue_join",
         # 05-06: reading and releasing one's own Reservation count in Browse (3.9), and the seat
         # map moved to the reservations area (low-level 4) with its own group.
         "GET /api/v1/shows/{showId}/reservation": "browse",
@@ -550,6 +552,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
         "reservations-release_reservation",
         "reservations-read_seat_map",
         "reservations-stream_seat_map",
+        "queue-join_queue",
         "payments-start_payment",
         "payments-read_payment",
         "payments-take_checkout_result",

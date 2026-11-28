@@ -319,6 +319,15 @@ export const zOrganizerProfile = z.object({
 });
 
 /**
+ * QueueEntry
+ *
+ * A Buyer's place in a Show's queue; 1 is next.
+ */
+export const zQueueEntry = z.object({
+    place: z.int()
+});
+
+/**
  * RefundStatus
  *
  * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
@@ -925,6 +934,19 @@ export const zReservationsReadSeatMapResponse = zSeatMap;
 export const zReservationsStreamSeatMapPath = z.object({
     showId: z.uuid()
 });
+
+export const zQueueJoinQueueHeaders = z.object({
+    'Captcha-Token': z.string().max(2048).nullish()
+});
+
+export const zQueueJoinQueuePath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Already in the queue: the same place
+ */
+export const zQueueJoinQueueResponse = zQueueEntry;
 
 export const zPaymentsStartPaymentBody = zStartPaymentRequest;
 

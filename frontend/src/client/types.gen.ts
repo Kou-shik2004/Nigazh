@@ -885,6 +885,18 @@ export type ProfileSort = 'appliedAt';
 export type ProfileStatus = 'pending' | 'approved' | 'rejected';
 
 /**
+ * QueueEntry
+ *
+ * A Buyer's place in a Show's queue; 1 is next.
+ */
+export type QueueEntry = {
+    /**
+     * Place
+     */
+    place: number;
+};
+
+/**
  * RefundStatus
  *
  * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
@@ -2274,7 +2286,7 @@ export type ReservationsReserveSeatsErrors = {
      */
     404: ErrorBody;
     /**
-     * SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED or TICKET_LIMIT_EXCEEDED
+     * SEAT_TAKEN, NO_SEATS_TOGETHER, SHOW_CANCELLED, BOOKING_NOT_OPEN, BOOKING_CLOSED, TICKET_LIMIT_EXCEEDED or DEVICE_LIMIT_REACHED
      */
     409: ErrorBody;
     /**
@@ -2395,6 +2407,72 @@ export type ReservationsStreamSeatMapResponses = {
      */
     200: unknown;
 };
+
+export type QueueJoinQueueData = {
+    body?: never;
+    headers?: {
+        /**
+         * Captcha-Token
+         *
+         * The Turnstile widget's token, action `queue_join`. Not needed when already in the queue
+         */
+        'Captcha-Token'?: string | null;
+    };
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/shows/{showId}/queue-entries';
+};
+
+export type QueueJoinQueueErrors = {
+    /**
+     * VALIDATION_FAILED or CAPTCHA_FAILED
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SHOW_CANCELLED, QUEUE_NOT_ENABLED, QUEUE_NOT_OPEN, BOOKING_CLOSED, DEVICE_LIMIT_REACHED or TICKET_LIMIT_EXCEEDED
+     */
+    409: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * BOOKING_PAUSED (the kept store is down or full) or SERVICE_BUSY
+     */
+    503: ErrorBody;
+};
+
+export type QueueJoinQueueError = QueueJoinQueueErrors[keyof QueueJoinQueueErrors];
+
+export type QueueJoinQueueResponses = {
+    /**
+     * Already in the queue: the same place
+     */
+    200: QueueEntry;
+    /**
+     * Successful Response
+     */
+    201: QueueEntry;
+};
+
+export type QueueJoinQueueResponse = QueueJoinQueueResponses[keyof QueueJoinQueueResponses];
 
 export type PaymentsStartPaymentData = {
     body: StartPaymentRequest;

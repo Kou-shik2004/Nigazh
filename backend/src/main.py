@@ -41,6 +41,7 @@ from src.organizers import router as organizers_router
 from src.payments import client as payments_client
 from src.payments import router as payments_router
 from src.queue import client as turnstile_client
+from src.queue import router as queue_router
 from src.queue import service as queue_service
 from src.reservations import router as reservations_router
 from src.reservations import service as reservations_service
@@ -74,6 +75,12 @@ def _open_limits(app: FastAPI, settings: config.Settings) -> None:
     app.state.bookings_settings = settings.bookings
     app.state.qr_signer = bookings_service.QrSigner(settings.bookings)
     app.state.queue_passes = queue_service.QueuePasses(settings.queue)
+    app.state.queue_settings = settings.queue
+    log.info(
+        "queue_ready",
+        countdown_seconds=app.state.queue_settings.countdown_seconds,
+        device_accounts_per_show=app.state.queue_settings.device_accounts_per_show,
+    )
 
 
 def _open_thread_pool(size: int) -> Callable[[], None]:
@@ -304,6 +311,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     shows_router.shows_router,
     shows_router.organizer_router,
     reservations_router.router,
+    queue_router.router,
     payments_router.router,
     bookings_router.router,
     bookings_router.organizer_router,

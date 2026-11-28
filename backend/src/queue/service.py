@@ -1,27 +1,171 @@
-"""The CAPTCHA check the queue join and the odd-behaviour check share (3.8; low-level 5), and the
-queue pass (3.8)."""
+"""Joining a Show's queue (3.8, 3.10), the per-device account check (3.9), the CAPTCHA check the
+join and the odd-behaviour check share (low-level 5), and the queue pass."""
 
 import base64
 import hashlib
 import hmac
 import secrets
 import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import structlog
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
-from src.core import errors, telemetry
+from src.bookings import repository as bookings_repository
+from src.core import errors, stores, telemetry
 from src.queue import client as turnstile_client
 from src.queue import models as queue_models
+from src.queue import repository as queue_repository
+from src.reservations import models as reservations_models
+from src.shows import models as shows_models
+from src.shows import repository as shows_repository
 
 log = structlog.get_logger(__name__)
 
 # Turnstile's documented longest token.
 MAX_TOKEN_CHARS = 2048
+# The join widget's `action`.
+JOIN_ACTION = "queue_join"
+# Every `queue:show:*` key of a Show ends this long after the Show starts (low-level 9).
+KEYS_LIVE_AFTER_START = timedelta(days=1)
+# A raffle score is a random whole number of this many bits, scaled into [0, 1): a double holds it
+# exactly, and every arrival score is far above 1 (`join.lua`).
+RAFFLE_BITS = 52
+
+
+def check_join_window(show: dict[str, Any], *, now: datetime, countdown_seconds: int) -> None:
+    """Whether the Show takes joins now: it uses the queue, and its countdown has started and
+    booking has not closed (3.8)."""
+    if show["status"] == shows_models.ShowStatus.CANCELLED:
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
+        )
+    if not show["queue_enabled"]:
+        raise errors.ConflictError(
+            queue_models.ErrorCode.QUEUE_NOT_ENABLED, "This show has no queue"
+        )
+    if now < show["booking_opens_at"] - timedelta(seconds=countdown_seconds):
+        raise errors.ConflictError(
+            queue_models.ErrorCode.QUEUE_NOT_OPEN, "The queue is not open yet"
+        )
+    if now >= show["booking_closes_at"]:
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.BOOKING_CLOSED, "Booking has closed"
+        )
+
+
+async def check_device(
+    store: Redis,
+    settings: queue_models.QueueSettings,
+    *,
+    show_id: UUID,
+    starts_at: datetime,
+    account_id: UUID,
+    device_id: UUID | None,
+) -> None:
+    """At most a few accounts per device cookie for one Show (3.9), at the join and at every
+    reserve. A request with no device cookie is not counted here: it lives in the small no-cookie
+    budget per IP.
+    """
+    if device_id is None:
+        return
+    counted = await stores.booking_step(
+        queue_repository.add_to_device(
+            store,
+            show_id=show_id,
+            device_id=device_id,
+            account_id=account_id,
+            most=settings.device_accounts_per_show,
+            expires_at=_keys_end(starts_at),
+        )
+    )
+    if not counted:
+        # A security event (low-level 7). The device ID is not logged.
+        log.warning("device_accounts_refused", show_id=str(show_id), account_id=str(account_id))
+        raise errors.ConflictError(
+            queue_models.ErrorCode.DEVICE_LIMIT_REACHED,
+            "Too many accounts have been used on this device for this show",
+        )
+
+
+def _keys_end(starts_at: datetime) -> int:
+    return int((starts_at + KEYS_LIVE_AFTER_START).timestamp())
+
+
+async def join_queue(
+    engine: AsyncEngine,
+    store: Redis,
+    settings: queue_models.QueueSettings,
+    turnstile: turnstile_client.Turnstile,
+    *,
+    show_id: UUID,
+    account_id: UUID,
+    device_id: UUID | None,
+    captcha_token: str | None,
+    remote_ip: str | None,
+) -> tuple[queue_models.QueueEntry, bool]:
+    """The Buyer's place, and whether it was made now. The steps are 3.10's, cheapest first, so a
+    flood is turned away before any call to Turnstile and a refused join spends no single-use token.
+    The limits ran before this (`check_limit`).
+    """
+    # Already waiting: the same place, with no database read and no CAPTCHA.
+    waiting_at = await stores.booking_step(
+        queue_repository.rank(store, show_id=show_id, account_id=account_id)
+    )
+    if waiting_at is not None:
+        return queue_models.QueueEntry(place=waiting_at + 1), False
+    async with engine.connect() as conn:
+        show = await shows_repository.get_for_reserve(conn, show_id=show_id)
+    if show is None:
+        raise shows_models.show_not_found()
+    now = datetime.now(UTC)
+    check_join_window(show, now=now, countdown_seconds=settings.countdown_seconds)
+    await check_device(
+        store,
+        settings,
+        show_id=show_id,
+        starts_at=show["starts_at"],
+        account_id=account_id,
+        device_id=device_id,
+    )
+    await check_captcha(turnstile, token=captcha_token, action=JOIN_ACTION, remote_ip=remote_ip)
+    async with engine.connect() as conn:
+        booked = await bookings_repository.confirmed_seat_count(
+            conn, account_id=account_id, show_id=show_id
+        )
+    if booked >= show["ticket_limit"]:
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.TICKET_LIMIT_EXCEEDED,
+            f"You can book at most {show['ticket_limit']} seats for this show",
+        )
+    # A raffle in the countdown, arrival order from the opening (3.8). Drawn from `secrets`, so a
+    # place cannot be guessed (low-level 10 H5).
+    raffle = None
+    if datetime.now(UTC) < show["booking_opens_at"]:
+        raffle = secrets.randbits(RAFFLE_BITS) / 2**RAFFLE_BITS
+    added, position = await stores.booking_step(
+        queue_repository.add(
+            store,
+            show_id=show_id,
+            account_id=account_id,
+            raffle=raffle,
+            expires_at=_keys_end(show["starts_at"]),
+        )
+    )
+    if added:
+        log.info("queue_joined", show_id=str(show_id), account_id=str(account_id))
+    return queue_models.QueueEntry(place=position + 1), added
 
 
 async def check_captcha(
-    turnstile: turnstile_client.Turnstile, *, token: str | None, action: str, remote_ip: str
+    turnstile: turnstile_client.Turnstile,
+    *,
+    token: str | None,
+    action: str,
+    remote_ip: str | None,
 ) -> queue_models.CaptchaResult:
     """Passed, or skipped when Turnstile cannot be reached; a token that is not good raises
     `CAPTCHA_FAILED`. A refusal and a skip are security events (low-level 7).

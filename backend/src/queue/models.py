@@ -1,5 +1,5 @@
 """The queue area's models, error codes and settings (low-level 4: few, big files). It grows with
-its tickets: 12-01 has the CAPTCHA check, 12-02 the pass."""
+its tickets: 12-01 has the CAPTCHA check, 12-02 the pass, 12-03 the join."""
 
 import re
 from enum import StrEnum
@@ -17,6 +17,8 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.core.models import ResponseModel
+
 # Cloudflare's published test secrets (always passes, always fails, token already spent). Anyone
 # can use them, so production refuses them; their answers carry no `action`.
 TURNSTILE_TEST_SECRETS = frozenset(f"{digit}x0000000000000000000000000000000AA" for digit in "123")
@@ -29,6 +31,17 @@ PASS_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 class ErrorCode(StrEnum):
     # A CAPTCHA token Turnstile refuses: wrong, missing, used or old (low-level 5).
     CAPTCHA_FAILED = "CAPTCHA_FAILED"
+    # The Show does not use the queue, or its countdown has not started (3.8).
+    QUEUE_NOT_ENABLED = "QUEUE_NOT_ENABLED"
+    QUEUE_NOT_OPEN = "QUEUE_NOT_OPEN"
+    # More accounts on one device cookie than one Show allows (3.9).
+    DEVICE_LIMIT_REACHED = "DEVICE_LIMIT_REACHED"
+
+
+class QueueEntry(ResponseModel):
+    """A Buyer's place in a Show's queue; 1 is next."""
+
+    place: int
 
 
 class CaptchaResult(StrEnum):
@@ -78,6 +91,11 @@ class QueueSettings(BaseSettings):
     pass_keys: dict[str, SecretStr] = Field(min_length=1)
     # 3.8: a let-in Buyer has 5 minutes.
     pass_life_seconds: int = Field(default=300, ge=1)
+    # 3.8: the countdown page opens 30 minutes before booking does, and joining with it.
+    countdown_seconds: int = Field(default=1800, ge=1)
+    # 3.9: two people may share a laptop; a third account on one device cookie is refused for the
+    # Show.
+    device_accounts_per_show: int = Field(default=2, ge=1)
 
     @field_validator("pass_keys")
     @classmethod
