@@ -519,6 +519,53 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Money check: broken rows, last run",
+      "description": "Rows the last daily money check (03:00 IST) found broken, per check; \"Money and tickets disagree\" fires above 0 or after two days without a run.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "max by (check) (last_over_time(concert_integrity_broken[26h]) and on (instance) topk(1, last_over_time(concert_jobs_finder_last_run_seconds{finder=\"money-check\"}[26h])))",
+          "legendFormat": "{{check}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ]
 }

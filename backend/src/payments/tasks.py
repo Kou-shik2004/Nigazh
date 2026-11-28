@@ -4,6 +4,7 @@ route sends it to `critical` (`core/celery_app.py`). Job 2: the reconciliation f
 minute by the scheduler (`beat_schedule`), also on `critical`. Job 3: refund one Booking, on
 `refunds` (13-02), and what a refund event says (13-03), also on `refunds`. Job 4: the
 refused-refund finder (13-04), every 10 minutes, on `refunds`. Job 7 is in `cancel_tasks.py`.
+Job 13: the daily money check (13-11), on `default`.
 
 A worker loads this module; the API never imports it.
 """
@@ -16,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 
 from src.core import stores
 from src.core.celery_app import ConcertCelery, JobTask
+from src.payments import integrity as payments_integrity
 from src.payments import models as payments_models
 from src.payments import refunds as payments_refunds
 from src.payments import service as payments_service
@@ -179,3 +181,17 @@ def apply_refund(
 def find_refused_refunds(self: Task[Any, Any]) -> None:
     app = cast(ConcertCelery, self.app)
     payments_refunds.find_refused(app.sync_engine, app, app.payments_settings)
+
+
+@shared_task(
+    base=JobTask,
+    name=payments_models.CHECK_MONEY,
+    bind=True,
+    # None (3.14 job 13): the next day's run checks again.
+    max_retries=0,
+    # 3.14: three read-only queries.
+    time_limit=120,
+)
+def check_money(self: Task[Any, Any]) -> None:
+    app = cast(ConcertCelery, self.app)
+    payments_integrity.check_money(app.sync_engine)

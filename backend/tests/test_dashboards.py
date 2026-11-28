@@ -287,6 +287,7 @@ def test_the_jobs_dashboard_shows_the_queues_the_workers_the_outcomes_and_the_fi
         "Task outcomes, per task, every 5 minutes",
         "Finders: time since the last run",
         "Emails today against the cap",
+        "Money check: broken rows, last run",
     ]
 
 

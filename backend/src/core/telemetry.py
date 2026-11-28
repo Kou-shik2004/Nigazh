@@ -235,6 +235,8 @@ PaymentResult = Literal["paid", "failed"]
 RefundResult = Literal["requested", "refused", "succeeded", "stuck"]
 # How a send of job 5 ended (10-02): `unavailable` is a round of tries that never sent.
 EmailResult = Literal["sent", "refused", "unavailable", "cancelled"]
+# The named checks of the daily money check (3.12, job 13).
+IntegrityCheck = Literal["payment_booking", "seat_ticket", "payment_total"]
 
 _CACHE_LOOKUPS = meter.create_counter(
     "concert.cache.lookups", description="Reads of a copy, by which copy and what the read found"
@@ -329,6 +331,17 @@ def record_finder_run(finder: str, every_seconds: int) -> None:
     `job` for the service's name and drops an attribute of that name."""
     _FINDER_LAST_RUN.set(time.time(), {"finder": finder})
     _FINDER_EVERY.set(every_seconds, {"finder": finder})
+
+
+_INTEGRITY_BROKEN = meter.create_gauge(
+    "concert.integrity.broken",
+    description="Rows the last money check found broken, by check",
+)
+
+
+def record_integrity(check: IntegrityCheck, broken: int) -> None:
+    """The count of one check of the money check's run, 0 when the rows agree."""
+    _INTEGRITY_BROKEN.set(broken, {"check": check})
 
 
 def count_payment(status: PaymentResult) -> None:

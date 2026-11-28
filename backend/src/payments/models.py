@@ -18,6 +18,9 @@ SETTLE_PAYMENT = "payments.settle_payment"
 # Job 2 (3.14): the reconciliation finder, sent every minute by the scheduler, also to `critical`.
 RECONCILE_PAYMENTS = "payments.reconcile_payments"
 RECONCILE_EVERY_SECONDS = 60
+# Job 13 (3.12): the daily money check, on `default`.
+CHECK_MONEY = "payments.check_money"
+CHECK_MONEY_EVERY_SECONDS = 24 * 60 * 60
 # Job 3 (3.14): refund one Booking, on `refunds`. Its callers are the finders and routes of B12.
 REFUND_PAYMENT = "payments.refund_payment"
 # Job 3's second half (3.7 steps 3, 4, 7): what a refund event says, read again from Razorpay.

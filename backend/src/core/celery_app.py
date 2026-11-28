@@ -197,6 +197,12 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "schedule": crontab(minute=0, hour=21),
                 "options": {"expires": accounts_models.FIND_DELETED_EVERY_SECONDS},
             },
+            # Job 13, daily at 21:30 UTC, 03:00 in India (3.14): three read-only queries.
+            "check-money": {
+                "task": payments_models.CHECK_MONEY,
+                "schedule": crontab(minute=30, hour=21),
+                "options": {"expires": payments_models.CHECK_MONEY_EVERY_SECONDS},
+            },
             # Job 12, weekly: Sunday 21:30 UTC, Monday 03:00 in India, the quietest hour. A
             # crontab, not a period: a restarted scheduler would begin a week's wait again.
             "cleanup-posters": {

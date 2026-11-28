@@ -862,6 +862,88 @@ groups:
             Emails are not going out: the provider refuses or cannot be reached, or the daily cap of the free plan is used
             up and the rest wait for midnight IST. Tickets stay on My tickets; nothing else is affected.
           runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/emails-piling-up.md
+      - uid: concert-money-and-tickets-disagree
+        title: Money and tickets disagree
+        condition: E
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              # 13-11: the rows the last run found broken, the largest check. Each worker child that
+              # ran the check keeps sending its own old count, so only the child that ran it last is read.
+              expr: 'max(last_over_time(concert_integrity_broken[26h]) and on (instance) topk(1, last_over_time(concert_jobs_finder_last_run_seconds{finder="money-check"}[26h]))) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: B
+              # Seconds since the newest run, 0 where none ever ran. It looks back 7 days, so a check
+              # stopped for longer falls quiet (the runbook says so).
+              expr: '(time() - max(last_over_time(concert_jobs_finder_last_run_seconds{finder="money-check"}[7d]))) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: reduce
+              expression: B
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: E
+            datasourceUid: __expr__
+            model:
+              refId: E
+              type: math
+              expression: '$C > 0 || $D > 172800'
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: The daily money check found a broken row, or has not run for two days
+          description: >-
+            Payments, Bookings, booked Seats and Tickets must agree, and each payment must be the sum of its price parts.
+            The check only reads: look at the rows named in the worker's log and fix them by hand.
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/money-and-tickets-disagree.md
       - uid: concert-refunds-need-the-admin
         title: Refunds need the Admin
         condition: C

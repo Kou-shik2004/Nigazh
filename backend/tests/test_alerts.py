@@ -53,6 +53,13 @@ EXPECTED = {
     # 13-05: any refund on the Admin's list, refused or stuck at Razorpay (3.7, 19 Nov). One more
     # rule run, as the other count from the scheduler.
     "refunds-need-the-admin": ("Refunds need the Admin", "warning", "1m", "gt 0"),
+    # 13-11: any row the last money check found broken (C), or no run for two days (D).
+    "money-and-tickets-disagree": (
+        "Money and tickets disagree",
+        "warning",
+        "1m",
+        "$C > 0 || $D > 172800",
+    ),
 }
 RUNBOOK_HEADINGS = ["## What Buyers notice", "## Check first", "## Recover"]
 
@@ -83,7 +90,7 @@ def queries(item: dict[str, Any]) -> list[str]:
     return [step["model"]["expr"] for step in item["data"] if "expr" in step["model"]]
 
 
-def test_there_are_exactly_the_eleven_alerts_so_far() -> None:
+def test_there_are_exactly_the_twelve_alerts_so_far() -> None:
     assert sorted(item["uid"] for item in rules()) == sorted(f"concert-{slug}" for slug in EXPECTED)
 
 
@@ -268,3 +275,18 @@ def test_refunds_need_the_admin_reads_both_kinds_of_the_list_from_the_schedulers
     [count] = queries(rule("refunds-need-the-admin"))
 
     assert count == "max(last_over_time(concert_refunds_need_admin[2m]))"
+
+
+def test_money_and_tickets_disagree_reads_the_latest_run_and_when_it_was() -> None:
+    broken, age = queries(rule("money-and-tickets-disagree"))
+
+    # Each worker child that once ran the check keeps sending its own old count: only the child
+    # that ran it last is read, or a fixed row would keep the alert on.
+    assert "and on (instance) topk(1," in broken
+    assert "last_over_time(concert_integrity_broken[26h])" in broken
+    assert 'concert_jobs_finder_last_run_seconds{finder="money-check"}' in broken
+    # Two days without a run (3.12): seconds since the newest run, 0 where none ever ran.
+    assert age.startswith("(time() - max(last_over_time(")
+    assert 'concert_jobs_finder_last_run_seconds{finder="money-check"}[7d]' in age
+    assert broken.endswith("or vector(0)")
+    assert age.endswith("or vector(0)")
