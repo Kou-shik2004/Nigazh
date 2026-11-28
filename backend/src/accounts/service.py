@@ -112,6 +112,28 @@ async def make_organizer(conn: AsyncConnection, account_id: UUID) -> None:
     await accounts_repository.make_organizer(conn, account_id=account_id)
 
 
+async def get_admin(engine: AsyncEngine) -> accounts_models.Account | None:
+    async with engine.connect() as conn:
+        return await accounts_repository.get_admin(conn)
+
+
+async def list_by_email(engine: AsyncEngine, email: str) -> list[accounts_models.Account]:
+    """The active accounts of people who signed in with this email (the seed command, 3.27)."""
+    async with engine.connect() as conn:
+        return await accounts_repository.list_by_email(conn, email=email)
+
+
+async def get_made_up(engine: AsyncEngine, name: str) -> accounts_models.Account | None:
+    async with engine.connect() as conn:
+        return await accounts_repository.get_made_up(conn, name=name)
+
+
+async def add_made_up(engine: AsyncEngine, name: str) -> accounts_models.Account:
+    """An account nobody can sign in to: a made-up Organizer of the demo data (3.27)."""
+    async with engine.begin() as conn:
+        return await accounts_repository.insert_made_up(conn, name=name)
+
+
 async def make_admin(
     engine: AsyncEngine, clerk_user_id: str, *, execute: bool
 ) -> tuple[accounts_models.Account, accounts_models.AdminChange]:

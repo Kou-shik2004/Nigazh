@@ -88,6 +88,18 @@ INSERT_SEATS = text(
 )
 
 
+# The seed command's natural key (13-12): an Organizer's Show by its name.
+FIND_OWN_BY_NAME = text(
+    "SELECT id FROM show WHERE organizer_id = :organizer_id AND name = :name ORDER BY id LIMIT 1"
+)
+
+
+async def find_own_by_name(conn: AsyncConnection, *, organizer_id: UUID, name: str) -> UUID | None:
+    params = {"organizer_id": organizer_id, "name": name}
+    found: UUID | None = (await conn.execute(FIND_OWN_BY_NAME, params)).scalar_one_or_none()
+    return found
+
+
 async def insert_show(
     conn: AsyncConnection, *, organizer_id: UUID, request: shows_models.ShowRequest
 ) -> dict[str, Any]:

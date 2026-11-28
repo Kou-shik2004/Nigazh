@@ -256,6 +256,13 @@ def _refund_request_ends_at(
 # The Buyer's cancel and refund request (13-06; low-level 2, 3.7 step 6, D1).
 
 
+async def list_confirmed(engine: AsyncEngine, account_id: UUID) -> list[tuple[UUID, str, UUID]]:
+    """(Booking ID, code, Show ID) of each of the account's `confirmed` Bookings."""
+    async with engine.connect() as conn:
+        rows = await bookings_repository.list_confirmed(conn, account_id=account_id)
+    return [(row.booking_id, row.code, row.show_id) for row in rows]
+
+
 def _not_cancellable() -> errors.ConflictError:
     return errors.ConflictError(
         bookings_models.ErrorCode.BOOKING_NOT_CANCELLABLE,

@@ -36,6 +36,11 @@ tasks:
     cmds:
       - docker compose run --rm api python -m src.accounts.admin_command {{.CLI_ARGS}}
 
+  seed:
+    desc: "Add the demo data: task seed -- --demo-buyer-email <email> --demo-organizer-email <email> [--execute] [--free-demo-buyer]"
+    cmds:
+      - docker compose run --rm api python -m src.seed {{.CLI_ARGS}}
+
   client:
     desc: Export the OpenAPI document from the backend image and generate the frontend client from it (after every API change)
     cmds:

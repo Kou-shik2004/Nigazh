@@ -59,6 +59,12 @@ async def get_venue(engine: AsyncEngine, venue_id: UUID) -> shows_models.Venue:
     return venue
 
 
+async def own_show_id(engine: AsyncEngine, organizer_id: UUID, name: str) -> UUID | None:
+    """The Organizer's Show of this name, if it has one (the seed command, 3.27)."""
+    async with engine.connect() as conn:
+        return await shows_repository.find_own_by_name(conn, organizer_id=organizer_id, name=name)
+
+
 def check_future_start(starts_at: datetime, *, now: datetime) -> list[errors.FieldError]:
     if starts_at <= now:
         return [errors.FieldError(field="startsAt", error="must be in the future")]

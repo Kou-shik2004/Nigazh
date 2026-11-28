@@ -103,6 +103,18 @@ def _with_show(values: dict[str, Any]) -> dict[str, Any]:
     return values | {"show": show | {"venue": venue}}
 
 
+# Every `confirmed` Booking of one account (the seed command frees the demo Buyer, 13-12).
+LIST_CONFIRMED = text(
+    "SELECT b.id AS booking_id, b.code, p.show_id FROM booking b "
+    "JOIN payment p ON p.id = b.payment_id "
+    "WHERE b.account_id = :account_id AND b.status = 'confirmed' ORDER BY b.created_at, b.id"
+)
+
+
+async def list_confirmed(conn: AsyncConnection, *, account_id: UUID) -> list[Row[Any]]:
+    return list(await conn.execute(LIST_CONFIRMED, {"account_id": account_id}))
+
+
 async def list_page(
     conn: AsyncConnection,
     *,

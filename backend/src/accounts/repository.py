@@ -1,5 +1,6 @@
 """The `account` table's SQL (low-level 4: hand-written, bound parameters, one purpose each)."""
 
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, text
@@ -78,6 +79,43 @@ async def insert_if_missing(
         return accounts_models.Account.model_validate(dict(row._mapping)), True
     row = (await conn.execute(GET_BY_CLERK_ID, {"clerk_user_id": user.id})).one()
     return accounts_models.Account.model_validate(dict(row._mapping)), False
+
+
+# The seed command (13-12, 3.27). One-off reads by a person: no index serves them, on purpose.
+GET_ADMIN = text(f"SELECT {COLUMNS} FROM account WHERE role = 'admin' LIMIT 1")  # noqa: S608
+# Only a person who signed in; an email is one address whatever its case.
+LIST_BY_EMAIL = text(
+    f"SELECT {COLUMNS} FROM account WHERE lower(email) = lower(:email) "  # noqa: S608
+    "AND status = 'active' AND clerk_user_id IS NOT NULL"
+)
+# A made-up Organizer has no Clerk user: its name is its natural key.
+GET_MADE_UP = text(
+    f"SELECT {COLUMNS} FROM account WHERE clerk_user_id IS NULL AND name = :name "  # noqa: S608
+    "AND status = 'active'"
+)
+INSERT_MADE_UP = text(f"INSERT INTO account (name) VALUES (:name) RETURNING {COLUMNS}")  # noqa: S608
+
+
+def _account(row: Any) -> accounts_models.Account:
+    return accounts_models.Account.model_validate(dict(row._mapping))
+
+
+async def get_admin(conn: AsyncConnection) -> accounts_models.Account | None:
+    row = (await conn.execute(GET_ADMIN)).one_or_none()
+    return _account(row) if row else None
+
+
+async def list_by_email(conn: AsyncConnection, *, email: str) -> list[accounts_models.Account]:
+    return [_account(row) for row in await conn.execute(LIST_BY_EMAIL, {"email": email})]
+
+
+async def get_made_up(conn: AsyncConnection, *, name: str) -> accounts_models.Account | None:
+    row = (await conn.execute(GET_MADE_UP, {"name": name})).one_or_none()
+    return _account(row) if row else None
+
+
+async def insert_made_up(conn: AsyncConnection, *, name: str) -> accounts_models.Account:
+    return _account((await conn.execute(INSERT_MADE_UP, {"name": name})).one())
 
 
 # The Admin command (3.22, H10): the target row is locked, so two runs at once cannot both pass the
