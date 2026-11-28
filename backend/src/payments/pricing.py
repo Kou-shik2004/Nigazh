@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
+from src.payments import models
+
 # The statutory rate and the line it applies above (3.7): a tax rule, not a setting.
 GST_RATE = Decimal("0.18")
 GST_LINE = Decimal(500)
@@ -60,6 +62,14 @@ def total(seats: Sequence[SeatPrice]) -> Decimal:
     return sum((seat.total for seat in seats), Decimal(0))
 
 
+def refund_amount(seats: Sequence[SeatPrice], reason: models.RefundReason) -> Decimal:
+    """What a refund for this reason returns (3.7): a cancelled Show everything, the fee too; a
+    Buyer's cancel and a date change the ticket prices, the fee and its GST kept."""
+    if reason is models.RefundReason.SHOW_CANCELLED:
+        return total(seats)
+    return sum((seat.ticket_price for seat in seats), Decimal(0))
+
+
 def cancel_refund(
     seats: Sequence[SeatPrice], *, show_cancelled: bool, refund_deadline: datetime, now: datetime
 ) -> Decimal:
@@ -67,11 +77,11 @@ def cancel_refund(
 
     A cancelled Show returns everything, the fee too. A Buyer's cancel before the refund deadline
     returns the ticket prices (the fee and its GST are kept); at the deadline and after, nothing.
-    The one function for the Booking read's `cancelRefund` and the refund task (standard 04,
-    one function for preview and action), so the dialog and the refund never disagree.
+    Its amounts come from `refund_amount`, which the refund task uses (standard 04, one function
+    for preview and action), so the dialog and the refund never disagree.
     """
     if show_cancelled:
-        return total(seats)
+        return refund_amount(seats, models.RefundReason.SHOW_CANCELLED)
     if now < refund_deadline:
-        return sum((seat.ticket_price for seat in seats), Decimal(0))
+        return refund_amount(seats, models.RefundReason.BUYER_CANCEL)
     return _to_the_paisa(Decimal(0))

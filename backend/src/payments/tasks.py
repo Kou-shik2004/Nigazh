@@ -1,7 +1,8 @@
 """Job 1: settle a payment (3.7 steps 2 and 3, 3.14). Sent by the browser's return (09-04), the
 webhook (09-05) and reconciliation (09-06), all by name (`payments_models.SETTLE_PAYMENT`); the
 route sends it to `critical` (`core/celery_app.py`). Job 2: the reconciliation finder, sent every
-minute by the scheduler (`beat_schedule`), also on `critical`.
+minute by the scheduler (`beat_schedule`), also on `critical`. Job 3: refund one Booking, on
+`refunds` (13-02).
 
 A worker loads this module; the API never imports it.
 """
@@ -15,6 +16,7 @@ from sqlalchemy.exc import OperationalError
 from src.core import stores
 from src.core.celery_app import ConcertCelery, JobTask
 from src.payments import models as payments_models
+from src.payments import refunds as payments_refunds
 from src.payments import service as payments_service
 
 
@@ -84,3 +86,44 @@ def settle_payment(
 def reconcile_payments(self: Task[Any, Any]) -> None:
     app = cast(ConcertCelery, self.app)
     payments_service.reconcile(app.sync_engine, app, app.payments_settings)
+
+
+@shared_task(
+    base=JobTask,
+    name=payments_models.REFUND_PAYMENT,
+    bind=True,
+    # Transient errors only (3.14): Razorpay slow, down or answering wrongly, the breaker open (a
+    # refund waits for its next retry, 3.7), the database out of reach. A refusal is not raised:
+    # the service stores it with its next try (job 4). Past the retries the row stays
+    # `refund_pending` with no refund, and the cancel finder re-queues it (job 7).
+    autoretry_for=(
+        payments_models.RazorpayUnavailable,
+        payments_models.RazorpayAnswerInvalid,
+        payments_models.PaymentsPausedError,
+        OperationalError,
+    ),
+    # 3 quick tries (3.14): the first and two retries, each wait a random time up to 5 and 10 s.
+    max_retries=2,
+    retry_backoff=5,
+    retry_backoff_max=10,
+    retry_jitter=True,
+    # 3.14: two Razorpay calls of 5 s each and the database.
+    time_limit=30,
+)
+def refund_payment(self: Task[Any, Any], payment_id: str, reason: str) -> None:
+    """`reason` is a `RefundReason` value: it decides the amount (3.7)."""
+    app = cast(ConcertCelery, self.app)
+    try:
+        payments_refunds.refund(
+            app.sync_engine,
+            app.razorpay,
+            UUID(payment_id),
+            payments_models.RefundReason(reason),
+        )
+    except payments_models.RazorpayUnavailable as error:
+        if error.retry_after is None:
+            raise
+        # Razorpay's 429 waits for its `Retry-After`, under the visibility timeout (as settle).
+        visibility = app.conf.broker_transport_options["visibility_timeout"]
+        countdown = min(error.retry_after, visibility - self.time_limit)
+        raise self.retry(exc=error, countdown=countdown) from error

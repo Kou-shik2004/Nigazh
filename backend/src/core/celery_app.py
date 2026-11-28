@@ -145,6 +145,9 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
             # Jobs 5, 6 and 8 (3.14): every email task on the `email` queue, which the general
             # worker's fixed concurrency serves (D33; tried: the pattern routes by Celery's glob).
             "notifications.*": {"queue": "email"},
+            # Job 3 (3.7 step 5): refunds have their own queue, which only the general worker
+            # reads, so a large cancelled Show takes at most its slots and never a settle's.
+            payments_models.REFUND_PAYMENT: {"queue": "refunds"},
         },
         # The scheduler's entries (3.12, 3.14). `expires`: a run that waited a whole period
         # (the `critical` worker down) is dropped by the worker, so a worker back after an hour

@@ -101,6 +101,8 @@ class CoreSettings(BaseSettings):
     # task at a time), so a worker's concurrency is also its share of the server's connections.
     # Claude's starting values until the load test (D29) sets them: `general` carries refunds, email
     # and the default queue; `critical` has its own, smaller worker so nothing can delay a settle.
+    # `worker_concurrency` is also the refunds' cap (3.7 step 5): a large cancelled Show uses at
+    # most these slots, never the critical worker's.
     worker_concurrency: int = Field(default=4, ge=1)
     critical_worker_concurrency: int = Field(default=2, ge=1)
     # A task not acknowledged within this time is handed to another worker. It sits above the

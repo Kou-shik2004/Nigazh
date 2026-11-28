@@ -234,6 +234,80 @@ def mark_captured(conn: Connection, *, payment_id: UUID) -> bool:
     return changed is not None
 
 
+# The refund task (13-02; 3.7 step 2, job 3), on the worker's sync connection. Each write is a
+# conditional update on the state it expects (low-level 1), so a second run changes nothing.
+REFUND_ROW = text(
+    "SELECT id, status::text AS status, gateway_payment_id, refund_amount, "
+    "gateway_refund_id, refund_refusals FROM payment WHERE id = :payment_id"
+)
+REFUND_SEATS = text(
+    "SELECT ticket_price, ticket_gst, fee, fee_gst FROM payment_seat WHERE payment_id = :payment_id"
+)
+# First, before Razorpay is asked (3.7 step 2): a crash after it leaves a row job 7 re-queues
+# (3.14). Only a captured payment: Razorpay refunds no money it has not taken.
+START_REFUND = text(
+    "UPDATE payment SET status = 'refund_pending', refund_amount = :amount, "
+    "refund_reason = :reason, refund_requested_at = now() "
+    "WHERE id = :payment_id AND status = 'paid' AND captured_at IS NOT NULL RETURNING id"
+)
+STORE_REFUND = text(
+    "UPDATE payment SET gateway_refund_id = :refund_id WHERE id = :payment_id "
+    "AND status = 'refund_pending' AND gateway_refund_id IS NULL RETURNING id"
+)
+# A refusal (Razorpay's 4xx at the create, or `refund.failed` for the refund the row holds):
+# counted once, the refund ID cleared, and the next try 1 h, 6 h or 24 h on the database's clock
+# (3.14, job 4). `refund_refusals` on the right is the count before this refusal.
+RECORD_REFUSAL = text(
+    "UPDATE payment SET refund_refusals = refund_refusals + 1, gateway_refund_id = NULL, "
+    "next_refund_at = now() + CASE refund_refusals WHEN 0 THEN interval '1 hour' "
+    "WHEN 1 THEN interval '6 hours' ELSE interval '24 hours' END "
+    "WHERE id = :payment_id AND status = 'refund_pending' "
+    "AND gateway_refund_id IS NOT DISTINCT FROM CAST(:refund_id AS text) RETURNING refund_refusals"
+)
+
+
+@dataclass(frozen=True)
+class RefundRow:
+    id: UUID
+    status: str
+    gateway_payment_id: str | None
+    refund_amount: Decimal | None
+    gateway_refund_id: str | None
+    refund_refusals: int
+
+
+def refund_row(conn: Connection, *, payment_id: UUID) -> RefundRow:
+    return RefundRow(**conn.execute(REFUND_ROW, {"payment_id": payment_id}).one()._mapping)
+
+
+def refund_seats(conn: Connection, *, payment_id: UUID) -> list[pricing.SeatPrice]:
+    rows = conn.execute(REFUND_SEATS, {"payment_id": payment_id})
+    return [pricing.SeatPrice(**row._mapping) for row in rows]
+
+
+def start_refund(conn: Connection, *, payment_id: UUID, amount: Decimal, reason: str) -> bool:
+    """True when this call moved the row from `paid` to `refund_pending`."""
+    changed = conn.execute(
+        START_REFUND, {"payment_id": payment_id, "amount": amount, "reason": reason}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
+def store_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
+    changed = conn.execute(
+        STORE_REFUND, {"payment_id": payment_id, "refund_id": refund_id}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
+def record_refusal(conn: Connection, *, payment_id: UUID, refund_id: str | None) -> int | None:
+    """The refusals after this one, or None when the row no longer waits on that refund."""
+    refusals: int | None = conn.execute(
+        RECORD_REFUSAL, {"payment_id": payment_id, "refund_id": refund_id}
+    ).scalar_one_or_none()
+    return refusals
+
+
 # Reconciliation (09-06; 3.7 step 5, 3.14 job 2). Both conditions lie inside the partial index
 # `payment_reconcile_idx` (migration 0016).
 #

@@ -230,6 +230,9 @@ CallOutcome = Literal["ok", "not_found", "unavailable", "error"]
 WebhookProvider = Literal["clerk", "razorpay"]
 TaskOutcome = Literal["succeeded", "failed", "retried"]
 PaymentResult = Literal["paid", "failed"]
+# How a refund step ended (low-level 7, `concert.refunds`): asked of Razorpay, refused by it, and
+# (13-03, 13-05) done, or pending past 14 days.
+RefundResult = Literal["requested", "refused", "succeeded", "stuck"]
 # How a send of job 5 ended (10-02): `unavailable` is a round of tries that never sent.
 EmailResult = Literal["sent", "refused", "unavailable", "cancelled"]
 
@@ -259,6 +262,9 @@ _TASKS = meter.create_counter(
 )
 _PAYMENTS = meter.create_counter(
     "concert.payments", description="Payments that settle ended, by the status it gave them"
+)
+_REFUNDS = meter.create_counter(
+    "concert.refunds", description="Refunds asked of Razorpay, refused, done or stuck, by result"
 )
 _SEATS_BOOKED = meter.create_counter("concert.seats.booked", description="Seats booked by settle")
 _EMAILS = meter.create_counter(
@@ -327,6 +333,11 @@ def record_finder_run(job: str, every_seconds: int) -> None:
 def count_payment(status: PaymentResult) -> None:
     """A payment settle moved to `paid` or `failed` (low-level 7, Business)."""
     _PAYMENTS.add(1, {"status": status})
+
+
+def count_refund(result: RefundResult) -> None:
+    """One step of a refund (low-level 7, Business)."""
+    _REFUNDS.add(1, {"result": result})
 
 
 def count_email(kind: str, result: EmailResult) -> None:

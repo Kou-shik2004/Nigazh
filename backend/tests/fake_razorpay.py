@@ -311,3 +311,87 @@ class PaymentBook:
 
 def refused(description: str) -> Response:
     return json_answer(400, {"error": {"code": "BAD_REQUEST_ERROR", "description": description}})
+
+
+# A worked example of Razorpay's refund entity (its refunds webhook page, read 28 Nov): the fields
+# we read, and others.
+REFUND: dict[str, Any] = {
+    "id": "rfnd_example0001",
+    "entity": "refund",
+    "amount": 204720,
+    "currency": "INR",
+    "payment_id": "pay_example0001",
+    "notes": {},
+    "receipt": None,
+    "acquirer_data": {"arn": None},
+    "created_at": 1764240000,
+    "batch_id": None,
+    "status": "pending",
+    "speed_processed": "normal",
+    "speed_requested": "normal",
+}
+
+
+class RefundBook:
+    """A Razorpay that keeps each payment's refunds: `POST /v1/payments/{id}/refund` makes one
+    (`pending`), `GET /v1/payments/{id}/refunds` lists them, newest first. `fail_with` makes every
+    call answer that status (with `retry_after`); `refuse_creates` makes every create a 400. Each
+    create's body and `X-Refund-Idempotency` header are kept in `creates`."""
+
+    def __init__(
+        self,
+        server: HTTPServer,
+        *,
+        fail_with: int | None = None,
+        retry_after: int | None = None,
+        refuse_creates: bool = False,
+    ) -> None:
+        self.refunds: list[dict[str, Any]] = []
+        self.creates: list[tuple[str, dict[str, Any], str | None]] = []
+        self.lists: list[str] = []
+        self._fail_with = fail_with
+        self._retry_after = retry_after
+        self._refuse = refuse_creates
+        self._lock = threading.Lock()
+        server.expect_request(
+            re.compile(r"^/v1/payments/[^/]+/refund$"), method="POST"
+        ).respond_with_handler(self._create)
+        server.expect_request(
+            re.compile(r"^/v1/payments/[^/]+/refunds$"), method="GET"
+        ).respond_with_handler(self._list)
+
+    def add(self, **fields: Any) -> dict[str, Any]:
+        """A refund already at Razorpay, as `REFUND` with these fields changed."""
+        refund = REFUND | {"id": f"rfnd_example{len(self.refunds) + 1:04d}"} | fields
+        self.refunds.append(refund)
+        return refund
+
+    def _failure(self) -> Response | None:
+        if self._fail_with is None:
+            return None
+        wait = self._retry_after
+        headers = None if wait is None else {"Retry-After": str(wait)}
+        return json_answer(self._fail_with, {"error": {"code": "SERVER_ERROR"}}, headers)
+
+    def _create(self, request: Request) -> Response:
+        payment_id = request.path.split("/")[3]
+        body = json.loads(request.data)
+        with self._lock:
+            self.creates.append((payment_id, body, request.headers.get("X-Refund-Idempotency")))
+            failure = self._failure()
+            if failure is not None:
+                return failure
+            if self._refuse:
+                return refused("The amount must be at least INR 1.00.")
+            refund = self.add(payment_id=payment_id, amount=body["amount"])
+        return json_answer(200, refund)
+
+    def _list(self, request: Request) -> Response:
+        payment_id = request.path.split("/")[3]
+        with self._lock:
+            self.lists.append(payment_id)
+            failure = self._failure()
+            items = [r for r in reversed(self.refunds) if r["payment_id"] == payment_id]
+        if failure is not None:
+            return failure
+        return json_answer(200, {"entity": "collection", "count": len(items), "items": items})

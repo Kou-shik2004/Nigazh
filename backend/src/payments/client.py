@@ -335,6 +335,44 @@ class RazorpayClient:
             call.order_id = answer.order_id
         return _payment(answer)
 
+    def payment_refunds(
+        self, *, payment_id: uuid.UUID, gateway_payment_id: str
+    ) -> list[models.RefundAnswer]:
+        """The refunds Razorpay holds for this payment, newest first: what the refund task asks
+        before it asks for one (3.7 step 2), so a task run twice never refunds twice."""
+        _check_payment_id(gateway_payment_id)
+        with self._call("payment_refunds", payment_id, gateway_payment_id):
+            # A new dict: the SDK's default is shared by every call (2.0.1 source).
+            listing = _parse(
+                models.RefundsAnswer,
+                self._sdk.payment.fetch_multiple_refund(gateway_payment_id, {}),
+            )
+        return listing.items
+
+    def create_refund(
+        self,
+        *,
+        payment_id: uuid.UUID,
+        gateway_payment_id: str,
+        amount: Decimal,
+        idempotency_key: str,
+    ) -> models.RefundAnswer:
+        """A refund at normal speed (3.7: 5 to 7 working days, free). `X-Refund-Idempotency` makes
+        a repeat of the same request answer the same refund at Razorpay (its refunds API docs,
+        read 28 Nov), which covers two runs that both found no refund in `payment_refunds`.
+        `receipt` is our payment, as for its order."""
+        _check_payment_id(gateway_payment_id)
+        with self._call("create_refund", payment_id, gateway_payment_id):
+            answer = _parse(
+                models.RefundAnswer,
+                self._sdk.payment.refund(
+                    gateway_payment_id,
+                    {"amount": to_paise(amount), "speed": "normal", "receipt": str(payment_id)},
+                    headers={"X-Refund-Idempotency": idempotency_key},
+                ),
+            )
+        return answer
+
     def checkout_signature_valid(
         self, order_id: str, gateway_payment_id: str, signature: str
     ) -> bool:

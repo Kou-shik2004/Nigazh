@@ -16,6 +16,8 @@ SETTLE_PAYMENT = "payments.settle_payment"
 # Job 2 (3.14): the reconciliation finder, sent every minute by the scheduler, also to `critical`.
 RECONCILE_PAYMENTS = "payments.reconcile_payments"
 RECONCILE_EVERY_SECONDS = 60
+# Job 3 (3.14): refund one Booking, on `refunds`. Its callers are the finders and routes of B12.
+REFUND_PAYMENT = "payments.refund_payment"
 
 
 class PaymentStatus(StrEnum):
@@ -24,6 +26,16 @@ class PaymentStatus(StrEnum):
     FAILED = "failed"
     REFUND_PENDING = "refund_pending"
     REFUNDED = "refunded"
+
+
+class RefundReason(StrEnum):
+    """Why a payment is refunded, which decides the amount (3.7): a cancelled Show refunds
+    everything; a Buyer's cancel before the deadline and a date change refund the ticket prices.
+    The same list is the column's check (migration 0020)."""
+
+    SHOW_CANCELLED = "show_cancelled"
+    BUYER_CANCEL = "buyer_cancel"
+    SCHEDULE_CHANGE = "schedule_change"
 
 
 class FailureReason(StrEnum):
@@ -332,3 +344,19 @@ class GatewayPayment(BaseModel):
     amount: Decimal
     currency: str
     status: str
+
+
+class RefundAnswer(BaseModel):
+    """The fields of Razorpay's refund entity the refund task reads (13-02)."""
+
+    id: str
+    payment_id: str
+    amount: int
+    # `pending`, `processed`, `failed`. Not a closed list, as a payment's status.
+    status: str
+
+
+class RefundsAnswer(BaseModel):
+    """`GET /v1/payments/{id}/refunds`: a collection of the payment's refunds."""
+
+    items: list[RefundAnswer]

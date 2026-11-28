@@ -124,7 +124,7 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_STORE_URL`, `_BROKER_URL`, `_CACHE_URL` | required | The kept store (database 0), Celery's broker (the kept store's database 1) and the cache store, as `redis://host:port/db` |
 | `CONCERT_CORE_STORE_PASSWORD`, `_CACHE_PASSWORD` | required | Each store's password (the broker uses the kept store's); never inside a URL |
 | `CONCERT_CORE_STORE_CONNECT_TIMEOUT_SECONDS`, `_COMMAND_TIMEOUT_SECONDS` | `1`, `1` | Every store client; a hung store fails like a dead one. No client-side retries |
-| `CONCERT_CORE_WORKER_CONCURRENCY`, `_CRITICAL_WORKER_CONCURRENCY` | `4`, `2` | Pool processes of the `general` and `critical` workers; each holds one database connection |
+| `CONCERT_CORE_WORKER_CONCURRENCY`, `_CRITICAL_WORKER_CONCURRENCY` | `4`, `2` | Pool processes of the `general` and `critical` workers; each holds one database connection. The first is also the refunds' cap (3.7 step 5) |
 | `CONCERT_CORE_BROKER_VISIBILITY_TIMEOUT_SECONDS` | `300` | A task not acknowledged by then goes to another worker; above the longest task limit (120 s) |
 | `CONCERT_CORE_BROKER_UNACKED_RESTORE_INTERVAL_SECONDS` | `10` | How often a worker looks for such tasks; a killed task runs again within the timeout plus this |
 | `CONCERT_CORE_CLIENT_IP_SOURCE` | `cloudfront` | `cloudfront` (`CloudFront-Viewer-Address`) or `connection`; production requires `cloudfront` |
