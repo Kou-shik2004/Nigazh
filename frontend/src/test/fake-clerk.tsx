@@ -44,12 +44,16 @@ export const fakeClerk = {
   // What the components were given.
   providerProps: undefined as Record<string, unknown> | undefined,
   signInProps: undefined as Record<string, unknown> | undefined,
+  signUpProps: undefined as Record<string, unknown> | undefined,
+  userProfileProps: undefined as Record<string, unknown> | undefined,
   reset() {
     snapshot = { isLoaded: true, isSignedIn: false, status: 'ready' }
     fakeClerk.session = null
     fakeClerk.signOut = () => Promise.resolve()
     fakeClerk.providerProps = undefined
     fakeClerk.signInProps = undefined
+    fakeClerk.signUpProps = undefined
+    fakeClerk.userProfileProps = undefined
   },
 }
 
@@ -87,5 +91,13 @@ export const fakeClerkModule = {
   SignIn: (props: Record<string, unknown>) => {
     fakeClerk.signInProps = props
     return <p>The Clerk sign-in form</p>
+  },
+  SignUp: (props: Record<string, unknown>) => {
+    fakeClerk.signUpProps = props
+    return <p>The Clerk sign-up form</p>
+  },
+  UserProfile: (props: Record<string, unknown>) => {
+    fakeClerk.userProfileProps = props
+    return <p>The Clerk profile</p>
   },
 }

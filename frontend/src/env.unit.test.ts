@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { parseEnv, readEnv } from '@/env'
+import { demoLogins, parseEnv, readEnv } from '@/env'
 
 const header =
   'Invalid frontend settings (the VITE_ settings are public and are checked before dev and build):\n'
@@ -264,5 +264,24 @@ describe('parseEnv, the Faro address', () => {
     ['is not http or https', 'ws://localhost:12347/collect'],
   ])('refuses an address that %s', (_name, value) => {
     expect(() => parseEnv({ ...valid, VITE_FARO_URL: value })).toThrow(header + faroLine)
+  })
+})
+
+describe('the demo logins', () => {
+  const buyer = {
+    VITE_DEMO_BUYER_EMAIL: 'buyer@demo.invalid',
+    VITE_DEMO_BUYER_PASSWORD: 'buyer-words',
+  }
+
+  it('lists only the logins whose email and password are set', () => {
+    expect(demoLogins(parseEnv({ ...valid, ...buyer, VITE_DEMO_ORGANIZER_EMAIL: '' }))).toEqual([
+      { role: 'buyer', email: 'buyer@demo.invalid', password: 'buyer-words' },
+    ])
+  })
+
+  it('refuses half a login', () => {
+    expect(() => parseEnv({ ...valid, VITE_DEMO_ORGANIZER_EMAIL: 'o@demo.invalid' })).toThrow(
+      '  VITE_DEMO_ORGANIZER_PASSWORD: set the email and the password, or neither',
+    )
   })
 })

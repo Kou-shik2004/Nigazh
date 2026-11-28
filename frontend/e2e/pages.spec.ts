@@ -19,6 +19,17 @@ const pages: {
     ready: (page) => expect(page.getByRole('textbox').first()).toBeVisible(),
   },
   {
+    name: 'sign-up',
+    path: '/sign-up',
+    signedOut: true,
+    ready: (page) => expect(page.getByRole('textbox').first()).toBeVisible(),
+  },
+  {
+    name: 'account page',
+    path: '/account',
+    ready: (page) => expect(page.locator('.cl-userProfile-root')).toBeVisible(),
+  },
+  {
     name: 'Show list',
     path: '/shows',
     ready: (page) => expect(page.getByRole('heading', { level: 1, name: 'Shows' })).toBeVisible(),
@@ -59,6 +70,8 @@ for (const entry of pages) {
       const result = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .exclude('.cl-footer')
+        // The same strip on Clerk's account page, which draws it in its side bar.
+        .exclude('.cl-footerItem')
         .analyze()
 
       expect(result.violations).toEqual([])

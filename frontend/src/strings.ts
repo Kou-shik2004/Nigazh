@@ -16,12 +16,24 @@ export const strings = {
   },
   // Under the sign-in form; the two links are the notice and the terms.
   signInNotices: { before: 'By continuing you accept the', between: 'and have read the' },
+  // The header's controls for a signed-in person.
+  header: { account: 'Account', signOut: 'Sign out' },
+  // The ready accounts a visitor can try the app with, beside sign-in (3.27).
+  demoLogins: {
+    title: 'Try the demo',
+    intro: 'Sign in with one of these accounts. No sign-up needed.',
+    roles: { buyer: 'Demo Buyer', organizer: 'Demo Organizer' },
+    email: 'Email',
+    password: 'Password',
+  },
   // The loading screen while Clerk starts (frontend design 2): nothing is routed before it has answered.
   loading: 'Loading',
   // The name of each page in its tab title, `<Page> · <App name>` (frontend design 8, E11).
   pages: {
     shows: 'Shows',
     signIn: 'Sign in',
+    signUp: 'Sign up',
+    account: 'Account',
     privacy: 'Privacy notice',
     terms: 'Terms of use',
     error: 'Something went wrong',

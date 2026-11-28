@@ -5,6 +5,7 @@ import { AppShell } from '@/components/app-shell'
 import { FullPageState } from '@/components/full-page-state'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { DemoLogin } from '@/env'
 import { pageHead } from '@/lib/page-head'
 import { useFullPage } from '@/lib/page-state'
 import { reloadPage } from '@/lib/reload'
@@ -15,6 +16,8 @@ import { strings } from '@/strings'
 export type RouterContext = {
   queryClient: QueryClient
   auth: { isSignedIn: boolean }
+  // The demo logins of this build (3.27), from the settings; the sign-in page shows them.
+  demoLogins: DemoLogin[]
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -38,10 +41,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 function RootLayout() {
   // A failure from a mutation replaces the page, whichever page it is (`lib/page-state.ts`).
   const fullPage = useFullPage()
+  // From the router's context, so only a signed-in page asks anything of Clerk.
+  const signedIn = Route.useRouteContext({ select: (context) => context.auth.isSignedIn })
   return (
     <TooltipProvider>
       <HeadContent />
-      <AppShell>
+      <AppShell signedIn={signedIn}>
         {fullPage ? <FullPageState failure={fullPage} onReload={reloadPage} /> : <Outlet />}
       </AppShell>
       <Toaster />

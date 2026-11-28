@@ -56,3 +56,8 @@ export function insertTestShow() {
               '2099-12-05T20:30:00Z', '2099-11-01T04:30:00Z', '2099-12-05T18:00:00Z', '2099-12-01T00:00:00Z');
   `)
 }
+
+// A test user's row in our own table, made by their first request. Only for an account that owns nothing.
+export function removeAccount(email: string) {
+  psql(`DELETE FROM account WHERE email = '${email}';`)
+}

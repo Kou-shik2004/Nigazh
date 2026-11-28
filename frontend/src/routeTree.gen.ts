@@ -14,6 +14,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
+import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
+import { Route as AuthedAccountSplatRouteImport } from './routes/_authed/account.$'
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 
 const AuthedRoute = AuthedRouteImport.update({
@@ -40,6 +42,16 @@ const SignInSplatRoute = SignInSplatRouteImport.update({
   path: '/sign-in/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignUpSplatRoute = SignUpSplatRouteImport.update({
+  id: '/sign-up/$',
+  path: '/sign-up/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedAccountSplatRoute = AuthedAccountSplatRouteImport.update({
+  id: '/account/$',
+  path: '/account/$',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedShowsIndexRoute = AuthedShowsIndexRouteImport.update({
   id: '/shows/',
   path: '/shows/',
@@ -51,13 +63,17 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/sign-in/$': typeof SignInSplatRoute
+  '/sign-up/$': typeof SignUpSplatRoute
+  '/account/$': typeof AuthedAccountSplatRoute
   '/shows/': typeof AuthedShowsIndexRoute
 }
 export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/sign-in/$': typeof SignInSplatRoute
+  '/sign-up/$': typeof SignUpSplatRoute
   '/': typeof AuthedIndexRoute
+  '/account/$': typeof AuthedAccountSplatRoute
   '/shows': typeof AuthedShowsIndexRoute
 }
 export interface FileRoutesById {
@@ -66,21 +82,39 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/sign-in/$': typeof SignInSplatRoute
+  '/sign-up/$': typeof SignUpSplatRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/_authed/account/$': typeof AuthedAccountSplatRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/privacy' | '/terms' | '/sign-in/$' | '/shows/'
+  fullPaths:
+    | '/'
+    | '/privacy'
+    | '/terms'
+    | '/sign-in/$'
+    | '/sign-up/$'
+    | '/account/$'
+    | '/shows/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/privacy' | '/terms' | '/sign-in/$' | '/' | '/shows'
+  to:
+    | '/privacy'
+    | '/terms'
+    | '/sign-in/$'
+    | '/sign-up/$'
+    | '/'
+    | '/account/$'
+    | '/shows'
   id:
     | '__root__'
     | '/_authed'
     | '/privacy'
     | '/terms'
     | '/sign-in/$'
+    | '/sign-up/$'
     | '/_authed/'
+    | '/_authed/account/$'
     | '/_authed/shows/'
   fileRoutesById: FileRoutesById
 }
@@ -89,6 +123,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   SignInSplatRoute: typeof SignInSplatRoute
+  SignUpSplatRoute: typeof SignUpSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -128,6 +163,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignInSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-up/$': {
+      id: '/sign-up/$'
+      path: '/sign-up/$'
+      fullPath: '/sign-up/$'
+      preLoaderRoute: typeof SignUpSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/account/$': {
+      id: '/_authed/account/$'
+      path: '/account/$'
+      fullPath: '/account/$'
+      preLoaderRoute: typeof AuthedAccountSplatRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/shows/': {
       id: '/_authed/shows/'
       path: '/shows'
@@ -140,11 +189,13 @@ declare module '@tanstack/react-router' {
 
 interface AuthedRouteChildren {
   AuthedIndexRoute: typeof AuthedIndexRoute
+  AuthedAccountSplatRoute: typeof AuthedAccountSplatRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIndexRoute: AuthedIndexRoute,
+  AuthedAccountSplatRoute: AuthedAccountSplatRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
 }
 
@@ -156,6 +207,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   SignInSplatRoute: SignInSplatRoute,
+  SignUpSplatRoute: SignUpSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

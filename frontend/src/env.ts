@@ -41,6 +41,12 @@ const schema = z
     // Grafana Cloud's endpoint in production (its app key is public). Without it Faro does not start; ticket D sets
     // production's.
     VITE_FARO_URL: z.url({ protocol: /^https?$/, error: faroMessage }).optional(),
+    // The demo logins the sign-in page shows (3.27): a demo Buyer and a demo Organizer in this Clerk instance. Public by
+    // design. A login is shown only when both its values are set; an empty value (Compose's default) is unset.
+    VITE_DEMO_BUYER_EMAIL: z.string().optional(),
+    VITE_DEMO_BUYER_PASSWORD: z.string().optional(),
+    VITE_DEMO_ORGANIZER_EMAIL: z.string().optional(),
+    VITE_DEMO_ORGANIZER_PASSWORD: z.string().optional(),
   })
   .superRefine((env, context) => {
     // Staging and production are reached over https, so an http address there is a mistake; `http` is for a developer's
@@ -51,6 +57,17 @@ const schema = z
         path: ['VITE_SITE_URL'],
         message: 'must start with https:// in staging and production',
       })
+    }
+    for (const role of ['BUYER', 'ORGANIZER'] as const) {
+      const email = `VITE_DEMO_${role}_EMAIL` as const
+      const password = `VITE_DEMO_${role}_PASSWORD` as const
+      if (Boolean(env[email]) !== Boolean(env[password])) {
+        context.addIssue({
+          code: 'custom',
+          path: [env[email] ? password : email],
+          message: 'set the email and the password, or neither',
+        })
+      }
     }
     if (env.VITE_ENVIRONMENT !== 'production') return
     for (const name of ['VITE_SENTRY_DSN', 'VITE_RELEASE'] as const) {
@@ -75,6 +92,18 @@ export function parseEnv(source: Record<string, unknown>): Env {
     )
   }
   return result.data
+}
+
+export type DemoLogin = { role: 'buyer' | 'organizer'; email: string; password: string }
+
+export function demoLogins(env: Env): DemoLogin[] {
+  const pairs = [
+    ['buyer', env.VITE_DEMO_BUYER_EMAIL, env.VITE_DEMO_BUYER_PASSWORD],
+    ['organizer', env.VITE_DEMO_ORGANIZER_EMAIL, env.VITE_DEMO_ORGANIZER_PASSWORD],
+  ] as const
+  return pairs.flatMap(([role, email, password]) =>
+    email && password ? [{ role, email, password }] : [],
+  )
 }
 
 // Called first when the app starts (main.tsx). Not run at import, because vite.config.ts imports this file in Node,

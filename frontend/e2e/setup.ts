@@ -1,36 +1,20 @@
 import { clerk, clerkSetup } from '@clerk/testing/playwright'
 import { expect, test as setup } from '@playwright/test'
 
+import { ensureUser } from './clerk'
 import { insertTestShow } from './fixture'
 
-// Clerk's development instance, not a mock (frontend design 10, E16): the Buyer is a real user there, signed in by a
-// server-side sign-in token. `+clerk_test` addresses make Clerk send no email. Never a password: Device Trust interrupts
-// a fresh test browser (Clerk's testing docs).
+// The Buyer is signed in by a server-side sign-in token, never a password: Device Trust interrupts a fresh test browser
+// (Clerk's testing docs).
 const buyerEmail = 'e2e-buyer+clerk_test@example.com'
-const clerkApi = 'https://api.clerk.com/v1'
 
-// `clerk.signIn` needs the user to exist. Made once; every later run finds it.
-async function ensureBuyer() {
-  const headers = {
-    Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}`,
-    'Content-Type': 'application/json',
+// The demo logins the sign-in page shows (3.27), when this stack has them.
+async function ensureDemoUsers() {
+  for (const role of ['BUYER', 'ORGANIZER']) {
+    const email = process.env[`DEMO_${role}_EMAIL`]
+    const password = process.env[`DEMO_${role}_PASSWORD`]
+    if (email && password) await ensureUser(email, 'Demo', password)
   }
-  const found = await fetch(`${clerkApi}/users?email_address=${encodeURIComponent(buyerEmail)}`, {
-    headers,
-  })
-  expect(found.status, 'Clerk lists users by email').toBe(200)
-  if (((await found.json()) as unknown[]).length > 0) return
-  const made = await fetch(`${clerkApi}/users`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      email_address: [buyerEmail],
-      first_name: 'E2E',
-      last_name: 'Buyer',
-      skip_password_requirement: true,
-    }),
-  })
-  expect(made.status, 'Clerk makes the test Buyer').toBe(200)
 }
 
 // The steps run in order in one worker: the Clerk helpers set up in the first are used in the third.
@@ -40,9 +24,10 @@ setup('configure Clerk for the tests', async () => {
   await clerkSetup()
 })
 
-setup('make the Show and the Buyer', async () => {
+setup('make the Show and the users', async () => {
   insertTestShow()
-  await ensureBuyer()
+  await ensureUser(buyerEmail, 'E2E')
+  await ensureDemoUsers()
 })
 
 setup('sign the Buyer in and keep the session', async ({ page }) => {

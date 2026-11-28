@@ -13,7 +13,12 @@ if [ -z "$publishable_key" ]; then
   echo "CLERK_PUBLISHABLE_KEY is not set in .env (the Clerk development key, pk_test_...)" >&2
   exit 1
 fi
+# The demo logins of the sign-in page, when `.env` has them (3.27).
+demo() { grep "^$1=" ../.env | cut -d= -f2- || true; }
+
 rm -f dist/staging.manifest.json
+VITE_DEMO_BUYER_EMAIL=$(demo DEMO_BUYER_EMAIL) VITE_DEMO_BUYER_PASSWORD=$(demo DEMO_BUYER_PASSWORD) \
+VITE_DEMO_ORGANIZER_EMAIL=$(demo DEMO_ORGANIZER_EMAIL) VITE_DEMO_ORGANIZER_PASSWORD=$(demo DEMO_ORGANIZER_PASSWORD) \
 VITE_ENVIRONMENT=staging VITE_CLERK_PUBLISHABLE_KEY="$publishable_key" VITE_SITE_URL=https://staging.rowlight.invalid \
   VITE_FARO_URL=http://localhost:12347/collect npx vite build
 mv dist/staging/.vite/manifest.json dist/staging.manifest.json

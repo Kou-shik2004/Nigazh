@@ -204,6 +204,11 @@ jobs:
           # The collector's Faro receiver, which the test edge's CSP allows (compose/edge/headers.conf). Staging's own
           # receiver is set when staging is made.
           VITE_FARO_URL: http://localhost:12347/collect
+          # The demo logins of the sign-in page, the same test users as `.env.example`'s, which the browser tests make.
+          VITE_DEMO_BUYER_EMAIL: e2e-demo-buyer+clerk_test@example.com
+          VITE_DEMO_BUYER_PASSWORD: rowlight-demo-buyer
+          VITE_DEMO_ORGANIZER_EMAIL: e2e-demo-organizer+clerk_test@example.com
+          VITE_DEMO_ORGANIZER_PASSWORD: rowlight-demo-organizer
         run: |
           npx vite build
           mv dist/staging/.vite/manifest.json dist/staging.manifest.json

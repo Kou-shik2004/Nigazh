@@ -11,6 +11,12 @@ and prints what it would do until it gets `--execute`.
    app once with each, so their `account` rows exist.
 3. In the production Clerk instance, turn Device Trust off; leave the lockout and the breached-password check on.
 
+## Showing the logins on the sign-in page
+
+Build the frontend with `VITE_DEMO_BUYER_EMAIL`, `VITE_DEMO_BUYER_PASSWORD`, `VITE_DEMO_ORGANIZER_EMAIL` and
+`VITE_DEMO_ORGANIZER_PASSWORD` set to the two accounts (local: the `DEMO_*` lines of `.env`). They ship in the page: use
+these two accounts for nothing else.
+
 ## Running it
 
 ```sh

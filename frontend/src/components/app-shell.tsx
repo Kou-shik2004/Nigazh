@@ -1,5 +1,7 @@
+import { useClerk } from '@clerk/react'
 import { Link } from '@tanstack/react-router'
 
+import { Button, buttonVariants } from '@/components/ui/button'
 import { strings } from '@/strings'
 
 // What the app's name is set in, a link home.
@@ -22,10 +24,12 @@ const noticeClass =
 // header and the notice links are given, because a link needs the router.
 function AppFrame({
   brand,
+  controls,
   noticeLink: Notice,
   children,
 }: {
   brand: React.ReactNode
+  controls?: React.ReactNode
   noticeLink: NoticeLink
   children: React.ReactNode
 }) {
@@ -38,8 +42,9 @@ function AppFrame({
         {strings.skipToMain}
       </a>
       <header className="border-b border-border">
-        <div className="mx-auto flex w-full max-w-page items-center px-lg py-xs lg:px-xl">
+        <div className="mx-auto flex w-full max-w-page flex-wrap items-center justify-between gap-sm px-lg py-xs lg:px-xl">
           {brand}
+          {controls}
         </div>
       </header>
       {/* `main` takes focus when the skip link is used; it is a landmark, not a control, so it draws no ring. */}
@@ -75,8 +80,27 @@ function AppFrame({
   )
 }
 
+// A signed-in person's account and sign-out. The cache is emptied by the session listener (`lib/api.ts`).
+function SessionControls() {
+  const clerk = useClerk()
+  return (
+    <div className="flex gap-sm">
+      <Link
+        to="/account/$"
+        params={{ _splat: '' }}
+        className={buttonVariants({ variant: 'secondary' })}
+      >
+        {strings.header.account}
+      </Link>
+      <Button variant="secondary" onClick={() => void clerk.signOut({ redirectUrl: '/sign-in' })}>
+        {strings.header.signOut}
+      </Button>
+    </div>
+  )
+}
+
 // The frame inside the router.
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ signedIn, children }: { signedIn: boolean; children: React.ReactNode }) {
   return (
     <AppFrame
       brand={
@@ -84,6 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {strings.appName}
         </Link>
       }
+      controls={signedIn && <SessionControls />}
       noticeLink={({ to, className, children }) => (
         <Link to={to} className={className}>
           {children}
