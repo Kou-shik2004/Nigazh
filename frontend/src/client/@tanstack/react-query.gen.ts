@@ -894,7 +894,7 @@ export const webhooksReceiveClerkEventMutation = (options?: Partial<Options<Webh
 };
 
 /**
- * Razorpay's payment events (`payment.authorized`, `payment.captured`, `payment.failed`)
+ * Razorpay's payment and refund events (`payment.authorized`, `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`)
  */
 export const webhooksReceiveRazorpayEventMutation = (options?: Partial<Options<WebhooksReceiveRazorpayEventData>>): UseMutationOptions<unknown, WebhooksReceiveRazorpayEventError, Options<WebhooksReceiveRazorpayEventData>> => {
     const mutationOptions: UseMutationOptions<unknown, WebhooksReceiveRazorpayEventError, Options<WebhooksReceiveRazorpayEventData>> = {

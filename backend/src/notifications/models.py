@@ -12,18 +12,25 @@ _ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 class EmailKind(StrEnum):
-    """The emails this app sends (3.20). Refund and date change emails come with B12 (jobs 3,
-    10)."""
+    """The emails this app sends (3.20). The date change email comes with job 10 (B12)."""
 
     TICKET = "ticket"
     ORGANIZER_DECISION = "organizer_decision"
     REMINDER = "reminder"
+    # A Booking's refund is done (3.7 step 3).
+    REFUND = "refund"
+    # A late payment's money, never taken, is on its way back (3.7 step 7). Its subject is the
+    # payment: there is no Booking.
+    MONEY_RETURNING = "money_returning"
 
 
-# Who goes first near the daily cap (3.20): 1 ticket, 2 the Organizer's decision, 3 reminder.
+# Who goes first near the daily cap (3.20): 1 ticket; 2 refund, the Organizer's decision; 3
+# reminder.
 PRIORITY: dict[EmailKind, int] = {
     EmailKind.TICKET: 1,
     EmailKind.ORGANIZER_DECISION: 2,
+    EmailKind.REFUND: 2,
+    EmailKind.MONEY_RETURNING: 2,
     EmailKind.REMINDER: 3,
 }
 

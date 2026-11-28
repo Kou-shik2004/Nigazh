@@ -9,6 +9,7 @@ Buyer text is always data, never markup (H4); a missing value is an error, never
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -33,6 +34,11 @@ def show_time(starts_at: datetime) -> str:
     hour = local.hour % _HALF_DAY or _HALF_DAY
     half = "am" if local.hour < _HALF_DAY else "pm"
     return f"{local:%a %d %b %Y}, {hour}:{local:%M} {half} IST"
+
+
+def rupees(amount: Decimal) -> str:
+    """`₹2,047.20`: the amount with its two decimals, as the Buyer paid it."""
+    return f"₹{amount:,.2f}"
 
 
 @dataclass(frozen=True)
@@ -134,6 +140,58 @@ class OrganizerDecisionEmail:
             "organizer_name": self.organizer_name,
             "approved": self.approved,
             "next_path": "/organizer/shows" if self.approved else "/organizer/apply",
+        }
+
+    def attachments(self) -> Sequence[Attachment]:
+        return []
+
+
+@dataclass(frozen=True)
+class RefundEmail:
+    """3.7 step 3: Razorpay has sent the Booking's refund. Why decides the words: a cancelled Show
+    refunds everything; the Buyer's own cancel and a date change refund the ticket prices."""
+
+    kind: ClassVar[EmailKind] = EmailKind.REFUND
+
+    buyer_name: str | None
+    show_name: str
+    booking_id: UUID
+    booking_code: str
+    amount: Decimal
+    show_cancelled: bool
+
+    def template_data(self) -> dict[str, Any]:
+        return {
+            "buyer_name": self.buyer_name,
+            "show_name": self.show_name,
+            "booking_path": f"/bookings/{self.booking_id}",
+            "booking_code": self.booking_code,
+            "amount": rupees(self.amount),
+            "show_cancelled": self.show_cancelled,
+        }
+
+    def attachments(self) -> Sequence[Attachment]:
+        return []
+
+
+@dataclass(frozen=True)
+class MoneyReturningEmail:
+    """3.7 step 7: a payment the bank confirmed too late; nothing was booked and the money was
+    never taken, and Razorpay has released it."""
+
+    kind: ClassVar[EmailKind] = EmailKind.MONEY_RETURNING
+
+    buyer_name: str | None
+    show_name: str
+    amount: Decimal
+
+    def template_data(self) -> dict[str, Any]:
+        return {
+            "buyer_name": self.buyer_name,
+            "show_name": self.show_name,
+            "amount": rupees(self.amount),
+            # "My tickets": where a Buyer looks for what they booked.
+            "bookings_path": "/bookings",
         }
 
     def attachments(self) -> Sequence[Attachment]:

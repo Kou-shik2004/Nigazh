@@ -411,7 +411,7 @@ export const webhooksReceiveClerkEvent = <ThrowOnError extends boolean = false>(
 });
 
 /**
- * Razorpay's payment events (`payment.authorized`, `payment.captured`, `payment.failed`)
+ * Razorpay's payment and refund events (`payment.authorized`, `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`)
  */
 export const webhooksReceiveRazorpayEvent = <ThrowOnError extends boolean = false>(options?: Options<WebhooksReceiveRazorpayEventData, ThrowOnError>): RequestResult<WebhooksReceiveRazorpayEventResponses, WebhooksReceiveRazorpayEventErrors, ThrowOnError> => (options?.client ?? client).post<WebhooksReceiveRazorpayEventResponses, WebhooksReceiveRazorpayEventErrors, ThrowOnError>({
     security: [{ name: 'X-Razorpay-Signature', type: 'apiKey' }],

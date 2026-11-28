@@ -237,7 +237,7 @@ def mark_captured(conn: Connection, *, payment_id: UUID) -> bool:
 # The refund task (13-02; 3.7 step 2, job 3), on the worker's sync connection. Each write is a
 # conditional update on the state it expects (low-level 1), so a second run changes nothing.
 REFUND_ROW = text(
-    "SELECT id, status::text AS status, gateway_payment_id, refund_amount, "
+    "SELECT id, account_id, status::text AS status, gateway_payment_id, refund_amount, "
     "gateway_refund_id, refund_refusals FROM payment WHERE id = :payment_id"
 )
 REFUND_SEATS = text(
@@ -266,9 +266,31 @@ RECORD_REFUSAL = text(
 )
 
 
+# `refund.processed` (13-03; 3.7 step 3). Our refund: the row waits on it, or on none yet (the
+# event can come before the task stored its ID). A repeat or a late event finds the row
+# `refunded` and changes nothing.
+FINISH_REFUND = text(
+    "UPDATE payment SET status = 'refunded', refunded_at = now(), gateway_refund_id = :refund_id "
+    "WHERE id = :payment_id AND status = 'refund_pending' "
+    "AND (gateway_refund_id IS NULL OR gateway_refund_id = :refund_id) RETURNING id"
+)
+BOOKING_REFUNDED = text(
+    "UPDATE booking SET status = 'refunded' "
+    "WHERE payment_id = :payment_id AND status <> 'refunded' RETURNING id"
+)
+# 3.7 step 7: a payment never captured (B6: only a booked one is), which Razorpay returned by
+# itself. Only recorded: the row keeps its status.
+RECORD_RETURNED = text(
+    "UPDATE payment SET refunded_at = now(), gateway_refund_id = :refund_id "
+    "WHERE id = :payment_id AND status IN ('created', 'failed') AND refunded_at IS NULL "
+    "RETURNING id"
+)
+
+
 @dataclass(frozen=True)
 class RefundRow:
     id: UUID
+    account_id: UUID
     status: str
     gateway_payment_id: str | None
     refund_amount: Decimal | None
@@ -296,6 +318,22 @@ def start_refund(conn: Connection, *, payment_id: UUID, amount: Decimal, reason:
 def store_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
     changed = conn.execute(
         STORE_REFUND, {"payment_id": payment_id, "refund_id": refund_id}
+    ).scalar_one_or_none()
+    return changed is not None
+
+
+def finish_refund(conn: Connection, *, payment_id: UUID, refund_id: str) -> UUID | None:
+    """The refunded Booking, or None when this call changed nothing (a repeat, a late event)."""
+    params = {"payment_id": payment_id, "refund_id": refund_id}
+    if conn.execute(FINISH_REFUND, params).scalar_one_or_none() is None:
+        return None
+    booking_id: UUID = conn.execute(BOOKING_REFUNDED, {"payment_id": payment_id}).scalar_one()
+    return booking_id
+
+
+def record_returned(conn: Connection, *, payment_id: UUID, refund_id: str) -> bool:
+    changed = conn.execute(
+        RECORD_RETURNED, {"payment_id": payment_id, "refund_id": refund_id}
     ).scalar_one_or_none()
     return changed is not None
 

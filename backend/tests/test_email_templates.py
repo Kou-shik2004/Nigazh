@@ -39,10 +39,16 @@ def test_the_previews_are_written_without_sending(tmp_path: Path) -> None:
     written = preview.write(tmp_path)
 
     assert sorted(path.name for path in written) == [
+        "money_returning.html",
+        "money_returning.txt",
         "organizer_decision-approved.html",
         "organizer_decision-approved.txt",
         "organizer_decision-rejected.html",
         "organizer_decision-rejected.txt",
+        "refund-show_cancelled.html",
+        "refund-show_cancelled.txt",
+        "refund-ticket_prices.html",
+        "refund-ticket_prices.txt",
         "reminder.html",
         "reminder.txt",
         "ticket.html",

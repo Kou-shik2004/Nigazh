@@ -66,6 +66,7 @@ def add_email(
     dedupe_key: str,
     booking_id: UUID | None = None,
     organizer_profile_id: UUID | None = None,
+    payment_id: UUID | None = None,
 ) -> UUID | None:
     """Write the row in the caller's transaction. `None` when `dedupe_key` was written before:
     the same logical email is written once (OB1)."""
@@ -76,6 +77,7 @@ def add_email(
         dedupe_key=dedupe_key,
         booking_id=booking_id,
         organizer_profile_id=organizer_profile_id,
+        payment_id=payment_id,
     )
 
 
@@ -177,6 +179,31 @@ def _content(
             return emails.OrganizerDecisionEmail(
                 organizer_name=cast(str, row.organization_name),
                 approved=row.profile_status == "approved",
+            )
+        case Kind.REFUND:
+            with engine.connect() as conn:
+                facts = notifications_repository.refund_facts(
+                    conn, booking_id=row.booking_id, payment_id=None
+                )
+            # Only once Razorpay has sent it (3.7 step 3), which also fixed the amount (13-02).
+            if facts.payment_status != "refunded" or facts.refund_amount is None:
+                return None
+            return emails.RefundEmail(
+                buyer_name=row.account_name,
+                show_name=facts.show_name,
+                # A refund row names its Booking (`email_subject_check`).
+                booking_id=cast(UUID, row.booking_id),
+                booking_code=cast(str, facts.booking_code),
+                amount=facts.refund_amount,
+                show_cancelled=facts.refund_reason == "show_cancelled",
+            )
+        case Kind.MONEY_RETURNING:
+            with engine.connect() as conn:
+                facts = notifications_repository.refund_facts(
+                    conn, booking_id=None, payment_id=row.payment_id
+                )
+            return emails.MoneyReturningEmail(
+                buyer_name=row.account_name, show_name=facts.show_name, amount=facts.amount
             )
         case Kind.REMINDER:
             # A reminder row names its Booking (`email_subject_check`).

@@ -2,7 +2,7 @@
 webhook (09-05) and reconciliation (09-06), all by name (`payments_models.SETTLE_PAYMENT`); the
 route sends it to `critical` (`core/celery_app.py`). Job 2: the reconciliation finder, sent every
 minute by the scheduler (`beat_schedule`), also on `critical`. Job 3: refund one Booking, on
-`refunds` (13-02).
+`refunds` (13-02), and what a refund event says (13-03), also on `refunds`.
 
 A worker loads this module; the API never imports it.
 """
@@ -18,6 +18,17 @@ from src.core.celery_app import ConcertCelery, JobTask
 from src.payments import models as payments_models
 from src.payments import refunds as payments_refunds
 from src.payments import service as payments_service
+
+
+def _wait_for_razorpay(
+    task: Task[Any, Any], error: payments_models.RazorpayUnavailable, retry_after: int
+) -> Exception:
+    """A provider's 429 inside a task waits for its `Retry-After` (low-level 5, RZ12). The wait
+    stays under the visibility timeout with the run itself (3.14), or the waiting task would be
+    handed to a second worker."""
+    visibility = task.app.conf.broker_transport_options["visibility_timeout"]
+    countdown = min(retry_after, visibility - cast(int, task.time_limit))
+    return task.retry(exc=error, countdown=countdown)
 
 
 @shared_task(
@@ -66,12 +77,7 @@ def settle_payment(
     except payments_models.RazorpayUnavailable as error:
         if error.retry_after is None:
             raise
-        # A provider's 429 inside a task waits for its `Retry-After` (low-level 5, RZ12). The wait
-        # stays under the visibility timeout with the run itself (3.14), or the waiting task would
-        # be handed to a second worker.
-        visibility = app.conf.broker_transport_options["visibility_timeout"]
-        countdown = min(error.retry_after, visibility - self.time_limit)
-        raise self.retry(exc=error, countdown=countdown) from error
+        raise _wait_for_razorpay(self, error, error.retry_after) from error
 
 
 @shared_task(
@@ -123,7 +129,36 @@ def refund_payment(self: Task[Any, Any], payment_id: str, reason: str) -> None:
     except payments_models.RazorpayUnavailable as error:
         if error.retry_after is None:
             raise
-        # Razorpay's 429 waits for its `Retry-After`, under the visibility timeout (as settle).
-        visibility = app.conf.broker_transport_options["visibility_timeout"]
-        countdown = min(error.retry_after, visibility - self.time_limit)
-        raise self.retry(exc=error, countdown=countdown) from error
+        raise _wait_for_razorpay(self, error, error.retry_after) from error
+
+
+@shared_task(
+    base=JobTask,
+    name=payments_models.APPLY_REFUND,
+    bind=True,
+    # As job 3 (3.14): the same calls, the same transient errors, 3 quick tries. Past them the
+    # webhook's event is gone (it answered 200); the cancel finder asks Razorpay about pending
+    # refunds and repairs a lost one (job 7).
+    autoretry_for=(
+        payments_models.RazorpayUnavailable,
+        payments_models.RazorpayAnswerInvalid,
+        payments_models.PaymentsPausedError,
+        OperationalError,
+    ),
+    max_retries=2,
+    retry_backoff=5,
+    retry_backoff_max=10,
+    retry_jitter=True,
+    # One Razorpay call of 5 s and the database.
+    time_limit=30,
+)
+def apply_refund(self: Task[Any, Any], payment_id: str, refund_id: str) -> None:
+    app = cast(ConcertCelery, self.app)
+    try:
+        payments_refunds.apply_refund(
+            app.sync_engine, app.razorpay, app, UUID(payment_id), refund_id
+        )
+    except payments_models.RazorpayUnavailable as error:
+        if error.retry_after is None:
+            raise
+        raise _wait_for_razorpay(self, error, error.retry_after) from error

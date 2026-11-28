@@ -148,6 +148,7 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
             # Job 3 (3.7 step 5): refunds have their own queue, which only the general worker
             # reads, so a large cancelled Show takes at most its slots and never a settle's.
             payments_models.REFUND_PAYMENT: {"queue": "refunds"},
+            payments_models.APPLY_REFUND: {"queue": "refunds"},
         },
         # The scheduler's entries (3.12, 3.14). `expires`: a run that waited a whole period
         # (the `critical` worker down) is dropped by the worker, so a worker back after an hour

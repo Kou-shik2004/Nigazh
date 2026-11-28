@@ -166,8 +166,8 @@ def invalid_event(message: str) -> errors.BadRequestError:
 @webhooks.post(
     RAZORPAY_WEBHOOK_PATH,
     status_code=200,
-    summary="Razorpay's payment events (`payment.authorized`, `payment.captured`, "
-    "`payment.failed`)",
+    summary="Razorpay's payment and refund events (`payment.authorized`, `payment.captured`, "
+    "`payment.failed`, `refund.processed`, `refund.failed`)",
 )
 async def receive_razorpay_event(
     request: Request, engine: database.Engine, celery: jobs.Sender
@@ -198,8 +198,10 @@ async def receive_razorpay_event(
             "webhook_event_ignored", provider="razorpay", event_id=event_id, event_type=kind
         )
         return
+    refund = kind in payments_models.REFUND_EVENTS
+    model = payments_models.RazorpayRefundEvent if refund else payments_models.RazorpayPaymentEvent
     try:
-        event = payments_models.RazorpayPaymentEvent.model_validate_json(body)
+        event = model.model_validate_json(body)
     except ValidationError as error:
         log.warning(
             "webhook_event_unreadable", provider="razorpay", event_id=event_id, event_type=kind
@@ -218,4 +220,7 @@ async def receive_razorpay_event(
         event_type=kind,
         order_id=event.order_id,
         gateway_payment_id=event.gateway_payment_id,
+        refund_id=event.refund_id
+        if isinstance(event, payments_models.RazorpayRefundEvent)
+        else None,
     )

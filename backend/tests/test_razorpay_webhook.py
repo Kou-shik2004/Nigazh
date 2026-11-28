@@ -465,7 +465,7 @@ async def test_an_event_type_we_do_not_handle_is_answered_200_with_a_warning(
 ) -> None:
     # A 400 would make Razorpay retry it for 24 hours and then switch the webhook off, the three
     # payment events with it.
-    body = event("refund.processed")
+    body = event("order.paid")
     app = main.create_app(core_for(razorpay_server, log_format="json"))
     async with serving(app) as http:
         capsys.readouterr()
@@ -479,7 +479,7 @@ async def test_an_event_type_we_do_not_handle_is_answered_200_with_a_warning(
     assert (ignored["level"], ignored["provider"], ignored["event_type"]) == (
         "warning",
         "razorpay",
-        "refund.processed",
+        "order.paid",
     )
 
 

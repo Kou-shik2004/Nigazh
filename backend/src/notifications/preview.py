@@ -5,6 +5,7 @@ image and writes into `email-previews/` at the repo root.
 
 import sys
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -36,6 +37,25 @@ PREVIEWS: dict[str, emails.Content] = {
         starts_at=_STARTS_AT,
         booking_id=_BOOKING,
         booking_code="K7M2QX",
+    ),
+    "refund-show_cancelled": emails.RefundEmail(
+        buyer_name="Asha Rao",
+        show_name="Monsoon Nights",
+        booking_id=_BOOKING,
+        booking_code="K7M2QX",
+        amount=Decimal("2047.20"),
+        show_cancelled=True,
+    ),
+    "refund-ticket_prices": emails.RefundEmail(
+        buyer_name="Asha Rao",
+        show_name="Monsoon Nights",
+        booking_id=_BOOKING,
+        booking_code="K7M2QX",
+        amount=Decimal("2000.00"),
+        show_cancelled=False,
+    ),
+    "money_returning": emails.MoneyReturningEmail(
+        buyer_name="Asha Rao", show_name="Monsoon Nights", amount=Decimal("1023.60")
     ),
     "organizer_decision-approved": emails.OrganizerDecisionEmail(
         organizer_name="Chennai Live Events", approved=True

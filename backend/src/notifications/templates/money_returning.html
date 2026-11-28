@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block title %}Your money for {{ show_name }} is on its way back{% endblock %}
+{% block body %}
+<p style="margin:0 0 16px 0;">Hi{% if buyer_name %} {{ buyer_name }}{% endif %},</p>
+<p style="margin:0 0 16px 0;">Your bank confirmed your payment for {{ show_name }} after your seats were released, so we could not book them. The money was never taken from your account.</p>
+<p style="margin:0 0 16px 0;font-size:20px;font-weight:bold;">{{ amount }}</p>
+<p style="margin:0 0 24px 0;">It is on its way back. Your bank usually shows it within 5 to 7 working days.</p>
+<p style="margin:0;"><a href="{{ link(bookings_path) }}" style="display:inline-block;padding:10px 18px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;">Your bookings</a></p>
+{% endblock %}

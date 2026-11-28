@@ -1,0 +1,9 @@
+{% extends "layout.txt" %}{% block body %}Hi{% if buyer_name %} {{ buyer_name }}{% endif %},
+
+Your bank confirmed your payment for {{ show_name }} after your seats were released, so we could not book them. The money was never taken from your account.
+
+Amount: {{ amount }}
+
+It is on its way back. Your bank usually shows it within 5 to 7 working days.
+
+Your bookings: {{ link(bookings_path) }}{% endblock %}

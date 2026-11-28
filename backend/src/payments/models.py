@@ -18,6 +18,8 @@ RECONCILE_PAYMENTS = "payments.reconcile_payments"
 RECONCILE_EVERY_SECONDS = 60
 # Job 3 (3.14): refund one Booking, on `refunds`. Its callers are the finders and routes of B12.
 REFUND_PAYMENT = "payments.refund_payment"
+# Job 3's second half (3.7 steps 3, 4, 7): what a refund event says, read again from Razorpay.
+APPLY_REFUND = "payments.apply_refund"
 
 
 class PaymentStatus(StrEnum):
@@ -138,6 +140,7 @@ class StartPaymentRequest(RequestModel):
 # bound is ours, wide of Razorpay's. An order ID is the same with `order_`.
 PAYMENT_ID_PATTERN = r"^pay_[A-Za-z0-9]{1,40}$"
 ORDER_ID_PATTERN = r"^order_[A-Za-z0-9]{1,40}$"
+REFUND_ID_PATTERN = r"^rfnd_[A-Za-z0-9]{1,40}$"
 # HMAC-SHA256 as lowercase hex, as Razorpay sends it. Nothing else reaches the comparison: the
 # SDK's `hmac.compare_digest` on two `str` raises `TypeError` for a non-ASCII one (a 500).
 SIGNATURE_PATTERN = r"^[0-9a-f]{64}$"
@@ -154,9 +157,12 @@ class CheckoutResult(RequestModel):
     razorpay_signature: str = Field(max_length=64, pattern=SIGNATURE_PATTERN)
 
 
-# The payment events the webhook subscribes to and handles (3.7 step 4; standard 03, subscribe
-# only to what is handled). Refund events join with the refund job (B12).
-HANDLED_RAZORPAY_EVENTS = frozenset({"payment.authorized", "payment.captured", "payment.failed"})
+# The events the webhook subscribes to and handles (3.7 step 4; standard 03, subscribe only to
+# what is handled): the payment events go to settle, the refund events to `apply_refund`.
+REFUND_EVENTS = frozenset({"refund.processed", "refund.failed"})
+HANDLED_RAZORPAY_EVENTS = (
+    frozenset({"payment.authorized", "payment.captured", "payment.failed"}) | REFUND_EVENTS
+)
 # `x-razorpay-event-id`: Razorpay's docs give no format, only "unique per event". The header is
 # not signed, so this only keeps junk out of the events table and the logs: a bounded token with
 # no space, slash or non-ASCII character. The real ones are 14 letters and digits (`U4wSrT0VrTTzXg`,
@@ -200,6 +206,29 @@ class RazorpayPaymentEvent(BaseModel):
     @property
     def order_id(self) -> str | None:
         return self.payload.payment.entity.order_id
+
+
+class _RefundEntity(BaseModel):
+    # Only its ID: the task asks Razorpay for the refund's state (3.7, events come out of order).
+    id: str = Field(max_length=45, pattern=REFUND_ID_PATTERN)
+
+
+class _RefundHolder(BaseModel):
+    entity: _RefundEntity
+
+
+class _RefundPayload(_PaymentPayload):
+    refund: _RefundHolder
+
+
+class RazorpayRefundEvent(RazorpayPaymentEvent):
+    """A signed `refund.*` event: which refund, of which payment and order."""
+
+    payload: _RefundPayload
+
+    @property
+    def refund_id(self) -> str:
+        return self.payload.refund.entity.id
 
 
 class PaymentStarted(ResponseModel):

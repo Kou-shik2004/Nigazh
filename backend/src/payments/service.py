@@ -327,9 +327,11 @@ async def take_razorpay_event(
     event_type: str,
     order_id: str,
     gateway_payment_id: str,
+    refund_id: str | None = None,
 ) -> None:
-    """A verified payment event, in the order of 3.7 step 4: an ID already stored does nothing;
-    otherwise queue the settle task, then store the ID.
+    """A verified event, in the order of 3.7 step 4: an ID already stored does nothing;
+    otherwise queue its task (settle for a payment event, `apply_refund` with the refund's ID for
+    a refund event), then store the ID.
 
     The job queue down raises the 503 and stores nothing, so Razorpay's resend finds no ID and is
     handled. Sending first is safe: settle asks Razorpay for the payment and stops on a final row,
@@ -345,8 +347,10 @@ async def take_razorpay_event(
         log.warning(
             "webhook_order_unknown", provider="razorpay", event_id=event_id, event_type=event_type
         )
-    elif not await jobs.send(
-        celery, payments_models.SETTLE_PAYMENT, str(payment_id), gateway_payment_id
+    elif not await (
+        jobs.send(celery, payments_models.SETTLE_PAYMENT, str(payment_id), gateway_payment_id)
+        if refund_id is None
+        else jobs.send(celery, payments_models.APPLY_REFUND, str(payment_id), refund_id)
     ):
         raise errors.ServiceUnavailableError(
             errors.ErrorCode.SERVICE_UNAVAILABLE,

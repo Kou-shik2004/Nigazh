@@ -4,6 +4,7 @@ child and the settle (a task); `add_async` for the API's writers (10-05). Claims
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -18,9 +19,9 @@ _DAY_START = "date_trunc('day', now() AT TIME ZONE :zone) AT TIME ZONE :zone"
 _NEXT_DAY = "(date_trunc('day', now() AT TIME ZONE :zone) + interval '1 day') AT TIME ZONE :zone"
 
 ADD = text(
-    "INSERT INTO email (kind, account_id, booking_id, organizer_profile_id, dedupe_key, priority) "
-    "VALUES (CAST(:kind AS email_kind), :account_id, :booking_id, :organizer_profile_id, "
-    ":dedupe_key, :priority) "
+    "INSERT INTO email (kind, account_id, booking_id, organizer_profile_id, payment_id, "
+    "dedupe_key, priority) VALUES (CAST(:kind AS email_kind), :account_id, :booking_id, "
+    ":organizer_profile_id, :payment_id, :dedupe_key, :priority) "
     # A second write of the same logical email adds nothing (OB1).
     "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
 )
@@ -120,7 +121,7 @@ DEFER_TO_TOMORROW = text(
 # email is built from the status now, so it would say the later decision twice).
 GET_FOR_SEND = text(
     "SELECT e.id, e.kind::text AS kind, e.status::text AS status, e.booking_id, "
-    "e.organizer_profile_id, a.email AS address, a.name AS account_name, "
+    "e.organizer_profile_id, e.payment_id, a.email AS address, a.name AS account_name, "
     "p.organization_name, p.status::text AS profile_status, "
     "EXISTS (SELECT 1 FROM email n WHERE n.organizer_profile_id = e.organizer_profile_id "
     "AND n.created_at > e.created_at) AS newer_decision "
@@ -154,6 +155,7 @@ class ToSend:
     status: str
     booking_id: UUID | None
     organizer_profile_id: UUID | None
+    payment_id: UUID | None
     address: str | None
     account_name: str | None
     organization_name: str | None
@@ -174,12 +176,14 @@ def _add_params(
     dedupe_key: str,
     booking_id: UUID | None,
     organizer_profile_id: UUID | None,
+    payment_id: UUID | None = None,
 ) -> dict[str, Any]:
     return {
         "kind": kind.value,
         "account_id": account_id,
         "booking_id": booking_id,
         "organizer_profile_id": organizer_profile_id,
+        "payment_id": payment_id,
         "dedupe_key": dedupe_key,
         "priority": notifications_models.PRIORITY[kind],
     }
@@ -193,8 +197,9 @@ def add(
     dedupe_key: str,
     booking_id: UUID | None,
     organizer_profile_id: UUID | None,
+    payment_id: UUID | None,
 ) -> UUID | None:
-    params = _add_params(kind, account_id, dedupe_key, booking_id, organizer_profile_id)
+    params = _add_params(kind, account_id, dedupe_key, booking_id, organizer_profile_id, payment_id)
     row = conn.execute(ADD, params).one_or_none()
     return row.id if row else None
 
@@ -274,6 +279,35 @@ def count_outbox(conn: Connection) -> dict[str, int]:
     """`unsent` and `sent_today`."""
     row = conn.execute(COUNT_OUTBOX, {"zone": INDIA}).one()
     return {"unsent": row.unsent, "sent_today": row.sent_today}
+
+
+# A refund email's facts as they are now (3.14): the payment, its Show, and its Booking if it has
+# one. The subject is the Booking (`refund`) or the payment (`money_returning`).
+REFUND_FACTS = text(
+    "SELECT s.name AS show_name, b.code AS booking_code, p.status::text AS payment_status, "
+    "p.amount, p.refund_amount, p.refund_reason, p.refunded_at IS NOT NULL AS returned "
+    "FROM payment p JOIN show s ON s.id = p.show_id LEFT JOIN booking b ON b.payment_id = p.id "
+    "WHERE p.id = COALESCE(CAST(:payment_id AS uuid), "
+    "(SELECT payment_id FROM booking WHERE id = CAST(:booking_id AS uuid)))"
+)
+
+
+@dataclass(frozen=True)
+class RefundFacts:
+    show_name: str
+    booking_code: str | None
+    payment_status: str
+    amount: Decimal
+    refund_amount: Decimal | None
+    refund_reason: str | None
+    returned: bool
+
+
+def refund_facts(
+    conn: Connection, *, booking_id: UUID | None, payment_id: UUID | None
+) -> RefundFacts:
+    row = conn.execute(REFUND_FACTS, {"booking_id": booking_id, "payment_id": payment_id}).one()
+    return RefundFacts(**row._mapping)
 
 
 def get_for_send(conn: Connection, *, email_id: UUID) -> ToSend:

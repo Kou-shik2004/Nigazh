@@ -4187,7 +4187,7 @@
         "tags": [
           "webhooks"
         ],
-        "summary": "Razorpay's payment events (`payment.authorized`, `payment.captured`, `payment.failed`)",
+        "summary": "Razorpay's payment and refund events (`payment.authorized`, `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`)",
         "operationId": "webhooks-receive_razorpay_event",
         "responses": {
           "200": {
