@@ -255,13 +255,12 @@ class StreamHub:
         """Run the subscriber until cancelled. A failed connection is made again; every channel
         is subscribed anew, and its viewers are told to read in full."""
         down = False
-        first = True
         while True:
             pubsub = self._store.pubsub()
             try:
                 await pubsub.subscribe(self._close_channel)
-                self._check_accounts = not first
-                first = False
+                # The first connection too: streams may have opened while it kept failing.
+                self._check_accounts = True
                 if down:
                     log.info("stream_subscriber_back")
                     down = False

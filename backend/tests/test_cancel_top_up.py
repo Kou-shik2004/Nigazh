@@ -503,9 +503,10 @@ async def test_a_first_refund_email_sent_after_the_top_up_began_says_its_own_amo
     assert "The booking fee is not refunded." in message["Text"]
 
 
-async def a_top_up_round(*, on_admin_list: bool) -> dict[str, Any]:
+async def a_top_up_round(*, on_admin_list: bool, mark: str = "") -> dict[str, Any]:
     """A payment in its top-up's round, the top-up refused after its retries or not, with one
-    `refund_delayed` email of the Booking waiting to go out."""
+    `refund_delayed` email of the Booking waiting to go out: the first refund's, or with the mark
+    `:top_up` the top-up's own (the key `payments.refunds` writes)."""
     payment_id = await ticket_price_refunded()
     await set_payment(
         payment_id,
@@ -522,16 +523,18 @@ async def a_top_up_round(*, on_admin_list: bool) -> dict[str, Any]:
         "VALUES ($1, 'refund_delayed', $2::uuid, $3, 2) RETURNING id",
         found["account_id"],
         found["booking_id"],
-        f"refund_delayed:{found['booking_id']}",
+        f"refund_delayed:{found['booking_id']}{mark}",
     )
     return found | {"email_id": email["id"]}
 
 
+@pytest.mark.parametrize("on_admin_list", [False, True])
 async def test_a_first_refunds_delay_email_still_waiting_when_the_top_up_began_is_cancelled(
     worker: Worker,  # noqa: F811
+    on_admin_list: bool,
 ) -> None:
     # That refund got through: the top-up began only after it was done.
-    found = await a_top_up_round(on_admin_list=False)
+    found = await a_top_up_round(on_admin_list=on_admin_list)
 
     send(worker, found["email_id"])
 
@@ -541,10 +544,13 @@ async def test_a_first_refunds_delay_email_still_waiting_when_the_top_up_began_i
     assert (email["status"], email["failure_reason"]) == ("cancelled", "no_longer_applies")
 
 
+@pytest.mark.parametrize("on_admin_list", [True, False])
 async def test_a_top_ups_delay_email_says_the_top_ups_amount(
     worker: Worker,  # noqa: F811
+    on_admin_list: bool,
 ) -> None:
-    found = await a_top_up_round(on_admin_list=True)
+    # Off the list: the Admin retried before the email went out, and the top-up still waits.
+    found = await a_top_up_round(on_admin_list=on_admin_list, mark=":top_up")
 
     address = await fresh_address(found["account_id"])
     send(worker, found["email_id"])

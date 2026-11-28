@@ -140,6 +140,7 @@ DEFER_TO_TOMORROW = text(
 GET_FOR_SEND = text(
     "SELECT e.id, e.kind::text AS kind, e.status::text AS status, e.booking_id, "
     "e.organizer_profile_id, e.payment_id, a.email AS address, a.name AS account_name, "
+    "right(e.dedupe_key, 6) = 'top_up' AS top_up_round, "
     "p.organization_name, p.status::text AS profile_status, "
     "EXISTS (SELECT 1 FROM email n WHERE n.organizer_profile_id = e.organizer_profile_id "
     "AND n.created_at > e.created_at) AS newer_decision "
@@ -179,6 +180,8 @@ class ToSend:
     organization_name: str | None
     profile_status: str | None
     newer_decision: bool
+    # A `refund_delayed` row written for the top-up, not the first refund (13-14).
+    top_up_round: bool
 
 
 @dataclass(frozen=True)

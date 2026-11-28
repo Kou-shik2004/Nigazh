@@ -14,6 +14,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+import redis
 import respx
 from celery.result import EagerResult
 from structlog.testing import capture_logs
@@ -21,12 +22,13 @@ from structlog.testing import capture_logs
 from src import main
 from src.accounts import client as clerk_client
 from src.accounts import models as accounts_models
+from src.accounts import service as accounts_service
 from src.accounts import tasks as accounts_tasks  # noqa: F401  (registers the tasks)
 from src.core import celery_app, database, stores
 from tests.auth import CLERK_API, CLERK_USER, add_account, clerk_answers, signed_in
 from tests.reservations import open_show, reserve, reserved_members
 from tests.shows import add_venue, organizer, query
-from tests.support import make_settings, serving, store_client, within
+from tests.support import SERVICES, make_settings, serving, store_client, within
 from tests.test_clerk_webhook import event, signed, stored_events, task_sends
 from tests.worker_processes import args_of, queued
 
@@ -313,6 +315,52 @@ async def test_a_deleted_accounts_token_is_refused() -> None:
 
     assert response.status_code == 401
     assert response.json()["code"] == "UNAUTHORIZED"
+
+
+async def test_a_user_event_read_before_the_deletion_never_writes_the_person_back(
+    worker_app: celery_app.ConcertCelery, clerk: respx.MockRouter
+) -> None:
+    """Job 14 got the user from Clerk just before the deletion, and writes while job 11 runs: the
+    row is `deleted` and still holds the Clerk ID."""
+    row = await add_account("user_2fakedeleteduser0008", status="deleted", email=None, name=None)
+    clerk.get(f"{CLERK_API}/users/user_2fakedeleteduser0008").mock(
+        return_value=httpx.Response(200, json=CLERK_USER | {"id": "user_2fakedeleteduser0008"})
+    )
+
+    accounts_service.apply_clerk_user(
+        worker_app.sync_engine, worker_app.sync_clerk, "user_2fakedeleteduser0008"
+    )
+
+    found = await account_row(row["id"])
+    assert (found["email"], found["name"], found["status"]) == (None, None, "deleted")
+
+
+async def test_a_store_that_is_down_is_retried_and_the_clerk_id_kept(
+    worker_app: celery_app.ConcertCelery, clerk: respx.MockRouter
+) -> None:
+    # Low-level 1, step 4: a failed step retries. Port 1 refuses every connection.
+    row = await add_account("user_2fakedeleteduser0009")
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    clerk.route(host="127.0.0.1").pass_through()
+    async with serving(main.create_app(make_settings())) as http:
+        await open_show(http, venue_id)
+    lookup = clerk_has_no(clerk, "user_2fakedeleteduser0009")
+    store = worker_app.kept_store
+    refused = make_settings(store_url=f"redis://{SERVICES.store_host}:1/0")
+    worker_app.kept_store = stores.build_sync_kept_client(refused.core)
+
+    try:
+        result = delete(worker_app, "user_2fakedeleteduser0009")
+    finally:
+        worker_app.kept_store.close()
+        worker_app.kept_store = store
+
+    assert result.failed()
+    assert isinstance(result.result, redis.ConnectionError)
+    # The first try and four retries; the first erased the person, so each later one went on.
+    assert lookup.call_count == 5
+    found = await account_row(row["id"])
+    assert (found["status"], found["clerk_user_id"]) == ("deleted", "user_2fakedeleteduser0009")
 
 
 # The daily finder

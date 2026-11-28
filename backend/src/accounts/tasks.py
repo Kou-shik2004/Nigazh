@@ -8,10 +8,12 @@ A worker loads this module; the API never imports it and sends the tasks by name
 from typing import Any, cast
 
 from celery import Task, shared_task
+from sqlalchemy.exc import OperationalError
 
 from src.accounts import deletion as accounts_deletion
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
+from src.core import stores
 from src.core.celery_app import ConcertCelery, JobTask
 
 
@@ -60,9 +62,13 @@ def sync_clerk_ban(self: Task[Any, Any], account_id: str) -> None:
     base=JobTask,
     name=accounts_models.DELETE_ACCOUNT,
     bind=True,
-    # Job 14's numbers (3.14): only Clerk's read can fail for a while; a store or database error
-    # fails the try, and the daily finder queues the task again while the Clerk ID is still there.
-    autoretry_for=(accounts_models.ClerkUnavailableError,),
+    # A failed step retries (low-level 1): Clerk, the kept store or the database out of reach.
+    # Job 14's numbers (3.14); after them the daily finder queues the task again.
+    autoretry_for=(
+        accounts_models.ClerkUnavailableError,
+        *stores.STORE_UNAVAILABLE,
+        OperationalError,
+    ),
     max_retries=4,
     retry_backoff=10,
     retry_backoff_max=30,

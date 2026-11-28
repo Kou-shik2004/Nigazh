@@ -13,6 +13,7 @@ import httpx
 import pytest
 import respx
 from celery.result import EagerResult
+from sqlalchemy import text
 from structlog.testing import capture_logs
 
 from src.accounts import client as clerk_client
@@ -99,6 +100,28 @@ async def test_the_job_follows_the_row_not_the_order_its_tasks_ran_in(
     assert run(worker_app, account_id).successful()
 
     assert (ban.call_count, unban.call_count) == (0, 2)
+
+
+async def test_a_lift_made_while_the_ban_call_runs_ends_unbanned(
+    worker_app: celery_app.ConcertCelery, clerk: respx.MockRouter
+) -> None:
+    # The lift's own task may finish before this slow ban lands, so this run reads the row again.
+    account_id, clerk_user_id = await an_account("suspended")
+    ban, unban = routes(clerk, clerk_user_id)
+
+    def lifted_meanwhile(request: httpx.Request) -> httpx.Response:
+        with worker_app.sync_engine.begin() as conn:
+            conn.execute(
+                text("UPDATE account SET status = 'active' WHERE id = :id"), {"id": account_id}
+            )
+        return httpx.Response(200, json=CLERK_USER | {"id": clerk_user_id})
+
+    ban.mock(side_effect=lifted_meanwhile)
+
+    assert run(worker_app, account_id).successful()
+
+    assert (ban.call_count, unban.call_count) == (1, 1)
+    assert clerk.calls.last.request.url.path.endswith("/unban")
 
 
 @pytest.mark.parametrize("which", ["deleted", "unknown"])

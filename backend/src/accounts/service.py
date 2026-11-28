@@ -261,27 +261,32 @@ async def not_active(engine: AsyncEngine, account_ids: set[UUID]) -> set[UUID]:
 
 
 def sync_clerk_ban(engine: Engine, clerk: Clerk, account_id: str) -> None:
-    """The ban job: Clerk is told what the row says now, so a suspension and a lift whose tasks
-    run in either order end as the row does. Ban and unban can both be repeated (tried on Clerk's
-    development instance, 28 Nov). A deleted account has no Clerk user left to tell (job 11)."""
-    with engine.connect() as conn:
-        found = accounts_repository.clerk_id_and_status(conn, account_id=UUID(account_id))
-    clerk_user_id, status = found if found is not None else (None, None)
-    if clerk_user_id is None:
-        log.info("clerk_ban_skipped", account_id=account_id)
-        return
-    try:
-        if status is accounts_models.Status.SUSPENDED:
-            clerk_client.ban_sync(clerk, clerk_user_id)
-        elif status is accounts_models.Status.ACTIVE:
-            clerk_client.unban_sync(clerk, clerk_user_id)
-        else:
+    """The ban job: Clerk is told what the row says now, and the row is read again after the call.
+    A suspension and a lift made close together run as two tasks that can overlap, and a slow call
+    would otherwise land last with the older answer. Ban and unban can both be repeated (tried on
+    Clerk's development instance, 28 Nov). A deleted account has no Clerk user left to tell
+    (job 11)."""
+    told: accounts_models.Status | None = None
+    while True:
+        with engine.connect() as conn:
+            found = accounts_repository.clerk_id_and_status(conn, account_id=UUID(account_id))
+        clerk_user_id, status = found if found is not None else (None, None)
+        if told is not None and status is told:
+            return
+        if clerk_user_id is None or status is accounts_models.Status.DELETED:
             log.info("clerk_ban_skipped", account_id=account_id)
             return
-    except accounts_models.ClerkUserMissingError:
-        log.info("clerk_user_missing", account_id=account_id)
-        return
-    log.info("clerk_ban_synced", account_id=account_id, banned=status.value == "suspended")
+        banned = status is accounts_models.Status.SUSPENDED
+        try:
+            if banned:
+                clerk_client.ban_sync(clerk, clerk_user_id)
+            else:
+                clerk_client.unban_sync(clerk, clerk_user_id)
+        except accounts_models.ClerkUserMissingError:
+            log.info("clerk_user_missing", account_id=account_id)
+            return
+        log.info("clerk_ban_synced", account_id=account_id, banned=banned)
+        told = status
 
 
 DEVICE_COOKIE_NAME = "__Host-device"

@@ -31,10 +31,12 @@ STORE_EVENT = text(
 
 
 # Job 14 (3.22): Clerk's email and name, and nothing else. The role and the status are ours, so a
-# changed Clerk user never changes what the person may do.
+# changed Clerk user never changes what the person may do. A `deleted` row takes nothing: job 14
+# may have read the user just before job 11 erased them.
 UPSERT_COPY = text(
     "INSERT INTO account (clerk_user_id, email, name) VALUES (:clerk_user_id, :email, :name) "
-    "ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name"
+    "ON CONFLICT (clerk_user_id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name "
+    "WHERE account.status <> 'deleted'"
 )
 
 

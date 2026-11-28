@@ -272,9 +272,9 @@ def _refund_content(engine: Engine, row: notifications_repository.ToSend) -> ema
             amount=facts.refund_amount,
             earlier_amount=cast(Decimal, facts.first_refund_amount),
         )
-    if top_up_begun and not facts.on_admin_list:
+    if top_up_begun and not row.top_up_round:
         # The first refund's delay, still unsent when the top-up began: that refund got through.
-        # A top-up's own delay is written when it reaches the Admin's list.
+        # A top-up's own delay has its own key, and waits while the top-up does.
         return None
     return emails.RefundDelayedEmail(
         buyer_name=row.account_name,

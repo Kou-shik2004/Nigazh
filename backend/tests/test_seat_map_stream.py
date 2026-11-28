@@ -226,6 +226,46 @@ async def test_a_failed_check_after_the_subscriber_is_back_keeps_the_streams_ope
     assert [line["event"] for line in logs] == ["stream_account_check_failed"]
 
 
+async def test_a_subscriber_whose_first_connection_failed_checks_the_accounts_once_it_is_up() -> (
+    None
+):
+    # A stream opened while the copy had never subscribed can miss a suspension's close message.
+    async def all_gone(account_ids: set[UUID]) -> set[UUID]:
+        return account_ids
+
+    store = store_client("kept")
+    hub = sse.StreamHub(store, "test:first-connect:close", all_gone)
+    real = store.pubsub
+    tries: list[int] = []
+
+    def first_one_fails() -> Any:
+        tries.append(1)
+        if len(tries) == 1:
+            return store_client_refused().pubsub()
+        return real()
+
+    store.pubsub = first_one_fails  # type: ignore[method-assign, assignment]
+    viewer = sse.Viewer("seat_map", UUID(int=7), "channel")
+    hub._channels["channel"] = sse._Channel(lambda data: None, None, None)
+    hub._channels["channel"].viewers.add(viewer)
+    listening = asyncio.create_task(hub.listen())
+    try:
+        for _ in range(100):
+            if viewer._closed:
+                break
+            await asyncio.sleep(0.05)
+        assert viewer._closed, f"still open after {len(tries)} connections"
+    finally:
+        listening.cancel()
+        await asyncio.gather(listening, return_exceptions=True)
+        await store.aclose()
+
+
+def store_client_refused() -> Redis:
+    """A client for a port that refuses every connection."""
+    return Redis(host=SERVICES.store_host, port=1)
+
+
 async def _a_ping(opened: Stream) -> None:
     for _ in range(100):
         if (await opened.next()).comment == "ping":
