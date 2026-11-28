@@ -862,3 +862,69 @@ groups:
             Emails are not going out: the provider refuses or cannot be reached, or the daily cap of the free plan is used
             up and the rest wait for midnight IST. Tickets stay on My tickets; nothing else is affected.
           runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/emails-piling-up.md
+      - uid: concert-refunds-need-the-admin
+        title: Refunds need the Admin
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              # 13-05: the scheduler reads both kinds of the Admin's list every 30 s; the largest
+              # of the two, joined across scheduler restarts, from the last 2 minutes.
+              expr: 'max(last_over_time(concert_refunds_need_admin[2m]))'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: A refund is on the Admin's list
+          description: >-
+            A refund Razorpay refused after its three retries, or one still pending at Razorpay 14 days after it was
+            made. The Buyer has not been paid back; the Admin retries it or asks Razorpay.
+          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/refunds-need-the-admin.md

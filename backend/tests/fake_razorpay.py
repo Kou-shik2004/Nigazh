@@ -336,8 +336,9 @@ class RefundBook:
     """A Razorpay that keeps each payment's refunds: `POST /v1/payments/{id}/refund` makes one
     (`pending`), `GET /v1/payments/{id}/refunds` lists them, newest first. `fail_with` makes every
     call answer that status (with `retry_after`); `refuse_creates` makes every create a 400;
-    `on_create` runs after a refund is made, before its answer. Each
-    create's body and `X-Refund-Idempotency` header are kept in `creates`."""
+    `on_create` runs after a refund is made, before its answer; `hold_first_list` holds the
+    first list until `release_list`, then answers 503 (a worker killed meanwhile never sees it).
+    Each create's body and `X-Refund-Idempotency` header are kept in `creates`."""
 
     def __init__(
         self,
@@ -347,8 +348,12 @@ class RefundBook:
         retry_after: int | None = None,
         refuse_creates: bool = False,
         on_create: Callable[[], None] | None = None,
+        hold_first_list: bool = False,
     ) -> None:
         self.refunds: list[dict[str, Any]] = []
+        self._hold_list = hold_first_list
+        self.list_held = threading.Event()
+        self.release_list = threading.Event()
         self._on_create = on_create
         self.creates: list[tuple[str, dict[str, Any], str | None]] = []
         self.lists: list[str] = []
@@ -394,6 +399,12 @@ class RefundBook:
 
     def _list(self, request: Request) -> Response:
         payment_id = request.path.split("/")[3]
+        with self._lock:
+            hold, self._hold_list = self._hold_list, False
+        if hold:
+            self.list_held.set()
+            self.release_list.wait(timeout=60)
+            return json_answer(503, {"error": {"code": "SERVER_ERROR"}})
         with self._lock:
             self.lists.append(payment_id)
             failure = self._failure()

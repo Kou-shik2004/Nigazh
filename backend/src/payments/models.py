@@ -25,6 +25,9 @@ APPLY_REFUND = "payments.apply_refund"
 # Job 4 (3.14): the refused-refund finder, every 10 minutes, on `refunds`.
 FIND_REFUSED_REFUNDS = "payments.find_refused_refunds"
 FIND_REFUSED_EVERY_SECONDS = 600
+# Job 7 (3.14): the cancel finder, every 10 minutes and right after a cancel, on `refunds`.
+FIND_CANCEL_REFUNDS = "payments.find_cancel_refunds"
+FIND_CANCEL_EVERY_SECONDS = 600
 
 
 class PaymentStatus(StrEnum):
@@ -128,6 +131,10 @@ class PaymentsSettings(BaseSettings):
     # 3.7 step 3: a refund still pending at Razorpay this long after it was made goes on the
     # Admin's list (Razorpay's normal time is 5 to 7 working days).
     refund_stuck_days: int = Field(default=14, ge=1)
+    # 3.7 step 3, 3.14 job 7: a refund Razorpay holds as pending is asked about this long after
+    # it was made, then again at this interval, so a lost refund event is repaired.
+    refund_check_after_minutes: int = Field(default=60, ge=1)
+    refund_check_every_hours: int = Field(default=24, ge=1)
 
     @model_validator(mode="after")
     def _previous_secret_with_its_end(self) -> Self:

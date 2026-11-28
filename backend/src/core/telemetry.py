@@ -435,6 +435,36 @@ def _observe_outbox(_options: CallbackOptions) -> Iterable[Observation]:
         yield Observation(value, {"count": name})
 
 
+class RefundReader(Protocol):
+    """The scheduler's reader of the refunds that need the Admin (`payments.refunds.RefundCounts`),
+    named by its shape: `core` imports no area (low-level 4)."""
+
+    def read(self) -> Mapping[str, int]: ...
+
+
+_REFUND_COUNTS: _Watched[RefundReader] = _Watched()
+
+
+def watch_refunds(reader: RefundReader) -> None:
+    """The refunds gauge reads it at each collection (13-05)."""
+    _REFUND_COUNTS.watch(reader)
+
+
+def _observe_refunds(_options: CallbackOptions) -> Iterable[Observation]:
+    """One statement per collection; a database that does not answer is one warning and no
+    observation, as the email gauge does."""
+    reader = _REFUND_COUNTS.get()
+    if reader is None:
+        return
+    try:
+        counts = reader.read()
+    except DatabaseUnavailable:
+        log.warning("refund_counts_failed")
+        return
+    for name, value in counts.items():
+        yield Observation(value, {"problem": name})
+
+
 def _observe_cap(_options: CallbackOptions) -> Iterable[Observation]:
     reader = _OUTBOX.get()
     if reader is not None:
@@ -623,6 +653,14 @@ meter.create_observable_gauge(
     callbacks=[_observe_outbox],
     unit="{email}",
     description="Email rows still to go (unsent) and sent since the India day began (sent_today)",
+)
+# "Refunds need the Admin" (low-level 7; 13-05): read by the scheduler from the table.
+meter.create_observable_gauge(
+    "concert.refunds.need_admin",
+    callbacks=[_observe_refunds],
+    unit="{refund}",
+    description="Refunds on the Admin's list: refused after their retries, or pending at Razorpay "
+    "past 14 days",
 )
 meter.create_observable_gauge(
     "concert.emails.daily_cap",

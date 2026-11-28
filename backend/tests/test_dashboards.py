@@ -171,6 +171,8 @@ def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> Non
         # The email panel and "Emails piling up" (10-06).
         "concert_emails_outbox",
         "concert_emails_daily_cap",
+        # "Refunds need the Admin" (13-05), as Prometheus named it on the local stack (28 Nov).
+        "concert_refunds_need_admin",
         # The Razorpay panels of Server and stores (09-09).
         "concert_breaker_state",
         "concert_outside_call_duration_seconds_bucket",
@@ -267,6 +269,8 @@ def test_only_the_dashboard_files_are_in_the_folder_grafana_reads() -> None:
         "jobs.json",
         "overview.json",
         "server-and-stores.json",
+        # 12-10.
+        "the-sale.json",
     ]
 
 

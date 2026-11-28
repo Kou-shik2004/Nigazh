@@ -24,6 +24,7 @@ from src.core import logging as core_logging
 from src.notifications import client as notifications_client
 from src.notifications import service as notifications_service
 from src.payments import client as payments_client
+from src.payments import refunds as payments_refunds
 from src.queue import passes as queue_passes
 from src.shows import client as posters_client
 
@@ -38,6 +39,8 @@ PING_TIMEOUT_SECONDS = 5
 TASK_MODULES = (
     "src.accounts.tasks",
     "src.payments.tasks",
+    # Job 7, apart for its 2-minute time limit (`cancel_tasks.py`).
+    "src.payments.cancel_tasks",
     "src.notifications.tasks",
     "src.shows.tasks",
 )
@@ -226,8 +229,10 @@ def main(argv: list[str]) -> int:
             engine = database.build_sync_engine(core)
             database.log_ready_sync(engine)
             outbox = notifications_service.OutboxCounts(engine, settings.notifications)
+            refunds = payments_refunds.RefundCounts(engine, settings.payments)
             telemetry.watch_jobs(monitor)
             telemetry.watch_emails(outbox)
+            telemetry.watch_refunds(refunds)
         # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.
         code: int | None = app.start([*role.command(core), *extra])
     finally:

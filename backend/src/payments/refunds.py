@@ -1,6 +1,7 @@
 """Job 3: refund one Booking's payment exactly once (13-02; 3.7 "Refunds" and refund job step 2),
 apply what Razorpay's refund events say (13-03; steps 3, 4 and 7), and job 4: retry refused
-refunds, and the Admin's list of the refunds that need them (13-04; steps 3 and 4).
+refunds, and the Admin's list of the refunds that need them (13-04; steps 3 and 4); job 7: the
+cancel finder, and the count "Refunds need the Admin" reads (13-05; steps 1 and 3).
 
 Its own module: `service.py` holds settle and is past 800 lines (core rules: split past about 500).
 The order of 3.7 step 2: the row moves to `refund_pending` first, so a crash after it is a row the
@@ -9,6 +10,7 @@ refund, and only if not, asked for one. Razorpay's `X-Refund-Idempotency` covers
 the two: two runs that both found none send the same key and get the same refund.
 """
 
+from dataclasses import dataclass
 from uuid import UUID
 
 import structlog
@@ -298,6 +300,104 @@ def find_refused(
     telemetry.record_finder_run(REFUSED_FINDER_LABEL, payments_models.FIND_REFUSED_EVERY_SECONDS)
     log.info("refused_refunds_found", queued=len(queued), not_sent=len(due) - len(queued))
     return queued
+
+
+# Job 7 (3.14): the cancel finder.
+
+CANCEL_FINDER_LABEL = "find_cancel_refunds"
+
+
+@dataclass(frozen=True)
+class CancelRun:
+    """What one run queued: refunds of a cancelled Show's Bookings, refund tasks lost after they
+    started, and checks of refunds Razorpay holds as pending."""
+
+    cancelled: list[UUID]
+    requeued: list[UUID]
+    checked: list[UUID]
+
+
+def find_cancel_refunds(
+    engine: Engine, celery: Celery, settings: payments_models.PaymentsSettings
+) -> CancelRun:
+    """One run, its three claims in one transaction and every send after the commit (standard
+    06), so a fast worker finds each row marked. No retries: a row whose send failed is marked,
+    and the next run takes it once its wait has passed (the cancel and lost-task claims after the
+    requeue wait, the check a day later)."""
+    with engine.begin() as conn:
+        cancelled = refund_repository.claim_cancelled(
+            conn,
+            requeue_minutes=settings.refund_requeue_minutes,
+            limit=settings.refund_batch_limit,
+        )
+        lost = refund_repository.claim_lost(
+            conn,
+            requeue_minutes=settings.refund_requeue_minutes,
+            limit=settings.refund_batch_limit,
+        )
+        checks = refund_repository.claim_check(
+            conn,
+            check_after_minutes=settings.refund_check_after_minutes,
+            check_every_hours=settings.refund_check_every_hours,
+            limit=settings.refund_batch_limit,
+        )
+    cancel_reason = payments_models.RefundReason.SHOW_CANCELLED.value
+    run = CancelRun(
+        cancelled=[
+            payment_id
+            for payment_id in cancelled
+            if jobs.send_sync(
+                celery, payments_models.REFUND_PAYMENT, str(payment_id), cancel_reason
+            )
+        ],
+        requeued=[
+            row.id
+            for row in lost
+            if jobs.send_sync(
+                celery, payments_models.REFUND_PAYMENT, str(row.id), row.refund_reason
+            )
+        ],
+        checked=[
+            row.id
+            for row in checks
+            if jobs.send_sync(
+                celery,
+                payments_models.APPLY_REFUND,
+                str(row.id),
+                row.gateway_refund_id,
+                row.gateway_payment_id,
+            )
+        ],
+    )
+    telemetry.record_finder_run(CANCEL_FINDER_LABEL, payments_models.FIND_CANCEL_EVERY_SECONDS)
+    log.info(
+        "cancel_refunds_found",
+        cancelled=len(run.cancelled),
+        requeued=len(run.requeued),
+        checked=len(run.checked),
+        not_sent=len(cancelled)
+        + len(lost)
+        + len(checks)
+        - len(run.cancelled)
+        - len(run.requeued)
+        - len(run.checked),
+    )
+    return run
+
+
+class RefundCounts:
+    """What the scheduler reads for "Refunds need the Admin" at each metric collection (low-level
+    7): the refunds on the Admin's list, by why. Read by the scheduler, never set by a finder, for
+    the reason `notifications.service.OutboxCounts` gives: a gauge keeps a pool child's last
+    value for the child's life."""
+
+    def __init__(self, engine: Engine, settings: payments_models.PaymentsSettings) -> None:
+        self._engine = engine
+        self._stuck_days = settings.refund_stuck_days
+
+    def read(self) -> dict[str, int]:
+        with self._engine.connect() as conn:
+            return refund_repository.count_problems(conn, stuck_days=self._stuck_days)
 
 
 # The Admin's list and retry (low-level 2, Admin; 3.7 steps 3 and 4).

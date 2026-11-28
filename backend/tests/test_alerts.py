@@ -50,6 +50,9 @@ EXPECTED = {
     # 10-06: more than 50 unsent for 30 minutes (the lowest reading of the 30 minutes, D), or
     # today's sent count (E) at the cap (F). One more rule run, as Payments stuck waits.
     "emails-piling-up": ("Emails piling up", "warning", "1m", "$D > 50 || $E >= $F"),
+    # 13-05: any refund on the Admin's list, refused or stuck at Razorpay (3.7, 19 Nov). One more
+    # rule run, as the other count from the scheduler.
+    "refunds-need-the-admin": ("Refunds need the Admin", "warning", "1m", "gt 0"),
 }
 RUNBOOK_HEADINGS = ["## What Buyers notice", "## Check first", "## Recover"]
 
@@ -255,3 +258,12 @@ def test_defences_busy_fires_when_the_captcha_was_skipped_in_every_minute_of_ten
         "or vector(0))[10m:1m])"
     ) in queries(rule("defences-busy"))
     assert "CAPTCHA" in rule("defences-busy")["annotations"]["description"]
+
+
+def test_refunds_need_the_admin_reads_both_kinds_of_the_list_from_the_schedulers_gauge() -> None:
+    """Both kinds are labels of one gauge, read by the scheduler; the largest of them, joined
+    across scheduler restarts (a new series each start), from the last 2 minutes (the scheduler
+    sends every 30 s)."""
+    [count] = queries(rule("refunds-need-the-admin"))
+
+    assert count == "max(last_over_time(concert_refunds_need_admin[2m]))"

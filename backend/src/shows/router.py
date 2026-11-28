@@ -12,7 +12,7 @@ from starlette.requests import ClientDisconnect
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.core import copies as copies_module
-from src.core import database, errors, pages, ratelimit, stores
+from src.core import database, errors, jobs, pages, ratelimit, stores
 from src.queue import service as queue_service
 from src.shows import client as posters_client
 from src.shows import models as shows_models
@@ -353,8 +353,9 @@ async def cancel_own_show(
     show_id: Annotated[UUID, Path(alias="showId")],
     response: Response,
     engine: database.Engine,
+    celery: jobs.Sender,
 ) -> shows_models.OrganizerShow:
-    show = await shows_service.cancel_own_show(engine, organizer, show_id)
+    show = await shows_service.cancel_own_show(engine, celery, organizer, show_id)
     response.headers["ETag"] = etag(show.version)
     return show
 
@@ -369,7 +370,8 @@ async def cancel_any_show(
     show_id: Annotated[UUID, Path(alias="showId")],
     response: Response,
     engine: database.Engine,
+    celery: jobs.Sender,
 ) -> shows_models.AdminShow:
-    show, version = await shows_service.cancel_any_show(engine, admin, show_id)
+    show, version = await shows_service.cancel_any_show(engine, celery, admin, show_id)
     response.headers["ETag"] = etag(version)
     return show

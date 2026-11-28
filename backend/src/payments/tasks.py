@@ -3,7 +3,7 @@ webhook (09-05) and reconciliation (09-06), all by name (`payments_models.SETTLE
 route sends it to `critical` (`core/celery_app.py`). Job 2: the reconciliation finder, sent every
 minute by the scheduler (`beat_schedule`), also on `critical`. Job 3: refund one Booking, on
 `refunds` (13-02), and what a refund event says (13-03), also on `refunds`. Job 4: the
-refused-refund finder (13-04), every 10 minutes, on `refunds`.
+refused-refund finder (13-04), every 10 minutes, on `refunds`. Job 7 is in `cancel_tasks.py`.
 
 A worker loads this module; the API never imports it.
 """

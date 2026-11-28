@@ -49,7 +49,7 @@ STORE_REFUND = text(
 # `refund_refusals` on the right is the count before this refusal.
 RECORD_REFUSAL = text(
     "UPDATE payment SET refund_refusals = refund_refusals + 1, gateway_refund_id = NULL, "
-    "gateway_refund_at = NULL, "
+    "gateway_refund_at = NULL, refund_checked_at = NULL, "
     "next_refund_at = now() + CASE refund_refusals WHEN 0 THEN interval '1 hour' "
     "WHEN 1 THEN interval '6 hours' WHEN 2 THEN interval '24 hours' END, "
     "refund_sent_to_admin_at = CASE WHEN refund_refusals >= :retries THEN now() END "
@@ -98,6 +98,67 @@ CLAIM_REFUSED = text(
     " FOR UPDATE SKIP LOCKED"
     ") UPDATE payment p SET refund_queued_at = now() FROM due WHERE p.id = due.id"
     " RETURNING p.id, p.refund_reason, p.next_refund_at"
+)
+
+# Job 7 (3.14), the cancel finder: three claims, each oldest first, at most the limit, each with
+# its marker set in the same statement (standard 06) and `SKIP LOCKED` (a row a task is changing
+# now waits for the next run). `UPDATE ... RETURNING` keeps no order: the order is put back by
+# the caller from what each returns.
+#
+# 1 (3.7 step 1): a `confirmed` Booking of a cancelled Show whose payment was captured (Razorpay
+# refunds only money it took; reconciliation captures the rest first). Marked when queued; queued
+# again only once the requeue wait has passed with the payment still `paid`: its task was lost.
+CLAIM_CANCELLED = text(
+    "WITH due AS ("
+    " SELECT p.id, b.created_at FROM booking b"
+    " JOIN payment p ON p.id = b.payment_id JOIN show s ON s.id = p.show_id"
+    " WHERE s.status = 'cancelled' AND b.status = 'confirmed'"
+    " AND p.status = 'paid' AND p.captured_at IS NOT NULL"
+    " AND (p.refund_queued_at IS NULL"
+    " OR p.refund_queued_at < now() - make_interval(mins => :requeue_minutes))"
+    " ORDER BY b.created_at, p.id LIMIT :limit"
+    " FOR UPDATE OF p SKIP LOCKED"
+    ") UPDATE payment p SET refund_queued_at = now() FROM due WHERE p.id = due.id"
+    " RETURNING p.id, due.created_at AS since"
+)
+# 2 (3.14 cut table): `refund_pending` with no refund at Razorpay, started more than the requeue
+# wait ago and not queued since: the task was lost after it moved the row, whatever started it.
+# A refused refund waits for its own next try (job 4); one on the Admin's list for the Admin.
+CLAIM_LOST = text(
+    "WITH due AS ("
+    " SELECT id, refund_requested_at FROM payment"
+    " WHERE status = 'refund_pending' AND gateway_refund_id IS NULL AND refund_refusals = 0"
+    " AND refund_sent_to_admin_at IS NULL"
+    " AND refund_requested_at < now() - make_interval(mins => :requeue_minutes)"
+    " AND (refund_queued_at IS NULL"
+    " OR refund_queued_at < now() - make_interval(mins => :requeue_minutes))"
+    " ORDER BY refund_requested_at, id LIMIT :limit"
+    " FOR UPDATE SKIP LOCKED"
+    ") UPDATE payment p SET refund_queued_at = now() FROM due WHERE p.id = due.id"
+    " RETURNING p.id, p.refund_reason, due.refund_requested_at AS since"
+)
+# 3 (3.7 step 3): a refund Razorpay holds, first an hour after it was made, then once a day, so a
+# lost `refund.processed` or `refund.failed` is repaired. The never-asked first, then the longest
+# unasked.
+CLAIM_CHECK = text(
+    "WITH due AS ("
+    " SELECT id, refund_checked_at, gateway_refund_at FROM payment"
+    " WHERE status = 'refund_pending' AND gateway_refund_id IS NOT NULL"
+    " AND gateway_refund_at < now() - make_interval(mins => :check_after_minutes)"
+    " AND (refund_checked_at IS NULL"
+    " OR refund_checked_at < now() - make_interval(hours => :check_every_hours))"
+    " ORDER BY refund_checked_at NULLS FIRST, gateway_refund_at, id LIMIT :limit"
+    " FOR UPDATE SKIP LOCKED"
+    ") UPDATE payment p SET refund_checked_at = now() FROM due WHERE p.id = due.id"
+    " RETURNING p.id, p.gateway_refund_id, p.gateway_payment_id,"
+    " due.refund_checked_at AS was, due.gateway_refund_at"
+)
+# The count "Refunds need the Admin" reads (low-level 7): the two kinds of the Admin's list.
+COUNT_PROBLEMS = text(
+    "SELECT count(*) FILTER (WHERE refund_sent_to_admin_at IS NOT NULL) AS refused, "
+    "count(*) FILTER (WHERE refund_sent_to_admin_at IS NULL AND gateway_refund_id IS NOT NULL "
+    "AND gateway_refund_at < now() - make_interval(days => :stuck_days)) AS pending_at_gateway "
+    "FROM payment WHERE status = 'refund_pending'"
 )
 
 # The Admin's list (low-level 2; 3.7 steps 3 and 4): refunds on it after their refusals, and
@@ -215,6 +276,65 @@ def claim_refused(conn: Connection, *, requeue_minutes: int, limit: int) -> list
     rows = conn.execute(CLAIM_REFUSED, {"requeue_minutes": requeue_minutes, "limit": limit})
     # `UPDATE ... RETURNING` keeps no order: the claim's order is put back here.
     return sorted((Claimed(**row._mapping) for row in rows), key=lambda c: (c.next_refund_at, c.id))
+
+
+@dataclass(frozen=True)
+class Due:
+    id: UUID
+    refund_reason: str
+
+
+def claim_cancelled(conn: Connection, *, requeue_minutes: int, limit: int) -> list[UUID]:
+    rows = conn.execute(CLAIM_CANCELLED, {"requeue_minutes": requeue_minutes, "limit": limit})
+    return [row.id for row in sorted(rows, key=lambda row: (row.since, row.id))]
+
+
+def claim_lost(conn: Connection, *, requeue_minutes: int, limit: int) -> list[Due]:
+    rows = conn.execute(CLAIM_LOST, {"requeue_minutes": requeue_minutes, "limit": limit})
+    return [
+        Due(id=row.id, refund_reason=row.refund_reason)
+        for row in sorted(rows, key=lambda row: (row.since, row.id))
+    ]
+
+
+@dataclass(frozen=True)
+class Check:
+    id: UUID
+    gateway_refund_id: str
+    gateway_payment_id: str
+
+
+def claim_check(
+    conn: Connection,
+    *,
+    check_after_minutes: int,
+    check_every_hours: int,
+    limit: int,
+) -> list[Check]:
+    rows = conn.execute(
+        CLAIM_CHECK,
+        {
+            "check_after_minutes": check_after_minutes,
+            "check_every_hours": check_every_hours,
+            "limit": limit,
+        },
+    )
+    ordered = sorted(
+        rows, key=lambda row: (row.was is not None, row.was or row.gateway_refund_at, row.id)
+    )
+    return [
+        Check(
+            id=row.id,
+            gateway_refund_id=row.gateway_refund_id,
+            gateway_payment_id=row.gateway_payment_id,
+        )
+        for row in ordered
+    ]
+
+
+def count_problems(conn: Connection, *, stuck_days: int) -> dict[str, int]:
+    row = conn.execute(COUNT_PROBLEMS, {"stuck_days": stuck_days}).one()
+    return {"refused": row.refused, "pending_at_gateway": row.pending_at_gateway}
 
 
 @dataclass(frozen=True)

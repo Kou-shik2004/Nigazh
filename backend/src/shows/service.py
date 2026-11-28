@@ -10,6 +10,7 @@ from uuid import UUID
 
 import structlog
 from cashews import Cache
+from celery import Celery
 from pydantic.alias_generators import to_camel
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -18,9 +19,10 @@ from src.accounts import models as accounts_models
 from src.admin import models as admin_models
 from src.admin import service as admin_service
 from src.core import copies as copies_module
-from src.core import errors, pages
+from src.core import errors, jobs, pages
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
+from src.payments import models as payments_models
 from src.reservations import models as reservations_models
 from src.shows import client as posters_client
 from src.shows import models as shows_models
@@ -364,8 +366,14 @@ def _already_cancelled() -> errors.ConflictError:
     return errors.ConflictError(shows_models.ErrorCode.SHOW_ALREADY_CANCELLED, "Already cancelled")
 
 
+async def _find_refunds(celery: Celery) -> None:
+    """Job 7 right after a cancel commits (3.14), so the refunds start at once, not within the
+    next 10 minutes. A lost send is no loss: the scheduled run finds the Show anyway."""
+    await jobs.send(celery, payments_models.FIND_CANCEL_REFUNDS)
+
+
 async def cancel_own_show(
-    engine: AsyncEngine, organizer: accounts_models.Account, show_id: UUID
+    engine: AsyncEngine, celery: Celery, organizer: accounts_models.Account, show_id: UUID
 ) -> shows_models.OrganizerShow:
     """The Organizer cancels their own Show (13-01). Its refunds are jobs that find it (13-05)."""
     async with engine.begin() as conn:
@@ -375,13 +383,14 @@ async def cancel_own_show(
                 raise _already_cancelled()
             raise shows_models.show_not_found()
         blocks = await shows_repository.list_blocks(conn, show_id=show_id)
+    await _find_refunds(celery)
     # After the commit (low-level 7).
     log.info("show_cancelled", show_id=str(show_id), account_id=str(organizer.id))
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
 
 
 async def cancel_any_show(
-    engine: AsyncEngine, admin: accounts_models.Account, show_id: UUID
+    engine: AsyncEngine, celery: Celery, admin: accounts_models.Account, show_id: UUID
 ) -> tuple[shows_models.AdminShow, int]:
     """The Admin cancels any Show; the change and its `admin_action` row are one transaction."""
     async with engine.begin() as conn:
@@ -403,6 +412,7 @@ async def cancel_any_show(
                 }
             },
         )
+    await _find_refunds(celery)
     log.info(
         admin_models.Action.SHOW_CANCELLED.value, show_id=str(show_id), account_id=str(admin.id)
     )
