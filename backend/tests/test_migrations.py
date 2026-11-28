@@ -58,13 +58,13 @@ async def schema_state(database: str) -> tuple[str | None, bool, int]:
 async def test_up_down_up_on_an_empty_database(empty_database: str) -> None:
     # One default-privilege row: the migration user's tables in `public` (app and read-only in it).
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0025", True, 1)
+    assert await schema_state(empty_database) == ("0026", True, 1)
 
     await migrate("downgrade", "base", database=empty_database)
     assert await schema_state(empty_database) == (None, False, 0)
 
     await migrate("upgrade", "head", database=empty_database)
-    assert await schema_state(empty_database) == ("0025", True, 1)
+    assert await schema_state(empty_database) == ("0026", True, 1)
 
 
 async def account_objects(database: str) -> tuple[bool, list[str]]:
@@ -821,9 +821,9 @@ async def test_each_run_logs_the_versions(empty_database: str) -> None:
         await migrate("downgrade", "base", database=empty_database)
 
     assert logs == [
-        {"event": "migrated", "from_version": None, "to_version": "0025", "log_level": "info"},
-        {"event": "migrations_up_to_date", "version": "0025", "log_level": "info"},
-        {"event": "migrated", "from_version": "0025", "to_version": None, "log_level": "info"},
+        {"event": "migrated", "from_version": None, "to_version": "0026", "log_level": "info"},
+        {"event": "migrations_up_to_date", "version": "0026", "log_level": "info"},
+        {"event": "migrated", "from_version": "0026", "to_version": None, "log_level": "info"},
     ]
 
 
@@ -853,7 +853,7 @@ def test_the_alembic_command_reads_its_settings_from_the_environment(empty_datab
     lines = [json.loads(line) for line in result.stdout.splitlines()]
     [migrated] = [line for line in lines if line["event"] == "migrated"]
     assert migrated["from_version"] is None
-    assert migrated["to_version"] == "0025"
+    assert migrated["to_version"] == "0026"
     assert migrated["service"] == "migrate"
 
 
@@ -1185,3 +1185,36 @@ async def test_0025_up_down_up_adds_and_drops_the_top_up_columns_check_and_email
     await migrate("upgrade", "0025", database=empty_database)
     labels, _, _, _ = await email_objects(empty_database)
     assert (labels[0], await present()) == (f"{before}, refund_top_up", added)
+
+
+async def admin_list_indexes(database: str) -> list[str]:
+    """The indexes of the Admin's account and Show lists (13-13): name and what they index."""
+    conn = await connect_as_migrator(database)
+    try:
+        rows = await conn.fetch(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE indexname IN ("
+            "'account_created_at_id_idx', 'account_role_created_at_id_idx', "
+            "'account_status_created_at_id_idx', 'account_email_trgm_idx', "
+            "'show_starts_at_id_idx') ORDER BY indexname"
+        )
+    finally:
+        await conn.close()
+    return [f"{row['indexname']}: {row['indexdef'].split(' USING ')[1]}" for row in rows]
+
+
+async def test_0026_up_down_up_makes_and_drops_the_admin_lists_indexes(
+    empty_database: str,
+) -> None:
+    expected = [
+        "account_created_at_id_idx: btree (created_at, id)",
+        "account_email_trgm_idx: gin (email gin_trgm_ops)",
+        "account_role_created_at_id_idx: btree (role, created_at, id)",
+        "account_status_created_at_id_idx: btree (status, created_at, id)",
+        "show_starts_at_id_idx: btree (starts_at, id)",
+    ]
+    await migrate("upgrade", "head", database=empty_database)
+    assert await admin_list_indexes(empty_database) == expected
+    await migrate("downgrade", "0025", database=empty_database)
+    assert await admin_list_indexes(empty_database) == []
+    await migrate("upgrade", "head", database=empty_database)
+    assert await admin_list_indexes(empty_database) == expected
