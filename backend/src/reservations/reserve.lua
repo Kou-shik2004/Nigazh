@@ -4,15 +4,16 @@
 -- KEYS[3] the set of Shows with reserved Seats, KEYS[4] the Show's pending map of changed Seats,
 -- KEYS[5] the set of Shows with pending changes, KEYS[6] the Show's sold Seats,
 -- KEYS[7] the Show's end times by account (the grab-and-release count reads it, 12-08),
--- KEYS[8..] (mode 'seats' only) one lock key per requested Seat.
+-- KEYS[8] the account's grab-and-release count for the Show,
+-- KEYS[9..] (mode 'seats' only) one lock key per requested Seat.
 -- Every Seat that changes is written into the pending map in this same step (low-level 9), so the
 -- next flush publishes it: `r<end time in ms>` for a Seat reserved, `a` for one freed.
 -- ARGV[1] the new Reservation ID, ARGV[2] the lock life in ms, ARGV[3] the Reservation length in ms,
 -- ARGV[4] the Show ID, ARGV[5] the lock key prefix (`reservations:lock:<showId>:`), ARGV[6] the mode,
--- ARGV[7] the account ID.
---   Mode 'seats': ARGV[8..] the requested Seat indexes, in index order and in the order of KEYS[8..].
---   Mode 'best' (3.1, best available): ARGV[8] the count, ARGV[9] the Block's first Seat index,
---   ARGV[10] its rows, ARGV[11] its Seats per row, ARGV[12] its ID, ARGV[13..] the Block's booked Seat
+-- ARGV[7] the account ID, ARGV[8] the grab-and-release count's life in ms.
+--   Mode 'seats': ARGV[9..] the requested Seat indexes, in index order and in the order of KEYS[9..].
+--   Mode 'best' (3.1, best available): ARGV[9] the count, ARGV[10] the Block's first Seat index,
+--   ARGV[11] its rows, ARGV[12] its Seats per row, ARGV[13] its ID, ARGV[14..] the Block's booked Seat
 --   indexes. The script picks the Seats itself, so the pick and the locks are one step.
 -- The lock keys of old and picked Seats are built here from ARGV[5], not passed in KEYS: this runs on
 -- the one kept store of 3.11. A clustered store would need them declared (or one hash tag per Show).
@@ -28,12 +29,12 @@ local mode = ARGV[6]
 local seats = {}
 local asked
 if mode == 'seats' then
-  for i = 8, #ARGV do
+  for i = 9, #ARGV do
     seats[#seats + 1] = ARGV[i]
   end
   asked = table.concat(seats, ',')
 else
-  asked = 'best:' .. ARGV[12] .. ':' .. ARGV[8]
+  asked = 'best:' .. ARGV[13] .. ':' .. ARGV[9]
 end
 
 -- The same request asked again while the Reservation lasts: the same Reservation, nothing written, so
@@ -49,11 +50,31 @@ if own_id then
   end
 end
 
+-- The Buyer's own earlier Reservation ended, and neither the sweep nor the count before this reserve
+-- counted it yet (it ended between that count and this step): count it here, before the new end time
+-- overwrites it (12-08 review). The same steps are in sweep.lua, release.lua and grab.lua.
+if own_id and not own_live then
+  local ended = redis.call('ZSCORE', KEYS[7], ARGV[7])
+  if ended and tonumber(ended) <= now_ms then
+    redis.call('ZREM', KEYS[7], ARGV[7])
+    local paid = false
+    for seat in string.gmatch(redis.call('HGET', KEYS[2], 'seats'), '[^,]+') do
+      if redis.call('SISMEMBER', KEYS[6], seat) == 1 then
+        paid = true
+      end
+    end
+    if not paid then
+      redis.call('INCR', KEYS[8])
+      redis.call('PEXPIRE', KEYS[8], ARGV[8])
+    end
+  end
+end
+
 local locks = {}
 if mode == 'seats' then
   -- Check every Seat first, so that a taken Seat leaves nothing behind (all or none). A Seat the Buyer
   -- holds through their own earlier Reservation is theirs to ask for again.
-  for i = 8, #KEYS do
+  for i = 9, #KEYS do
     local holder = redis.call('GET', KEYS[i])
     if holder and holder ~= own_id then
       return {0}
@@ -64,12 +85,12 @@ else
   -- Best available (3.1): the first row with a run of `count` free Seats side by side, and in it the
   -- run whose centre is nearest the row's centre; a tie goes to the lower Seat number. A Seat is free
   -- when it is not booked and has no lock, or its lock is the Buyer's own earlier Reservation.
-  local count = tonumber(ARGV[8])
-  local first = tonumber(ARGV[9])
-  local rows = tonumber(ARGV[10])
-  local per_row = tonumber(ARGV[11])
+  local count = tonumber(ARGV[9])
+  local first = tonumber(ARGV[10])
+  local rows = tonumber(ARGV[11])
+  local per_row = tonumber(ARGV[12])
   local booked = {}
-  for i = 13, #ARGV do
+  for i = 14, #ARGV do
     booked[tonumber(ARGV[i])] = true
   end
   for row = 0, rows - 1 do

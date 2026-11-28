@@ -98,6 +98,7 @@ def _reserve_keys(account_id: UUID, show_id: UUID) -> list[str]:
         PENDING_SHOWS_KEY,
         sold_key(show_id),
         ends_key(show_id),
+        grab_key(account_id, show_id),
     ]
 
 
@@ -140,6 +141,7 @@ async def reserve(
     seat_indexes: list[int],
     length_ms: int,
     lock_ms: int,
+    grab_ms: int,
 ) -> Held | None:
     """Run the reserve script: every Seat is locked for the Buyer, or none is (None)."""
     script = store.register_script(RESERVE_SCRIPT)
@@ -155,6 +157,7 @@ async def reserve(
         lock_prefix(show_id),
         "seats",
         str(account_id),
+        grab_ms,
         *seat_indexes,
     ]
     return _held(await script(keys=keys, args=args))
@@ -171,6 +174,7 @@ async def best_available(
     count: int,
     length_ms: int,
     lock_ms: int,
+    grab_ms: int,
 ) -> Held | None:
     """Run the reserve script in its best-available mode: it picks `count` Seats side by side in
     the Block and locks them in the same step (3.1), or writes nothing (None: no row has that many
@@ -185,6 +189,7 @@ async def best_available(
         lock_prefix(show_id),
         "best",
         str(account_id),
+        grab_ms,
         count,
         block["first_index"],
         block["row_count"],

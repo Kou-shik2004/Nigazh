@@ -64,6 +64,7 @@ async def test_buyers_asking_for_overlapping_pairs_at_once_never_share_or_half_h
                     seat_indexes=sorted(pair),
                     length_ms=60_000,
                     lock_ms=90_000,
+                    grab_ms=60_000,
                 )
                 for pair, reservation_id in zip(asks, ids, strict=True)
             )

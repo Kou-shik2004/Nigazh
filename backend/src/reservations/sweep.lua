@@ -30,8 +30,10 @@ if redis.call('ZCARD', KEYS[1]) == 0 then
   redis.call('SREM', KEYS[4], ARGV[1])
 end
 
--- The count's life starts at its first end (the same steps in release.lua and grab.lua). The hash
--- is still there: it lives through the lock grace, and this runs every second.
+-- Each count gives the count its full life again, so the refusal after the cap lasts the whole time
+-- (3.8: "cannot reserve that show again for 30 minutes"); the same steps are in release.lua, grab.lua
+-- and reserve.lua. The hash is still there: it lives through the lock grace, and this runs every
+-- second.
 for _, account in ipairs(redis.call('ZRANGE', KEYS[6], '-inf', now_ms, 'BYSCORE')) do
   redis.call('ZREM', KEYS[6], account)
   local seats_text = redis.call('HGET', ARGV[2] .. account .. ARGV[3], 'seats')
@@ -44,9 +46,8 @@ for _, account in ipairs(redis.call('ZRANGE', KEYS[6], '-inf', now_ms, 'BYSCORE'
     end
     if not paid then
       local count = ARGV[4] .. account .. ARGV[5]
-      if redis.call('INCR', count) == 1 then
-        redis.call('PEXPIRE', count, ARGV[6])
-      end
+      redis.call('INCR', count)
+      redis.call('PEXPIRE', count, ARGV[6])
     end
   end
 end

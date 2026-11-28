@@ -176,8 +176,8 @@ async def check_grab_cap(
     show_id: UUID,
 ) -> None:
     """Grab and release is capped (3.8): an account whose Reservations of this Show ended unpaid
-    `grab_cap` times cannot reserve it again until the count expires. One store step before any
-    database read, on every Show, with or without a queue."""
+    `grab_cap` times cannot reserve it again until the count expires, 30 minutes after the last
+    unpaid end. One store step before the Show is read, on every Show, with or without a queue."""
     grab = await stores.booking_step(
         reservations_repository.grab_count(
             store, show_id=show_id, account_id=buyer.id, grab_ms=settings.grab_ms
@@ -315,6 +315,7 @@ async def _reserve_by_index(
             seat_indexes=indexes,
             length_ms=settings.length_ms,
             lock_ms=settings.lock_ms,
+            grab_ms=settings.grab_ms,
         )
     )
     if held is None:
@@ -367,6 +368,7 @@ async def _reserve_best_available(
             count=count,
             length_ms=settings.length_ms,
             lock_ms=settings.lock_ms,
+            grab_ms=settings.grab_ms,
         )
     )
     if held is None:

@@ -2,7 +2,8 @@
 -- The account's grab-and-release count for one Show, read before a reserve (3.8, 12-08). One atomic
 -- step. The sweep counts an ended Reservation within about a second; a script that reserves again
 -- inside that second would overwrite the old end with its new one, so an end the sweep has not
--- reached yet is counted here first, the same way (the same steps in sweep.lua and release.lua).
+-- reached yet is counted here first, the same way (the same steps in sweep.lua, release.lua
+-- and reserve.lua; each count gives the count its full life again).
 -- KEYS[1] the Show's end times by account, KEYS[2] the account's Reservation hash,
 -- KEYS[3] the Show's sold Seats, KEYS[4] the account's count.
 -- ARGV[1] the account ID, ARGV[2] the count's life in ms.
@@ -21,9 +22,8 @@ if ends and tonumber(ends) <= now_ms then
       end
     end
     if not paid then
-      if redis.call('INCR', KEYS[4]) == 1 then
-        redis.call('PEXPIRE', KEYS[4], ARGV[2])
-      end
+      redis.call('INCR', KEYS[4])
+      redis.call('PEXPIRE', KEYS[4], ARGV[2])
     end
   end
 end

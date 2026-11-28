@@ -35,12 +35,12 @@ for seat in string.gmatch(seats_text, '[^,]+') do
   end
 end
 -- An end without a Booking counts once (3.8): the member is gone when the sweep or the count before
--- a reserve already counted this Reservation's run-out. The count's life starts at its first end
--- (the same steps in sweep.lua and grab.lua).
+-- a reserve already counted this Reservation's run-out. Each count gives the count its full life
+-- again, so the refusal after the cap lasts the whole time (3.8: "cannot reserve that show again for
+-- 30 minutes"). The same steps are in sweep.lua, grab.lua and reserve.lua.
 if redis.call('ZREM', KEYS[6], ARGV[3]) == 1 and not paid then
-  if redis.call('INCR', KEYS[7]) == 1 then
-    redis.call('PEXPIRE', KEYS[7], ARGV[4])
-  end
+  redis.call('INCR', KEYS[7])
+  redis.call('PEXPIRE', KEYS[7], ARGV[4])
 end
 redis.call('DEL', KEYS[2])
 return {1, seats_text}

@@ -64,6 +64,7 @@ async def hold(
         length_ms=length_ms,
         # The Buyer's hash lives through the grace, as in the app (30 s after the end).
         lock_ms=length_ms + 30_000,
+        grab_ms=GRAB_MS,
     )
     assert held is not None
     return held
@@ -110,15 +111,19 @@ async def test_each_released_reservation_counts_one_and_the_count_ends_after_its
     assert 590_000 < pttl <= GRAB_MS
 
 
-async def test_the_expiry_runs_from_the_first_unpaid_end_not_the_last(store: Redis) -> None:
+async def test_each_unpaid_end_gives_the_count_its_full_life_again(store: Redis) -> None:
+    """3.8: the account "cannot reserve that show again for 30 minutes" after the cap, so the
+    time runs from the last unpaid end, not the first (group review: a third end at minute 29
+    would otherwise block for one minute)."""
     account, show = uuid.uuid4(), uuid.uuid4()
     await hold(store, account, show, [0])
     await reservations_repository.release(store, show_id=show, account_id=account, grab_ms=60_000)
+    assert 0 < await store.pttl(grab_key(account, show)) <= 60_000
     await hold(store, account, show, [0])
     await release(store, account, show)
     assert await count_of(store, account, show) == 2
-    # A second count must not stretch the first one's 60 s to ten minutes.
-    assert 0 < await store.pttl(grab_key(account, show)) <= 60_000
+    # The second end's ten minutes, not what was left of the first one's 60 s.
+    assert 590_000 < await store.pttl(grab_key(account, show)) <= GRAB_MS
 
 
 async def test_releasing_nothing_counts_nothing(store: Redis) -> None:
@@ -193,6 +198,7 @@ async def test_best_available_is_counted_like_seats_by_index(store: Redis) -> No
         count=2,
         length_ms=60_000,
         lock_ms=90_000,
+        grab_ms=GRAB_MS,
     )
     assert held is not None
     await release(store, account, show)
@@ -247,6 +253,34 @@ async def test_one_accounts_count_for_one_show_leaves_the_others_alone(store: Re
     await release(store, account, other_show)
     assert await count_of(store, other_account, show) == 1
     assert await count_of(store, account, other_show) == 1
+
+
+async def test_a_reserve_counts_the_buyers_own_end_that_nothing_counted_yet(store: Redis) -> None:
+    """The end comes between the count before a reserve and the reserve itself: no sweep and no
+    count ran after it (made certain here by calling neither), so the reserve script counts it
+    before its new end time overwrites the old one."""
+    account, show = uuid.uuid4(), uuid.uuid4()
+    held = await hold(store, account, show, [0], length_ms=50)
+    await until_ended(store, held)
+    await hold(store, account, show, [1])
+    assert await count_of(store, account, show) == 1
+    assert 590_000 < await store.pttl(grab_key(account, show)) <= GRAB_MS
+    # Counted once: the sweep and a later count find nothing more of it.
+    await sweep(store)
+    assert (await grab_count(store, account, show)).count == 1
+
+
+async def test_a_reserve_does_not_count_a_live_or_paid_reservation_of_its_own(store: Redis) -> None:
+    show = uuid.uuid4()
+    live, paid = uuid.uuid4(), uuid.uuid4()
+    await hold(store, live, show, [0])
+    await hold(store, live, show, [1])
+    held = await hold(store, paid, show, [6], length_ms=50)
+    await store.sadd(f"reservations:show:{show}:sold", 6)
+    await until_ended(store, held)
+    await hold(store, paid, show, [7])
+    assert await count_of(store, live, show) == 0
+    assert await count_of(store, paid, show) == 0
 
 
 # The reserve route.
