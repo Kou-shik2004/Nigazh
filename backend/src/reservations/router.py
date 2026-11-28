@@ -12,6 +12,7 @@ from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.core import copies as copies_module
 from src.core import database, errors, ratelimit, sse, stores
+from src.queue import service as queue_service
 from src.reservations import models as reservations_models
 from src.reservations import service as reservations_service
 
@@ -169,6 +170,7 @@ async def seat_map_viewer(
     caller: StreamViewer,
     show_id: Annotated[UUID, Depends(watched_show)],
     hub: sse.Hub,
+    request: Request,
 ) -> AsyncIterator[sse.Viewer]:
     """A dependency too: the subscription must be there before the answer starts, because a
     browser reads the seat map as soon as its stream is open, and a message published between
@@ -179,7 +181,15 @@ async def seat_map_viewer(
         reservations_service.seats_channel(show_id),
         reservations_service.seats_event,
     ) as viewer:
-        yield viewer
+        # A Buyer's map also hears the Show's queue channel: the Admin may turn the queue on
+        # while it is open, and it then gets a pass (3.10). Only a Buyer can use one.
+        if caller.role is accounts_models.Role.BUYER:
+            async with queue_service.watch_turn_on(
+                hub, request.app.state.seat_map_admitter, viewer, show_id=show_id
+            ):
+                yield viewer
+        else:
+            yield viewer
 
 
 @router.get(

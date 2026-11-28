@@ -15,10 +15,13 @@ from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.accounts import models as accounts_models
+from src.admin import models as admin_models
+from src.admin import service as admin_service
 from src.core import copies as copies_module
 from src.core import errors, pages
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
+from src.reservations import models as reservations_models
 from src.shows import client as posters_client
 from src.shows import models as shows_models
 from src.shows import posters as shows_posters
@@ -240,11 +243,8 @@ async def update_show(
         current = await shows_repository.get_owned(conn, show_id=show_id, organizer_id=organizer.id)
         if current is None:
             raise shows_models.show_not_found()
-        stale = errors.PreconditionFailedError(
-            shows_models.ErrorCode.SHOW_CHANGED, "This show changed. Reload it and edit again."
-        )
         if current["version"] != version:
-            raise stale
+            raise _stale()
         current_blocks = await shows_repository.list_blocks(conn, show_id=show_id)
         same_layout = patch.blocks is not None and layout_of(patch.blocks) == layout_of(
             current_blocks
@@ -270,7 +270,7 @@ async def update_show(
             schedule_changed=moved,
         )
         if row is None:
-            raise stale
+            raise _stale()
         blocks = current_blocks
         if patch.blocks is not None and not same_layout:
             # Booking has not opened, so no Seat is held or sold: the Seats are made again with
@@ -286,6 +286,71 @@ async def update_show(
     if moved:
         log.info("show_schedule_changed", show_id=str(show_id), organizer_id=str(organizer.id))
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
+
+
+def _stale() -> errors.PreconditionFailedError:
+    return errors.PreconditionFailedError(
+        shows_models.ErrorCode.SHOW_CHANGED, "This show changed. Reload it and edit again."
+    )
+
+
+async def admin_show(engine: AsyncEngine, show_id: UUID) -> tuple[shows_models.AdminShow, int]:
+    """Any Show, for the Admin, with its version."""
+    async with engine.connect() as conn:
+        row = await shows_repository.get_for_admin(conn, show_id=show_id)
+    if row is None:
+        raise shows_models.show_not_found()
+    return shows_models.AdminShow.model_validate(row), row["version"]
+
+
+def _check_sale_is_live(current: dict[str, Any], *, now: datetime) -> None:
+    """3.8: the Admin turns the queue on during a sale. Before it, the queue is the Organizer's
+    to set; after it, there is nothing to queue for."""
+    if current["status"] == shows_models.ShowStatus.CANCELLED:
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.SHOW_CANCELLED, "This show has been cancelled"
+        )
+    if now < current["booking_opens_at"]:
+        raise errors.ConflictError(
+            shows_models.ErrorCode.SALE_NOT_LIVE, "Booking has not opened for this show"
+        )
+    if now >= current["booking_closes_at"]:
+        raise errors.ConflictError(
+            reservations_models.ErrorCode.BOOKING_CLOSED, "Booking has closed"
+        )
+
+
+async def turn_queue_on(
+    engine: AsyncEngine, admin: accounts_models.Account, show_id: UUID, version: int
+) -> tuple[shows_models.AdminShow, int, bool]:
+    """The Show, its version, and whether this call turned its queue on. The change and its
+    `admin_action` row are one transaction (low-level 1)."""
+    async with engine.begin() as conn:
+        current = await shows_repository.get_for_admin(conn, show_id=show_id)
+        if current is None:
+            raise shows_models.show_not_found()
+        if current["version"] != version:
+            raise _stale()
+        if current["queue_enabled"]:
+            # Nothing changes, so nothing is recorded and nobody is admitted again.
+            return shows_models.AdminShow.model_validate(current), version, False
+        _check_sale_is_live(current, now=datetime.now(UTC))
+        row = await shows_repository.turn_queue_on(conn, show_id=show_id, version=version)
+        if row is None:
+            raise _stale()
+        await admin_service.record(
+            conn,
+            admin_id=admin.id,
+            action=admin_models.Action.QUEUE_TURNED_ON,
+            target_type=admin_models.TargetType.SHOW,
+            target_id=show_id,
+            changes={"queueEnabled": {"old": False, "new": True}},
+        )
+    # After the commit (low-level 7).
+    log.info(
+        admin_models.Action.QUEUE_TURNED_ON.value, show_id=str(show_id), account_id=str(admin.id)
+    )
+    return shows_models.AdminShow.model_validate(row), row["version"], True
 
 
 async def get_show(

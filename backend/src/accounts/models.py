@@ -154,6 +154,8 @@ class Permission(StrEnum):
     BOOKING_CREATE = "booking:create"
     # A Buyer reads their own payments and Bookings (3.23; the owner filter is in the query).
     BOOKING_READ_OWN = "booking:read_own"
+    # The Admin reads any Show and turns its queue on during a sale (3.8, 3.23).
+    SHOW_QUEUE_ENABLE = "show:enable_queue"
     # A Buyer joins a Show's queue: one place per account (3.8, 3.23).
     QUEUE_JOIN = "queue:join"
 
@@ -195,6 +197,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
             Permission.ORGANIZER_PROFILE_READ_ANY,
             Permission.ORGANIZER_APPROVE,
             Permission.ADMIN_ACTION_READ,
+            Permission.SHOW_QUEUE_ENABLE,
         }
     ),
 }

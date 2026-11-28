@@ -19,6 +19,9 @@ LET_IN_SCRIPT = (Path(__file__).parent / "let_in.lua").read_text()
 RESTART_SCRIPT = (Path(__file__).parent / "restart.lua").read_text()
 PAUSE_SCRIPT = (Path(__file__).parent / "pause.lua").read_text()
 PASS_SCRIPT = (Path(__file__).parent / "pass.lua").read_text()
+ADMIT_SCRIPT = (Path(__file__).parent / "admit.lua").read_text()
+# How many keys one `SCAN` step looks at, so a step stays short on a full store.
+SCAN_COUNT = 1000
 
 # The Shows with Buyers waiting, read by the once-a-second let-in (low-level 9).
 WAITING_SHOWS_KEY = "queue:waiting-shows"
@@ -213,6 +216,45 @@ async def holds_place(
             keys=[inside_key(show_id), EPOCH_KEY], args=[str(account_id), let_in_ms, ends_ms]
         )
     )
+
+
+async def admit(
+    store: Redis, show_id: UUID, account_ids: list[UUID], *, pass_life_ms: int, expires_at: int
+) -> tuple[int, list[int]]:
+    """The store's time (ms) and each account's end inside."""
+    script = store.register_script(ADMIT_SCRIPT)
+    now_ms, *ends = await script(
+        keys=[inside_key(show_id)],
+        args=[pass_life_ms, expires_at, *(str(account_id) for account_id in account_ids)],
+    )
+    return now_ms, ends
+
+
+async def count_holders_inside(store: Redis, show_id: UUID, *, expires_at: int) -> int:
+    """Count every Buyer whose Reservation of the Show still runs inside, until it ends. No key
+    lists them, so the Reservation hashes are found with `SCAN`: it walks the store in short
+    steps, and only the Admin's turn-on does it, once per Show."""
+    before, after = reservations_repository.account_key_parts(show_id)
+    keys = [key async for key in store.scan_iter(match=f"{before}*{after}", count=SCAN_COUNT)]
+    if not keys:
+        return 0
+    async with store.pipeline(transaction=False) as pipe:
+        for key in keys:
+            pipe.hget(key, "ends_ms")
+        pipe.time()
+        *ends, (seconds, microseconds) = await pipe.execute()
+    now_ms = seconds * 1000 + microseconds // 1000
+    holders = {
+        key.decode().removeprefix(before).removesuffix(after): int(until)
+        for key, until in zip(keys, ends, strict=True)
+        if until is not None and int(until) > now_ms
+    }
+    if holders:
+        async with store.pipeline(transaction=True) as pipe:
+            pipe.zadd(inside_key(show_id), holders)
+            pipe.expireat(inside_key(show_id), expires_at)
+            await pipe.execute()
+    return len(holders)
 
 
 def _text(value: bytes | str | None) -> str | None:

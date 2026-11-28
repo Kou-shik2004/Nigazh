@@ -8,7 +8,11 @@ import * as z from 'zod';
  * The kinds of `admin_action` row, which are also the names of the business events logged
  * after the commit (low-level 7). Each layer adds its own.
  */
-export const zAction = z.enum(['organizer_approved', 'organizer_rejected']);
+export const zAction = z.enum([
+    'organizer_approved',
+    'organizer_rejected',
+    'queue_turned_on'
+]);
 
 /**
  * Block
@@ -328,6 +332,16 @@ export const zQueueEntry = z.object({
 });
 
 /**
+ * QueueTurnOn
+ *
+ * The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The
+ * text, date and Poster fields of this request are B12's.
+ */
+export const zQueueTurnOn = z.object({
+    queueEnabled: z.literal(true)
+});
+
+/**
  * RefundStatus
  *
  * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
@@ -465,6 +479,22 @@ export const zShowSales = z.object({
 export const zShowStatus = z.enum(['published', 'cancelled']);
 
 /**
+ * AdminShow
+ *
+ * A Show as the Admin reads it; B12 adds the rest.
+ */
+export const zAdminShow = z.object({
+    id: z.uuid(),
+    organizerId: z.uuid(),
+    name: z.string(),
+    startsAt: z.iso.datetime(),
+    bookingOpensAt: z.iso.datetime(),
+    bookingClosesAt: z.iso.datetime(),
+    status: zShowStatus,
+    queueEnabled: z.boolean()
+});
+
+/**
  * OrganizerShow
  *
  * A Show as its Organizer sees it: the whole form and its bookkeeping (3.23: never the
@@ -531,7 +561,7 @@ export const zMeResponse = z.object({
  *
  * What an action acted on: the table, in the singular.
  */
-export const zTargetType = z.enum(['organizer_profile']);
+export const zTargetType = z.enum(['organizer_profile', 'show']);
 
 /**
  * AdminAction
@@ -888,6 +918,30 @@ export const zOrganizerShowsReplaceShowPosterPath = z.object({
  * Successful Response
  */
 export const zOrganizerShowsReplaceShowPosterResponse = zPosterLinks;
+
+export const zAdminShowsReadAnyShowPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminShowsReadAnyShowResponse = zAdminShow;
+
+export const zAdminShowsUpdateAnyShowBody = zQueueTurnOn;
+
+export const zAdminShowsUpdateAnyShowHeaders = z.object({
+    'if-match': z.string().nullish()
+});
+
+export const zAdminShowsUpdateAnyShowPath = z.object({
+    showId: z.uuid()
+});
+
+/**
+ * Successful Response
+ */
+export const zAdminShowsUpdateAnyShowResponse = zAdminShow;
 
 export const zReservationsReleaseReservationPath = z.object({
     showId: z.uuid()

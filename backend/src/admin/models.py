@@ -18,12 +18,14 @@ class Action(StrEnum):
 
     ORGANIZER_APPROVED = "organizer_approved"
     ORGANIZER_REJECTED = "organizer_rejected"
+    QUEUE_TURNED_ON = "queue_turned_on"
 
 
 class TargetType(StrEnum):
     """What an action acted on: the table, in the singular."""
 
     ORGANIZER_PROFILE = "organizer_profile"
+    SHOW = "show"
 
 
 class AdminAction(ResponseModel):

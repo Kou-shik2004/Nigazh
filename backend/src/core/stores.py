@@ -163,6 +163,7 @@ SCRIPTS: dict[str, str] = {
     "queue_restart": queue_repository.RESTART_SCRIPT,
     "queue_pause": queue_repository.PAUSE_SCRIPT,
     "queue_pass": queue_repository.PASS_SCRIPT,
+    "queue_admit": queue_repository.ADMIT_SCRIPT,
 }
 
 

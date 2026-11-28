@@ -4,10 +4,10 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, HttpUrl, SecretStr, model_validator
+from pydantic import BeforeValidator, Field, HttpUrl, SecretStr, model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -106,6 +106,8 @@ class ErrorCode(StrEnum):
     ORGANIZER_NOT_APPROVED = "ORGANIZER_NOT_APPROVED"
     # The edit's `If-Match` is not the Show's current version (low-level 2).
     SHOW_CHANGED = "SHOW_CHANGED"
+    # Only a sale that is running takes the Admin's queue turn-on (3.8).
+    SALE_NOT_LIVE = "SALE_NOT_LIVE"
     # Not the caller's and not there are the same answer (3.23).
     SHOW_NOT_FOUND = "SHOW_NOT_FOUND"
     # The upload could not reach the Poster store (3.18).
@@ -245,6 +247,33 @@ class OrganizerShow(ResponseModel):
     created_at: datetime
     updated_at: datetime
     blocks: list[Block]
+
+
+def _the_json_true(value: object) -> object:
+    """`Literal[True]` alone also takes `1`."""
+    if value is not True:
+        raise PydanticCustomError("queue_only_on", "can only be true: a queue cannot be turned off")
+    return value
+
+
+class QueueTurnOn(RequestModel):
+    """The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The
+    text, date and Poster fields of this request are B12's."""
+
+    queue_enabled: Annotated[Literal[True], BeforeValidator(_the_json_true)]
+
+
+class AdminShow(ResponseModel):
+    """A Show as the Admin reads it; B12 adds the rest."""
+
+    id: UUID
+    organizer_id: UUID
+    name: str
+    starts_at: datetime
+    booking_opens_at: datetime
+    booking_closes_at: datetime
+    status: ShowStatus
+    queue_enabled: bool
 
 
 class ShowCard(ResponseModel):

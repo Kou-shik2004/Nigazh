@@ -311,6 +311,33 @@ async def queued_on_sale(conn: AsyncConnection) -> list[tuple[UUID, datetime]]:
     return [(row.id, row.starts_at) for row in found]
 
 
+ADMIN_COLUMNS = (
+    "id, organizer_id, name, starts_at, booking_opens_at, booking_closes_at, status, "
+    "queue_enabled, version"
+)
+GET_FOR_ADMIN = text(f"SELECT {ADMIN_COLUMNS} FROM show WHERE id = :show_id")  # noqa: S608
+# One conditional update (low-level 1): the version the Admin read decides a race, and goes up.
+TURN_QUEUE_ON = text(
+    "UPDATE show SET queue_enabled = true, version = version + 1 "  # noqa: S608
+    f"WHERE id = :show_id AND version = :version RETURNING {ADMIN_COLUMNS}"
+)
+
+
+async def get_for_admin(conn: AsyncConnection, *, show_id: UUID) -> dict[str, Any] | None:
+    row = (await conn.execute(GET_FOR_ADMIN, {"show_id": show_id})).one_or_none()
+    return dict(row._mapping) if row else None
+
+
+async def turn_queue_on(
+    conn: AsyncConnection, *, show_id: UUID, version: int
+) -> dict[str, Any] | None:
+    """The updated row, or None when the version was no longer the Show's."""
+    row = (
+        await conn.execute(TURN_QUEUE_ON, {"show_id": show_id, "version": version})
+    ).one_or_none()
+    return dict(row._mapping) if row else None
+
+
 async def not_open_yet(conn: AsyncConnection, *, show_ids: list[UUID]) -> set[UUID]:
     """Of these Shows, the ones whose booking has not opened, by the database's clock."""
     found = await conn.execute(

@@ -10,7 +10,7 @@ export type ClientOptions = {
  * The kinds of `admin_action` row, which are also the names of the business events logged
  * after the commit (low-level 7). Each layer adds its own.
  */
-export type Action = 'organizer_approved' | 'organizer_rejected';
+export type Action = 'organizer_approved' | 'organizer_rejected' | 'queue_turned_on';
 
 /**
  * AdminAction
@@ -92,6 +92,43 @@ export type AdminProfile = {
      * Accountemail
      */
     accountEmail: string | null;
+};
+
+/**
+ * AdminShow
+ *
+ * A Show as the Admin reads it; B12 adds the rest.
+ */
+export type AdminShow = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Organizerid
+     */
+    organizerId: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Startsat
+     */
+    startsAt: string;
+    /**
+     * Bookingopensat
+     */
+    bookingOpensAt: string;
+    /**
+     * Bookingclosesat
+     */
+    bookingClosesAt: string;
+    status: ShowStatus;
+    /**
+     * Queueenabled
+     */
+    queueEnabled: boolean;
 };
 
 /**
@@ -897,6 +934,19 @@ export type QueueEntry = {
 };
 
 /**
+ * QueueTurnOn
+ *
+ * The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The
+ * text, date and Poster fields of this request are B12's.
+ */
+export type QueueTurnOn = {
+    /**
+     * Queueenabled
+     */
+    queueEnabled: true;
+};
+
+/**
  * RefundStatus
  *
  * Where the Booking's refund is, read from its payment (3.7): none asked, pending at
@@ -1255,7 +1305,7 @@ export type Status = 'active' | 'suspended' | 'deleted';
  *
  * What an action acted on: the table, in the singular.
  */
-export type TargetType = 'organizer_profile';
+export type TargetType = 'organizer_profile' | 'show';
 
 /**
  * TicketRead
@@ -2151,6 +2201,124 @@ export type OrganizerShowsReplaceShowPosterResponses = {
 };
 
 export type OrganizerShowsReplaceShowPosterResponse = OrganizerShowsReplaceShowPosterResponses[keyof OrganizerShowsReplaceShowPosterResponses];
+
+export type AdminShowsReadAnyShowData = {
+    body?: never;
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/shows/{showId}';
+};
+
+export type AdminShowsReadAnyShowErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminShowsReadAnyShowError = AdminShowsReadAnyShowErrors[keyof AdminShowsReadAnyShowErrors];
+
+export type AdminShowsReadAnyShowResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminShow;
+};
+
+export type AdminShowsReadAnyShowResponse = AdminShowsReadAnyShowResponses[keyof AdminShowsReadAnyShowResponses];
+
+export type AdminShowsUpdateAnyShowData = {
+    body: QueueTurnOn;
+    headers?: {
+        /**
+         * If-Match
+         */
+        'if-match'?: string | null;
+    };
+    path: {
+        /**
+         * Showid
+         */
+        showId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/shows/{showId}';
+};
+
+export type AdminShowsUpdateAnyShowErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * Suspended, or the role may not do this
+     */
+    403: ErrorBody;
+    /**
+     * SHOW_NOT_FOUND
+     */
+    404: ErrorBody;
+    /**
+     * SALE_NOT_LIVE, BOOKING_CLOSED or SHOW_CANCELLED
+     */
+    409: ErrorBody;
+    /**
+     * SHOW_CHANGED
+     */
+    412: ErrorBody;
+    /**
+     * PRECONDITION_REQUIRED
+     */
+    428: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AdminShowsUpdateAnyShowError = AdminShowsUpdateAnyShowErrors[keyof AdminShowsUpdateAnyShowErrors];
+
+export type AdminShowsUpdateAnyShowResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminShow;
+};
+
+export type AdminShowsUpdateAnyShowResponse = AdminShowsUpdateAnyShowResponses[keyof AdminShowsUpdateAnyShowResponses];
 
 export type ReservationsReleaseReservationData = {
     body?: never;

@@ -78,6 +78,9 @@ def _open_limits(app: FastAPI, settings: config.Settings) -> None:
     app.state.qr_signer = bookings_service.QrSigner(settings.bookings)
     app.state.queue_passes = queue_service.QueuePasses(settings.queue)
     app.state.queue_settings = settings.queue
+    app.state.seat_map_admitter = queue_service.SeatMapAdmitter(
+        app.state.store, app.state.queue_passes, settings.queue
+    )
     log.info(
         "queue_ready",
         countdown_seconds=app.state.queue_settings.countdown_seconds,
@@ -335,6 +338,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     shows_router.router,
     shows_router.shows_router,
     shows_router.organizer_router,
+    shows_router.admin_router,
     reservations_router.router,
     queue_router.router,
     payments_router.router,

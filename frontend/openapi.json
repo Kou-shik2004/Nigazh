@@ -1827,6 +1827,256 @@
         }
       }
     },
+    "/api/v1/admin/shows/{showId}": {
+      "get": {
+        "tags": [
+          "admin-shows"
+        ],
+        "summary": "Any Show as the Admin reads it, with its ETag",
+        "operationId": "admin-shows-read_any_show",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin-shows"
+        ],
+        "summary": "Turn a Show's queue on during its sale, checked against its ETag",
+        "operationId": "admin-shows-update_any_show",
+        "security": [
+          {
+            "ClerkSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Showid"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueTurnOn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminShow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Suspended, or the role may not do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHOW_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SALE_NOT_LIVE, BOOKING_CLOSED or SHOW_CANCELLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "SHOW_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/shows/{showId}/reservation": {
       "put": {
         "tags": [
@@ -3758,7 +4008,8 @@
         "type": "string",
         "enum": [
           "organizer_approved",
-          "organizer_rejected"
+          "organizer_rejected",
+          "queue_turned_on"
         ],
         "title": "Action",
         "description": "The kinds of `admin_action` row, which are also the names of the business events logged\nafter the commit (low-level 7). Each layer adds its own."
@@ -3897,6 +4148,59 @@
         ],
         "title": "AdminProfile",
         "description": "What the Admin sees: the profile and who sent it. The name and email are the account's copy\n(3.22) and are null once the deletion job has erased them."
+      },
+      "AdminShow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "organizerId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organizerid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startsat"
+          },
+          "bookingOpensAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Bookingopensat"
+          },
+          "bookingClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Bookingclosesat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShowStatus"
+          },
+          "queueEnabled": {
+            "type": "boolean",
+            "title": "Queueenabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "organizerId",
+          "name",
+          "startsAt",
+          "bookingOpensAt",
+          "bookingClosesAt",
+          "status",
+          "queueEnabled"
+        ],
+        "title": "AdminShow",
+        "description": "A Show as the Admin reads it; B12 adds the rest."
       },
       "Block": {
         "properties": {
@@ -5173,6 +5477,22 @@
         "title": "QueueEntry",
         "description": "A Buyer's place in a Show's queue; 1 is next."
       },
+      "QueueTurnOn": {
+        "properties": {
+          "queueEnabled": {
+            "type": "boolean",
+            "const": true,
+            "title": "Queueenabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "queueEnabled"
+        ],
+        "title": "QueueTurnOn",
+        "description": "The Admin's edit of a Show during its sale: the queue can only be turned on (3.8). The\ntext, date and Poster fields of this request are B12's."
+      },
       "RefundStatus": {
         "type": "string",
         "enum": [
@@ -5790,7 +6110,8 @@
       "TargetType": {
         "type": "string",
         "enum": [
-          "organizer_profile"
+          "organizer_profile",
+          "show"
         ],
         "title": "TargetType",
         "description": "What an action acted on: the table, in the singular."

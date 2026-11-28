@@ -12,7 +12,8 @@ from starlette.requests import ClientDisconnect
 from src.accounts import models as accounts_models
 from src.accounts import router as accounts_router
 from src.core import copies as copies_module
-from src.core import database, errors, pages, ratelimit
+from src.core import database, errors, pages, ratelimit, stores
+from src.queue import service as queue_service
 from src.shows import client as posters_client
 from src.shows import models as shows_models
 from src.shows import posters as shows_posters
@@ -48,6 +49,11 @@ def poster_store(request: Request) -> posters_client.PosterStore:
     store: posters_client.PosterStore = request.app.state.posters
     return store
 
+
+QueueEnabler = Annotated[
+    accounts_models.Account,
+    Depends(accounts_router.require_permission(accounts_models.Permission.SHOW_QUEUE_ENABLE)),
+]
 
 Posters = Annotated[posters_client.PosterStore, Depends(poster_store)]
 
@@ -109,6 +115,12 @@ router = APIRouter(
     dependencies=[accounts_router.BROWSE],
 )
 shows_router = APIRouter(tags=["shows"], responses=accounts_router.AUTH_RESPONSES)
+admin_router = APIRouter(
+    prefix="/admin",
+    tags=["admin-shows"],
+    responses=accounts_router.AUTH_RESPONSES,
+    dependencies=[accounts_router.BROWSE],
+)
 organizer_router = APIRouter(
     prefix="/organizer",
     tags=["organizer-shows"],
@@ -262,3 +274,50 @@ async def replace_show_poster(
         raise errors.BadRequestError(
             errors.ErrorCode.VALIDATION_FAILED, "The upload did not finish"
         ) from error
+
+
+@admin_router.get(
+    "/shows/{showId}",
+    summary="Any Show as the Admin reads it, with its ETag",
+    responses={404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"}},
+)
+async def read_any_show(
+    _admin: QueueEnabler,
+    show_id: Annotated[UUID, Path(alias="showId")],
+    response: Response,
+    engine: database.Engine,
+) -> shows_models.AdminShow:
+    show, version = await shows_service.admin_show(engine, show_id)
+    response.headers["ETag"] = etag(version)
+    return show
+
+
+@admin_router.patch(
+    "/shows/{showId}",
+    summary="Turn a Show's queue on during its sale, checked against its ETag",
+    responses={
+        404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
+        409: {
+            "model": errors.ErrorBody,
+            "description": "SALE_NOT_LIVE, BOOKING_CLOSED or SHOW_CANCELLED",
+        },
+        412: {"model": errors.ErrorBody, "description": "SHOW_CHANGED"},
+        428: {"model": errors.ErrorBody, "description": "PRECONDITION_REQUIRED"},
+    },
+)
+async def update_any_show(
+    admin: QueueEnabler,
+    version: Annotated[int, Depends(expected_version)],
+    show_id: Annotated[UUID, Path(alias="showId")],
+    _body: shows_models.QueueTurnOn,
+    response: Response,
+    engine: database.Engine,
+    store: stores.KeptStore,
+) -> shows_models.AdminShow:
+    show, new_version, turned_on = await shows_service.turn_queue_on(
+        engine, admin, show_id, version
+    )
+    if turned_on:
+        await queue_service.turn_on(store, show_id, starts_at=show.starts_at)
+    response.headers["ETag"] = etag(new_version)
+    return show

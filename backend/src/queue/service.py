@@ -1,6 +1,7 @@
 """Joining a Show's queue (3.8, 3.10), the per-device account check (3.9), the CAPTCHA check the
 join and the odd-behaviour check share (low-level 5), and the queue pass."""
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -8,7 +9,7 @@ import json
 import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -250,6 +251,10 @@ def _pause_message(event: str, reason: str) -> bytes:
     return json.dumps({"event": event, "data": {"reason": reason}}).encode()
 
 
+def pause_event(event: str, reason: str) -> ServerSentEvent:
+    return ServerSentEvent(event=event, data={"reason": reason})
+
+
 async def _say(store: Redis, show_id: UUID, event: str, reason: str) -> None:
     log.info(f"queue_{event}", show_id=str(show_id), reason=reason)
     await store.publish(queue_repository.events_channel(show_id), _pause_message(event, reason))
@@ -310,7 +315,7 @@ class StoreWatch:
                 self._lost = True
                 log.info("queue_paused", reason="store")
                 for viewer in self._hub.viewers_of("queue"):
-                    viewer.send(queue_event(_pause_message("paused", "store")))
+                    viewer.send(pause_event("paused", "store"))
             raise
 
     async def _after(self, store: Redis) -> None:
@@ -327,7 +332,7 @@ class StoreWatch:
                 store, queue_repository.show_of(viewer.channel)
             )
             event = "resumed" if reason is None else "paused"
-            viewer.send(queue_event(_pause_message(event, reason or "store")))
+            viewer.send(pause_event(event, reason or "store"))
         self._lost = False
         log.info("queue_resumed", reason="store")
 
@@ -394,9 +399,87 @@ def admitted_event(pass_value: str, ends_ms: int) -> ServerSentEvent:
     return ServerSentEvent(event="admitted", data={"pass": pass_value, "passEndsAt": ends_ms})
 
 
-def queue_event(message: bytes) -> ServerSentEvent:
-    """A message of a Show's queue channel as its event on the wire (low-level 9)."""
+# The queue channel's message that is for the app copies, not for a browser.
+TURNED_ON = "turned_on"
+
+
+async def turn_on(store: Redis, show_id: UUID, *, starts_at: datetime) -> None:
+    """After the Admin's turn-on is committed (3.10): count every Reservation holder inside, then
+    tell every app copy to admit the Buyers on its seat maps. The queue is on already, so a store
+    that fails here is counted and logged: those Buyers join the queue like anyone else."""
+    expires_at = _keys_end(starts_at)
+    message = {"event": TURNED_ON, "data": {"expiresAt": expires_at}}
+    try:
+        await queue_repository.count_holders_inside(store, show_id, expires_at=expires_at)
+        await store.publish(queue_repository.events_channel(show_id), json.dumps(message))
+    except stores.STORE_UNAVAILABLE as error:
+        telemetry.count_store_error("kept", error)
+        log.warning("queue_turn_on_incomplete", show_id=str(show_id), reason=type(error).__name__)
+
+
+class SeatMapAdmitter:
+    """What an app copy does when it hears the turn-on: each Buyer with the Show's seat map open
+    here gets a pass on that stream (3.10). One per app copy."""
+
+    def __init__(
+        self, store: Redis, passes: QueuePasses, settings: queue_models.QueueSettings
+    ) -> None:
+        self._store = store
+        self._passes = passes
+        self._settings = settings
+        # Held until done: asyncio keeps only weak references to tasks.
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def heard(self, message: bytes, channel: str, viewers: list[sse.Viewer]) -> None:
+        """Called by the stream subscriber, which must not wait on the store."""
+        body = json.loads(message)
+        if body["event"] != TURNED_ON or not viewers:
+            return
+        task = asyncio.create_task(
+            self._admit(queue_repository.show_of(channel), viewers, body["data"]["expiresAt"])
+        )
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _admit(self, show_id: UUID, viewers: list[sse.Viewer], expires_at: int) -> None:
+        account_ids = list({viewer.account_id for viewer in viewers})
+        try:
+            now_ms, ends = await queue_repository.admit(
+                self._store,
+                show_id,
+                account_ids,
+                pass_life_ms=self._passes.life_seconds * 1000,
+                expires_at=expires_at,
+            )
+        except stores.STORE_UNAVAILABLE as error:
+            telemetry.count_store_error("kept", error)
+            log.warning(
+                "queue_turn_on_incomplete", show_id=str(show_id), reason=type(error).__name__
+            )
+            return
+        events = {}
+        for account_id, ends_ms in zip(account_ids, ends, strict=True):
+            log.info("queue_admitted", show_id=str(show_id), account_id=str(account_id))
+            pass_id = UUID(bytes=secrets.token_bytes(16), version=4)
+            value = self._passes.value_for(pass_id, account_id, show_id, now_ms, ends_ms)
+            events[account_id] = admitted_event(value, ends_ms)
+        telemetry.count_admitted(str(show_id), len(account_ids))
+        for viewer in viewers:
+            viewer.send(events[viewer.account_id])
+
+
+def watch_turn_on(
+    hub: sse.StreamHub, admitter: SeatMapAdmitter, viewer: sse.Viewer, *, show_id: UUID
+) -> AbstractAsyncContextManager[None]:
+    return hub.tap(queue_repository.events_channel(show_id), viewer, admitter.heard)
+
+
+def queue_event(message: bytes) -> ServerSentEvent | None:
+    """A message of a Show's queue channel as its event on the wire (low-level 9), or None for
+    one that no browser gets."""
     body = json.loads(message)
+    if body["event"] == TURNED_ON:
+        return None
     return ServerSentEvent(event=body["event"], data=body["data"])
 
 
@@ -433,7 +516,7 @@ async def watch_place(
             elif position is not None:
                 _send_place(viewer, position + 1)
                 if paused is not None:
-                    viewer.send(queue_event(_pause_message("paused", paused)))
+                    viewer.send(pause_event("paused", paused))
             else:
                 raise errors.NotFoundError(
                     queue_models.ErrorCode.QUEUE_ENTRY_NOT_FOUND,

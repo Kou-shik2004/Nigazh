@@ -39,10 +39,12 @@ SUBSCRIBE_WAIT_SECONDS = 1.0
 # Between two tries to subscribe again after the store connection failed.
 RECONNECT_SECONDS = 1.0
 
-# What a channel's message becomes on the wire.
-Render = Callable[[bytes], ServerSentEvent]
+# What a channel's message becomes on the wire, or None for one that no browser gets.
+Render = Callable[[bytes], ServerSentEvent | None]
 # The account a message is for, or None for every viewer of the channel.
 Recipient = Callable[[bytes], str | None]
+# Told a message, its channel and the tapped streams (`StreamHub.tap`). It must not block.
+Tap = Callable[[bytes, str, list["Viewer"]], None]
 
 
 def resync() -> ServerSentEvent:
@@ -109,6 +111,8 @@ class _Channel:
         self._sent_at = float("-inf")
         self._held: ServerSentEvent | None = None
         self.viewers: set[Viewer] = set()
+        # Streams of another channel whose area also wants to hear this one.
+        self.tapped: dict[Viewer, Tap] = {}
         # Set while the store has confirmed the subscription.
         self.ready = asyncio.Event()
         # A message may have passed these viewers by: the next confirmation tells them.
@@ -167,7 +171,15 @@ class StreamHub:
         starts, so no message published after the browser's own full read is lost to a
         subscription still on its way."""
         viewer = Viewer(stream, account_id, channel)
-        watched = self._channels.setdefault(channel, _Channel(render, interval, recipient))
+        watched = self._channels.get(channel)
+        # A channel only tapped so far learns here how its own viewers are answered.
+        if watched is None or not watched.viewers:
+            tapped = {} if watched is None else watched.tapped
+            ready = None if watched is None else watched.ready
+            watched = self._channels[channel] = _Channel(render, interval, recipient)
+            watched.tapped = tapped
+            if ready is not None:
+                watched.ready = ready
         watched.viewers.add(viewer)
         telemetry.count_connection(stream, 1)
         try:
@@ -175,17 +187,39 @@ class StreamHub:
             if self._closing:
                 viewer.close()
             else:
-                try:
-                    async with asyncio.timeout(SUBSCRIBE_WAIT_SECONDS):
-                        await watched.ready.wait()
-                except TimeoutError:
-                    watched.missed = True
+                await self._subscribed(watched)
             yield viewer
         finally:
             # The subscriber drops a channel with no viewer left: only it adds and removes the
             # store's subscriptions, so the two never disagree.
             watched.viewers.discard(viewer)
             telemetry.count_connection(stream, -1)
+
+    @staticmethod
+    async def _subscribed(channel: _Channel) -> None:
+        try:
+            async with asyncio.timeout(SUBSCRIBE_WAIT_SECONDS):
+                await channel.ready.wait()
+        except TimeoutError:
+            channel.missed = True
+
+    @asynccontextmanager
+    async def tap(self, channel: str, viewer: Viewer, heard: Tap) -> AsyncIterator[None]:
+        """While this holds, `heard` is also told the messages of a second channel, with the
+        streams tapped into it. Nothing of that channel is written to them by the hub."""
+        watched = self._channels.setdefault(channel, _Channel(lambda _: None, None))
+        watched.tapped[viewer] = heard
+        try:
+            # No second wait for a stream whose own channel is not there either: a store that is
+            # down would hold its opening twice as long.
+            own = self._channels.get(viewer.channel)
+            if own is not None and own.ready.is_set():
+                await self._subscribed(watched)
+            else:
+                watched.missed = True
+            yield
+        finally:
+            watched.tapped.pop(viewer, None)
 
     def viewers_of(self, stream: telemetry.Stream) -> list[Viewer]:
         """This copy's open streams of one kind."""
@@ -238,7 +272,7 @@ class StreamHub:
         while True:
             # Only this task touches the connection: the viewers just say which channels exist.
             for name, channel in list(self._channels.items()):
-                if not channel.viewers:
+                if not channel.viewers and not channel.tapped:
                     del self._channels[name]
                     if name in subscribed:
                         subscribed.remove(name)
@@ -270,11 +304,19 @@ class StreamHub:
             channel.missed = False
             channel.ready.set()
         elif kind == "message":
-            account_id = None if channel.recipient is None else channel.recipient(data)
-            if account_id is None:
-                channel.offer(channel.render(data))
-            else:
-                channel.send(channel.render(data), account_id)
+            self._deliver(channel, name, data)
+
+    @staticmethod
+    def _deliver(channel: _Channel, name: str, data: bytes) -> None:
+        for heard in set(channel.tapped.values()):
+            heard(data, name, [v for v, tap in channel.tapped.items() if tap == heard])
+        if not channel.viewers or (event := channel.render(data)) is None:
+            return
+        account_id = None if channel.recipient is None else channel.recipient(data)
+        if account_id is None:
+            channel.offer(event)
+        else:
+            channel.send(event, account_id)
 
 
 def get_hub(request: Request) -> StreamHub:
