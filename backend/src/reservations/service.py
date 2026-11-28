@@ -18,6 +18,7 @@ from src.accounts import models as accounts_models
 from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
+from src.queue import service as queue_service
 from src.reservations import models as reservations_models
 from src.reservations import repository as reservations_repository
 from src.shows import models as shows_models
@@ -40,8 +41,11 @@ REFUSAL_RESULTS: dict[str, telemetry.ReservationResult] = {
 }
 
 
-def check_show(show: dict[str, Any], *, seat_count: int, now: datetime, booked_count: int) -> None:
+def check_show(
+    show: dict[str, Any], *, seat_count: int, now: datetime, booked_count: int, has_pass: bool
+) -> None:
     """The Show's own rules, cheapest first (low-level 1, 2; C9): each refusal has its own code.
+    `has_pass` says the request carries a valid queue pass of this Buyer for this Show.
     `booked_count` is the Seats the Buyer already holds in `confirmed` Bookings of the Show: they
     count toward the ticket limit with the ones asked for (low-level 1, RS18)."""
     if show["status"] == shows_models.ShowStatus.CANCELLED:
@@ -51,9 +55,8 @@ def check_show(show: dict[str, Any], *, seat_count: int, now: datetime, booked_c
     # Closed from the closing moment itself: open while opens_at <= now < closes_at.
     if now >= show["booking_closes_at"]:
         raise errors.ConflictError(ErrorCode.BOOKING_CLOSED, "Booking has closed")
-    if show["queue_enabled"]:
-        # A valid `Queue-Pass` is B11's (3.8); until it exists none can be valid, so a queued Show
-        # is always refused here (`coverage-05-b4.md`).
+    # One answer for every pass that is not good, so a forger learns nothing from it.
+    if show["queue_enabled"] and not has_pass:
         raise errors.ForbiddenError(
             ErrorCode.QUEUE_PASS_REQUIRED, "This show uses a queue: join it to book"
         )
@@ -82,6 +85,8 @@ async def reserve_seats(
     buyer: accounts_models.Account,
     show_id: UUID,
     request: reservations_models.ReserveRequest,
+    passes: queue_service.QueuePasses,
+    queue_pass: str | None,
 ) -> reservations_models.Reservation:
     """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1).
 
@@ -90,13 +95,14 @@ async def reserve_seats(
     had (`unchanged`) and a Block with no row of that size (`NO_SEATS_TOGETHER`) are not results
     of the design's label set, so they are not counted here.
     """
+    has_pass = passes.valid(queue_pass, account_id=buyer.id, show_id=show_id)
     try:
         if request.block_id is not None and request.count is not None:
             return await _reserve_best_available(
-                engine, store, settings, buyer, show_id, request.block_id, request.count
+                engine, store, settings, buyer, show_id, request.block_id, request.count, has_pass
             )
         return await _reserve_by_index(
-            engine, store, settings, buyer, show_id, sorted(request.seats)
+            engine, store, settings, buyer, show_id, sorted(request.seats), has_pass
         )
     except errors.ConflictError as error:
         if (result := REFUSAL_RESULTS.get(error.code)) is not None:
@@ -154,6 +160,7 @@ async def _reserve_by_index(
     buyer: accounts_models.Account,
     show_id: UUID,
     indexes: list[int],
+    has_pass: bool,
 ) -> reservations_models.Reservation:
     async with engine.connect() as conn:
         show = await shows_repository.get_for_reserve(conn, show_id=show_id)
@@ -162,7 +169,13 @@ async def _reserve_by_index(
         booked_count = await bookings_repository.confirmed_seat_count(
             conn, account_id=buyer.id, show_id=show_id
         )
-        check_show(show, seat_count=len(indexes), now=datetime.now(UTC), booked_count=booked_count)
+        check_show(
+            show,
+            seat_count=len(indexes),
+            now=datetime.now(UTC),
+            booked_count=booked_count,
+            has_pass=has_pass,
+        )
         rows = await shows_repository.seats_by_index(conn, show_id=show_id, indexes=indexes)
     check_seats(rows, indexes)
     seats = [reservations_models.ReservedSeat.model_validate(row) for row in rows]
@@ -191,6 +204,7 @@ async def _reserve_best_available(
     show_id: UUID,
     block_id: UUID,
     count: int,
+    has_pass: bool,
 ) -> reservations_models.Reservation:
     """The Show's rules and the Block come from Postgres; the pick and the locks are one step in
     the store (3.1), so two Buyers asking for the last run can never both get it."""
@@ -201,7 +215,13 @@ async def _reserve_best_available(
         booked_count = await bookings_repository.confirmed_seat_count(
             conn, account_id=buyer.id, show_id=show_id
         )
-        check_show(show, seat_count=count, now=datetime.now(UTC), booked_count=booked_count)
+        check_show(
+            show,
+            seat_count=count,
+            now=datetime.now(UTC),
+            booked_count=booked_count,
+            has_pass=has_pass,
+        )
         block = await shows_repository.block_for_pick(conn, show_id=show_id, block_id=block_id)
     if block is None:
         raise errors.BadRequestError(

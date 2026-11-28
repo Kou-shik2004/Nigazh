@@ -1,14 +1,29 @@
 """The queue area's models, error codes and settings (low-level 4: few, big files). It grows with
-its tickets: 12-01 has the CAPTCHA check."""
+its tickets: 12-01 has the CAPTCHA check, 12-02 the pass."""
 
+import re
 from enum import StrEnum
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Cloudflare's published test secrets (always passes, always fails, token already spent). Anyone
 # can use them, so production refuses them; their answers carry no `action`.
 TURNSTILE_TEST_SECRETS = frozenset(f"{digit}x0000000000000000000000000000000AA" for digit in "123")
+
+
+# A pass's parts are separated by `.`, so the key id has none.
+PASS_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
 class ErrorCode(StrEnum):
@@ -57,3 +72,27 @@ class QueueSettings(BaseSettings):
     # Low-level 5, the Turnstile row (D25): the Buyer is waiting. The second is for the whole call.
     turnstile_connect_timeout_seconds: float = Field(default=1, gt=0)
     turnstile_timeout_seconds: float = Field(default=2, gt=0)
+    # The queue pass (3.8; 3.24 D20): signed with the key named by the signing id and checked with
+    # any key listed, so a rotation overlaps (`docs/runbooks/rotate-queue-pass-key.md`).
+    pass_signing_key_id: str
+    pass_keys: dict[str, SecretStr] = Field(min_length=1)
+    # 3.8: a let-in Buyer has 5 minutes.
+    pass_life_seconds: int = Field(default=300, ge=1)
+
+    @field_validator("pass_keys")
+    @classmethod
+    def _dot_free_key_ids(cls, keys: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        for key_id in keys:
+            if not PASS_KEY_ID.fullmatch(key_id):
+                raise ValueError(f"key id {key_id!r} must be 1 to 32 letters, digits, - or _")
+        return keys
+
+    @model_validator(mode="after")
+    def _the_signing_key_is_one_of_the_keys(self) -> Self:
+        if self.pass_signing_key_id not in self.pass_keys:
+            raise PydanticCustomError(
+                "pass_signing_key_missing",
+                "CONCERT_QUEUE_PASS_SIGNING_KEY_ID: signing key id "
+                f"{self.pass_signing_key_id} is not one of the keys in CONCERT_QUEUE_PASS_KEYS",
+            )
+        return self

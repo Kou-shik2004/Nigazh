@@ -900,6 +900,10 @@ export const zReservationsReadReservationResponse = zReservation;
 
 export const zReservationsReserveSeatsBody = zReserveRequest;
 
+export const zReservationsReserveSeatsHeaders = z.object({
+    'Queue-Pass': z.string().max(512).nullish()
+});
+
 export const zReservationsReserveSeatsPath = z.object({
     showId: z.uuid()
 });

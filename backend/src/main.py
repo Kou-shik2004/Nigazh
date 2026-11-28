@@ -41,6 +41,7 @@ from src.organizers import router as organizers_router
 from src.payments import client as payments_client
 from src.payments import router as payments_router
 from src.queue import client as turnstile_client
+from src.queue import service as queue_service
 from src.reservations import router as reservations_router
 from src.reservations import service as reservations_service
 from src.shows import client as posters_client
@@ -64,14 +65,15 @@ def operation_id(route: APIRoute) -> str:
 
 
 def _open_limits(app: FastAPI, settings: config.Settings) -> None:
-    """The rate limiter, its limits, the Reservation and Booking settings and the QR signer:
-    state the routes read."""
+    """The rate limiter, its limits, the Reservation and Booking settings, the QR signer and the
+    queue passes: state the routes read."""
     app.state.limiter = ratelimit.Limiter(app.state.store)
     app.state.group_limits = ratelimit.group_limits(settings.core)
     app.state.global_caps = ratelimit.global_caps(settings.core)
     app.state.reservation_settings = settings.reservations
     app.state.bookings_settings = settings.bookings
     app.state.qr_signer = bookings_service.QrSigner(settings.bookings)
+    app.state.queue_passes = queue_service.QueuePasses(settings.queue)
 
 
 def _open_thread_pool(size: int) -> Callable[[], None]:

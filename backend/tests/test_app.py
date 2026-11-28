@@ -162,6 +162,15 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "timeout_ms": 5000,
             "log_level": "info",
         },
+        # 12-01: the CAPTCHA client (its values are tested in test_turnstile_client.py).
+        {
+            "event": "turnstile_ready",
+            "url": "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            "hostname": "tickets.example.test",
+            "connect_timeout_seconds": 1,
+            "total_timeout_seconds": 2,
+            "log_level": "info",
+        },
         # 02-02: the token check (its values are tested in test_auth.py).
         {
             "event": "token_check_ready",

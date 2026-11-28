@@ -118,6 +118,14 @@ def test_production_names_a_weak_device_cookie_key_by_its_id() -> None:
     ]
 
 
+def test_production_names_a_weak_pass_key_by_its_id() -> None:
+    queue = queue_settings(pass_keys={"1": "p" * 40, "2": "short"})
+
+    assert refusal(dataclasses.replace(make_settings(**PRODUCTION), queue=queue)) == [
+        "CONCERT_QUEUE_PASS_KEYS (key id 2): the secret is shorter than 32 characters"
+    ]
+
+
 @pytest.mark.parametrize(
     ("secret", "lines"),
     [

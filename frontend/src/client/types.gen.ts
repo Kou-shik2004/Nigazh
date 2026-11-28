@@ -2238,6 +2238,14 @@ export type ReservationsReadReservationResponse = ReservationsReadReservationRes
 
 export type ReservationsReserveSeatsData = {
     body: ReserveRequest;
+    headers?: {
+        /**
+         * Queue-Pass
+         *
+         * A queued Show only: the pass of the `admitted` event (3.8)
+         */
+        'Queue-Pass'?: string | null;
+    };
     path: {
         /**
          * Showid

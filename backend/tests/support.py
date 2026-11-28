@@ -281,11 +281,13 @@ def empty_bucket(s3: S3Client) -> None:
 
 
 def queue_values(**queue: Any) -> dict[str, Any]:
-    """A readable stand-in for the Turnstile secret (`respx` or a fixture answers every
-    Turnstile call)."""
+    """Readable stand-ins for the Turnstile secret (`respx` or a fixture answers every Turnstile
+    call) and the pass key."""
     return {
         "turnstile_secret_key": "example-not-a-real-turnstile-secret",
         "turnstile_hostname": "tickets.example.test",
+        "pass_signing_key_id": "1",
+        "pass_keys": {"1": "p" * 40},
     } | queue
 
 

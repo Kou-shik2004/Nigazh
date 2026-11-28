@@ -5,7 +5,7 @@ from collections.abc import AsyncIterable, AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Header, Path, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from src.accounts import models as accounts_models
@@ -71,9 +71,27 @@ async def reserve_seats(
     request: Request,
     engine: database.Engine,
     store: stores.KeptStore,
+    queue_pass: Annotated[
+        str | None,
+        Header(
+            alias="Queue-Pass",
+            # A pass is about 200 characters (two key and three UUID parts, two times, a signature).
+            max_length=512,
+            description="A queued Show only: the pass of the `admitted` event (3.8)",
+        ),
+    ] = None,
 ) -> reservations_models.Reservation:
     settings: reservations_models.ReservationSettings = request.app.state.reservation_settings
-    return await reservations_service.reserve_seats(engine, store, settings, buyer, show_id, body)
+    return await reservations_service.reserve_seats(
+        engine,
+        store,
+        settings,
+        buyer,
+        show_id,
+        body,
+        request.app.state.queue_passes,
+        queue_pass,
+    )
 
 
 @router.get(

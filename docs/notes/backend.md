@@ -522,3 +522,13 @@ on a path that holds a secret or personal data gets one run at `DEBUG` with its 
 2026). The status and headers are already sent, so the 500 safety net only logs and returns; the server then closes the
 connection without ending the chunked body, and `httpx` raises `RemoteProtocolError`
 (`tests/test_organizer_buyers.py`, on a real Uvicorn).
+
+## Turnstile and httpx timeouts (ticket 12-01, 28 Nov 2026)
+
+- **A success with a Cloudflare test secret has `hostname: "example.com"` and no `action`** (Cloudflare's testing
+  page, and a real call). A server that compares `action` refuses every development request unless it lets the
+  *missing* action through for those published secrets, which production must then refuse.
+- **A wrong secret key answers HTTP 400** with `invalid-input-secret`; a bad token answers 200 with
+  `success: false`. Read the codes, not only the status.
+- **httpx's timeouts are per operation** (connect, each read, each write, pool), not for the whole call. A server
+  that sends one byte every 0.2 s never trips a 2 s read timeout; `asyncio.timeout` around the call bounds it.

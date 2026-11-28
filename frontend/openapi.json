@@ -1849,6 +1849,25 @@
               "format": "uuid",
               "title": "Showid"
             }
+          },
+          {
+            "name": "Queue-Pass",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A queued Show only: the pass of the `admitted` event (3.8)",
+              "title": "Queue-Pass"
+            },
+            "description": "A queued Show only: the pass of the `admitted` event (3.8)"
           }
         ],
         "requestBody": {
