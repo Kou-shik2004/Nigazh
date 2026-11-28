@@ -93,6 +93,10 @@ class QueueSettings(BaseSettings):
     pass_keys: dict[str, SecretStr] = Field(min_length=1)
     # 3.8: a let-in Buyer has 5 minutes.
     pass_life_seconds: int = Field(default=300, ge=1)
+    # 3.8: how many Buyers of one Show may hold a pass at once; the load test sets the real number.
+    space_inside: int = Field(default=1000, ge=1)
+    # 3.8: a closed tab or a lost connection keeps its place this long.
+    away_grace_seconds: int = Field(default=120, ge=1)
     # 3.8: the countdown page opens 30 minutes before booking does, and joining with it.
     countdown_seconds: int = Field(default=1800, ge=1)
     # 3.9: two people may share a laptop; a third account on one device cookie is refused for the

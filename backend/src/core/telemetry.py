@@ -72,6 +72,12 @@ VIEWS = [
     # dashboard asks, and the series count against the free plan's 10,000 (low-level 7).
     View(instrument_name="flower.task.runtime.seconds", aggregation=DropAggregation()),
 ]
+# The only metrics with a Show label (low-level 7): a few queues are open at once, and this caps
+# the series a copy can make; later Shows share the SDK's overflow series.
+VIEWS += [
+    View(instrument_name=name, aggregation_cardinality_limit=20)
+    for name in ("concert.queue.waiting", "concert.queue.inside", "concert.queue.admitted")
+]
 
 
 @dataclass(frozen=True)
@@ -502,6 +508,45 @@ _MESSAGES = meter.create_counter(
 
 def count_message(stream: Stream) -> None:
     _MESSAGES.add(1, {"stream": stream})
+
+
+# The virtual queues open now: Show ID to (waiting, inside), set by the once-a-second let-in.
+_QUEUES: dict[str, tuple[int, int]] = {}
+
+
+def show_queues(queues: Mapping[str, tuple[int, int]]) -> None:
+    """Replace the open queues' numbers. A Show that closed its queue drops out of the labels."""
+    _QUEUES.clear()
+    _QUEUES.update(queues)
+
+
+def _queue_gauge(index: int) -> Callable[..., Iterable[Observation]]:
+    def observe(_options: CallbackOptions) -> Iterable[Observation]:
+        for show_id, numbers in list(_QUEUES.items()):
+            yield Observation(numbers[index], {"show": show_id})
+
+    return observe
+
+
+meter.create_observable_gauge(
+    "concert.queue.waiting",
+    callbacks=[_queue_gauge(0)],
+    unit="{buyer}",
+    description="Buyers waiting in an open queue",
+)
+meter.create_observable_gauge(
+    "concert.queue.inside",
+    callbacks=[_queue_gauge(1)],
+    unit="{buyer}",
+    description="Buyers holding a pass of an open queue",
+)
+_ADMITTED = meter.create_counter(
+    "concert.queue.admitted", unit="{buyer}", description="Buyers let in from a queue"
+)
+
+
+def count_admitted(show_id: str, count: int) -> None:
+    _ADMITTED.add(count, {"show": show_id})
 
 
 meter.create_observable_gauge(

@@ -35,8 +35,15 @@ def reserved_key(show_id: UUID | str) -> str:
     return f"reservations:show:{show_id}:reserved"
 
 
+def account_key_parts(show_id: UUID) -> tuple[str, str]:
+    """What comes before and after the account ID in `account_key`, for a script that builds the
+    keys itself (the queue's let-in)."""
+    return "reservations:account:", f":show:{show_id}"
+
+
 def account_key(account_id: UUID, show_id: UUID) -> str:
-    return f"reservations:account:{account_id}:show:{show_id}"
+    before, after = account_key_parts(show_id)
+    return f"{before}{account_id}{after}"
 
 
 def version_key(show_id: UUID | str) -> str:

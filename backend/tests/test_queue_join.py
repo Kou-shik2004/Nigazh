@@ -47,6 +47,12 @@ STARTS_AT = "2035-06-01T14:00:00+00:00"
 KEYS_END = 2064405600
 
 
+@pytest.fixture(autouse=True)
+def nobody_is_let_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are about places: the once-a-second let-in is put out of the way."""
+    monkeypatch.setattr(queue_service, "LET_IN_SECONDS", 3600)
+
+
 @contextmanager
 def turnstile(answer: dict[str, Any] = PASSED) -> Iterator[respx.MockRouter]:
     """Every outgoing call but Turnstile's fails the test; `siteverify` counts its calls."""

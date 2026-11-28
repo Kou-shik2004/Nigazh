@@ -54,6 +54,8 @@ async def settle_in_thread(worker: Worker, sale: Sale) -> None:
             worker.store,
             worker.razorpay,
             worker.celery,
+            passes=worker.passes,
+            queue_settings=worker.queue_settings,
             payment_id=sale.payment_id,
             gateway_payment_id=GATEWAY_ID,
         ),
@@ -82,6 +84,8 @@ async def test_the_same_settle_twice_at_once_books_once_and_captures_once(
             worker.store,
             worker.razorpay,
             worker.celery,
+            passes=worker.passes,
+            queue_settings=worker.queue_settings,
             payment_id=sale.payment_id,
             gateway_payment_id=GATEWAY_ID,
         )

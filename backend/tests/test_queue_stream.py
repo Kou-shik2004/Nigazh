@@ -27,6 +27,12 @@ def path(show_id: UUID) -> str:
     return f"/api/v1/shows/{show_id}/queue-entries/me/stream"
 
 
+@pytest.fixture(autouse=True)
+def nobody_is_let_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are about places: the once-a-second let-in is put out of the way."""
+    monkeypatch.setattr(queue_service, "LET_IN_SECONDS", 3600)
+
+
 @pytest.fixture
 async def copies() -> AsyncIterator[tuple[Copy, Copy]]:
     async with live() as first, live() as second:

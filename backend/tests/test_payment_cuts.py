@@ -72,6 +72,8 @@ def repair(worker: Worker, celery: Any) -> list[str]:  # noqa: F811
                 worker.store,
                 worker.razorpay,
                 celery,
+                passes=worker.passes,
+                queue_settings=worker.queue_settings,
                 payment_id=uuid.UUID(args[0]),
                 gateway_payment_id=args[1] if len(args) > 1 else None,
             ),

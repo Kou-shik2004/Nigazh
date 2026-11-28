@@ -19,6 +19,7 @@ from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
 from src.queue import models as queue_models
+from src.queue import repository as queue_repository
 from src.queue import service as queue_service
 from src.reservations import models as reservations_models
 from src.reservations import repository as reservations_repository
@@ -100,7 +101,14 @@ async def reserve_seats(
     had (`unchanged`) and a Block with no row of that size (`NO_SEATS_TOGETHER`) are not results
     of the design's label set, so they are not counted here.
     """
-    has_pass = passes.valid(queue_pass, account_id=buyer.id, show_id=show_id)
+    # A pass is the Buyer's own signature and a place inside that has not ended (3.8).
+    has_pass = (
+        passes.signed_end(queue_pass, account_id=buyer.id, show_id=show_id) is not None
+        and await stores.booking_step(
+            queue_repository.inside_until(store, show_id=show_id, account_id=buyer.id)
+        )
+        is not None
+    )
 
     async def check_device(starts_at: datetime) -> None:
         """The join's device check, here too because a Show with no queue has no join (3.10)."""
@@ -115,7 +123,7 @@ async def reserve_seats(
 
     try:
         if request.block_id is not None and request.count is not None:
-            return await _reserve_best_available(
+            held = await _reserve_best_available(
                 engine,
                 store,
                 settings,
@@ -126,9 +134,21 @@ async def reserve_seats(
                 has_pass,
                 check_device,
             )
-        return await _reserve_by_index(
-            engine, store, settings, buyer, show_id, sorted(request.seats), has_pass, check_device
-        )
+        else:
+            seats = sorted(request.seats)
+            held = await _reserve_by_index(
+                engine, store, settings, buyer, show_id, seats, has_pass, check_device
+            )
+        if has_pass:
+            await stores.booking_step(
+                queue_repository.hold_inside(
+                    store,
+                    show_id=show_id,
+                    account_id=buyer.id,
+                    ends_ms=round(held.ends_at.timestamp() * 1000),
+                )
+            )
+        return held
     except errors.ConflictError as error:
         if (result := REFUSAL_RESULTS.get(error.code)) is not None:
             telemetry.count_reservation(result)
@@ -304,7 +324,13 @@ async def read_reservation(
     return await _answer_from_store(engine, show_id, live)
 
 
-async def release_reservation(store: Redis, buyer: accounts_models.Account, show_id: UUID) -> None:
+async def release_reservation(
+    store: Redis,
+    passes: queue_service.QueuePasses,
+    queue_settings: queue_models.QueueSettings,
+    buyer: accounts_models.Account,
+    show_id: UUID,
+) -> None:
     """Free the Buyer's Seats at once (3.2). Releasing nothing is not an error: a `DELETE` is
     idempotent by effect (standard 03)."""
     seats = await stores.booking_step(
@@ -312,6 +338,9 @@ async def release_reservation(store: Redis, buyer: accounts_models.Account, show
     )
     if seats is not None:
         log.info("reservation_released", show_id=str(show_id), seat_count=len(seats))
+        await queue_service.end_pass(
+            store, passes, queue_settings, show_id=show_id, account_id=buyer.id
+        )
 
 
 # 3.3, low-level 9: changes are grouped before they are published, about twice a second.

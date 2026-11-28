@@ -25,6 +25,8 @@ from src.payments import client as payments_client
 from src.payments import models as payments_models
 from src.payments import pricing
 from src.payments import repository as payments_repository
+from src.queue import models as queue_models
+from src.queue import service as queue_service
 from src.reservations import repository as reservations_repository
 from src.reservations import service as reservations_service
 from src.shows import models as shows_models
@@ -379,6 +381,8 @@ def settle(
     razorpay: payments_client.RazorpayClient,
     celery: Celery,
     *,
+    passes: queue_service.QueuePasses,
+    queue_settings: queue_models.QueueSettings,
     payment_id: UUID,
     gateway_payment_id: str | None,
 ) -> None:
@@ -434,6 +438,9 @@ def settle(
     # First after the commit: until the note is there, a release or the sweep would still call
     # these Seats free on the open maps.
     _show_sold(store, row, seats)
+    queue_service.end_pass_sync(
+        store, passes, queue_settings, show_id=row.show_id, account_id=row.account_id
+    )
     telemetry.count_payment("paid")
     telemetry.count_seats_booked(len(seats))
     log.info(

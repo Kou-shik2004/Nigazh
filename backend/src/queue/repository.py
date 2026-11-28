@@ -1,16 +1,21 @@
 """The queue area's store commands: its keys and its scripts (low-level 9)."""
 
 from collections.abc import Awaitable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
+from redis import Redis as SyncRedis
 from redis.asyncio import Redis
+
+from src.reservations import repository as reservations_repository
 
 # `core/stores.py` loads them at start, like the reservations scripts.
 JOIN_SCRIPT = (Path(__file__).parent / "join.lua").read_text()
 DEVICE_SCRIPT = (Path(__file__).parent / "device.lua").read_text()
 AWAY_SCRIPT = (Path(__file__).parent / "away.lua").read_text()
+LET_IN_SCRIPT = (Path(__file__).parent / "let_in.lua").read_text()
 
 # The Shows with Buyers waiting, read by the once-a-second let-in (low-level 9).
 WAITING_SHOWS_KEY = "queue:waiting-shows"
@@ -35,6 +40,10 @@ def events_channel(show_id: UUID) -> str:
 def show_of(channel: str) -> UUID:
     """The Show of an events channel."""
     return UUID(channel.split(":")[2])
+
+
+def paused_key(show_id: UUID) -> str:
+    return f"queue:show:{show_id}:paused"
 
 
 def device_key(show_id: UUID, device_id: UUID) -> str:
@@ -112,3 +121,89 @@ async def mark_away(store: Redis, *, show_id: UUID, account_id: UUID) -> None:
     """A waiting account's last stream dropped: its grace starts now (3.8)."""
     script = store.register_script(AWAY_SCRIPT)
     await script(keys=[waiting_key(show_id), away_key(show_id)], args=[str(account_id)])
+
+
+@dataclass(frozen=True)
+class LetIn:
+    """What one run of the let-in did."""
+
+    now_ms: int
+    admitted: list[UUID]
+    dropped: list[UUID]
+    waiting: int
+    inside: int
+
+
+def _let_in_call(
+    show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int
+) -> tuple[list[str], list[str | int]]:
+    keys = [
+        waiting_key(show_id),
+        inside_key(show_id),
+        away_key(show_id),
+        paused_key(show_id),
+        WAITING_SHOWS_KEY,
+    ]
+    before, after = reservations_repository.account_key_parts(show_id)
+    return keys, [str(show_id), space, pass_life_ms, grace_ms, before, after]
+
+
+def _let_in_reply(reply: list[Any]) -> LetIn:
+    now_ms, admitted, dropped, waiting, inside = reply
+    return LetIn(
+        now_ms,
+        [UUID(member.decode()) for member in admitted],
+        [UUID(member.decode()) for member in dropped],
+        waiting,
+        inside,
+    )
+
+
+async def let_in(
+    store: Redis, show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int
+) -> LetIn:
+    keys, args = _let_in_call(show_id, space=space, pass_life_ms=pass_life_ms, grace_ms=grace_ms)
+    return _let_in_reply(await store.register_script(LET_IN_SCRIPT)(keys=keys, args=args))
+
+
+def let_in_sync(
+    store: SyncRedis, show_id: UUID, *, space: int, pass_life_ms: int, grace_ms: int
+) -> LetIn:
+    keys, args = _let_in_call(show_id, space=space, pass_life_ms=pass_life_ms, grace_ms=grace_ms)
+    return _let_in_reply(
+        cast(list[Any], store.register_script(LET_IN_SCRIPT)(keys=keys, args=args))
+    )
+
+
+async def waiting_shows(store: Redis) -> list[UUID]:
+    members = await cast(Awaitable[set[bytes]], store.smembers(WAITING_SHOWS_KEY))
+    return [UUID(member.decode()) for member in members]
+
+
+async def inside_until(store: Redis, *, show_id: UUID, account_id: UUID) -> int | None:
+    """When the account's time inside ends (ms), or None when it is not inside now."""
+    async with store.pipeline(transaction=True) as pipe:
+        pipe.zscore(inside_key(show_id), str(account_id))
+        pipe.time()
+        ends, (seconds, microseconds) = await pipe.execute()
+    if ends is None or ends <= seconds * 1000 + microseconds // 1000:
+        return None
+    return int(ends)
+
+
+async def hold_inside(store: Redis, *, show_id: UUID, account_id: UUID, ends_ms: int) -> None:
+    """The Reservation's end is now the account's end inside, whether that is sooner or later
+    than the pass alone would have run: one go per turn (3.8)."""
+    await store.zadd(inside_key(show_id), {str(account_id): ends_ms}, xx=True)
+
+
+async def leave(store: Redis, *, show_id: UUID, account_id: UUID) -> None:
+    await store.zrem(inside_key(show_id), str(account_id))
+
+
+def leave_sync(store: SyncRedis, *, show_id: UUID, account_id: UUID) -> None:
+    """The Booking is made: neither inside nor waiting."""
+    with store.pipeline(transaction=True) as pipe:
+        pipe.zrem(inside_key(show_id), str(account_id))
+        pipe.zrem(waiting_key(show_id), str(account_id))
+        pipe.execute()

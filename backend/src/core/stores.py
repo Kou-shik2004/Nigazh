@@ -159,6 +159,7 @@ SCRIPTS: dict[str, str] = {
     "queue_join": queue_repository.JOIN_SCRIPT,
     "queue_device": queue_repository.DEVICE_SCRIPT,
     "queue_away": queue_repository.AWAY_SCRIPT,
+    "queue_let_in": queue_repository.LET_IN_SCRIPT,
 }
 
 

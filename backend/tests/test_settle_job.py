@@ -23,6 +23,7 @@ from src.core import celery_app, database, stores
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 from src.payments import tasks as payments_tasks
+from src.queue import service as queue_service
 from tests.fake_razorpay import OrderBook, PaymentBook, razorpay_server  # noqa: F401
 from tests.payments import settings_for
 from tests.settle import GATEWAY_ID, PAISE, Sale, make_sale, row
@@ -44,6 +45,8 @@ def worker_app_for(
         )
     app = celery_app.build_celery(settings.core)
     app.payments_settings = settings.payments
+    app.queue_passes = queue_service.QueuePasses(settings.queue)
+    app.queue_settings = settings.queue
     app.sync_engine = database.build_sync_engine(settings.core)
     app.kept_store = stores.build_sync_kept_client(settings.core)
     app.razorpay = payments_client.build_client(settings.payments, app.kept_store, connections=1)

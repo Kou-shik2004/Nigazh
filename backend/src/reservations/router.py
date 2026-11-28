@@ -127,9 +127,16 @@ async def read_reservation(
 async def release_reservation(
     buyer: ReservationWriter,
     show_id: Annotated[UUID, Path(alias="showId")],
+    request: Request,
     store: stores.KeptStore,
 ) -> None:
-    await reservations_service.release_reservation(store, buyer, show_id)
+    await reservations_service.release_reservation(
+        store,
+        request.app.state.queue_passes,
+        request.app.state.queue_settings,
+        buyer,
+        show_id,
+    )
 
 
 @router.get(

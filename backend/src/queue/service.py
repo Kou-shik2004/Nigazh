@@ -16,6 +16,7 @@ from uuid import UUID
 import anyio
 import structlog
 from fastapi.sse import ServerSentEvent
+from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -32,6 +33,8 @@ log = structlog.get_logger(__name__)
 
 # 3.8, low-level 9: a waiting Buyer's place is pushed this often, when it changed.
 PLACES_SECONDS = 10
+# 3.8, low-level 9: the let-in also runs this often, because a pass that ends by time says nothing.
+LET_IN_SECONDS = 1.0
 # Turnstile's documented longest token.
 MAX_TOKEN_CHARS = 2048
 # The join widget's `action`.
@@ -165,6 +168,96 @@ async def join_queue(
     if added:
         log.info("queue_joined", show_id=str(show_id), account_id=str(account_id))
     return queue_models.QueueEntry(place=position + 1), added
+
+
+def _let_in_args(settings: queue_models.QueueSettings) -> dict[str, int]:
+    return {
+        "space": settings.space_inside,
+        "pass_life_ms": settings.pass_life_seconds * 1000,
+        "grace_ms": settings.away_grace_seconds * 1000,
+    }
+
+
+def _announcements(show_id: UUID, passes: QueuePasses, done: queue_repository.LetIn) -> list[bytes]:
+    """Log and count what a let-in did; the messages that give each let-in Buyer its pass."""
+    for account_id in done.dropped:
+        log.info("queue_place_dropped", show_id=str(show_id), account_id=str(account_id))
+    messages = []
+    ends_ms = done.now_ms + passes.life_seconds * 1000
+    for account_id in done.admitted:
+        log.info("queue_admitted", show_id=str(show_id), account_id=str(account_id))
+        pass_id = UUID(bytes=secrets.token_bytes(16), version=4)
+        value = passes.value_for(pass_id, account_id, show_id, done.now_ms, ends_ms)
+        messages.append(
+            json.dumps(
+                {
+                    "event": "admitted",
+                    "accountId": str(account_id),
+                    "data": {"pass": value, "passEndsAt": ends_ms},
+                }
+            ).encode()
+        )
+    if done.admitted:
+        telemetry.count_admitted(str(show_id), len(done.admitted))
+    return messages
+
+
+async def let_in(
+    store: Redis, passes: QueuePasses, settings: queue_models.QueueSettings, show_id: UUID
+) -> queue_repository.LetIn:
+    done = await queue_repository.let_in(store, show_id, **_let_in_args(settings))
+    for message in _announcements(show_id, passes, done):
+        await store.publish(queue_repository.events_channel(show_id), message)
+    return done
+
+
+async def let_in_all(
+    store: Redis, passes: QueuePasses, settings: queue_models.QueueSettings
+) -> None:
+    """The once-a-second run, over every Show with Buyers waiting. Every app copy runs it."""
+    open_queues: dict[str, tuple[int, int]] = {}
+    for show_id in await queue_repository.waiting_shows(store):
+        done = await let_in(store, passes, settings, show_id)
+        if done.waiting:
+            open_queues[str(show_id)] = (done.waiting, done.inside)
+    telemetry.show_queues(open_queues)
+
+
+async def end_pass(
+    store: Redis,
+    passes: QueuePasses,
+    settings: queue_models.QueueSettings,
+    *,
+    show_id: UUID,
+    account_id: UUID,
+) -> None:
+    """A released Reservation ends the pass, and its place goes to the next at once. The release
+    is done already, so a store that fails here is counted and left to the once-a-second run."""
+    try:
+        await queue_repository.leave(store, show_id=show_id, account_id=account_id)
+        await let_in(store, passes, settings, show_id)
+    except stores.STORE_UNAVAILABLE as error:
+        telemetry.count_store_error("kept", error)
+        log.warning("queue_pass_not_ended", show_id=str(show_id))
+
+
+def end_pass_sync(
+    store: SyncRedis,
+    passes: QueuePasses,
+    settings: queue_models.QueueSettings,
+    *,
+    show_id: UUID,
+    account_id: UUID,
+) -> None:
+    """The same for the worker, after a Booking: a store that fails never fails the Booking."""
+    try:
+        queue_repository.leave_sync(store, show_id=show_id, account_id=account_id)
+        done = queue_repository.let_in_sync(store, show_id, **_let_in_args(settings))
+        for message in _announcements(show_id, passes, done):
+            store.publish(queue_repository.events_channel(show_id), message)
+    except stores.STORE_UNAVAILABLE as error:
+        telemetry.count_store_error("kept", error)
+        log.warning("queue_pass_not_ended", show_id=str(show_id))
 
 
 def place_event(place: int) -> ServerSentEvent:
@@ -303,8 +396,9 @@ class QueuePasses:
     """The signed queue pass:
     `<key id>.<pass id>.<account id>.<show id>.<let-in ms>.<end ms>.<signature>`.
 
-    HMAC-SHA256 over the first six parts, base64url without padding. Checking it reads no store, so
-    a pass still holds after the store restarts (3.11). Built once from the settings, like a client.
+    HMAC-SHA256 over the first six parts, base64url without padding. Checking the signature reads
+    no store, so a pass still means something after the store restarts (3.11). Built once from the
+    settings, like a client.
     """
 
     def __init__(self, settings: queue_models.QueueSettings) -> None:
@@ -335,21 +429,26 @@ class QueuePasses:
         return self.value_for(pass_id, account_id, show_id, let_in_ms, ends_ms)
 
     def valid(self, value: str | None, *, account_id: UUID, show_id: UUID) -> bool:
-        """Whether this is our pass for this account and Show that has not reached its end.
+        """Whether this is our pass for this account and Show that has not reached its end."""
+        ends_ms = self.signed_end(value, account_id=account_id, show_id=show_id)
+        return ends_ms is not None and time.time() * 1000 < ends_ms
+
+    def signed_end(self, value: str | None, *, account_id: UUID, show_id: UUID) -> int | None:
+        """The end written in this account's own pass for this Show, or None when the value is not
+        such a pass. While the store holds the inside set, that set says whether the pass still
+        holds; a Reservation can outlast the signed end.
 
         The signature is checked first, with `hmac.compare_digest` on bytes (it raises on a `str`
         that is not ASCII), so every part read after it is one we wrote.
         """
         parts = (value or "").split(".")
         if len(parts) != PASS_PARTS or parts[0] not in self.keys:
-            return False
+            return None
         body, signature = ".".join(parts[:-1]), parts[-1]
         expected = self._signature(parts[0], body)
         if not hmac.compare_digest(signature.encode(), expected.encode()):
-            return False
+            return None
         _, _, account, show, _, ends_ms, _ = parts
-        return (
-            account == str(account_id)
-            and show == str(show_id)
-            and time.time() * 1000 < int(ends_ms)
-        )
+        if account != str(account_id) or show != str(show_id):
+            return None
+        return int(ends_ms)

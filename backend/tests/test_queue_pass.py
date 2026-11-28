@@ -9,11 +9,11 @@ without padding.
 import hmac
 import json
 import secrets
-import time
 from uuid import UUID
 
 import pytest
 import time_machine
+from redis.asyncio import Redis
 from structlog.testing import capture_logs
 
 from src import main
@@ -177,6 +177,11 @@ def made_for(account: dict[str, object], show_id: str) -> str:
     return passes().issue(account_id=UUID(str(account["id"])), show_id=UUID(show_id))
 
 
+async def let_inside(store: Redis, account: dict[str, object], show_id: str) -> None:
+    """As the let-in leaves a Buyer (12-05): inside until a time far ahead."""
+    await store.zadd(f"queue:show:{show_id}:inside", {str(account["id"]): 4_000_000_000_000})
+
+
 @pytest.mark.parametrize("best_available", [False, True])
 async def test_a_queued_show_is_reserved_with_the_buyers_own_pass(best_available: bool) -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
@@ -184,8 +189,7 @@ async def test_a_queued_show_is_reserved_with_the_buyers_own_pass(best_available
     async with serving(main.create_app(make_settings())) as http:
         show_id = await queued_show(http, venue_id)
         account, headers = await signed_in("buyer")
-        # No queue key exists in the store, as after its restart: the pass alone is enough (3.11).
-        assert await store.keys("queue:*") == []
+        await let_inside(store, account, show_id)
         headers = headers | {"Queue-Pass": made_for(account, show_id)}
         if best_available:
             block = await query(
@@ -205,7 +209,7 @@ async def test_a_queued_show_is_reserved_with_the_buyers_own_pass(best_available
     assert len(response.json()["seats"]) == 2
 
 
-@pytest.mark.parametrize("wrong", ["none", "forged", "account", "show", "ended", "unknown key"])
+@pytest.mark.parametrize("wrong", ["none", "forged", "account", "show", "unknown key"])
 async def test_a_queued_show_refuses_every_other_pass_before_the_store(wrong: str) -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     store = store_client("kept")
@@ -214,15 +218,13 @@ async def test_a_queued_show_refuses_every_other_pass_before_the_store(wrong: st
         account, headers = await signed_in("buyer")
         other_account, _ = await signed_in("buyer")
         own = made_for(account, show_id)
-        if wrong == "ended":
-            with time_machine.travel(time.time() - 301, tick=True):
-                own = made_for(account, show_id)
+        # Inside, so the refusal can only be the value's.
+        await let_inside(store, account, show_id)
         value = {
             "none": None,
             "forged": own[:-4] + ("AAAA" if not own.endswith("AAAA") else "BBBB"),
             "account": made_for(other_account, show_id),
             "show": made_for(account, str(OTHER)),
-            "ended": own,
             "unknown key": "9" + own[1:],
         }[wrong]
         if value is not None:
