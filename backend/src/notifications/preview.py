@@ -29,6 +29,16 @@ PREVIEWS: dict[str, emails.Content] = {
         seats=["Gold A-12", "Gold A-13"],
         pdf=b"",
     ),
+    "schedule_change": emails.ScheduleChangeEmail(
+        buyer_name="Asha Rao",
+        show_name="Monsoon Nights",
+        performer="Arijit Singh",
+        venue_name="Jawaharlal Nehru Stadium, Chennai",
+        starts_at=_STARTS_AT,
+        booking_id=_BOOKING,
+        booking_code="K7M2QX",
+        pdf=b"",
+    ),
     "reminder": emails.ReminderEmail(
         buyer_name="Asha Rao",
         show_name="Monsoon Nights",

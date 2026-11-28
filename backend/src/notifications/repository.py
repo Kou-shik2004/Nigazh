@@ -26,6 +26,22 @@ ADD = text(
     "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
 )
 
+# Job 10 (3.12; 13-07): one date change row per confirmed Booking of the Show, written in the
+# edit's own transaction, so an edit that rolls back writes none and a committed one cannot lose
+# them; the re-send finder (job 6) sends them under the cap. Only once booking has opened (low-level
+# 2: before it, everything may change and nobody has booked). The key holds the change's time, so a
+# second change writes a second row and the same change never two.
+ADD_SCHEDULE_CHANGES = text(
+    "INSERT INTO email (kind, account_id, booking_id, dedupe_key, priority) "
+    "SELECT 'schedule_change', b.account_id, b.id, "
+    "'schedule_change:' || b.id || ':' || to_char(s.schedule_changed_at AT TIME ZONE 'UTC', "
+    '\'YYYY-MM-DD"T"HH24:MI:SS.US"Z"\'), :priority '
+    "FROM show s JOIN payment p ON p.show_id = s.id JOIN booking b ON b.payment_id = p.id "
+    "WHERE s.id = :show_id AND s.booking_opens_at <= now() AND b.status = 'confirmed' "
+    "AND s.schedule_changed_at IS NOT NULL "
+    "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id"
+)
+
 # Job 8 (3.14): one reminder row per confirmed Booking of a published Show starting within the
 # lead, with the key (Booking, "reminder"), so a second run, or one that overlaps, adds nothing.
 # The window starts at now, not at a slice of 15 minutes: a run missed while the scheduler was
@@ -334,3 +350,13 @@ def fail_round(conn: Connection, *, email_id: UUID, wait_seconds: int) -> Failed
         FAIL_ROUND, {"email_id": email_id, "wait_seconds": wait_seconds}
     ).one_or_none()
     return FailedRound(**row._mapping) if row else None
+
+
+async def add_schedule_changes(conn: AsyncConnection, *, show_id: UUID) -> int:
+    """The date change rows of one Show's change, in the caller's transaction (13-07). Called
+    by the shows area's edit through this module, not `service.py`: the service imports the
+    bookings area, which imports the shows area, so that import would make a cycle. Returns how
+    many were written."""
+    priority = notifications_models.PRIORITY[notifications_models.EmailKind.SCHEDULE_CHANGE]
+    result = await conn.execute(ADD_SCHEDULE_CHANGES, {"show_id": show_id, "priority": priority})
+    return len(result.all())

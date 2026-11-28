@@ -97,6 +97,38 @@ class TicketEmail:
 
 
 @dataclass(frozen=True)
+class ScheduleChangeEmail:
+    """3.12 job 10, 3.19: the Show's new date or time, the Tickets' PDF made again with it, and
+    the Booking page, where the refund is asked for within the days after the change (3.7)."""
+
+    kind: ClassVar[EmailKind] = EmailKind.SCHEDULE_CHANGE
+
+    buyer_name: str | None
+    show_name: str
+    performer: str
+    venue_name: str
+    starts_at: datetime
+    booking_id: UUID
+    booking_code: str
+    pdf: bytes = field(repr=False)
+
+    def template_data(self) -> dict[str, Any]:
+        return {
+            "buyer_name": self.buyer_name,
+            "show_name": self.show_name,
+            "performer": self.performer,
+            "venue_name": self.venue_name,
+            "starts_at": show_time(self.starts_at),
+            "booking_path": f"/bookings/{self.booking_id}",
+            "booking_code": self.booking_code,
+        }
+
+    def attachments(self) -> Sequence[Attachment]:
+        # The code only, as the ticket email: no Organizer text reaches a header.
+        return [Attachment(f"tickets-{self.booking_code}.pdf", self.pdf)]
+
+
+@dataclass(frozen=True)
 class ReminderEmail:
     """3.12 job 8: a day before the Show, with its time as it is now (3.14)."""
 

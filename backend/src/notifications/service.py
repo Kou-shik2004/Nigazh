@@ -182,6 +182,23 @@ def _content(
             )
         case Kind.REFUND | Kind.REFUND_DELAYED | Kind.MONEY_RETURNING:
             return _refund_content(engine, row)
+        case Kind.SCHEDULE_CHANGE:
+            # A date change row names its Booking (`email_subject_check`). The Tickets as they
+            # are now: none for a Booking cancelled or refunded since (3.19).
+            booking_id = cast(UUID, row.booking_id)
+            tickets = bookings_service.booking_tickets(engine, qr, booking_id)
+            if tickets is None:
+                return None
+            return emails.ScheduleChangeEmail(
+                buyer_name=row.account_name,
+                show_name=tickets.show_name,
+                performer=tickets.performer,
+                venue_name=tickets.venue_name,
+                starts_at=tickets.starts_at,
+                booking_id=booking_id,
+                booking_code=tickets.code,
+                pdf=tickets.pdf,
+            )
         case Kind.REMINDER:
             # A reminder row names its Booking (`email_subject_check`).
             booking_id = cast(UUID, row.booking_id)

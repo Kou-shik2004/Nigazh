@@ -20,6 +20,7 @@ from src.admin import models as admin_models
 from src.admin import service as admin_service
 from src.core import copies as copies_module
 from src.core import errors, jobs, pages
+from src.notifications import repository as notifications_repository
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
 from src.payments import models as payments_models
@@ -276,6 +277,12 @@ async def update_show(
         )
         if row is None:
             raise _stale()
+        # Job 10 (3.12): one date change email per confirmed Booking, in this transaction.
+        emails = (
+            await notifications_repository.add_schedule_changes(conn, show_id=show_id)
+            if moved
+            else 0
+        )
         blocks = current_blocks
         if patch.blocks is not None and not same_layout:
             # Booking has not opened, so no Seat is held or sold: the Seats are made again with
@@ -290,6 +297,7 @@ async def update_show(
     log.info("show_updated", show_id=str(show_id), organizer_id=str(organizer.id))
     if moved:
         log.info("show_schedule_changed", show_id=str(show_id), organizer_id=str(organizer.id))
+        log.info("schedule_change_emails_written", show_id=str(show_id), emails=emails)
     return shows_models.OrganizerShow.model_validate(row | {"blocks": blocks})
 
 

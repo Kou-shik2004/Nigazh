@@ -1,0 +1,14 @@
+{% extends "layout.txt" %}{% block body %}Hi{% if buyer_name %} {{ buyer_name }}{% endif %},
+
+{{ show_name }} has a new date and time. Your booking and seats stay the same, and your tickets attached to this email show the new time.
+
+{{ show_name }}
+{{ performer }}
+{{ starts_at }}
+{{ venue_name }}
+
+Booking code: {{ booking_code }}
+
+If the new time does not suit you, you can ask for a refund of the ticket price on your booking page for a few days after this change. The page shows the last day to ask.
+
+Your booking: {{ link(booking_path) }}{% endblock %}

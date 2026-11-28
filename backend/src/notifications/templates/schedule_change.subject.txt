@@ -1,0 +1,1 @@
+New date for {{ show_name }}: {{ starts_at }}

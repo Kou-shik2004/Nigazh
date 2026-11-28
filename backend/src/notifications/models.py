@@ -24,16 +24,19 @@ class EmailKind(StrEnum):
     MONEY_RETURNING = "money_returning"
     # A refund refused after its retries is with the Admin (3.7 step 4).
     REFUND_DELAYED = "refund_delayed"
+    # The Show's date or time changed after booking opened (3.12 job 10, 3.19).
+    SCHEDULE_CHANGE = "schedule_change"
 
 
-# Who goes first near the daily cap (3.20): 1 ticket; 2 refund, the Organizer's decision; 3
-# reminder.
+# Who goes first near the daily cap (3.20): 1 ticket; 2 refund, date change, the Organizer's
+# decision; 3 reminder.
 PRIORITY: dict[EmailKind, int] = {
     EmailKind.TICKET: 1,
     EmailKind.ORGANIZER_DECISION: 2,
     EmailKind.REFUND: 2,
     EmailKind.MONEY_RETURNING: 2,
     EmailKind.REFUND_DELAYED: 2,
+    EmailKind.SCHEDULE_CHANGE: 2,
     EmailKind.REMINDER: 3,
 }
 
