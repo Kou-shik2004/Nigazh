@@ -3,7 +3,9 @@ Postgres: a Seat is reserved only in the kept store (3.1)."""
 
 import json
 import math
+import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -19,11 +21,13 @@ from src.accounts import models as accounts_models
 from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
+from src.queue import client as turnstile_client
 from src.queue import models as queue_models
 from src.queue import passes as queue_passes
 from src.queue import repository as queue_repository
 from src.queue import service as queue_service
 from src.reservations import models as reservations_models
+from src.reservations import networks
 from src.reservations import repository as reservations_repository
 from src.shows import models as shows_models
 from src.shows import repository as shows_repository
@@ -95,6 +99,7 @@ async def reserve_seats(
     queue_pass: str | None,
     queue_settings: queue_models.QueueSettings,
     device_id: UUID | None,
+    odd: OddCheck,
 ) -> reservations_models.Reservation:
     """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1).
 
@@ -109,6 +114,7 @@ async def reserve_seats(
         queue_service.holds_place(engine, store, show_id=show_id, account_id=buyer.id, times=times)
     )
     await check_grab_cap(store, settings, buyer, show_id)
+    await check_odd_behaviour(odd, settings, times[0] if has_pass and times else None)
 
     async def check_device(starts_at: datetime) -> None:
         """The join's device check, here too because a Show with no queue has no join (3.10)."""
@@ -188,6 +194,51 @@ async def check_grab_cap(
         f"You let {grab.count} reservations of this show end without paying. "
         f"You can reserve it again in {minutes} minute{'' if minutes == 1 else 's'}.",
         headers={"Retry-After": str(seconds)},
+    )
+
+
+# The Turnstile widget's action on the seat map (16-04): not the join's `queue_join`, so a token
+# solved for one step is refused on the other.
+CAPTCHA_ACTION = "reserve"
+
+
+@dataclass(frozen=True)
+class OddCheck:
+    """What the odd-behaviour check of one reserve reads (3.8): no database, no store."""
+
+    turnstile: turnstile_client.Turnstile
+    data_centers: networks.DataCenters
+    # The address the request middleware read (05-02), None without one.
+    client_ip: str | None
+    # The `Captcha-Token` header, sent again after a `CAPTCHA_REQUIRED`.
+    token: str | None
+
+
+async def check_odd_behaviour(
+    odd: OddCheck,
+    settings: reservations_models.ReservationSettings,
+    let_in_ms: int | None,
+) -> None:
+    """Behaviour no human does gets a new CAPTCHA (3.8): a reserve within the setting's seconds of
+    the let-in time a good pass carries (Python's clock signed it), or one from a data-center
+    network. Without a token it is 403 `CAPTCHA_REQUIRED`; with one, the token is checked as the
+    join's is (low-level 5): passed or skipped goes on, refused is `CAPTCHA_FAILED`. A token sent
+    on a reserve that is not odd is not checked, so no single-use answer is spent for nothing."""
+    if let_in_ms is not None and (
+        time.time() * 1000 - let_in_ms < settings.captcha_after_let_in_seconds * 1000
+    ):
+        signal = "let_in"
+    elif odd.client_ip in odd.data_centers:
+        signal = "data_center"
+    else:
+        return
+    if odd.token is None:
+        log.info("captcha_required", signal=signal)
+        raise errors.ForbiddenError(
+            ErrorCode.CAPTCHA_REQUIRED, "Please confirm you are a person to continue."
+        )
+    await queue_service.check_captcha(
+        odd.turnstile, token=odd.token, action=CAPTCHA_ACTION, remote_ip=odd.client_ip
     )
 
 

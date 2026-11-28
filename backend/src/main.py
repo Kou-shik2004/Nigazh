@@ -47,6 +47,7 @@ from src.queue import passes as queue_passes
 from src.queue import pauses as queue_pauses
 from src.queue import router as queue_router
 from src.queue import service as queue_service
+from src.reservations import networks as reservations_networks
 from src.reservations import router as reservations_router
 from src.reservations import service as reservations_service
 from src.shows import client as posters_client
@@ -76,6 +77,8 @@ def _open_limits(app: FastAPI, settings: config.Settings) -> None:
     app.state.group_limits = ratelimit.group_limits(settings.core)
     app.state.global_caps = ratelimit.global_caps(settings.core)
     app.state.reservation_settings = settings.reservations
+    # Read once per process; a line that is not a network stops the start (12-09).
+    app.state.data_centers = reservations_networks.shipped()
     app.state.bookings_settings = settings.bookings
     app.state.qr_signer = bookings_service.QrSigner(settings.bookings)
     app.state.queue_passes = queue_passes.QueuePasses(settings.queue)

@@ -9,7 +9,8 @@ without padding.
 import hmac
 import json
 import secrets
-from uuid import UUID
+import time
+from uuid import UUID, uuid4
 
 import pytest
 import time_machine
@@ -174,7 +175,12 @@ async def queued_show(http: object, venue_id: str) -> str:
 
 
 def made_for(account: dict[str, object], show_id: str) -> str:
-    return passes().issue(account_id=UUID(str(account["id"])), show_id=UUID(show_id))
+    """The Buyer's own pass, let in 10 s ago: a reserve within 2 s of the let-in is asked for a
+    new CAPTCHA (12-09), which these tests are not about."""
+    now_ms = int(time.time() * 1000)
+    return passes().value_for(
+        uuid4(), UUID(str(account["id"])), UUID(show_id), now_ms - 10_000, now_ms + 300_000
+    )
 
 
 async def let_inside(store: Redis, account: dict[str, object], show_id: str) -> None:
@@ -253,7 +259,8 @@ def test_the_openapi_document_names_the_queue_pass_header() -> None:
     put = document["paths"]["/api/v1/shows/{showId}/reservation"]["put"]
     headers = [p["name"] for p in put["parameters"] if p["in"] == "header"]
 
-    assert headers == ["Queue-Pass"]
+    # `Captcha-Token` beside it since 12-09.
+    assert headers == ["Queue-Pass", "Captcha-Token"]
 
 
 @pytest.mark.parametrize(("sent", "header"), [(False, {}), (True, {"Queue-Pass": "forged.value"})])

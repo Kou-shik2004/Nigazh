@@ -2425,6 +2425,12 @@ export type ReservationsReserveSeatsData = {
          * A queued Show only: the pass of the `admitted` event (3.8)
          */
         'Queue-Pass'?: string | null;
+        /**
+         * Captcha-Token
+         *
+         * The Turnstile widget's token, action `reserve`: only after a CAPTCHA_REQUIRED answer (3.8)
+         */
+        'Captcha-Token'?: string | null;
     };
     path: {
         /**
@@ -2438,7 +2444,7 @@ export type ReservationsReserveSeatsData = {
 
 export type ReservationsReserveSeatsErrors = {
     /**
-     * VALIDATION_FAILED, SEAT_NOT_FOUND or BLOCK_NOT_FOUND
+     * VALIDATION_FAILED, SEAT_NOT_FOUND, BLOCK_NOT_FOUND or CAPTCHA_FAILED
      */
     400: ErrorBody;
     /**
@@ -2446,7 +2452,7 @@ export type ReservationsReserveSeatsErrors = {
      */
     401: ErrorBody;
     /**
-     * FORBIDDEN, ACCOUNT_SUSPENDED or QUEUE_PASS_REQUIRED
+     * FORBIDDEN, ACCOUNT_SUSPENDED, QUEUE_PASS_REQUIRED or CAPTCHA_REQUIRED (send the same reserve again with Captcha-Token)
      */
     403: ErrorBody;
     /**

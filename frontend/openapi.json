@@ -2118,6 +2118,25 @@
               "title": "Queue-Pass"
             },
             "description": "A queued Show only: the pass of the `admitted` event (3.8)"
+          },
+          {
+            "name": "Captcha-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Turnstile widget's token, action `reserve`: only after a CAPTCHA_REQUIRED answer (3.8)",
+              "title": "Captcha-Token"
+            },
+            "description": "The Turnstile widget's token, action `reserve`: only after a CAPTCHA_REQUIRED answer (3.8)"
           }
         ],
         "requestBody": {
@@ -2142,7 +2161,7 @@
             }
           },
           "400": {
-            "description": "VALIDATION_FAILED, SEAT_NOT_FOUND or BLOCK_NOT_FOUND",
+            "description": "VALIDATION_FAILED, SEAT_NOT_FOUND, BLOCK_NOT_FOUND or CAPTCHA_FAILED",
             "content": {
               "application/json": {
                 "schema": {
@@ -2172,7 +2191,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, ACCOUNT_SUSPENDED or QUEUE_PASS_REQUIRED",
+            "description": "FORBIDDEN, ACCOUNT_SUSPENDED, QUEUE_PASS_REQUIRED or CAPTCHA_REQUIRED (send the same reserve again with Captcha-Token)",
             "content": {
               "application/json": {
                 "schema": {

@@ -50,6 +50,28 @@ tasks:
       - mv frontend/openapi.json.tmp frontend/openapi.json
       - npm --prefix frontend run generate-client
 
+  data-centers:
+    desc: Update the data-center network list the reserve step reads (12-09) to the newest commit of X4BNet/lists_vpn
+    vars:
+      DIR: backend/src/reservations/data_centers
+    cmds:
+      # Pinned to one commit, so both files and the NOTICE name the same build. Each file is checked to be one network
+      # per line before it replaces the committed one; the app refuses to start on a line that is not.
+      - |
+        set -euo pipefail
+        sha=$(curl -fsSL -H 'User-Agent: concert-app' https://api.github.com/repos/X4BNet/lists_vpn/commits/main \
+          | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')
+        for family in ipv4 ipv6; do
+          curl -fsSL -o "{{.DIR}}/$family.txt.tmp" \
+            "https://raw.githubusercontent.com/X4BNet/lists_vpn/$sha/output/datacenter/$family.txt"
+          python3 -c 'import ipaddress, sys; [ipaddress.ip_network(line.strip()) for line in open(sys.argv[1])]' \
+            "{{.DIR}}/$family.txt.tmp"
+        done
+        for family in ipv4 ipv6; do mv "{{.DIR}}/$family.txt.tmp" "{{.DIR}}/$family.txt"; done
+        python3 -c 'import re, sys; p = sys.argv[1]; s = open(p).read(); open(p, "w").write(re.sub(r"Commit: `[0-9a-f]{40}`", f"Commit: `{sys.argv[2]}`", s))' \
+          "{{.DIR}}/NOTICE.md" "$sha"
+        echo "data-center list now at X4BNet/lists_vpn@$sha"
+
   email-preview:
     desc: Write every email with its preview data to email-previews/ (HTML and text), sending nothing (3.20)
     cmds:

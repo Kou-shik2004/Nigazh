@@ -34,6 +34,8 @@ class ErrorCode(StrEnum):
     RESERVATION_NOT_FOUND = "RESERVATION_NOT_FOUND"
     # The account let the cap of this Show's Reservations end unpaid (3.8, grab and release).
     UNPAID_LIMIT_REACHED = "UNPAID_LIMIT_REACHED"
+    # The reserve looks automated: send it again with the widget's token (3.8, low-level 5).
+    CAPTCHA_REQUIRED = "CAPTCHA_REQUIRED"
 
 
 class ReservationSettings(BaseSettings):
@@ -48,6 +50,10 @@ class ReservationSettings(BaseSettings):
     # 30 minutes a bot cannot keep Seats blocked, and a real Buyer can still buy after.
     grab_cap: int = Field(default=3, ge=1)
     grab_cap_seconds: int = Field(default=1800, ge=1)
+
+    # 3.8 (Claude's starting signal, 13 Nov): a reserve this soon after the let-in time its pass
+    # carries is faster than a person reads the seat map, so it is asked for a new CAPTCHA.
+    captcha_after_let_in_seconds: float = Field(default=2, gt=0)
 
     @property
     def grab_ms(self) -> int:

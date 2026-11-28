@@ -964,7 +964,8 @@ export const zReservationsReadReservationResponse = zReservation;
 export const zReservationsReserveSeatsBody = zReserveRequest;
 
 export const zReservationsReserveSeatsHeaders = z.object({
-    'Queue-Pass': z.string().max(512).nullish()
+    'Queue-Pass': z.string().max(512).nullish(),
+    'Captcha-Token': z.string().max(2048).nullish()
 });
 
 export const zReservationsReserveSeatsPath = z.object({

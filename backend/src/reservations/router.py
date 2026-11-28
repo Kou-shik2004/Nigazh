@@ -47,11 +47,12 @@ router = APIRouter(tags=["reservations"], responses=accounts_router.AUTH_RESPONS
     responses={
         400: {
             "model": errors.ErrorBody,
-            "description": "VALIDATION_FAILED, SEAT_NOT_FOUND or BLOCK_NOT_FOUND",
+            "description": "VALIDATION_FAILED, SEAT_NOT_FOUND, BLOCK_NOT_FOUND or CAPTCHA_FAILED",
         },
         403: {
             "model": errors.ErrorBody,
-            "description": "FORBIDDEN, ACCOUNT_SUSPENDED or QUEUE_PASS_REQUIRED",
+            "description": "FORBIDDEN, ACCOUNT_SUSPENDED, QUEUE_PASS_REQUIRED or CAPTCHA_REQUIRED "
+            "(send the same reserve again with Captcha-Token)",
         },
         404: {"model": errors.ErrorBody, "description": "SHOW_NOT_FOUND"},
         409: {
@@ -82,6 +83,15 @@ async def reserve_seats(
             description="A queued Show only: the pass of the `admitted` event (3.8)",
         ),
     ] = None,
+    captcha_token: Annotated[
+        str | None,
+        Header(
+            alias="Captcha-Token",
+            max_length=queue_service.MAX_TOKEN_CHARS,
+            description="The Turnstile widget's token, action `reserve`: only after a "
+            "CAPTCHA_REQUIRED answer (3.8)",
+        ),
+    ] = None,
 ) -> reservations_models.Reservation:
     settings: reservations_models.ReservationSettings = request.app.state.reservation_settings
     return await reservations_service.reserve_seats(
@@ -96,6 +106,12 @@ async def reserve_seats(
         request.app.state.queue_settings,
         # The device the IP middleware verified, if the request had one (3.9).
         getattr(request.state, "device_id", None),
+        reservations_service.OddCheck(
+            turnstile=request.app.state.turnstile,
+            data_centers=request.app.state.data_centers,
+            client_ip=request.state.client_ip,
+            token=captcha_token,
+        ),
     )
 
 
