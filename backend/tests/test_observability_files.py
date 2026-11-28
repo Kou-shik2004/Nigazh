@@ -95,8 +95,11 @@ def test_only_a_refusal_with_no_route_is_dropped() -> None:
     drop = policies[0]
     assert drop["type"] == "drop"
     conditions = drop["drop"]["drop_sub_policy"]
+    # Only the API's own span: the browser's span of a refused call has the status and never a
+    # route, and would take a group limit's whole trace with it (14-01).
     refused_with_no_route = (
-        'span.attributes["http.response.status_code"] == 429'
+        "span.kind == SPAN_KIND_SERVER"
+        ' and span.attributes["http.response.status_code"] == 429'
         ' and span.attributes["http.route"] == nil'
     )
     assert [condition["ottl_condition"]["span"] for condition in conditions] == [

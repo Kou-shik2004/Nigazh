@@ -199,6 +199,7 @@ processors:
 
   # Drops the whole trace of a request an IP limit refused (low-level 3, Traces of IP-limit refusals). The IP limits
   # answer before routing, so only these have status 429 and no route; a group limit (3.9) has a route and is kept.
+  # Only the API's own span counts: the browser's span of a refused call has the status and never a route.
   # A span-level filter would leave the limiter's own store spans behind as orphans, so the decision is per trace.
   # Spans wait in memory for `decision_wait`; a refusal takes milliseconds, so 5 s is far more than needed, and a
   # span that comes later follows its trace's decision (tried: late spans of kept and dropped traces). A trace held
@@ -217,7 +218,7 @@ processors:
               ottl_condition:
                 error_mode: ignore
                 span:
-                  - 'span.attributes["http.response.status_code"] == 429 and span.attributes["http.route"] == nil'
+                  - 'span.kind == SPAN_KIND_SERVER and span.attributes["http.response.status_code"] == 429 and span.attributes["http.route"] == nil'
       # Without a policy that keeps the rest, tail sampling would drop every other trace.
       - name: keep-the-rest
         type: always_sample

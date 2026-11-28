@@ -123,7 +123,7 @@
       "id": 2,
       "type": "table",
       "title": "INP p75 per page",
-      "description": "Interaction to Next Paint: how long a click or key waited for the screen to change. The target is 200 ms at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on.",
+      "description": "Interaction to Next Paint: how long a click or key waited for the screen to change. The target is 200 ms at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on. INP and CLS are sent again each time the tab is hidden after the value grew, and every report counts here, so a visit that switches tabs weighs more.",
       "datasource": {
         "type": "loki",
         "uid": "${loki}"
@@ -203,7 +203,7 @@
       "id": 3,
       "type": "table",
       "title": "CLS p75 per page",
-      "description": "Cumulative Layout Shift: how much the page moved by itself. The target is 0.1 at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on.",
+      "description": "Cumulative Layout Shift: how much the page moved by itself. The target is 0.1 at the 75th percentile (frontend design 9); red is above it. `mobile=true` and `false` are apart. A page is the one the visit began on. INP and CLS are sent again each time the tab is hidden after the value grew, and every report counts here, so a visit that switches tabs weighs more.",
       "datasource": {
         "type": "loki",
         "uid": "${loki}"

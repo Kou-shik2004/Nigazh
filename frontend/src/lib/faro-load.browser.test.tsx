@@ -1,5 +1,5 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, passthrough } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { showsBrowseShows } from '@/client/sdk.gen'
@@ -15,10 +15,14 @@ vi.mock('@/lib/faro-sdk', () => {
 })
 
 describe('Faro that cannot load', () => {
-  it('leaves the API working and reports why', async () => {
+  it('leaves the API working and is not reported as a bug of ours', async () => {
     const reported = vi.fn<(error: unknown) => void>()
     vi.stubGlobal('reportError', reported)
-    worker.use(http.get('/api/v1/shows', () => HttpResponse.json({ data: [] })))
+    worker.use(
+      http.get('/api/v1/shows', () => HttpResponse.json({ data: [] })),
+      // Vitest serves a mocked module over the network; MSW must let that request through.
+      http.get(/vitest-mock/, () => passthrough()),
+    )
     configureApi()
     const router = createAppRouter({
       queryClient: createQueryClient(),
@@ -37,6 +41,7 @@ describe('Faro that cannot load', () => {
     const answer = await showsBrowseShows()
 
     expect(answer.data).toEqual({ data: [] })
-    expect(reported).toHaveBeenCalledTimes(1)
+    // A blocker or a dropped connection: Sentry gets only bugs (frontend design 7, E8).
+    expect(reported).not.toHaveBeenCalled()
   })
 })

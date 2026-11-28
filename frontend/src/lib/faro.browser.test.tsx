@@ -148,6 +148,26 @@ describe('what Faro sends', () => {
   })
 })
 
+describe('what a search or Clerk could leave behind', () => {
+  it.each([
+    [
+      'a query with brackets',
+      'failed at /api/v1/shows?text=tom%20(secret)%20it%27s now',
+      'failed at /api/v1/shows now',
+    ],
+    [
+      'Clerk’s session and user IDs',
+      'no session sess_2abcDEFghiJKLmnoPQRstuVWXyz of user_2zyxWVUtsrQPOnmlKJIhgfEDCba',
+      'no session {id} of {id}',
+    ],
+  ])('takes %s out of an error text', async (_name, message, clean) => {
+    await crash(message)
+
+    await vi.waitFor(() => expect(sent.some((body) => body.exceptions)).toBe(true), 5000)
+    expect(sent.flatMap((body) => body.exceptions ?? [])[0]?.value).toBe(clean)
+  })
+})
+
 describe('the errors Sentry drops', () => {
   it.each([
     [404, 'SHOW_NOT_FOUND'],

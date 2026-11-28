@@ -41,14 +41,21 @@ export function initialize(env: Env, url: string, router: Router, landing: strin
 const asPattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const email = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
-// The query and the fragment of an address, whole or from its path.
-const query = /((?:https?:\/\/|\/)[^\s?#"'()]*)[?#][^\s"'()]*/g
+// The query and the fragment of an address, whole or from its path. Brackets and `'` can stand unencoded in a query, so
+// only a space or a double quote ends it.
+const query = /((?:https?:\/\/|\/)[^\s?#"]*)[?#][^\s"]*/g
 // Every ID in our addresses is a UUID.
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+// Clerk's IDs (a user, a session, a client, an organization, a sign-in or sign-up), which its errors can name.
+const clerkId = /\b(?:user|sess|client|org|sia|sua)_[A-Za-z0-9]{20,}/g
 
 function scrub(value: unknown): unknown {
   if (typeof value === 'string') {
-    return value.replace(email, '{email}').replace(query, '$1').replace(uuid, '{id}')
+    return value
+      .replace(email, '{email}')
+      .replace(query, '$1')
+      .replace(uuid, '{id}')
+      .replace(clerkId, '{id}')
   }
   if (Array.isArray(value)) return value.map(scrub)
   if (typeof value !== 'object' || value === null) return value

@@ -326,3 +326,8 @@ that project looks at the `web` dev server, not at the built frontend.
 - A page that is reloaded within about 1.5 s of an answer loses that call's span (batching delays of the SDK).
 - SDK size, brotli: 34 kB without tracing, 58 kB with it. First-page paint was the same with and without it (middle of
   7 runs: 772 ms and 760 ms on the test edge).
+- Vite wraps every `import()` in its preload helper, which fires `vite:preloadError`: a blocked or dropped optional
+  chunk reached the reload-on-missing-chunk handler and reloaded the page. The handler is attached after Faro's
+  download ends.
+- The browser's spans share the traces pipeline with the app's: a tail-sampling rule written for the API's spans
+  ("429 and no route") also matched them. It now reads `span.kind == SPAN_KIND_SERVER`.

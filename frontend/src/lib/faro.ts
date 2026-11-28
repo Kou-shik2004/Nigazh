@@ -17,16 +17,29 @@ export function startFaro(env: Env, router: ReturnType<typeof createAppRouter>):
   // Read now: the person may be on another page when the SDK arrives.
   const landing = location.href
   faro = import('@/lib/faro-sdk')
-    .then(({ initialize }) => initialize(env, url, router, landing))
+    .then(
+      ({ initialize }) => initialize(env, url, router, landing),
+      // A blocker or a dropped connection, which are no bugs of ours (E8): the app goes on without Faro.
+      () => null,
+    )
     .catch((error: unknown) => {
-      // Monitoring must never stop the app: it goes on without Faro, and the error is still reported.
+      // The set-up failed, which is a bug: monitoring never stops the app, and the error is still reported.
       reportError(error)
       return null
     })
 }
 
+// The longest monitoring may hold an API call back. A stalled download of the SDK must not stall the page, which
+// should be drawn within 2.5 s (frontend design 9, LCP).
+const LONGEST_WAIT_MS = 2000
+
 // The API client waits for this before a call, so the first one carries its trace too (`lib/api.ts`).
 export async function faroStarted(): Promise<void> {
+  await Promise.race([faro, new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT_MS))])
+}
+
+// Faro's download has ended, well or badly.
+export async function faroSettled(): Promise<void> {
   await faro
 }
 
