@@ -875,7 +875,7 @@ groups:
               refId: A
               # 13-11: the rows the last run found broken, the largest check. Each worker child that
               # ran the check keeps sending its own old count, so only the child that ran it last is read.
-              expr: 'max(last_over_time(concert_integrity_broken[26h]) and on (instance) topk(1, last_over_time(concert_jobs_finder_last_run_seconds{finder="money-check"}[26h]))) or vector(0)'
+              expr: 'max(last_over_time(concert_integrity_broken[7d]) and on (instance) topk(1, last_over_time(concert_jobs_finder_last_run_seconds{finder="money-check"}[7d]))) or vector(0)'
               instant: true
               range: false
               intervalMs: 1000

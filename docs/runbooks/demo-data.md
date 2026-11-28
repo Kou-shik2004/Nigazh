@@ -26,7 +26,8 @@ A second run prints "Nothing to change." The command exits 1 with its reason whe
 Buyer is not a Buyer. If it stops halfway, run it again: what was made is kept.
 
 The Shows are dated 30 to 120 days after the run that made them. A Show is found by its Organizer and name, so past Shows are not made again
-with new dates; add new ones to the list in `backend/src/seed.py`.
+with new dates; add new ones to the list in `backend/src/seed.py`. A demo Show that someone renamed (the demo Organizer login is shared) is
+made again under its old name: read the dry run first.
 
 ## When the demo Buyer is full
 

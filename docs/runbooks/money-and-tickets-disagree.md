@@ -54,8 +54,8 @@ celery_app.build_sender(config.load_settings().core).send_task('payments.check_m
 - **Money taken, no Booking** (`payment_booking`, a `paid` payment): if the Seats are still free, there is no safe SQL shortcut to a
   Booking with its code, Tickets and email. Refund the Buyer in Razorpay's dashboard and mark the payment `failed` once Razorpay shows
   the refund.
-- **A Booking whose payment was never paid**: if Razorpay shows no captured money, set the Booking `cancelled`. Its Seats stay `booked`
-  until you also delete its Tickets and set those Seats `available`.
+- **A Booking whose payment was never paid**: if Razorpay shows no captured money, the Booking should not exist. Changing its status is not
+  enough (the checks read every Booking), so free its Seats and remove it with the SQL below.
 - **A booked Seat with no Ticket** (`seat_ticket`): if a paid payment names the Seat and it has a Booking, add the missing Ticket row. If no
   payment names it, set the Seat `available`.
 - **A Ticket whose Seat is not booked**: if the Booking is real, set the Seat `booked`.
@@ -63,3 +63,15 @@ celery_app.build_sender(config.load_settings().core).send_task('payments.check_m
   Tell the Buyer: their emailed QR code is for the Ticket, and its Seat has changed.
 - **A total that is not its parts** (`payment_total`): compare the amount Razorpay charged with both. Correct whichever of `payment.amount`
   or the `payment_seat` parts is wrong. If the Buyer was charged too much, refund the difference in Razorpay's dashboard.
+
+<!-- never-paid -->
+A Booking whose payment was never paid, once Razorpay shows no money was taken. Tell the Buyer if they had an email with Tickets.
+
+```sql
+BEGIN;
+UPDATE show_seat SET status = 'available' WHERE id IN (SELECT show_seat_id FROM ticket WHERE booking_id = '<booking_id>');
+DELETE FROM ticket WHERE booking_id = '<booking_id>';
+DELETE FROM email WHERE booking_id = '<booking_id>';
+DELETE FROM booking WHERE id = '<booking_id>';
+COMMIT;
+```

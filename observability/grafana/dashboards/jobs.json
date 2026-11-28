@@ -542,7 +542,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "max by (check) (last_over_time(concert_integrity_broken[26h]) and on (instance) topk(1, last_over_time(concert_jobs_finder_last_run_seconds{finder=\"money-check\"}[26h])))",
+          "expr": "max by (check) (last_over_time(concert_integrity_broken[7d]) and on (instance) topk(1, last_over_time(concert_jobs_finder_last_run_seconds{finder=\"money-check\"}[7d])))",
           "legendFormat": "{{check}}"
         }
       ],

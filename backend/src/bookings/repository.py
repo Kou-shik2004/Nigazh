@@ -103,11 +103,13 @@ def _with_show(values: dict[str, Any]) -> dict[str, Any]:
     return values | {"show": show | {"venue": venue}}
 
 
-# Every `confirmed` Booking of one account (the seed command frees the demo Buyer, 13-12).
+# One account's Bookings that a Buyer could cancel (the seed command frees the demo Buyer, 13-12):
+# a requested refund leaves the Booking `confirmed` with its payment `refund_pending`.
 LIST_CONFIRMED = text(
     "SELECT b.id AS booking_id, b.code, p.show_id FROM booking b "
     "JOIN payment p ON p.id = b.payment_id "
-    "WHERE b.account_id = :account_id AND b.status = 'confirmed' ORDER BY b.created_at, b.id"
+    "WHERE b.account_id = :account_id AND b.status = 'confirmed' AND p.status = 'paid' "
+    "ORDER BY b.created_at, b.id"
 )
 
 

@@ -243,3 +243,95 @@ async def test_without_the_flag_the_demo_buyers_bookings_stay() -> None:
     assert command(*ACCOUNTS, "--execute").returncode == 0
 
     assert await statuses(seeded) == ("confirmed", "paid")
+
+
+async def test_freeing_skips_a_booking_whose_refund_has_started_and_goes_on() -> None:
+    await people()
+    assert command(*ACCOUNTS, "--execute").returncode == 0
+    asked, _ = await demo_buyer_bookings()
+    # A date change refund was requested: the Booking stays `confirmed` until the money is sent.
+    await query(
+        "UPDATE payment SET status = 'refund_pending' WHERE id = "
+        "(SELECT payment_id FROM booking WHERE id = $1::uuid)",
+        asked,
+    )
+
+    result = command(*ACCOUNTS, "--free-demo-buyer", "--execute")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["Nothing to change."]
+
+
+async def test_a_booking_that_cannot_be_cancelled_yet_is_named_and_the_rest_are_cancelled() -> None:
+    await people()
+    assert command(*ACCOUNTS, "--execute").returncode == 0
+    first, _ = await demo_buyer_bookings()
+    [second] = await query(
+        "SELECT a.id, s.id::text AS show_id, s.venue_id::text FROM account a CROSS JOIN LATERAL "
+        "(SELECT id, venue_id FROM show ORDER BY name DESC, id LIMIT 1) s "
+        "WHERE a.clerk_user_id = 'user_demo_buyer'"
+    )
+    seats = await query(
+        "SELECT id::text FROM show_seat WHERE show_id = $1::uuid ORDER BY seat_index LIMIT 6",
+        second["show_id"],
+    )
+    show = Show(second["show_id"], second["venue_id"], [row["id"] for row in seats], {})
+    later = await add_booking(second["id"], show, [0])
+    # The first payment is not captured yet: Razorpay cannot refund it for a few minutes.
+    await query(
+        "UPDATE payment SET captured_at = NULL WHERE id = "
+        "(SELECT payment_id FROM booking WHERE id = $1::uuid)",
+        first,
+    )
+
+    result = command(*ACCOUNTS, "--free-demo-buyer", "--execute")
+
+    assert result.returncode == 0, result.stderr
+    assert [line.split(" ")[0] for line in result.stdout.splitlines()] == ["Not", "Cancelled"]
+    assert await statuses(first) == ("confirmed", "paid")
+    assert await statuses(later) == ("cancelled", "refund_pending")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            "INSERT INTO payment (account_id, show_id, reservation_id, amount) "
+            "SELECT $1, $2::uuid, gen_random_uuid(), 100.00",
+            f"{ORGANIZER} has made a payment, so it cannot be an Organizer: use another account.",
+        ),
+        (
+            "WITH s AS (SELECT $2::uuid) INSERT INTO organizer_profile "
+            "(account_id, organization_name, phone, about, status) "
+            "VALUES ($1, 'Open Door Events', '+91 80000 00000', 'About', 'rejected')",
+            f"The Organizer application of {ORGANIZER} was rejected.",
+        ),
+    ],
+)
+async def test_a_demo_organizer_that_cannot_be_one_stops_it_before_any_write(
+    change: str, message: str
+) -> None:
+    await people()
+    show = await show_with_seats(starts_at=seed.starts_at(60))
+    [account] = await query("SELECT id FROM account WHERE clerk_user_id = 'user_demo_organizer'")
+    await query(change, account["id"], show.id)
+    before = await snapshot()
+
+    result = command(*ACCOUNTS, "--execute")
+
+    assert result.returncode == 1
+    assert result.stderr.strip() == message
+    assert await snapshot() == before
+
+
+async def test_a_suspended_made_up_organizer_is_not_made_again() -> None:
+    await people()
+    assert command(*ACCOUNTS, "--execute").returncode == 0
+    await query("UPDATE account SET status = 'suspended' WHERE name = 'Blue Tide Events'")
+    before = await snapshot()
+
+    result = command(*ACCOUNTS, "--execute")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["Nothing to change."]
+    assert await snapshot() == before

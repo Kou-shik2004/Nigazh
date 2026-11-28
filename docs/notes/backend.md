@@ -580,3 +580,9 @@ connection without ending the chunked body, and `httpx` raises `RemoteProtocolEr
   its key. A 41-character receipt was accepted.
 - **A test-mode refund at normal speed is `processed` at once**: the create already answered `"status": "processed"`.
   Live mode takes 5 to 7 working days (3.7), so only the live webhook shows the `pending` stage.
+
+## Shared memory and parallel queries (ticket 13-11, 29 Nov 2026)
+
+- Docker gives a container 64 MB of `/dev/shm`. Postgres 18 shares a parallel query's memory there, and the money check on
+  107,500 Bookings failed with `DiskFull: could not resize shared memory segment`. Compose gives Postgres `shm_size: 256mb`;
+  with it the three checks take 0.24 s or less each. A managed database (RDS) sizes this itself.

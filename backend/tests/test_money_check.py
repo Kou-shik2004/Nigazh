@@ -19,7 +19,7 @@ from src.payments import tasks as _payments_tasks  # noqa: F401  (binds the task
 from tests.auth import add_account
 from tests.bookings import Show, add_booking, show_with_seats
 from tests.shows import query
-from tests.support import make_settings, metric_snapshot, within
+from tests.support import BACKEND, make_settings, metric_snapshot, within
 
 CHECK_MONEY = "payments.check_money"
 CLEAN = {"payment_booking": 0, "seat_ticket": 0, "payment_total": 0}
@@ -290,3 +290,19 @@ async def test_a_run_of_the_task_checks_with_the_workers_engine(engine: Engine) 
         "payment_booking",
         "payment_total",
     ]
+
+
+async def test_the_runbooks_recovery_for_a_booking_never_paid_clears_every_check(
+    engine: Engine,
+) -> None:
+    sales = await two_sales(payment_status="failed")
+    page = (BACKEND.parent / "docs" / "runbooks" / "money-and-tickets-disagree.md").read_text()
+    block = page.split("<!-- never-paid -->")[1].split("```sql\n")[1].split("```")[0]
+    statements = [part.strip() for part in block.split(";") if part.strip()]
+
+    for statement in statements:
+        if statement not in ("BEGIN", "COMMIT"):
+            await query(statement.replace("<booking_id>", sales.broken))
+    counts, _ = run(engine)
+
+    assert counts == CLEAN

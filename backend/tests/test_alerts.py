@@ -283,7 +283,9 @@ def test_money_and_tickets_disagree_reads_the_latest_run_and_when_it_was() -> No
     # Each worker child that once ran the check keeps sending its own old count: only the child
     # that ran it last is read, or a fixed row would keep the alert on.
     assert "and on (instance) topk(1," in broken
-    assert "last_over_time(concert_integrity_broken[26h])" in broken
+    # As far back as the missed-run side looks: a failed run must not clear a broken row.
+    assert "last_over_time(concert_integrity_broken[7d])" in broken
+    assert "[26h]" not in broken
     assert 'concert_jobs_finder_last_run_seconds{finder="money-check"}' in broken
     # Two days without a run (3.12): seconds since the newest run, 0 where none ever ran.
     assert age.startswith("(time() - max(last_over_time(")

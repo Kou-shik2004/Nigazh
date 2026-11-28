@@ -28,6 +28,7 @@ from src.core import celery_app, config, database, errors
 from src.core import logging as core_logging
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
+from src.payments import service as payments_service
 from src.shows import models as shows_models
 from src.shows import service as shows_service
 
@@ -267,6 +268,7 @@ class Seeder:
         organizer = await self.demo_account(self.request.demo_organizer_email)
         if organizer.id == buyer.id or organizer.role is accounts_models.Role.ADMIN:
             raise SeedError("The demo Organizer must be an account of its own, not the Admin.")
+        await self.check_demo_organizer(organizer)
 
         # One page holds all the seeded Venues (16 of them, 100 a page).
         venues = await shows_service.list_venues(
@@ -282,6 +284,21 @@ class Seeder:
         await self.organizer(admin, organizer, DEMO_ORGANIZER_NAME, DEMO_SHOWS, venue_ids)
         if self.request.free_demo_buyer:
             await self.free(buyer)
+
+    async def check_demo_organizer(self, account: accounts_models.Account) -> None:
+        """What would refuse its application later, after the made-up Organizers are written."""
+        email = self.request.demo_organizer_email
+        status = await organizers_service.profile_status(self.engine, account.id)
+        if status is organizers_models.ProfileStatus.REJECTED:
+            raise SeedError(f"The Organizer application of {email} was rejected.")
+        if status is None:
+            async with self.engine.connect() as conn:
+                paid = await payments_service.account_has_payment(conn, account.id)
+            if paid:
+                raise SeedError(
+                    f"{email} has made a payment, so it cannot be an Organizer: "
+                    "use another account."
+                )
 
     async def organizer(
         self,
@@ -343,11 +360,17 @@ class Seeder:
             if show_id not in self.show_ids:
                 continue
             what = f"booking {code} of the demo Buyer"
-            self.change(f"Would cancel {what}", f"Cancelled {what}")
             if self.request.execute:
-                await bookings_service.cancel_booking(
-                    self.engine, self.celery, self.settings.bookings, buyer, booking_id
-                )
+                try:
+                    await bookings_service.cancel_booking(
+                        self.engine, self.celery, self.settings.bookings, buyer, booking_id
+                    )
+                except errors.AppError as error:
+                    # A payment of a few minutes ago, say: the other Bookings are still freed.
+                    self.changes += 1
+                    print(f"Not cancelled: {what}: {error.message}")
+                    continue
+            self.change(f"Would cancel {what}", f"Cancelled {what}")
 
 
 async def run(settings: config.Settings, request: Request) -> int:

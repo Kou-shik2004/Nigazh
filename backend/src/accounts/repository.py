@@ -91,7 +91,8 @@ LIST_BY_EMAIL = text(
 # A made-up Organizer has no Clerk user: its name is its natural key.
 GET_MADE_UP = text(
     f"SELECT {COLUMNS} FROM account WHERE clerk_user_id IS NULL AND name = :name "  # noqa: S608
-    "AND status = 'active'"
+    # A suspended one is still there: it must not be made a second time.
+    "AND status <> 'deleted'"
 )
 INSERT_MADE_UP = text(f"INSERT INTO account (name) VALUES (:name) RETURNING {COLUMNS}")  # noqa: S608
 
