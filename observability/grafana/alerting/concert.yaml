@@ -452,6 +452,25 @@ groups:
               datasource:
                 type: prometheus
                 uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: H
+            relativeTimeRange:
+              from: 660
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: H
+              # 12-10: the CAPTCHA skipped for 10 minutes. Every process's skips are added up first (a
+              # restart starts a new series, 10-06), each minute over the 2 minutes before it (the app
+              # sends its metrics every 60 s, so a 1-minute window holds one sample and `increase`
+              # gives nothing; seen in the app run), then the lowest of the ten minutes is read.
+              expr: 'min_over_time((sum(increase(concert_degraded_total{path="captcha_skipped"}[2m])) or vector(0))[10m:1m])'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
           - refId: C
             datasourceUid: __expr__
             model:
@@ -488,12 +507,24 @@ groups:
               datasource:
                 type: __expr__
                 uid: __expr__
+          - refId: I
+            datasourceUid: __expr__
+            model:
+              refId: I
+              type: reduce
+              expression: H
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
           - refId: E
             datasourceUid: __expr__
             model:
               refId: E
               type: math
-              expression: '($C > 10 * $D && $C > 0.01667) || $G > 10'
+              expression: '($C > 10 * $D && $C > 0.01667) || $G > 10 || $I > 0'
               datasource:
                 type: __expr__
                 uid: __expr__
@@ -503,10 +534,11 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Rate-limit refusals are ten times their normal rate, or webhook signatures keep failing
+          summary: Rate-limit refusals are ten times their normal rate, webhook signatures keep failing, or the CAPTCHA is skipped
           description: >-
             The last 5 minutes refused ten times more requests a second than the 6 hours before, and more than one a minute;
-            or more than 10 webhook requests a minute (averaged over 5 minutes) had a signature that did not match (Clerk's and Razorpay's together, `concert_webhook_refused_total`).
+            or more than 10 webhook requests a minute (averaged over 5 minutes) had a signature that did not match (Clerk's and Razorpay's together, `concert_webhook_refused_total`);
+            or the CAPTCHA was skipped in every minute of the last 10 (Turnstile not reached, `concert_degraded_total{path="captcha_skipped"}`): the join and the reserve let Buyers on without it.
           runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/defences-busy.md
       - uid: concert-background-work-late
         title: Background work late

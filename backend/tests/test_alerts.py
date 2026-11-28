@@ -38,7 +38,8 @@ EXPECTED = {
         "Defences busy",
         "warning",
         "1m",
-        "($C > 10 * $D && $C > 0.01667) || $G > 10",
+        # 12-10: I, the CAPTCHA skipped in each of the last 10 minutes.
+        "($C > 10 * $D && $C > 0.01667) || $G > 10 || $I > 0",
     ),
     "background-work-late": ("Background work late", "warning", "2m", "$C > 600 || $D > 0"),
     # 09-09: the design's lines (2 minutes; no worker; open for 5 minutes). Payments stuck waits
@@ -243,3 +244,14 @@ def test_emails_piling_up_reads_30_minutes_of_unsent_rows_and_the_cap_from_its_g
     assert unsent == 'min_over_time(max(concert_emails_outbox{count="unsent"})[30m:1m])'
     assert sent_today == 'max(last_over_time(concert_emails_outbox{count="sent_today"}[2m]))'
     assert cap == "max(last_over_time(concert_emails_daily_cap[2m]))"
+
+
+def test_defences_busy_fires_when_the_captcha_was_skipped_in_every_minute_of_ten() -> None:
+    """Low-level 7: "CAPTCHA skipped for 10 minutes". The skips of every process are added up
+    per minute first (10-06: a restart starts a new series), then the lowest of the ten is read."""
+    assert (
+        # [2m]: the app sends every 60 s, so [1m] holds one sample and gives nothing (12-10 run).
+        'min_over_time((sum(increase(concert_degraded_total{path="captcha_skipped"}[2m])) '
+        "or vector(0))[10m:1m])"
+    ) in queries(rule("defences-busy"))
+    assert "CAPTCHA" in rule("defences-busy")["annotations"]["description"]

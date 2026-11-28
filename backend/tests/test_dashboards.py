@@ -29,6 +29,7 @@ DASHBOARD_FILES = [
         "server-and-stores", "concert-server-and-stores", "Server and stores", id="server"
     ),
     pytest.param("jobs", "concert-jobs", "Jobs", id="jobs"),
+    pytest.param("the-sale", "concert-the-sale", "The sale", id="sale"),
 ]
 
 
@@ -95,7 +96,7 @@ def app_metrics() -> set[str]:
     names = {f"http_server_request_duration_seconds_{part}" for part in ("bucket", "count", "sum")}
     assert 'instrument_name="http.server.request.duration"' in source
     for kind, name, rest in re.findall(
-        r'create_(counter|histogram|gauge|observable_gauge)\(\s*"([^"]+)"(.*?)\n\)',
+        r'create_(counter|up_down_counter|histogram|gauge|observable_gauge)\(\s*"([^"]+)"(.*?)\n\)',
         source,
         re.DOTALL,
     ):
@@ -174,6 +175,16 @@ def test_the_code_makes_every_metric_the_dashboards_were_planned_around() -> Non
         "concert_breaker_state",
         "concert_outside_call_duration_seconds_bucket",
         "concert_outside_call_duration_seconds_count",
+        # The sale (12-10), as Prometheus named them on the local stack (28 Nov): an up-down
+        # counter has no `_total`.
+        "concert_queue_waiting",
+        "concert_queue_inside",
+        "concert_queue_admitted_total",
+        "concert_reservations_total",
+        "concert_payments_total",
+        "concert_seats_booked_total",
+        "concert_sse_connections",
+        "concert_sse_messages_total",
     } <= known
 
 
@@ -336,3 +347,42 @@ def test_no_request_time_panel_counts_the_live_streams() -> None:
     ]
     assert timed
     assert [expr for expr in timed if 'http_route!~".*/stream"' not in expr] == []
+
+
+# The sale (12-10; low-level 7, the sale row): each panel and the query it reads, literal. The
+# queue's numbers are reported by every app copy alike (the once-a-second let-in), so they are the
+# highest copy's, never a sum; the streams are each copy's own, so they are added up.
+SALE_PANELS = {
+    "Waiting, per Show": 'max by (show) (last_over_time(concert_queue_waiting{show=~"$show"}[2m]))',
+    "Inside, per Show": 'max by (show) (last_over_time(concert_queue_inside{show=~"$show"}[2m]))',
+    "Let in a minute, per Show": (
+        'sum by (show) (rate(concert_queue_admitted_total{show=~"$show"}[$__rate_interval])) * 60'
+    ),
+    "Reservations, by result": (
+        "sum by (result) (increase(concert_reservations_total[$__rate_interval]))"
+    ),
+    "Payments, by status": "sum by (status) (increase(concert_payments_total[$__rate_interval]))",
+    "Seats booked": "sum(increase(concert_seats_booked_total[$__rate_interval]))",
+    "Live streams open": "sum by (stream) (last_over_time(concert_sse_connections[2m]))",
+    "Stream messages a second": (
+        "sum by (stream) (rate(concert_sse_messages_total[$__rate_interval]))"
+    ),
+}
+
+
+def test_the_sale_shows_each_panel_of_its_row_with_its_query() -> None:
+    found = {
+        panel["title"]: [target["expr"] for target in panel["targets"]]
+        for panel in panels("the-sale")
+    }
+
+    assert found == {title: [expr] for title, expr in SALE_PANELS.items()}
+
+
+def test_the_sale_picks_shows_from_the_queues_that_report() -> None:
+    [show] = [
+        item for item in dashboard("the-sale")["templating"]["list"] if item["name"] == "show"
+    ]
+
+    assert show["query"]["query"] == "label_values(concert_queue_waiting, show)"
+    assert (show["multi"], show["includeAll"], show["allValue"]) == (True, True, ".*")
