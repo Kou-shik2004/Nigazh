@@ -275,7 +275,8 @@ async def test_a_show_that_takes_no_join_refuses_it_before_the_captcha(
 
     assert_error(response, status, code)
     assert calls == 0
-    assert await store.keys("queue:*") == []
+    assert await store.keys("queue:show:*") == []
+    assert await store.exists("queue:waiting-shows") == 0
 
 
 @pytest.mark.parametrize(

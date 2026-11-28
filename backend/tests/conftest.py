@@ -99,6 +99,9 @@ async def clean_start(
     """Every test starts from emptied tables and emptied store databases (low-level 8)."""
     await empty_tables(worker_database)
     await empty_stores(list(worker_stores))
+    # Marked as already looked at, so the app's once-a-second run does not take every clean start
+    # for a restart of the kept store (12-06).
+    await worker_stores[0].set("queue:store-epoch", 0)
 
 
 @pytest.fixture(scope="session")

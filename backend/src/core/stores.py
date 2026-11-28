@@ -160,6 +160,9 @@ SCRIPTS: dict[str, str] = {
     "queue_device": queue_repository.DEVICE_SCRIPT,
     "queue_away": queue_repository.AWAY_SCRIPT,
     "queue_let_in": queue_repository.LET_IN_SCRIPT,
+    "queue_restart": queue_repository.RESTART_SCRIPT,
+    "queue_pause": queue_repository.PAUSE_SCRIPT,
+    "queue_pass": queue_repository.PASS_SCRIPT,
 }
 
 

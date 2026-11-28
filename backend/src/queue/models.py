@@ -97,6 +97,9 @@ class QueueSettings(BaseSettings):
     space_inside: int = Field(default=1000, ge=1)
     # 3.8: a closed tab or a lost connection keeps its place this long.
     away_grace_seconds: int = Field(default=120, ge=1)
+    # 3.11: after the kept store comes back empty, the queue waits this long for Buyers to join
+    # again before it gives them random places.
+    raffle_wait_seconds: int = Field(default=120, ge=1)
     # 3.8: the countdown page opens 30 minutes before booking does, and joining with it.
     countdown_seconds: int = Field(default=1800, ge=1)
     # 3.9: two people may share a laptop; a third account on one device cookie is refused for the

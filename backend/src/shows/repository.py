@@ -2,6 +2,7 @@
 parameters, one purpose each)."""
 
 import json
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -297,6 +298,17 @@ GET_FOR_RESERVE = text(
     "SELECT status, starts_at, booking_opens_at, booking_closes_at, ticket_limit, queue_enabled "
     "FROM show WHERE id = :show_id"
 )
+
+
+async def queued_on_sale(conn: AsyncConnection) -> list[tuple[UUID, datetime]]:
+    """Every queued Show whose booking is open now, with its start."""
+    found = await conn.execute(
+        text(
+            "SELECT id, starts_at FROM show WHERE queue_enabled AND status <> 'cancelled' "
+            "AND booking_opens_at <= now() AND booking_closes_at > now()"
+        )
+    )
+    return [(row.id, row.starts_at) for row in found]
 
 
 async def not_open_yet(conn: AsyncConnection, *, show_ids: list[UUID]) -> set[UUID]:

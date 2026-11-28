@@ -102,12 +102,9 @@ async def reserve_seats(
     of the design's label set, so they are not counted here.
     """
     # A pass is the Buyer's own signature and a place inside that has not ended (3.8).
-    has_pass = (
-        passes.signed_end(queue_pass, account_id=buyer.id, show_id=show_id) is not None
-        and await stores.booking_step(
-            queue_repository.inside_until(store, show_id=show_id, account_id=buyer.id)
-        )
-        is not None
+    times = passes.signed_times(queue_pass, account_id=buyer.id, show_id=show_id)
+    has_pass = times is not None and await stores.booking_step(
+        queue_service.holds_place(engine, store, show_id=show_id, account_id=buyer.id, times=times)
     )
 
     async def check_device(starts_at: datetime) -> None:

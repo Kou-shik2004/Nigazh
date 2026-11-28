@@ -5,9 +5,11 @@ import hashlib
 import json
 import math
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from uuid import UUID
 
+import pybreaker
 import redis
 import structlog
 from anyio import to_thread
@@ -21,6 +23,7 @@ from src.bookings import service as bookings_service
 from src.core import errors, jobs, stores, telemetry
 from src.notifications import models as notifications_models
 from src.notifications import service as notifications_service
+from src.payments import breaker as payments_breaker
 from src.payments import client as payments_client
 from src.payments import models as payments_models
 from src.payments import pricing
@@ -243,6 +246,29 @@ async def _find_or_create(
             capture_window_minutes=settings.capture_window_minutes,
         )
     )
+
+
+async def gateway_down(store: Redis, razorpay: payments_client.RazorpayClient) -> bool:
+    """Whether Razorpay's breaker is not closed. A breaker moves on only when a call is made, and
+    a paused queue may leave nobody to make one: once its wait is over, one is made here. The
+    trial gate keeps it to one call across every copy and worker."""
+    state, opened_ms = await payments_breaker.read_shared(store)
+    if state == pybreaker.STATE_CLOSED:
+        return False
+    wait_over = (
+        opened_ms is None or time.time() * 1000 >= opened_ms + razorpay.breaker.reset_timeout * 1000
+    )
+    if state == pybreaker.STATE_HALF_OPEN or wait_over:
+        # Each of these has been logged and counted by the call itself.
+        with suppress(
+            payments_models.PaymentsPausedError,
+            payments_models.RazorpayUnavailable,
+            payments_models.RazorpayAnswerInvalid,
+            payments_models.RazorpayRefused,
+        ):
+            await to_thread.run_sync(razorpay.probe)
+        state, _ = await payments_breaker.read_shared(store)
+    return state != pybreaker.STATE_CLOSED
 
 
 def payment_not_found() -> errors.NotFoundError:

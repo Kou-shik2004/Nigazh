@@ -206,7 +206,7 @@ class RazorpayClient:
 
     @contextmanager
     def _call(
-        self, operation: str, payment_id: uuid.UUID, gateway_payment_id: str | None = None
+        self, operation: str, payment_id: uuid.UUID | None, gateway_payment_id: str | None = None
     ) -> Iterator[_Call]:
         """One call: the breaker, a span, a point of `concert.outside_call.duration`, a line."""
         call = _Call(gateway_payment_id)
@@ -214,7 +214,8 @@ class RazorpayClient:
         outcome: telemetry.CallOutcome = "error"
         started = time.perf_counter()
         with tracer.start_as_current_span(f"razorpay {operation}") as span:
-            span.set_attribute("payment.id", str(payment_id))
+            if payment_id is not None:
+                span.set_attribute("payment.id", str(payment_id))
             try:
                 with self.breaker.calling():
                     reached = True
@@ -239,7 +240,7 @@ class RazorpayClient:
                     (log.info if outcome == "ok" else log.warning)(
                         "razorpay_call",
                         operation=operation,
-                        payment_id=str(payment_id),
+                        payment_id=None if payment_id is None else str(payment_id),
                         razorpay_order_id=call.order_id,
                         razorpay_payment_id=call.gateway_payment_id,
                         outcome=outcome,
@@ -273,6 +274,12 @@ class RazorpayClient:
             )
             call.order_id = answer.id
         return _order(answer)
+
+    def probe(self) -> None:
+        """One cheap read, about no payment: the test call of an open breaker that nothing else
+        would make, while the queue is paused and nobody pays (3.7)."""
+        with self._call("probe", None):
+            _parse(models.OrdersAnswer, self._sdk.order.all({"count": 1}))
 
     def orders_by_receipt(self, payment_id: uuid.UUID) -> list[models.Order]:
         """The orders Razorpay holds for this payment, newest first. Razorpay does not keep a

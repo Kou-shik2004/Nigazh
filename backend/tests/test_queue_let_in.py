@@ -51,6 +51,10 @@ def rules(**changes: Any) -> Any:
     return queue_settings(**changes)
 
 
+async def up() -> bool:
+    return False
+
+
 def passes() -> queue_service.QueuePasses:
     return queue_service.QueuePasses(queue_settings())
 
@@ -258,14 +262,14 @@ async def test_the_queue_numbers_carry_the_show_while_its_queue_is_open(
         return [p.value for p in snapshot.get(name, []) if p.attributes == {"show": str(show_id)}]
 
     metric_snapshot()
-    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=1))
+    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=1), up)
     snapshot = metric_snapshot()
     assert points(snapshot, "concert.queue.waiting") == [2]
     assert points(snapshot, "concert.queue.inside") == [1]
     assert points(snapshot, "concert.queue.admitted") == [1]
     # The queue closes: the gauges drop the Show.
-    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=10))
-    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=10))
+    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=10), up)
+    await queue_service.let_in_all(engine, store, passes(), rules(space_inside=10), up)
     snapshot = metric_snapshot()
     assert points(snapshot, "concert.queue.waiting") == []
     assert points(snapshot, "concert.queue.inside") == []
@@ -371,7 +375,7 @@ async def test_nobody_is_let_in_before_booking_opens(store: Redis, engine: Async
     early, gone = uuid.uuid4(), uuid.uuid4()
     await line_up(store, UUID(show_id), early, gone)
     await store.zadd(f"queue:show:{show_id}:away", {str(gone): await now_ms(store) - 121_000})
-    await queue_service.let_in_all(engine, store, passes(), rules())
+    await queue_service.let_in_all(engine, store, passes(), rules(), up)
     assert await members(store, UUID(show_id), "inside") == []
     # A place away longer than the grace is dropped in the countdown too.
     assert await members(store, UUID(show_id), "waiting") == [early]
@@ -379,5 +383,5 @@ async def test_nobody_is_let_in_before_booking_opens(store: Redis, engine: Async
         "UPDATE show SET booking_opens_at = now() - interval '1 second' WHERE id = $1::uuid",
         show_id,
     )
-    await queue_service.let_in_all(engine, store, passes(), rules())
+    await queue_service.let_in_all(engine, store, passes(), rules(), up)
     assert await members(store, UUID(show_id), "inside") == [early]

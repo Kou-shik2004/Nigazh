@@ -16,9 +16,14 @@ JOIN_SCRIPT = (Path(__file__).parent / "join.lua").read_text()
 DEVICE_SCRIPT = (Path(__file__).parent / "device.lua").read_text()
 AWAY_SCRIPT = (Path(__file__).parent / "away.lua").read_text()
 LET_IN_SCRIPT = (Path(__file__).parent / "let_in.lua").read_text()
+RESTART_SCRIPT = (Path(__file__).parent / "restart.lua").read_text()
+PAUSE_SCRIPT = (Path(__file__).parent / "pause.lua").read_text()
+PASS_SCRIPT = (Path(__file__).parent / "pass.lua").read_text()
 
 # The Shows with Buyers waiting, read by the once-a-second let-in (low-level 9).
 WAITING_SHOWS_KEY = "queue:waiting-shows"
+# When the store was last found empty (ms, its own clock). A restart loses it (3.11).
+EPOCH_KEY = "queue:store-epoch"
 
 
 def waiting_key(show_id: UUID) -> str:
@@ -57,13 +62,25 @@ async def rank(store: Redis, *, show_id: UUID, account_id: UUID) -> int | None:
 
 
 async def add(
-    store: Redis, *, show_id: UUID, account_id: UUID, raffle: float | None, expires_at: int
+    store: Redis,
+    *,
+    show_id: UUID,
+    account_id: UUID,
+    raffle: float | None,
+    expires_at: int,
+    restart_raffle: float | None = None,
 ) -> tuple[bool, int]:
     """Whether the account was added now (not already waiting), and its 0-based rank."""
     script = store.register_script(JOIN_SCRIPT)
     added, position = await script(
-        keys=[waiting_key(show_id), WAITING_SHOWS_KEY],
-        args=[str(account_id), str(show_id), expires_at, "" if raffle is None else raffle],
+        keys=[waiting_key(show_id), WAITING_SHOWS_KEY, paused_key(show_id)],
+        args=[
+            str(account_id),
+            str(show_id),
+            expires_at,
+            "" if raffle is None else raffle,
+            "" if restart_raffle is None else restart_raffle,
+        ],
     )
     return bool(added), int(position)
 
@@ -88,10 +105,10 @@ async def add_to_device(
 
 async def open_entry(
     store: Redis, *, show_id: UUID, account_id: UUID
-) -> tuple[int | None, int | None]:
-    """The account's 0-based rank among the waiting and the end of its pass (milliseconds), each
-    None when it has none. It is back, so its away mark goes. One atomic step, so a let-in in the
-    middle cannot show it as neither.
+) -> tuple[int | None, int | None, str | None]:
+    """The account's 0-based rank among the waiting, the end of its pass (milliseconds) and why
+    the queue is paused, each None when there is none. It is back, so its away mark goes. One
+    atomic step, so a let-in in the middle cannot show it as neither.
     """
     member = str(account_id)
     async with store.pipeline(transaction=True) as pipe:
@@ -99,10 +116,11 @@ async def open_entry(
         pipe.zrank(waiting_key(show_id), member)
         pipe.zscore(inside_key(show_id), member)
         pipe.time()
-        _, position, ends, (seconds, microseconds) = await pipe.execute()
+        pipe.get(paused_key(show_id))
+        _, position, ends, (seconds, microseconds), reason = await pipe.execute()
     if ends is not None and ends <= seconds * 1000 + microseconds // 1000:
         ends = None
-    return position, None if ends is None else int(ends)
+    return position, None if ends is None else int(ends), _text(reason)
 
 
 async def read_places(store: Redis, viewers: list[tuple[UUID, UUID]]) -> list[int | None]:
@@ -185,15 +203,57 @@ async def waiting_shows(store: Redis) -> list[UUID]:
     return [UUID(member.decode()) for member in members]
 
 
-async def inside_until(store: Redis, *, show_id: UUID, account_id: UUID) -> int | None:
-    """When the account's time inside ends (ms), or None when it is not inside now."""
+async def holds_place(
+    store: Redis, *, show_id: UUID, account_id: UUID, let_in_ms: int, ends_ms: int
+) -> bool:
+    """Whether the account with this pass is inside now; one from before a restart is put back."""
+    script = store.register_script(PASS_SCRIPT)
+    return bool(
+        await script(
+            keys=[inside_key(show_id), EPOCH_KEY], args=[str(account_id), let_in_ms, ends_ms]
+        )
+    )
+
+
+def _text(value: bytes | str | None) -> str | None:
+    """A stored string; the app's clients answer bytes, redis-py's types allow `str` too."""
+    return value.decode() if isinstance(value, bytes) else value
+
+
+async def epoch(store: Redis) -> int | None:
+    value = await store.get(EPOCH_KEY)
+    return None if value is None else int(value)
+
+
+async def mark_restart(store: Redis, shows: list[tuple[UUID, int]]) -> bool:
+    """Pause these Shows (each with when its keys expire) and leave the marker. False when another
+    copy got there first."""
+    script = store.register_script(RESTART_SCRIPT)
+    keys = [EPOCH_KEY, WAITING_SHOWS_KEY, *(paused_key(show_id) for show_id, _ in shows)]
+    args = [value for show_id, expires_at in shows for value in (str(show_id), expires_at)]
+    return bool(await script(keys=keys, args=args))
+
+
+async def pause_reason(store: Redis, show_id: UUID) -> str | None:
+    return _text(await store.get(paused_key(show_id)))
+
+
+async def pause_state(store: Redis, show_id: UUID) -> tuple[str | None, int | None, int]:
+    """Why the queue is paused, when the store was last found empty, and the store's time (ms)."""
     async with store.pipeline(transaction=True) as pipe:
-        pipe.zscore(inside_key(show_id), str(account_id))
+        pipe.get(paused_key(show_id))
+        pipe.get(EPOCH_KEY)
         pipe.time()
-        ends, (seconds, microseconds) = await pipe.execute()
-    if ends is None or ends <= seconds * 1000 + microseconds // 1000:
-        return None
-    return int(ends)
+        reason, found, (seconds, microseconds) = await pipe.execute()
+    now_ms = seconds * 1000 + microseconds // 1000
+    return _text(reason), None if found is None else int(found), now_ms
+
+
+async def change_pause(store: Redis, show_id: UUID, *, was: str | None, now: str | None) -> bool:
+    script = store.register_script(PAUSE_SCRIPT)
+    return bool(
+        await script(keys=[paused_key(show_id), waiting_key(show_id)], args=[was or "", now or ""])
+    )
 
 
 async def hold_inside(store: Redis, *, show_id: UUID, account_id: UUID, ends_ms: int) -> None:

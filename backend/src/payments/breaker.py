@@ -22,6 +22,7 @@ from typing import Any, cast
 import pybreaker
 import structlog
 from redis import Redis
+from redis.asyncio import Redis as AsyncRedis
 from redis.exceptions import RedisError
 
 from src.core import telemetry
@@ -132,6 +133,19 @@ class SharedStorage(pybreaker.CircuitBreakerStorage):
     def opened_at(self, now: datetime) -> None:
         self._memory.opened_at = now
         self._write(lambda store: store.set(self._key("opened_at"), int(now.timestamp() * 1000)))
+
+
+async def read_shared(store: AsyncRedis) -> tuple[str, int | None]:
+    """The breaker's state and when it last opened (ms), as the store holds them, for the app's
+    once-a-second run (3.7: the queue pauses while it is not closed)."""
+    # The app's clients answer bytes; redis-py's types allow `str` too.
+    state, opened_at = cast(
+        list[bytes | None], await store.mget(f"{PREFIX}:state", f"{PREFIX}:opened_at")
+    )
+    return (
+        state.decode() if state else pybreaker.STATE_CLOSED,
+        int(opened_at) if opened_at else None,
+    )
 
 
 class TrialGate:
