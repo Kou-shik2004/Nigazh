@@ -646,6 +646,13 @@ BOOK_SEATS = text(
     "WHERE id = ANY(CAST(:seat_ids AS uuid[])) AND status = 'available'"
 )
 SHOW_STATUS = text("SELECT status::text FROM show WHERE id = :show_id")
+# The Shows whose keys may still hold a Buyer (job 11): the queue's keys live until a day after
+# the start (low-level 9), and a Reservation only before it.
+WITH_LIVE_KEYS = text("SELECT id FROM show WHERE starts_at > now() - interval '1 day'")
+
+
+def with_live_keys(conn: Connection) -> list[UUID]:
+    return [row.id for row in conn.execute(WITH_LIVE_KEYS)]
 
 
 def lock_seats(conn: Connection, *, seat_ids: list[UUID]) -> None:

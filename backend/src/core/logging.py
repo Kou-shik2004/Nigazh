@@ -120,7 +120,9 @@ def configure_logging(core: config.CoreSettings, service: Service) -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     # At DEBUG, botocore writes each S3 request's signed headers (on the server's role, its session
     # token too) and Pillow writes a photo's EXIF tags, the GPS entry among them (10-08 app run).
-    for name in ("botocore", "PIL"):
+    # The same for Celery's pool, which writes each task's arguments, a Clerk job's being the
+    # user's ID (13-10 app run).
+    for name in ("botocore", "PIL", "celery.pool"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 

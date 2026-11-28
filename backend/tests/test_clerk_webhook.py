@@ -241,7 +241,7 @@ async def test_an_event_type_we_do_not_handle_is_answered_200_with_a_warning(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # A 400 would make Svix retry it for days; nothing we do could make it right.
-    body = event("user.deleted")
+    body = event("session.created")
     async with running(make_settings(log_format="json")) as (_, http):
         capsys.readouterr()
         response = await post(http, body, signed(body))
@@ -251,7 +251,7 @@ async def test_an_event_type_we_do_not_handle_is_answered_200_with_a_warning(
     assert await stored_events() == []
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line[:1] == "{"]
     [ignored] = [line for line in lines if line["event"] == "webhook_event_ignored"]
-    assert (ignored["level"], ignored["event_type"]) == ("warning", "user.deleted")
+    assert (ignored["level"], ignored["event_type"]) == ("warning", "session.created")
     assert CLERK_USER not in json.dumps(lines)
 
 

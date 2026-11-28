@@ -1123,7 +1123,7 @@ export const systemReadHealthOptions = (options?: Options<SystemReadHealthData>)
 });
 
 /**
- * Clerk's user events (`user.created`, `user.updated`)
+ * Clerk's user events (`user.created`, `user.updated`, `user.deleted`)
  */
 export const webhooksReceiveClerkEventMutation = (options?: Partial<Options<WebhooksReceiveClerkEventData>>): UseMutationOptions<unknown, WebhooksReceiveClerkEventError, Options<WebhooksReceiveClerkEventData>> => {
     const mutationOptions: UseMutationOptions<unknown, WebhooksReceiveClerkEventError, Options<WebhooksReceiveClerkEventData>> = {

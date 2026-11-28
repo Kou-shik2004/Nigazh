@@ -1,13 +1,15 @@
-"""Job 14: apply a Clerk user event (3.12, 3.14, 3.22). The first job of the app.
+"""Job 14: apply a Clerk user event (3.12, 3.14, 3.22), the first job of the app; the ban after a
+suspension (13-08); job 11, account deletion, and its daily finder (13-10).
 
-A worker loads this module; the API never imports it and sends the task by name
-(`accounts_models.APPLY_CLERK_USER_EVENT`).
+A worker loads this module; the API never imports it and sends the tasks by name
+(`accounts_models.APPLY_CLERK_USER_EVENT` and the others).
 """
 
 from typing import Any, cast
 
 from celery import Task, shared_task
 
+from src.accounts import deletion as accounts_deletion
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
 from src.core.celery_app import ConcertCelery, JobTask
@@ -52,3 +54,37 @@ def apply_clerk_user_event(self: Task[Any, Any], clerk_user_id: str) -> None:
 def sync_clerk_ban(self: Task[Any, Any], account_id: str) -> None:
     app = cast(ConcertCelery, self.app)
     accounts_service.sync_clerk_ban(app.sync_engine, app.sync_clerk, account_id)
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.DELETE_ACCOUNT,
+    bind=True,
+    # Job 14's numbers (3.14): only Clerk's read can fail for a while; a store or database error
+    # fails the try, and the daily finder queues the task again while the Clerk ID is still there.
+    autoretry_for=(accounts_models.ClerkUnavailableError,),
+    max_retries=4,
+    retry_backoff=10,
+    retry_backoff_max=30,
+    retry_jitter=True,
+    # One Clerk call (5 s), two short writes, and two store commands per Show with live keys.
+    time_limit=30,
+)
+def delete_account(self: Task[Any, Any], clerk_user_id: str) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_deletion.delete_account(app.sync_engine, app.sync_clerk, app.kept_store, clerk_user_id)
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.FIND_DELETED_ACCOUNTS,
+    bind=True,
+    # None (3.14): the next day's run repairs whatever this one did not.
+    max_retries=0,
+    # One read and one Clerk call (5 s at most) per 500 accounts: a slow Clerk still covers
+    # 6,000 accounts, about 30 times the accounts a portfolio app has.
+    time_limit=60,
+)
+def find_deleted_accounts(self: Task[Any, Any]) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_deletion.find_deleted_accounts(app.sync_engine, app.sync_clerk, app)

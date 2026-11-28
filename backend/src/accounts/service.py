@@ -68,18 +68,19 @@ async def take_clerk_event(
     engine: AsyncEngine, celery: Celery, *, event_id: str, event_type: str, clerk_user_id: str
 ) -> None:
     """A verified Clerk event, in the order of 3.22: an ID already stored does nothing; otherwise
-    queue job 14, then store the ID.
+    queue its job (14 for a created or updated user, 11 for a deleted one), then store the ID.
 
     The job queue down raises the 503 and stores nothing, so Svix's resend finds no ID and is
     handled. Storing first would turn that resend into a repeat that does nothing, and a lost
-    `user.updated` has no finder. Sending first is safe: the job reads the user from Clerk, not
-    from the event, so a crash between the two only runs it twice, with the same result.
+    `user.updated` has no finder. Sending first is safe: both jobs read the user from Clerk, not
+    from the event, so a crash between the two only runs one twice, with the same result.
     """
     async with engine.connect() as conn:
         if await accounts_repository.event_stored(conn, event_id=event_id):
             log.info("webhook_event_repeated", provider="clerk", event_id=event_id)
             return
-    if not await jobs.send(celery, accounts_models.APPLY_CLERK_USER_EVENT, clerk_user_id):
+    task = accounts_models.CLERK_EVENT_TASKS[event_type]
+    if not await jobs.send(celery, task, clerk_user_id):
         raise errors.ServiceUnavailableError(
             errors.ErrorCode.SERVICE_UNAVAILABLE,
             "We will be back in a few minutes",

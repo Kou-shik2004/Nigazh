@@ -7,7 +7,7 @@ or a person who says their changed email is not shown.
 
 ## What it means
 
-Clerk sends `user.created` and `user.updated` through Svix. The endpoint (`POST /api/webhooks/auth-provider`) checks the
+Clerk sends `user.created`, `user.updated` and `user.deleted` through Svix. The endpoint (`POST /api/webhooks/auth-provider`) checks the
 signature, queues job 14 with only the user's ID, stores the event's ID and answers 200. The job then reads the user from
 Clerk and writes the email and name on our row (3.22). The job retries a Clerk outage five times over about two minutes;
 after that it fails and nothing else repairs the row **until that user's next event**.
@@ -49,3 +49,11 @@ If the person's row does not exist at all, they have never signed in: nothing to
   Secret"), redeploy, and replay the failed messages. Each refusal is a `webhook_signature_refused` warning in the logs
   and counts in `concert_webhook_refused_total`.
 - Every event answers 503: the job queue (the kept store) is down; see "Store down". Svix retries on its own schedule.
+
+## A deleted user who is still on our row
+
+`user.deleted` queues job 11 (`accounts.delete_account`), which erases the person (email, name, Clerk ID; the status
+becomes `deleted`) and keeps every Booking, payment and Show. It asks Clerk first and does nothing for a user Clerk
+still has. A lost event or a task that gave up needs no replay: the daily finder (`accounts.find_deleted_accounts`,
+21:00 UTC) compares every account that still has a Clerk ID with Clerk's user list and queues the job for each user
+Clerk no longer has, so the person is erased within a day. To erase sooner, replay the message as above.

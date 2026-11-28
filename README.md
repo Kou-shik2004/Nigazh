@@ -84,7 +84,7 @@ and suspension, read on every request. The development instance is set up like t
 | Attack protection | Breached-password check on; lockout after failed tries on; Device Trust (new-device codes) off |
 | Account portal / user profile | "Delete account" on |
 | Domains, allowed origins, redirect URLs | Only the site's own domains and `http://localhost:5173` (local) |
-| Webhooks, Add Endpoint | URL `https://<public host>/api/webhooks/auth-provider`; events `user.created` and `user.updated` only; then copy the endpoint's "Signing Secret" (`whsec_...`) into `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET`. A local run needs a public URL (a tunnel); the tests and the app run sign their own events instead |
+| Webhooks, Add Endpoint | URL `https://<public host>/api/webhooks/auth-provider`; events `user.created`, `user.updated` and `user.deleted` only; then copy the endpoint's "Signing Secret" (`whsec_...`) into `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET`. A local run needs a public URL (a tunnel); the tests and the app run sign their own events instead |
 
 Its keys go only into the ignored `.env`; `.env.example` names them (the publishable key, `CLERK_PUBLISHABLE_KEY`, is public
 and only the sign-in page at http://localhost:5173 uses it):

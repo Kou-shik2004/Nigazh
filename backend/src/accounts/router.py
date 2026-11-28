@@ -401,7 +401,7 @@ ClerkWebhook = Annotated[Webhook, Depends(get_clerk_webhook)]
 @webhooks.post(
     CLERK_WEBHOOK_PATH,
     status_code=200,
-    summary="Clerk's user events (`user.created`, `user.updated`)",
+    summary="Clerk's user events (`user.created`, `user.updated`, `user.deleted`)",
 )
 async def receive_clerk_event(
     request: Request, verifier: ClerkWebhook, engine: database.Engine, celery: jobs.Sender
@@ -425,7 +425,7 @@ async def receive_clerk_event(
         raise errors.BadRequestError(
             accounts_models.ErrorCode.INVALID_EVENT, "The event cannot be read"
         ) from error
-    if event.type not in accounts_models.HANDLED_CLERK_EVENTS:
+    if event.type not in accounts_models.CLERK_EVENT_TASKS:
         # A 400 would make Svix retry for days, and nothing we do could make it right.
         log.warning(
             "webhook_event_ignored", provider="clerk", event_id=event_id, event_type=event.type

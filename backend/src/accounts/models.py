@@ -25,8 +25,20 @@ DEVICE_COOKIE_KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 APPLY_CLERK_USER_EVENT = "accounts.apply_clerk_user_event"
 # The ban at Clerk after a suspension, and the unban after it is lifted (3.22, 13-08).
 SYNC_CLERK_BAN = "accounts.sync_clerk_ban"
-# The events the endpoint is subscribed to (3.22); `user.deleted` comes with job 11 (B12).
-HANDLED_CLERK_EVENTS = frozenset({"user.created", "user.updated"})
+# Job 11 (3.12, low-level 1): erase the person Clerk deleted, keep every row. Its daily finder
+# catches a user whose `user.deleted` was lost. Both on `default` (low-level 1, the queue).
+DELETE_ACCOUNT = "accounts.delete_account"
+FIND_DELETED_ACCOUNTS = "accounts.find_deleted_accounts"
+FIND_DELETED_EVERY_SECONDS = 24 * 60 * 60
+# Clerk's user list takes at most 500 a page (its Backend API, `limit` below 501); one page of IDs
+# was tried on the development instance with 600 `user_id`s in the URL (29 Nov).
+FIND_DELETED_BATCH = 500
+# The events the endpoint is subscribed to (3.22), and the task each one queues.
+CLERK_EVENT_TASKS = {
+    "user.created": APPLY_CLERK_USER_EVENT,
+    "user.updated": APPLY_CLERK_USER_EVENT,
+    "user.deleted": DELETE_ACCOUNT,
+}
 # Clerk's own IDs are `user_` and 27 letters and digits; the room above that is for a longer ID
 # one day. The ID goes into a task's payload and a URL, so nothing else is let through.
 CLERK_USER_ID = re.compile(r"user_[A-Za-z0-9]{1,64}")

@@ -488,7 +488,7 @@ export const organizerSalesStreamSales = <ThrowOnError extends boolean = false>(
 export const systemReadHealth = <ThrowOnError extends boolean = false>(options?: Options<SystemReadHealthData, ThrowOnError>): RequestResult<SystemReadHealthResponses, SystemReadHealthErrors, ThrowOnError> => (options?.client ?? client).get<SystemReadHealthResponses, SystemReadHealthErrors, ThrowOnError>({ url: '/api/health', ...options });
 
 /**
- * Clerk's user events (`user.created`, `user.updated`)
+ * Clerk's user events (`user.created`, `user.updated`, `user.deleted`)
  */
 export const webhooksReceiveClerkEvent = <ThrowOnError extends boolean = false>(options?: Options<WebhooksReceiveClerkEventData, ThrowOnError>): RequestResult<WebhooksReceiveClerkEventResponses, WebhooksReceiveClerkEventErrors, ThrowOnError> => (options?.client ?? client).post<WebhooksReceiveClerkEventResponses, WebhooksReceiveClerkEventErrors, ThrowOnError>({
     security: [{ name: 'svix-signature', type: 'apiKey' }],

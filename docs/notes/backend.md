@@ -297,6 +297,12 @@ INFO: its logger is now at WARNING. (2) Sentry's `http` breadcrumb holds the URL
 `structlog.processors.dict_tracebacks` writes each frame's local variables, and Celery's `trace_task` frame holds `args=['user_...']`: the renderer is
 `ExceptionDictTransformer(show_locals=False)`. The API's first-sign-in call to Clerk leaked the same way. Only a real process with the ID in its payload and
 its whole output (and the event in a Sentry sink) shows this: a test of one logger would not have.
+A fourth, only at DEBUG (development): Celery's `celery.pool` logger writes each task's arguments (`TaskPool: Apply ...
+'argsrepr': "('user_...',)"`); the 13-10 app run found 51 such lines. That logger is now at WARNING too.
+
+**Clerk's user list filtered by ID leaves out the IDs it does not have** (13-10, tried on the development instance, 29
+Nov): `GET /v1/users?user_id=...&limit=500` with 2 real and 497 made-up IDs answered the 2 users and no error; 600 IDs
+still fit in the URL. Job 11's daily finder reads it that way, 500 IDs a call (the API's largest `limit`).
 
 **`task.apply()` runs a task with its retries at once, with no wait.** `test_clerk_job.py` counts the calls to Clerk (five for a Clerk that stays unavailable,
 one for a refused key) with `respx`; the waits themselves (a random time up to 10, 20, 30 and 30 s) are not run, only declared (`retry_backoff=10`,

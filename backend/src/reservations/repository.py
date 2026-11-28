@@ -261,27 +261,42 @@ async def grab_count(store: Redis, *, show_id: UUID, account_id: UUID, grab_ms: 
     return Grab(int(count), int(ms_left))
 
 
+def _release_call(
+    show_id: UUID, account_id: UUID, grab_ms: int
+) -> tuple[list[str], list[str | int]]:
+    keys = [
+        reserved_key(show_id),
+        account_key(account_id, show_id),
+        pending_key(show_id),
+        PENDING_SHOWS_KEY,
+        sold_key(show_id),
+        ends_key(show_id),
+        grab_key(account_id, show_id),
+    ]
+    return keys, [lock_prefix(show_id), str(show_id), str(account_id), grab_ms]
+
+
+def _released(reply: list[Any]) -> list[int] | None:
+    if reply[0] == 0:
+        return None
+    return [int(seat) for seat in reply[1].decode().split(",")]
+
+
 async def release(
     store: Redis, *, show_id: UUID, account_id: UUID, grab_ms: int
 ) -> list[int] | None:
     """Free the Buyer's Seats at once, and count the end if unpaid. The Seats of the Reservation,
     or None when there was none."""
-    script = store.register_script(RELEASE_SCRIPT)
-    reply = await script(
-        keys=[
-            reserved_key(show_id),
-            account_key(account_id, show_id),
-            pending_key(show_id),
-            PENDING_SHOWS_KEY,
-            sold_key(show_id),
-            ends_key(show_id),
-            grab_key(account_id, show_id),
-        ],
-        args=[lock_prefix(show_id), str(show_id), str(account_id), grab_ms],
-    )
-    if reply[0] == 0:
-        return None
-    return [int(seat) for seat in reply[1].decode().split(",")]
+    keys, args = _release_call(show_id, account_id, grab_ms)
+    return _released(await store.register_script(RELEASE_SCRIPT)(keys=keys, args=args))
+
+
+def release_sync(
+    store: SyncRedis, *, show_id: UUID, account_id: UUID, grab_ms: int
+) -> list[int] | None:
+    """The same release for the deletion job (job 11), in a worker's pool child."""
+    keys, args = _release_call(show_id, account_id, grab_ms)
+    return _released(cast(list[Any], store.register_script(RELEASE_SCRIPT)(keys=keys, args=args)))
 
 
 @dataclass(frozen=True)

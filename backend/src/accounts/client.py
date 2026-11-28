@@ -163,3 +163,14 @@ def ban_sync(client: Clerk, clerk_user_id: str) -> None:
 def unban_sync(client: Clerk, clerk_user_id: str) -> None:
     with _recorded(), _mapped_errors(clerk_user_id):
         client.users.unban(user_id=clerk_user_id, retries=None)
+
+
+def present_sync(client: Clerk, clerk_user_ids: list[str]) -> set[str]:
+    """Which of these users Clerk still has: its user list filtered by ID leaves out the ones it
+    does not have (tried on the development instance, 29 Nov). At most `FIND_DELETED_BATCH` IDs,
+    so the one page holds them all."""
+    with _recorded(), _mapped_errors("users"):
+        users = client.users.list(
+            request={"user_id": clerk_user_ids, "limit": len(clerk_user_ids)}, retries=None
+        )
+    return {user.id for user in users}

@@ -203,3 +203,35 @@ NOT_ACTIVE = text("SELECT id FROM account WHERE id = ANY(:ids) AND status <> 'ac
 
 async def not_active(conn: AsyncConnection, *, account_ids: list[UUID]) -> set[UUID]:
     return {row.id for row in await conn.execute(NOT_ACTIVE, {"ids": account_ids})}
+
+
+# Job 11 (low-level 1): last write wins, so writing the same empty values twice is harmless. The
+# role stays, so the Admin's list still shows what the account was.
+ID_BY_CLERK_ID = text("SELECT id FROM account WHERE clerk_user_id = :clerk_user_id")
+ERASE_PERSON = text(
+    "UPDATE account SET status = 'deleted', email = NULL, name = NULL WHERE id = :id"
+)
+ERASE_CLERK_ID = text("UPDATE account SET clerk_user_id = NULL WHERE id = :id")
+# The daily finder's pages: every account Clerk may still know, in ID order from `after`.
+LINKED_TO_CLERK = text(
+    "SELECT id, clerk_user_id FROM account WHERE clerk_user_id IS NOT NULL "
+    "AND (CAST(:after AS uuid) IS NULL OR id > :after) ORDER BY id LIMIT :limit"
+)
+
+
+def id_by_clerk_id(conn: Connection, *, clerk_user_id: str) -> UUID | None:
+    row = conn.execute(ID_BY_CLERK_ID, {"clerk_user_id": clerk_user_id}).one_or_none()
+    return row.id if row else None
+
+
+def erase_person(conn: Connection, *, account_id: UUID) -> None:
+    conn.execute(ERASE_PERSON, {"id": account_id})
+
+
+def erase_clerk_id(conn: Connection, *, account_id: UUID) -> None:
+    conn.execute(ERASE_CLERK_ID, {"id": account_id})
+
+
+def linked_to_clerk(conn: Connection, *, after: UUID | None, limit: int) -> list[tuple[UUID, str]]:
+    rows = conn.execute(LINKED_TO_CLERK, {"after": after, "limit": limit})
+    return [(row.id, row.clerk_user_id) for row in rows]

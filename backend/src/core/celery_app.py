@@ -15,6 +15,7 @@ from clerk_backend_api import Clerk
 from kombu import Queue
 from sqlalchemy import Engine
 
+from src.accounts import models as accounts_models
 from src.bookings import service as bookings_service
 from src.core import config, telemetry
 from src.notifications import client as notifications_client
@@ -188,6 +189,13 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "task": notifications_models.FIND_REMINDERS,
                 "schedule": float(notifications_models.FIND_REMINDERS_EVERY_SECONDS),
                 "options": {"expires": notifications_models.FIND_REMINDERS_EVERY_SECONDS},
+            },
+            # Job 11's finder, daily at 21:00 UTC, 02:30 in India, the quietest hour: one Clerk
+            # list call per 500 accounts (3.12). A crontab, so a restarted scheduler keeps the time.
+            "find-deleted-accounts": {
+                "task": accounts_models.FIND_DELETED_ACCOUNTS,
+                "schedule": crontab(minute=0, hour=21),
+                "options": {"expires": accounts_models.FIND_DELETED_EVERY_SECONDS},
             },
             # Job 12, weekly: Sunday 21:30 UTC, Monday 03:00 in India, the quietest hour. A
             # crontab, not a period: a restarted scheduler would begin a week's wait again.

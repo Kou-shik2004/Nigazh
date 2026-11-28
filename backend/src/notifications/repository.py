@@ -336,6 +336,19 @@ def get_for_send(conn: Connection, *, email_id: UUID) -> ToSend:
     return ToSend(**row._mapping)
 
 
+# Job 11: the person has no address any more. A row a send task holds (`sending`) is left to it:
+# the task reads the erased address and cancels it the same way. Ended rows stay as they ended.
+CANCEL_UNSENT = text(
+    "UPDATE email SET status = 'cancelled', failure_reason = 'no_address' "
+    "WHERE account_id = :account_id "
+    "AND (status = 'ready' OR (status = 'failed' AND failure_reason = 'unavailable'))"
+)
+
+
+def cancel_unsent(conn: Connection, *, account_id: UUID) -> int:
+    return conn.execute(CANCEL_UNSENT, {"account_id": account_id}).rowcount
+
+
 def mark_sent(conn: Connection, *, email_id: UUID) -> None:
     conn.execute(MARK_SENT, {"email_id": email_id})
 

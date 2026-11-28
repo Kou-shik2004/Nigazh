@@ -5235,7 +5235,7 @@
         "tags": [
           "webhooks"
         ],
-        "summary": "Clerk's user events (`user.created`, `user.updated`)",
+        "summary": "Clerk's user events (`user.created`, `user.updated`, `user.deleted`)",
         "operationId": "webhooks-receive_clerk_event",
         "responses": {
           "200": {

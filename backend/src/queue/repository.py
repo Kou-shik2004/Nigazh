@@ -332,6 +332,16 @@ async def leave(store: Redis, *, show_id: UUID, account_id: UUID) -> None:
     await store.zrem(inside_key(show_id), str(account_id))
 
 
+def forget_sync(store: SyncRedis, *, show_id: UUID, account_id: UUID) -> None:
+    """A deleted account (job 11): no place anywhere in the Show's queue. The once-a-second let-in
+    gives a freed pass to the next Buyer."""
+    with store.pipeline(transaction=True) as pipe:
+        pipe.zrem(waiting_key(show_id), str(account_id))
+        pipe.zrem(inside_key(show_id), str(account_id))
+        pipe.zrem(away_key(show_id), str(account_id))
+        pipe.execute()
+
+
 def leave_sync(store: SyncRedis, *, show_id: UUID, account_id: UUID) -> None:
     """The Booking is made: neither inside nor waiting."""
     with store.pipeline(transaction=True) as pipe:

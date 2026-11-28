@@ -142,6 +142,23 @@ def test_httpx_still_writes_a_warning(capsys: pytest.CaptureFixture[str]) -> Non
     assert (line["event"], line["level"]) == ("a real problem", "warning")
 
 
+def test_celery_pool_writes_no_task_arguments_even_at_debug(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Development runs at DEBUG, where the pool writes each task's arguments, and a Clerk job's
+    # argument is the user's ID (13-10 app run: 51 lines). Its warnings are kept.
+    main.create_app(make_settings(log_format="json", log_level="DEBUG"))
+    capsys.readouterr()
+
+    logging.getLogger("celery.pool").debug(
+        "TaskPool: Apply (args:('accounts.delete_account', {'argsrepr': \"('user_2fake',)\"}))"
+    )
+    logging.getLogger("celery.pool").warning("a real problem")
+
+    [line] = json_lines(capsys.readouterr().out)
+    assert (line["event"], line["level"]) == ("a real problem", "warning")
+
+
 def test_uvicorns_own_handlers_are_removed(capsys: pytest.CaptureFixture[str]) -> None:
     # A handler left on uvicorn's logger would write each of its lines twice.
     logging.getLogger("uvicorn.error").addHandler(logging.StreamHandler())
