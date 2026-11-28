@@ -40,6 +40,7 @@ from src.core import logging as core_logging
 from src.organizers import router as organizers_router
 from src.payments import client as payments_client
 from src.payments import router as payments_router
+from src.queue import client as turnstile_client
 from src.reservations import router as reservations_router
 from src.reservations import service as reservations_service
 from src.shows import client as posters_client
@@ -102,6 +103,22 @@ def _open_clerk(app: FastAPI, settings: config.Settings) -> httpx.AsyncClient:
     app.state.clerk = clerk_client.build_client(settings.accounts, http)
     clerk_client.log_ready(app.state.clerk)
     return http
+
+
+def _open_clerk_and_turnstile(
+    app: FastAPI, settings: config.Settings
+) -> Callable[[], Awaitable[None]]:
+    """Clerk's client, then the CAPTCHA check's; no call at start, as both are outside services
+    (3.14). The answer closes both, in reverse."""
+    clerk_http = _open_clerk(app, settings)
+    app.state.turnstile = turnstile_client.build_client(settings.queue)
+    turnstile_client.log_ready(app.state.turnstile)
+
+    async def close() -> None:
+        await app.state.turnstile.aclose()
+        await clerk_http.aclose()
+
+    return close
 
 
 def _open_razorpay(app: FastAPI, settings: config.Settings) -> Callable[[], None]:
@@ -222,7 +239,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         # reads back the timeouts it works under.
         _open_limits(app, settings)
         close_payments_and_posters = _open_payments_and_posters(app, settings)
-        clerk_http = _open_clerk(app, settings)
+        close_clerk_and_turnstile = _open_clerk_and_turnstile(app, settings)
         app.state.token_check = accounts_router.build_token_check(settings.accounts)
         app.state.clerk_webhook = Webhook(settings.accounts.clerk_webhook_secret.get_secret_value())
         accounts_router.log_token_check_ready(app.state.token_check)
@@ -260,7 +277,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         finally:
             signal.signal(signal.SIGTERM, uvicorn_handler)
             # Closed in the reverse order of opening (3.14).
-            await clerk_http.aclose()
+            await close_clerk_and_turnstile()
             close_payments_and_posters()
             await app.state.copies.close()
             for client in reversed(clients.values()):

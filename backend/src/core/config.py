@@ -12,6 +12,7 @@ from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
 from src.notifications import models as notifications_models
 from src.payments import models as payments_models
+from src.queue import models as queue_models
 from src.reservations import models as reservations_models
 from src.shows import models as shows_models
 
@@ -189,6 +190,7 @@ class Settings:
     bookings: bookings_models.BookingsSettings
     notifications: notifications_models.NotificationsSettings
     shows: shows_models.ShowsSettings
+    queue: queue_models.QueueSettings
 
 
 class SettingsError(Exception):
@@ -284,6 +286,7 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
         )
     lines += _email_problems(settings.notifications)
     lines += _poster_store_problems(settings.shows)
+    lines += _turnstile_problems(settings.queue)
     if lines:
         raise ProductionCheckError(lines)
 
@@ -327,6 +330,17 @@ def _poster_store_problems(shows: shows_models.ShowsSettings) -> list[str]:
     return lines
 
 
+def _turnstile_problems(queue: queue_models.QueueSettings) -> list[str]:
+    """Cloudflare's published test secrets are long enough to pass the secret rule, and one of
+    them passes every token."""
+    if queue.turnstile_secret_key.get_secret_value() in queue_models.TURNSTILE_TEST_SECRETS:
+        return [
+            "CONCERT_QUEUE_TURNSTILE_SECRET_KEY: Cloudflare's test secrets are refused in "
+            "production"
+        ]
+    return []
+
+
 def _describe(error: ValidationError, prefix: str) -> list[str]:
     # The input value is left out on purpose: it may be a secret (low-level 10, C6).
     lines = []
@@ -353,6 +367,7 @@ def load_settings() -> Settings:
     bookings = _read(bookings_models.BookingsSettings, lines)
     notifications = _read(notifications_models.NotificationsSettings, lines)
     shows = _read(shows_models.ShowsSettings, lines)
+    queue = _read(queue_models.QueueSettings, lines)
     if (
         core is None
         or accounts is None
@@ -361,6 +376,7 @@ def load_settings() -> Settings:
         or bookings is None
         or notifications is None
         or shows is None
+        or queue is None
     ):
         raise SettingsError(lines)
     return Settings(
@@ -371,6 +387,7 @@ def load_settings() -> Settings:
         bookings=bookings,
         notifications=notifications,
         shows=shows,
+        queue=queue,
     )
 
 

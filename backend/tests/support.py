@@ -36,6 +36,7 @@ from src.bookings import models as bookings_models
 from src.core import config, database
 from src.notifications import models as notifications_models
 from src.payments import models as payments_models
+from src.queue import models as queue_models
 from src.reservations import models as reservations_models
 from src.shows import models as shows_models
 from tests import tokens
@@ -279,6 +280,19 @@ def empty_bucket(s3: S3Client) -> None:
             s3.delete_objects(Bucket=POSTERS_BUCKET, Delete={"Objects": keys, "Quiet": True})
 
 
+def queue_values(**queue: Any) -> dict[str, Any]:
+    """A readable stand-in for the Turnstile secret (`respx` or a fixture answers every
+    Turnstile call)."""
+    return {
+        "turnstile_secret_key": "example-not-a-real-turnstile-secret",
+        "turnstile_hostname": "tickets.example.test",
+    } | queue
+
+
+def queue_settings(**queue: Any) -> queue_models.QueueSettings:
+    return queue_models.QueueSettings.model_validate(queue_values(**queue))
+
+
 def make_settings(**core: Any) -> config.Settings:
     """Test settings built from arguments only, so the machine's environment never leaks in.
 
@@ -296,6 +310,7 @@ def make_settings(**core: Any) -> config.Settings:
         shows=shows_settings(
             **(PRODUCTION_POSTERS if core.get("environment") == "production" else {})
         ),
+        queue=queue_settings(),
     )
 
 
@@ -316,6 +331,8 @@ def settings_env(**core: Any) -> dict[str, str]:
         env[f"CONCERT_PAYMENTS_{name.upper()}"] = _env_text(value)
     for name, value in bookings_values().items():
         env[f"CONCERT_BOOKINGS_{name.upper()}"] = _env_text(value)
+    for name, value in queue_values().items():
+        env[f"CONCERT_QUEUE_{name.upper()}"] = _env_text(value)
     for name, value in notifications_values().items():
         env[f"CONCERT_NOTIFICATIONS_{name.upper()}"] = _env_text(value)
     for name, value in shows_values().items():

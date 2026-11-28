@@ -10,7 +10,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from src import main
 from src.core import config
 from tests.assertions import assert_error
-from tests.support import PRODUCTION_READY, accounts_settings, make_settings, running
+from tests.support import (
+    PRODUCTION_READY,
+    accounts_settings,
+    make_settings,
+    queue_settings,
+    running,
+)
 
 GOOD_SECRET = "k" * 32
 # Every value production requires, so each test below checks only its own rule.
@@ -44,6 +50,7 @@ def with_secret(secret: str, environment: str = "production") -> WithSecret:
         bookings=base.bookings,
         notifications=base.notifications,
         shows=base.shows,
+        queue=base.queue,
         fake=FakeSettings(signing_key=SecretStr(secret)),
     )
 
@@ -111,6 +118,34 @@ def test_production_names_a_weak_device_cookie_key_by_its_id() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("secret", "lines"),
+    [
+        (
+            "short",
+            ["CONCERT_QUEUE_TURNSTILE_SECRET_KEY: the secret is shorter than 32 characters"],
+        ),
+        # Cloudflare's published test secrets are 35 characters, so the length rule passes them.
+        *[
+            (
+                f"{digit}x0000000000000000000000000000000AA",
+                [
+                    "CONCERT_QUEUE_TURNSTILE_SECRET_KEY: Cloudflare's test secrets are refused "
+                    "in production"
+                ],
+            )
+            for digit in "123"
+        ],
+    ],
+)
+def test_production_refuses_a_weak_or_a_test_turnstile_secret(
+    secret: str, lines: list[str]
+) -> None:
+    queue = queue_settings(turnstile_secret_key=secret)
+
+    assert refusal(dataclasses.replace(make_settings(**PRODUCTION), queue=queue)) == lines
+
+
 def test_production_accepts_a_32_character_secret() -> None:
     main.create_app(with_secret(GOOD_SECRET))
 
@@ -131,6 +166,7 @@ def test_every_failure_is_named_at_once() -> None:
         bookings=settings.bookings,
         notifications=settings.notifications,
         shows=settings.shows,
+        queue=settings.queue,
         fake=settings.fake,
     )
 

@@ -211,7 +211,12 @@ LookupResult = Literal["hit", "miss", "not_found", "store_down"]
 # 09-06): neither the browser's return nor the webhook ended it within 2 minutes, or it was
 # booked and its capture is not confirmed.
 DegradedPath = Literal[
-    "limiter_store_down", "cache_store_down", "broker_down", "breaker_open", "reconcile_queued"
+    "limiter_store_down",
+    "cache_store_down",
+    "broker_down",
+    "breaker_open",
+    "reconcile_queued",
+    "captcha_skipped",
 ]
 ReservationResult = Literal["created", "seat_taken", "limit_reached"]
 StoreName = Literal["kept", "cache"]
@@ -333,7 +338,9 @@ def count_breaker_change(state: str) -> None:
 
 
 def record_outside_call(
-    client: Literal["clerk", "razorpay", "smtp", "s3"], outcome: CallOutcome, seconds: float
+    client: Literal["clerk", "razorpay", "smtp", "s3", "turnstile"],
+    outcome: CallOutcome,
+    seconds: float,
 ) -> None:
     _OUTSIDE_CALL_DURATION.record(seconds, {"client": client, "outcome": outcome})
 
