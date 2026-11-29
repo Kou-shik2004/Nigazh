@@ -112,6 +112,14 @@ export const strings = {
     closed: 'Booking closed',
     buyerOnly: 'Use a Buyer account to book',
   },
+  // The queue page (frontend design 4 and 6).
+  queue: {
+    title: (name: string) => `Queue · ${name}`,
+    heading: 'The queue',
+    opensIn: 'Booking opens in',
+    place: (place: string) => `You are number ${place}`,
+    ticketLimit: 'You already have as many Tickets for this Show as one account may buy.',
+  },
   // The seat map page (frontend design 5).
   seatMap: {
     title: (name: string) => `Seats · ${name}`,
@@ -524,8 +532,6 @@ export const strings = {
   errorTexts: {
     VALIDATION_FAILED: 'Some details are not valid. Check the marked fields and try again.',
     HOST_NOT_ALLOWED: 'This address is not allowed. Open the site from its usual address.',
-    CAPTCHA_FAILED: 'The check was not passed. Try it again.',
-    CAPTCHA_REQUIRED: 'Complete the check to go on.',
     UNAUTHORIZED: 'Please sign in again.',
     ACCOUNT_SUSPENDED: 'Your account is suspended.',
     FORBIDDEN: 'You may not do this.',
@@ -554,6 +560,12 @@ export const strings = {
     SHOW_NOT_FOUND: 'This Show no longer exists.',
     SHOW_ALREADY_CANCELLED: 'This Show is already cancelled.',
     SHOW_CANCELLED: 'This Show has been cancelled.',
+    CAPTCHA_FAILED: 'The check did not pass. Try again.',
+    CAPTCHA_REQUIRED: 'One quick check before you go on',
+    QUEUE_NOT_ENABLED: 'This Show has no queue.',
+    QUEUE_NOT_OPEN: 'The queue is not open yet.',
+    BOOKING_CLOSED: 'Booking for this Show is closed.',
+    DEVICE_LIMIT_REACHED: 'Too many accounts joined this queue from this device.',
     POSTERS_UNAVAILABLE: 'Poster upload is not available right now. Try again soon.',
     SIGN_IN_UNAVAILABLE: 'Sign-in is unavailable right now. We are trying again.',
     INTERNAL_SERVER_ERROR: 'Something went wrong on our side. Please try again.',

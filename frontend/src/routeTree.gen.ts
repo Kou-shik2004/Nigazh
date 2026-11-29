@@ -26,6 +26,7 @@ import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/ind
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
 import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
 import { Route as AuthedShowsShowIdCheckoutRouteImport } from './routes/_authed/shows/$showId/checkout'
+import { Route as AuthedShowsShowIdQueueRouteImport } from './routes/_authed/shows/$showId/queue'
 import { Route as AuthedShowsShowIdSeatsRouteImport } from './routes/_authed/shows/$showId/seats'
 import { Route as AuthedOrganizerApprovedOrganizerShowsIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/index'
 import { Route as AuthedOrganizerApprovedOrganizerShowsNewRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/new'
@@ -116,6 +117,11 @@ const AuthedShowsShowIdCheckoutRoute =
     path: '/shows/$showId/checkout',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedShowsShowIdQueueRoute = AuthedShowsShowIdQueueRouteImport.update({
+  id: '/shows/$showId/queue',
+  path: '/shows/$showId/queue',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedShowsShowIdSeatsRoute = AuthedShowsShowIdSeatsRouteImport.update({
   id: '/shows/$showId/seats',
   path: '/shows/$showId/seats',
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/bookings/': typeof AuthedBookingsIndexRoute
   '/shows/': typeof AuthedShowsIndexRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
+  '/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
   '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
   '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByTo {
   '/bookings': typeof AuthedBookingsIndexRoute
   '/shows': typeof AuthedShowsIndexRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
+  '/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
   '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/shows/$showId': typeof AuthedShowsShowIdIndexRoute
   '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/_authed/bookings/': typeof AuthedBookingsIndexRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
   '/_authed/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
+  '/_authed/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
   '/_authed/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/_authed/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
   '/_authed/_organizer/_approved/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/bookings/'
     | '/shows/'
     | '/shows/$showId/checkout'
+    | '/shows/$showId/queue'
     | '/shows/$showId/seats'
     | '/shows/$showId/'
     | '/organizer/shows/new'
@@ -260,6 +270,7 @@ export interface FileRouteTypes {
     | '/bookings'
     | '/shows'
     | '/shows/$showId/checkout'
+    | '/shows/$showId/queue'
     | '/shows/$showId/seats'
     | '/shows/$showId'
     | '/organizer/shows/new'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/_authed/bookings/'
     | '/_authed/shows/'
     | '/_authed/shows/$showId/checkout'
+    | '/_authed/shows/$showId/queue'
     | '/_authed/shows/$showId/seats'
     | '/_authed/shows/$showId/'
     | '/_authed/_organizer/_approved/organizer/shows/new'
@@ -424,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShowsShowIdCheckoutRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/shows/$showId/queue': {
+      id: '/_authed/shows/$showId/queue'
+      path: '/shows/$showId/queue'
+      fullPath: '/shows/$showId/queue'
+      preLoaderRoute: typeof AuthedShowsShowIdQueueRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/shows/$showId/seats': {
       id: '/_authed/shows/$showId/seats'
       path: '/shows/$showId/seats'
@@ -518,6 +537,7 @@ interface AuthedRouteChildren {
   AuthedBookingsIndexRoute: typeof AuthedBookingsIndexRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
   AuthedShowsShowIdCheckoutRoute: typeof AuthedShowsShowIdCheckoutRoute
+  AuthedShowsShowIdQueueRoute: typeof AuthedShowsShowIdQueueRoute
   AuthedShowsShowIdSeatsRoute: typeof AuthedShowsShowIdSeatsRoute
   AuthedShowsShowIdIndexRoute: typeof AuthedShowsShowIdIndexRoute
 }
@@ -532,6 +552,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedBookingsIndexRoute: AuthedBookingsIndexRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
   AuthedShowsShowIdCheckoutRoute: AuthedShowsShowIdCheckoutRoute,
+  AuthedShowsShowIdQueueRoute: AuthedShowsShowIdQueueRoute,
   AuthedShowsShowIdSeatsRoute: AuthedShowsShowIdSeatsRoute,
   AuthedShowsShowIdIndexRoute: AuthedShowsShowIdIndexRoute,
 }

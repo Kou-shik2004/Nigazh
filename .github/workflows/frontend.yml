@@ -199,6 +199,8 @@ jobs:
       - name: Build for staging
         env:
           VITE_ENVIRONMENT: staging
+          # Turnstile's always-pass test site key; layer D sets production's real one.
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_SITE_URL: ${{ vars.STAGING_SITE_URL }}
           # The collector's Faro receiver, which the test edge's CSP allows (compose/edge/headers.conf). Staging's own
@@ -220,6 +222,7 @@ jobs:
       - name: Build for production (source maps to Sentry)
         env:
           VITE_ENVIRONMENT: production
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}

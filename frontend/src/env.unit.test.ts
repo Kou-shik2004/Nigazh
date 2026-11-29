@@ -7,6 +7,7 @@ const header =
 const environmentLine = '  VITE_ENVIRONMENT: must be one of development, staging, production'
 const keyLine =
   '  VITE_CLERK_PUBLISHABLE_KEY: must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
+const turnstileLine = '  VITE_TURNSTILE_SITE_KEY: must be a Turnstile site key'
 const siteLine =
   '  VITE_SITE_URL: must be the address of the site, such as https://example.com (no path, no slash at the end)'
 
@@ -19,6 +20,7 @@ const siteUrl = 'https://rowlight.example'
 const valid = {
   VITE_ENVIRONMENT: 'staging',
   VITE_CLERK_PUBLISHABLE_KEY: testKey,
+  VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
   VITE_SITE_URL: siteUrl,
 }
 
@@ -42,6 +44,7 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...valid, VITE_ENVIRONMENT: value })).toEqual({
       VITE_ENVIRONMENT: value,
       VITE_CLERK_PUBLISHABLE_KEY: testKey,
+      VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       VITE_SITE_URL: siteUrl,
     })
   })
@@ -54,6 +57,7 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...valid, VITE_CLERK_PUBLISHABLE_KEY: key })).toEqual({
       VITE_ENVIRONMENT: 'staging',
       VITE_CLERK_PUBLISHABLE_KEY: key,
+      VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       VITE_SITE_URL: siteUrl,
     })
   })
@@ -98,7 +102,9 @@ describe('parseEnv', () => {
   })
 
   it('names every wrong setting in one message', () => {
-    expect(() => parseEnv({})).toThrow(header + environmentLine + '\n' + keyLine + '\n' + siteLine)
+    expect(() => parseEnv({})).toThrow(
+      [header + environmentLine, keyLine, turnstileLine, siteLine].join('\n'),
+    )
   })
 
   // Vite hands over every VITE_ variable; a setting a later ticket adds must not break an older checkout.
@@ -106,6 +112,7 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...valid, VITE_OTHER: 'x' })).toEqual({
       VITE_ENVIRONMENT: 'staging',
       VITE_CLERK_PUBLISHABLE_KEY: testKey,
+      VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       VITE_SITE_URL: siteUrl,
     })
   })
@@ -226,6 +233,7 @@ describe('readEnv', () => {
   it('reads the settings Vite puts on import.meta.env', () => {
     vi.stubEnv('VITE_ENVIRONMENT', 'production')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', liveKey)
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA')
     vi.stubEnv('VITE_SITE_URL', siteUrl)
     vi.stubEnv('VITE_SENTRY_DSN', dsn)
     vi.stubEnv('VITE_RELEASE', release)
@@ -233,6 +241,7 @@ describe('readEnv', () => {
     expect(readEnv()).toEqual({
       VITE_ENVIRONMENT: 'production',
       VITE_CLERK_PUBLISHABLE_KEY: liveKey,
+      VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       VITE_SITE_URL: siteUrl,
       VITE_SENTRY_DSN: dsn,
       VITE_RELEASE: release,
@@ -242,6 +251,7 @@ describe('readEnv', () => {
   it('refuses a missing setting with the same message', () => {
     vi.stubEnv('VITE_ENVIRONMENT', '')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', testKey)
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA')
     vi.stubEnv('VITE_SITE_URL', siteUrl)
 
     expect(() => readEnv()).toThrow(header + environmentLine)

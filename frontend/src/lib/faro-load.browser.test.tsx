@@ -33,6 +33,7 @@ describe('Faro that cannot load', () => {
       {
         VITE_ENVIRONMENT: 'development',
         VITE_CLERK_PUBLISHABLE_KEY: 'pk_test_example-not-a-real-key',
+        VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
         VITE_SITE_URL: 'http://localhost:5173',
         VITE_FARO_URL: 'http://localhost:12347/collect',
       },

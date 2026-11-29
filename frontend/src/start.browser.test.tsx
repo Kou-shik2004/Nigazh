@@ -37,6 +37,7 @@ describe('start', () => {
     )
     vi.stubEnv('VITE_ENVIRONMENT', 'development')
     vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', publishableKey)
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA')
     vi.stubEnv('VITE_SITE_URL', 'https://rowlight.example')
   })
   afterEach(async () => {

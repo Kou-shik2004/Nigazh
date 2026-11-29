@@ -308,6 +308,8 @@ services:
       VITE_ENVIRONMENT: development
       # Clerk's publishable key (.env, public). Empty, Vite stops at start and names the setting.
       VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      # Turnstile's public site key. This is Cloudflare's always-pass test key (3.8).
+      VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
       # The address the site is opened at: Open Graph tags need full addresses (E11).
       VITE_SITE_URL: http://localhost:5173
       # Grafana Faro sends to the collector's receiver, from the browser (low-level 7). Without the collector the

@@ -20,6 +20,6 @@ rm -f dist/staging.manifest.json
 VITE_DEMO_BUYER_EMAIL=$(demo DEMO_BUYER_EMAIL) VITE_DEMO_BUYER_PASSWORD=$(demo DEMO_BUYER_PASSWORD) \
 VITE_DEMO_ORGANIZER_EMAIL=$(demo DEMO_ORGANIZER_EMAIL) VITE_DEMO_ORGANIZER_PASSWORD=$(demo DEMO_ORGANIZER_PASSWORD) \
 VITE_ENVIRONMENT=staging VITE_CLERK_PUBLISHABLE_KEY="$publishable_key" VITE_SITE_URL=https://staging.rowlight.invalid \
-  VITE_FARO_URL=http://localhost:12347/collect npx vite build
+  VITE_FARO_URL=http://localhost:12347/collect VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA npx vite build
 mv dist/staging/.vite/manifest.json dist/staging.manifest.json
 rmdir dist/staging/.vite

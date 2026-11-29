@@ -5,6 +5,8 @@ import { z } from 'zod'
 // `vite.config.ts` before `dev` and `build`, so a missing or wrong setting stops them with this message.
 const keyMessage = 'must be a Clerk publishable key (it starts with pk_test_ or pk_live_)'
 
+const turnstileMessage = 'must be a Turnstile site key'
+
 const siteMessage =
   'must be the address of the site, such as https://example.com (no path, no slash at the end)'
 const dsnMessage = 'must be a Sentry DSN (an https address)'
@@ -22,6 +24,10 @@ const schema = z
     VITE_CLERK_PUBLISHABLE_KEY: z.string({ error: keyMessage }).regex(/^pk_(test|live)_.+$/, {
       error: keyMessage,
     }),
+    // The Turnstile widget's site key (3.8). Public by design; development and CI use Cloudflare's always-pass test key.
+    VITE_TURNSTILE_SITE_KEY: z
+      .string({ error: turnstileMessage })
+      .min(1, { error: turnstileMessage }),
     // The address the site is reached at. Link previews (Open Graph) need full addresses and crawlers run no
     // JavaScript, so `index.html` gets it from here at build time (E11). The origin only: the tags add their own paths.
     VITE_SITE_URL: z

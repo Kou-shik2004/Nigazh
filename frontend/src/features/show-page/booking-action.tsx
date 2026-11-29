@@ -5,11 +5,10 @@ import { useId } from 'react'
 import type { ShowDetail } from '@/client/types.gen'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { formatShowTime, formatTimeLeft } from '@/lib/format'
+import { mainAction, type MainAction } from '@/lib/main-action'
 import { meOptions } from '@/lib/me'
 import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
-
-import { mainAction, type MainAction } from './main-action'
 
 function label(action: Exclude<MainAction, { kind: 'cancelled' }>): string {
   switch (action.kind) {
@@ -43,8 +42,11 @@ export function BookingAction({ show }: { show: ShowDetail }) {
         <Link to="/shows/$showId/seats" params={{ showId: show.id }} className={buttonVariants()}>
           {label(action)}
         </Link>
+      ) : action.kind === 'joinQueue' && buyer ? (
+        <Link to="/shows/$showId/queue" params={{ showId: show.id }} className={buttonVariants()}>
+          {label(action)}
+        </Link>
       ) : (
-        // The queue page is F4's; it makes "Join the queue" a link to its page.
         <Button
           disabled={waiting || !buyer}
           focusableWhenDisabled={!buyer}

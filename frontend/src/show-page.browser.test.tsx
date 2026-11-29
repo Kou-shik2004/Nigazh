@@ -121,7 +121,9 @@ describe('the Show page', () => {
     renderApp()
     await title()
 
-    expect(button('Join the queue').disabled).toBe(false)
+    expect(screen.getByRole('link', { name: 'Join the queue' }).getAttribute('href')).toMatch(
+      /^\/shows\/[0-9a-f-]+\/queue$/,
+    )
     expect(screen.queryByRole('timer')).toBeNull()
   })
 
