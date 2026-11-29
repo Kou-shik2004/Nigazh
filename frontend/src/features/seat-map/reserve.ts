@@ -16,6 +16,8 @@ export const handledCodes: ErrorCode[] = [
   'UNPAID_LIMIT_REACHED',
   'BOOKING_PAUSED',
   'QUEUE_PASS_REQUIRED',
+  'CAPTCHA_REQUIRED',
+  'CAPTCHA_FAILED',
 ]
 
 // Reserves Seats (frontend design 5). Never tried again by the client: a repeat is the Buyer's

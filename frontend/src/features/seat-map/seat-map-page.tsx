@@ -8,7 +8,6 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { serverClockOffset } from '@/lib/api'
 import { ApiError } from '@/lib/errors'
 import { meOptions } from '@/lib/me'
-import { readPass } from '@/lib/queue-pass'
 import { layoutBlocks, rowLabel, seatCount } from '@/lib/seat-layout'
 import { toastError } from '@/lib/toast'
 import { useServerNow } from '@/lib/use-countdown'
@@ -22,10 +21,12 @@ import { Legend } from './legend'
 import { PassEnd } from './pass-end'
 import { seatMapOptions } from './queries'
 import { useReserve, useToCheckout } from './reserve'
+import { ReserveCheck } from './reserve-check'
 import { SeatCanvas } from './seat-canvas'
 import { freeCount, isFree, type SeatStates } from './seat-state'
 import { createSelectionStore, type SelectionStore } from './selection'
 import { SelectionPanel } from './selection-panel'
+import { usePass } from './use-pass'
 import { useSeatMapStream } from './use-seat-map-stream'
 
 function MapFailed({ onRetry }: { onRetry: () => void }) {
@@ -72,18 +73,27 @@ function dropTaken(selection: SelectionStore, show: ShowDetail, states: SeatStat
 type LiveSeatMap = ReturnType<typeof useLiveSeatMap>
 
 // The map's states, kept current: read by the canvas, and again after a reserve is refused for a taken Seat.
-function useLiveSeatMap(show: ShowDetail, selection: SelectionStore | undefined) {
+function useLiveSeatMap(
+  show: ShowDetail,
+  selection: SelectionStore | undefined,
+  onAdmitted: (data: string) => void,
+) {
   const count = seatCount(show.blocks)
   // Not read by itself: the stream opens first and then reads (frontend design 6). `enabled` and not `skipToken`, because
   // the feed fetches this same query and a retry would find no query function.
   const map = useQuery({ ...seatMapOptions(show.id, count), enabled: false })
   const [taken, setTaken] = useState<Taken | null>(null)
   // A selected Seat that someone else took leaves the selection, and the page says so.
-  const { paused, read } = useSeatMapStream(show.id, count, (states) => {
-    if (!selection) return
-    const names = dropTaken(selection, show, states)
-    if (names.length > 0) setTaken({ names, left: selection.getState().seats.length })
-  })
+  const { paused, read } = useSeatMapStream(
+    show.id,
+    count,
+    (states) => {
+      if (!selection) return
+      const names = dropTaken(selection, show, states)
+      if (names.length > 0) setTaken({ names, left: selection.getState().seats.length })
+    },
+    onAdmitted,
+  )
   return { map, paused, read, taken }
 }
 
@@ -183,6 +193,42 @@ function BuyerSide({
   )
 }
 
+// The two reserves of the page, "Continue" and best available, and sending either again with a check's token.
+function useReserves(show: ShowDetail, selection: SelectionStore | undefined, read: () => void) {
+  const reserve = useReserve(selection)
+  const best = useReserve()
+  const toCheckout = useToCheckout(show.id)
+  // The Seats of the last reserve that was refused because one of them was taken.
+  const [asked, setAsked] = useState<number[]>([])
+  const onContinue = (seats: number[], token?: string) => {
+    if (reserve.isPending || best.isPending) return
+    setAsked([])
+    reserve.mutate(
+      {
+        path: { showId: show.id },
+        body: { seats },
+        headers: token ? { 'Captcha-Token': token } : undefined,
+      },
+      {
+        onSuccess: toCheckout,
+        onError: (error) => {
+          if (!(error instanceof ApiError) || error.code !== 'SEAT_TAKEN') return
+          setAsked(seats)
+          read()
+        },
+      },
+    )
+  }
+  const retryBest = (token: string) => {
+    if (!best.variables || reserve.isPending || best.isPending) return
+    best.mutate(
+      { ...best.variables, headers: { 'Captcha-Token': token } },
+      { onSuccess: toCheckout },
+    )
+  }
+  return { reserve, best, asked, onContinue, retryBest }
+}
+
 export function SeatMapPage({
   show,
   timeUp,
@@ -195,30 +241,9 @@ export function SeatMapPage({
   )
   // Only a Buyer books, so only a Buyer selects.
   const selection = me.role === 'buyer' ? store : undefined
-  const live = useLiveSeatMap(show, selection)
-  const reserve = useReserve(selection)
-  const best = useReserve()
-  const toCheckout = useToCheckout(show.id)
-  const [passEndsAt] = useState(
-    () => readPass(show.id, Date.now() + serverClockOffset())?.passEndsAt ?? null,
-  )
-  // The Seats of the last reserve that was refused because one of them was taken.
-  const [asked, setAsked] = useState<number[]>([])
-  const onContinue = (seats: number[]) => {
-    if (reserve.isPending || best.isPending) return
-    setAsked([])
-    reserve.mutate(
-      { path: { showId: show.id }, body: { seats } },
-      {
-        onSuccess: toCheckout,
-        onError: (error) => {
-          if (!(error instanceof ApiError) || error.code !== 'SEAT_TAKEN') return
-          setAsked(seats)
-          live.read()
-        },
-      },
-    )
-  }
+  const pass = usePass(show.id)
+  const live = useLiveSeatMap(show, selection, pass.receive)
+  const { reserve, best, asked, onContinue, retryBest } = useReserves(show, selection, live.read)
   return (
     <div className="flex flex-col gap-lg">
       <header className="flex flex-col items-start gap-xs wrap-break-word">
@@ -232,8 +257,8 @@ export function SeatMapPage({
           {strings.seatMap.back}
         </Link>
       </header>
-      {passEndsAt !== null && <PassEnd showId={show.id} endsAt={passEndsAt} />}
-      {admitted && (
+      {pass.endsAt !== null && <PassEnd key={pass.endsAt} showId={show.id} endsAt={pass.endsAt} />}
+      {(admitted || pass.letIn) && (
         <output className="block rounded-sm bg-surface-raised p-lg">
           {strings.seatMap.admitted}
         </output>
@@ -244,6 +269,14 @@ export function SeatMapPage({
         </output>
       )}
       {live.map.data && <TakenNotice states={live.map.data} asked={asked} />}
+      <ReserveCheck
+        error={reserve.error}
+        onToken={(token) => {
+          const seats = reserve.variables?.body.seats
+          if (seats) onContinue(seats, token)
+        }}
+      />
+      <ReserveCheck error={best.error} onToken={retryBest} />
       <div className="flex flex-col gap-lg lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-lg">
           <SeatMapArea show={show} selection={selection} live={live} {...camera} />

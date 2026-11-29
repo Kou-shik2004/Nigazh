@@ -157,6 +157,8 @@ export const strings = {
     pickAgain: (count: number) =>
       `${count} of your Seats ${count === 1 ? 'was' : 'were'} just taken. Pick again.`,
     bookingPaused: 'Booking is paused for a moment. Try again shortly.',
+    unpaidLimit: (minutes: number) =>
+      `Your Seats for this Show were left unpaid too many times. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
     best: {
       heading: 'Best available',
       block: 'Block',
