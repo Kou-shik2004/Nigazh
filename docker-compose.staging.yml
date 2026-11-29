@@ -23,8 +23,10 @@ x-app-environment: &app-environment
   CONCERT_CORE_LOG_FORMAT: json
   CONCERT_CORE_LOG_LEVEL: INFO
   CONCERT_CORE_OTLP_ENDPOINT: http://collector:4318
-  # No CloudFront here: the client IP is the connection's, which is Nginx (low-level 3).
-  CONCERT_CORE_CLIENT_IP_SOURCE: connection
+  # Read as production reads it (low-level 3). No CloudFront here: k6 sends the header, one address per Buyer, so the
+  # per-IP limits see many clients; a browser sends none and counts as Nginx's address. Staging is reached only on this
+  # host and through the SSH tunnel.
+  CONCERT_CORE_CLIENT_IP_SOURCE: cloudfront
   CONCERT_CORE_ALLOWED_HOSTS: '["localhost","127.0.0.1"]'
   CONCERT_ACCOUNTS_AUTHORIZED_PARTIES: '["http://localhost:8080"]'
   CONCERT_NOTIFICATIONS_PUBLIC_BASE_URL: http://localhost:8080
@@ -51,6 +53,8 @@ x-app-environment: &app-environment
 
 # The image CI built from one commit, x86 here (3.26, D31). Nothing of the backend is built or mounted on this host.
 x-app: &app
+  # The app's CPUs; k6 gets the others (loadtest/README.md).
+  cpuset: ${LOADTEST_APP_CPUS:-0-11}
   image: ${STAGING_IMAGE:-ghcr.io/kou-shik2004/concert-api}:${STAGING_SHA:?set STAGING_SHA to the commit to run}
   build: !reset null
   volumes: !reset []
@@ -60,12 +64,14 @@ x-app: &app
 
 services:
   postgres:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     ports: !reset []
     logging: *logging
     restart: unless-stopped
 
   # Staging's memory limits, each below its container's (3.11): the largest Show's rush is only run here.
   kept-store:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     command: !override
       - redis-server
       - --requirepass
@@ -84,6 +90,7 @@ services:
     restart: unless-stopped
 
   cache-store:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     command: !override
       - redis-server
       - --requirepass
@@ -119,6 +126,7 @@ services:
 
   # Staging sends no real email: Mailpit catches it. Its page only, on this host.
   mailpit:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     ports: !override
       - "127.0.0.1:8025:8025"
     logging: *logging
@@ -126,6 +134,7 @@ services:
 
   # Browsers read Posters through Nginx at /posters/*, as CloudFront serves them.
   posters-store:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     ports: !reset []
     logging: *logging
     restart: unless-stopped
@@ -138,6 +147,7 @@ services:
   # commit. The site is opened through an SSH tunnel (`task staging-tunnel`): `localhost` is a secure context, which the
   # payment page needs, and nothing but Grafana is published beyond this host (low-level 5).
   edge:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     profiles: !reset []
     image: concert-staging-edge:${STAGING_SHA:?set STAGING_SHA to the commit to run}
     build:
@@ -170,9 +180,12 @@ services:
   # the image's default lets anyone in as Admin. Its volume keeps 7 days, so a week of load runs can be compared
   # (low-level 7).
   lgtm:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     profiles: !reset []
     ports: !override
       - "${STAGING_LAN_IP:?set STAGING_LAN_IP in .env (this host's address on the LAN)}:3000:3000"
+      # Prometheus, for k6 on this host to write into (3.26). This host only.
+      - "127.0.0.1:9090:9090"
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_SECURITY_ADMIN_PASSWORD: ${STAGING_GRAFANA_PASSWORD:?set STAGING_GRAFANA_PASSWORD in .env}
@@ -190,6 +203,7 @@ services:
   # The same collector config as development and production. Only Faro's receiver is published, for the browser behind
   # the SSH tunnel.
   collector:
+    cpuset: ${LOADTEST_APP_CPUS:-0-11}
     profiles: !reset []
     ports: !override
       - "127.0.0.1:12347:12347"

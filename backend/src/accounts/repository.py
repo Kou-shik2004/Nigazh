@@ -254,8 +254,11 @@ ERASE_PERSON = text(
 )
 ERASE_CLERK_ID = text("UPDATE account SET clerk_user_id = NULL WHERE id = :id")
 # The daily finder's pages: every account Clerk may still know, in ID order from `after`.
+# Not the load test's seeded accounts (`loadtest_`, staging only): Clerk never had them, so the
+# finder would erase every one. A Clerk ID starts with `user_`.
 LINKED_TO_CLERK = text(
     "SELECT id, clerk_user_id FROM account WHERE clerk_user_id IS NOT NULL "
+    "AND NOT starts_with(clerk_user_id, 'loadtest_') "
     "AND (CAST(:after AS uuid) IS NULL OR id > :after) ORDER BY id LIMIT :limit"
 )
 

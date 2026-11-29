@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# The same start for every run (standard 14): new app containers and empty stores. Staging only: it
+# drops every Seat lock, queue place and waiting job. Postgres keeps its rows.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+dc stop api worker worker-critical scheduler
+store_cli cache-store FLUSHALL
+store_cli kept-store FLUSHALL
+dc up --detach --force-recreate --no-deps --wait api worker worker-critical scheduler
+curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/api/health
+echo

@@ -31,3 +31,6 @@ email-previews/
 .DS_Store
 .idea/
 .vscode/
+
+# Load-test results
+loadtest/runs/
