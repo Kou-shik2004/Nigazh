@@ -19,6 +19,7 @@ import { ApiError, type ErrorCode, errorText } from '@/lib/errors'
 import { showServerErrors } from '@/lib/form-errors'
 import { strings } from '@/strings'
 
+import { PosterSection } from './poster-section'
 import { editShowOptions, venueOptions } from './queries'
 import { ShowForm } from './show-form'
 import { showResolverOptions } from './show-form-errors'
@@ -122,11 +123,14 @@ export function EditShow({ showId }: { showId: string }) {
     )
   }
   return (
-    <EditForm
-      key={opened.etag}
-      show={opened.show}
-      etag={opened.etag}
-      onReload={async () => setOpened(await queryClient.fetchQuery(editShowOptions(showId)))}
-    />
+    <>
+      <PosterSection showId={showId} name={opened.show.name} cancelled={false} />
+      <EditForm
+        key={opened.etag}
+        show={opened.show}
+        etag={opened.etag}
+        onReload={async () => setOpened(await queryClient.fetchQuery(editShowOptions(showId)))}
+      />
+    </>
   )
 }

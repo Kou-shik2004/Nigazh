@@ -100,3 +100,54 @@ test('a stale edit asks to reload, and the saved change is seen everywhere', asy
   await page.goto(`/shows?text=${encodeURIComponent('E2E Form')}`)
   await expect(page.getByText('First Tab')).toBeVisible()
 })
+
+// D34's Organizer flow (14-09): an empty form, then Blocks and a Poster, and a Buyer sees the Show with its Poster.
+// The server keeps its copies of the list and the Show page for 60 s, so the Buyer may reload for a minute.
+test('an Organizer creates a Show with a Poster, and a Buyer sees it', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000)
+  await page.goto('/organizer/shows/new')
+  await fill(page)
+  await page.getByRole('button', { name: 'Create the Show' }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  const id = new URL(page.url()).pathname.split('/').at(-1)
+
+  // A real picture, drawn here: the server opens the file and re-saves it.
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 600
+    canvas.height = 800
+    const context = canvas.getContext('2d')
+    if (context) {
+      context.fillStyle = '#3366ff'
+      context.fillRect(0, 0, 600, 800)
+    }
+    return canvas.toDataURL('image/png').split(',')[1] ?? ''
+  })
+  await page.getByLabel('New Poster (JPEG, PNG or WebP, at most 5 MB)').setInputFiles({
+    name: 'poster.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  })
+  await page.getByRole('button', { name: 'Upload this Poster' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'saved' })).toBeVisible()
+  const alt = `Poster for ${name}`
+  const loaded = (target: Page) =>
+    target.getByRole('img', { name: alt }).evaluate((img: HTMLImageElement) => img.naturalWidth)
+  await expect.poll(() => loaded(page)).toBeGreaterThan(0)
+  await checkPage(page)
+
+  const buyer = await browser.newContext({ storageState: 'playwright/.clerk/buyer.json' })
+  const visit = await buyer.newPage()
+  await expect(async () => {
+    await visit.goto(`/shows/${id}`)
+    await expect(visit.getByRole('img', { name: alt })).toBeVisible({ timeout: 3000 })
+  }).toPass({ timeout: 80_000 })
+  await expect.poll(() => loaded(visit)).toBeGreaterThan(0)
+  await visit.goto(`/shows?text=${encodeURIComponent('E2E Form')}`)
+  const card = visit.getByRole('listitem').filter({ hasText: name })
+  await expect(card.locator('img')).toBeVisible()
+  await buyer.close()
+})

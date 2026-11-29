@@ -10,6 +10,7 @@ import { formatRupees, formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
 import { CancelShow } from './cancel-show'
+import { PosterSection } from './poster-section'
 
 const text = strings.organizerShows
 
@@ -75,7 +76,7 @@ function Blocks({ blocks }: { blocks: OrganizerShow['blocks'] }) {
   )
 }
 
-// One Show as its Organizer reads it. The live sales per Block are F4's, the Poster 14-09's.
+// One Show as its Organizer reads it. The live sales per Block are F4's.
 export function Overview({ show }: { show: OrganizerShow }) {
   const params = { showId: show.id }
   const cancelled = show.status === 'cancelled'
@@ -117,6 +118,7 @@ export function Overview({ show }: { show: OrganizerShow }) {
         <Detail name={text.queue}>{show.queueEnabled ? text.queueOn : text.queueOff}</Detail>
       </dl>
       {show.description && <p className="max-w-prose whitespace-pre-line">{show.description}</p>}
+      <PosterSection showId={show.id} name={show.name} cancelled={cancelled} />
       <Blocks blocks={show.blocks} />
     </article>
   )

@@ -207,6 +207,20 @@ export const strings = {
       tooManySeats: 'A Show holds at most 15,000 Seats.',
     },
   },
+  // The Poster upload on the overview and the edit page (frontend design 4; 3.18).
+  poster: {
+    heading: 'Poster',
+    choose: 'New Poster (JPEG, PNG or WebP, at most 5 MB)',
+    chosen: 'The picture you chose',
+    upload: 'Upload this Poster',
+    progress: 'Uploading the Poster',
+    done: 'The new Poster is saved. Buyers see it within a minute.',
+    wrongType: 'Choose a JPEG, PNG or WebP picture.',
+    tooLarge: 'This file is too large. The limit is 5 MB.',
+    unavailable: 'Posters cannot be uploaded right now. Try again later.',
+    crashed: 'The Poster part could not be shown.',
+    cancelled: 'A cancelled Show keeps its Poster.',
+  },
   // Asked when a half-filled form is about to be left (frontend design 4, Forms).
   leaveForm: {
     title: 'Leave this form?',
@@ -411,6 +425,7 @@ export const strings = {
     PAYMENTS_UNAVAILABLE: 'Payments are not available right now. Try again soon.',
     SHOW_NOT_FOUND: 'This Show no longer exists.',
     SHOW_ALREADY_CANCELLED: 'This Show is already cancelled.',
+    SHOW_CANCELLED: 'This Show has been cancelled.',
     POSTERS_UNAVAILABLE: 'Poster upload is not available right now. Try again soon.',
     SIGN_IN_UNAVAILABLE: 'Sign-in is unavailable right now. We are trying again.',
     INTERNAL_SERVER_ERROR: 'Something went wrong on our side. Please try again.',
