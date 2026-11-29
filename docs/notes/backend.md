@@ -586,3 +586,16 @@ connection without ending the chunked body, and `httpx` raises `RemoteProtocolEr
 - Docker gives a container 64 MB of `/dev/shm`. Postgres 18 shares a parallel query's memory there, and the money check on
   107,500 Bookings failed with `DiskFull: could not resize shared memory segment`. Compose gives Postgres `shm_size: 256mb`;
   with it the three checks take 0.24 s or less each. A managed database (RDS) sizes this itself.
+
+## A test file that failed only after another one (29 Nov 2026)
+
+**`KeyError: 'visibility_timeout'` from `JobTask.bind`, only when a webhook test ran earlier in the same pytest worker.**
+A send makes the Celery instrumentation ask `current_app` for the task. In a process with no current app, Celery builds
+its default one and keeps it. A task module imported later binds its `shared_task`s to that app too, and the app has no
+broker options. The tests now install a default app that has a visibility timeout (`tests/conftest.py`).
+
+## A late-job alert that could not see daily jobs (29 Nov 2026)
+
+The finder gauges were read over 1 hour. A finder that runs daily or weekly records its reading once, in one worker; when
+that worker restarts, the series ends, and an hour later the alert and the dashboard no longer knew the finder existed.
+Both now read 7 days.

@@ -568,11 +568,12 @@ groups:
             datasourceUid: ${CONCERT_PROMETHEUS_UID}
             model:
               refId: B
-              # How far the latest finder is past three of its own intervals; below 0 is on time. No finder
+              # How far the latest finder is past three of its own intervals; below 0 is on time. 7 days of readings, because a
+              # daily finder must still be seen after the worker that ran it restarted. No finder
               # exists until B8, so this reads -1 then and does not fire.
               expr: >-
-                max((time() - max by (finder) (last_over_time(concert_jobs_finder_last_run_seconds[1h])))
-                - 3 * max by (finder) (last_over_time(concert_jobs_finder_every_seconds[1h]))) or vector(-1)
+                max((time() - max by (finder) (last_over_time(concert_jobs_finder_last_run_seconds[7d])))
+                - 3 * max by (finder) (last_over_time(concert_jobs_finder_every_seconds[7d]))) or vector(-1)
               instant: true
               range: false
               intervalMs: 1000

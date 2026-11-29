@@ -422,7 +422,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "time() - max by (finder) (last_over_time(concert_jobs_finder_last_run_seconds[1h]))",
+          "expr": "time() - max by (finder) (last_over_time(concert_jobs_finder_last_run_seconds[7d]))",
           "legendFormat": "{{finder}} since its last run"
         },
         {
@@ -431,7 +431,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "max by (finder) (last_over_time(concert_jobs_finder_every_seconds[1h]))",
+          "expr": "max by (finder) (last_over_time(concert_jobs_finder_every_seconds[7d]))",
           "legendFormat": "{{finder}} should run every"
         }
       ],

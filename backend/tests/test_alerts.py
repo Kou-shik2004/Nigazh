@@ -192,7 +192,7 @@ def test_background_work_late_leaves_the_critical_queue_out_and_reads_the_finder
     assert "concert_jobs_queue_oldest_age_seconds" in queue_query
     # Three of a finder's own intervals past its last run; -1 (never late) while no finder exists.
     assert (
-        "3 * max by (finder) (last_over_time(concert_jobs_finder_every_seconds[1h]))"
+        "3 * max by (finder) (last_over_time(concert_jobs_finder_every_seconds[7d]))"
         in finder_query
     )
     assert "or vector(-1)" in finder_query

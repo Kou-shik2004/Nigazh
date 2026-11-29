@@ -3,6 +3,7 @@ import socket
 from collections.abc import AsyncIterator, Iterator
 
 import asyncpg
+import celery
 import pytest
 import sentry_sdk
 from opentelemetry import trace
@@ -27,6 +28,14 @@ from tests.support import (
     posters_admin,
     store_client,
 )
+
+# A send in a test process makes the Celery instrumentation ask the current app for the task, and
+# with none set Celery builds a default app. A task module imported later also binds its tasks to
+# that app, where `JobTask` found no visibility timeout (`KeyError`, one test file failing only
+# after another). This default app has one.
+_default_app = celery.Celery("tests-default", set_as_current=False)
+_default_app.conf.broker_transport_options = {"visibility_timeout": 3600}
+_default_app.set_default()
 
 
 @pytest.fixture(autouse=True)
