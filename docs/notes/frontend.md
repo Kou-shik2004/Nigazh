@@ -331,3 +331,18 @@ that project looks at the `web` dev server, not at the built frontend.
   download ends.
 - The browser's spans share the traces pipeline with the app's: a tail-sampling rule written for the API's spans
   ("429 and no route") also matched them. It now reads `span.kind == SPAN_KIND_SERVER`.
+
+## Show list, Show page and the build (14-04, 14-05)
+
+- **A new page can change how the build splits files, and so the order code runs in.** With the Show page added,
+  shared files left the entry, Zod ran before `lib/zod-jitless` and the page's policy reported `script-src eval`. Zod
+  and the setting now share one chunk (`vite.config.ts`). `npm run check` does not see this; `e2e/edge.spec.ts` on the
+  built site does.
+- **The same split costs size**: smaller files compress worse. The first page went from 209.76 to 218.64 kB of its
+  220 kB budget. `npx size-limit` on a production build shows it.
+- **Same-route search changes**: the Show list's loader does not wait, so the page keeps its search box and draws its
+  own skeleton.
+- **The server keeps a Show list without a search text for a minute.** A browser test that inserts a Show by SQL and
+  looks for it must search by text.
+- **Chromium hides a failed cross-origin picture behind `ERR_BLOCKED_BY_ORB`** (a 404 answered with XML): no response
+  event arrives. A test of the page policy listens for `securitypolicyviolation`.
