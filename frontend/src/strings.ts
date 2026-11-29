@@ -61,6 +61,7 @@ export const strings = {
   // The name of each page in its tab title, `<Page> · <App name>` (frontend design 8, E11).
   pages: {
     shows: 'Shows',
+    show: 'Show',
     signIn: 'Sign in',
     signUp: 'Sign up',
     account: 'Account',
@@ -90,6 +91,24 @@ export const strings = {
     pageOf: (page: number, last: number, total: number) =>
       `Page ${page} of ${last}, ${total} Shows`,
   },
+  // The Show page (frontend design 2, "The Show page's main action, by state").
+  showPage: {
+    posterOf: (name: string) => `Poster for ${name}`,
+    when: 'Date and time',
+    where: 'Venue',
+    prices: 'Prices',
+    block: 'Block',
+    price: 'Price per Seat',
+    cancelled: 'This Show is cancelled. Ticket holders get a full refund.',
+    opens: (time: string) => `Booking opens ${time}`,
+    queueOpens: (time: string) => `The queue opens ${time}`,
+    timeLeft: 'Time left',
+    joinQueue: 'Join the queue',
+    pickSeats: 'Pick seats',
+    closed: 'Booking closed',
+    buyerOnly: 'Use a Buyer account to book',
+  },
+  showGone: { title: 'This Show no longer exists', action: 'See all Shows' },
   pagination: { label: 'Pages', previous: 'Previous page', next: 'Next page' },
   // The privacy notice and the terms (frontend design 8, E11): plain words that say what this app really does. Every
   // `Name: text` item is shown as it is written here.

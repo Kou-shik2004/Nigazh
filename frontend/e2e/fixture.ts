@@ -86,3 +86,26 @@ export function decideProfile(email: string, status: 'approved' | 'rejected') {
     WHERE account_id = (SELECT id FROM account WHERE email = '${email}');
   `)
 }
+
+// A Show of the test Organizer whose texts try to be markup (coverage 06, item 12).
+const scriptShowId = 'e2e00000-0000-4000-8000-000000000004'
+export const scriptShow = {
+  name: '<script>window.pwned=1</script>',
+  performer: '<img src=x onerror=window.pwned=1>',
+  description: '<script>alert(1)</script>',
+}
+
+export function removeScriptShow() {
+  psql(`DELETE FROM show WHERE id = '${scriptShowId}';`)
+}
+
+export function insertScriptShow() {
+  removeScriptShow()
+  psql(`
+    INSERT INTO show (id, organizer_id, venue_id, name, performer, description, starts_at,
+                      booking_opens_at, booking_closes_at, refund_deadline)
+      VALUES ('${scriptShowId}', '${organizerId}', '${venueId}', '${scriptShow.name}',
+              '${scriptShow.performer}', '${scriptShow.description}', '2099-12-04T20:30:00Z',
+              '2099-11-01T04:30:00Z', '2099-12-04T18:00:00Z', '2099-12-01T00:00:00Z');
+  `)
+}

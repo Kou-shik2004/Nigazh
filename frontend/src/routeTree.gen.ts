@@ -21,6 +21,7 @@ import { Route as AuthedAccountSplatRouteImport } from './routes/_authed/account
 import { Route as AuthedOrganizerApplyRouteImport } from './routes/_authed/organizer/apply'
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
+import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
 import { Route as AuthedOrganizerApprovedOrganizerShowsIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/index'
 
 const AuthedRoute = AuthedRouteImport.update({
@@ -80,6 +81,11 @@ const OrganizerSignUpSplatRoute = OrganizerSignUpSplatRouteImport.update({
   path: '/organizer/sign-up/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedShowsShowIdIndexRoute = AuthedShowsShowIdIndexRouteImport.update({
+  id: '/shows/$showId/',
+  path: '/shows/$showId/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedOrganizerApprovedOrganizerShowsIndexRoute =
   AuthedOrganizerApprovedOrganizerShowsIndexRouteImport.update({
     id: '/organizer/shows/',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows/': typeof AuthedShowsIndexRoute
+  '/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
   '/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -109,6 +116,7 @@ export interface FileRoutesByTo {
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows': typeof AuthedShowsIndexRoute
+  '/shows/$showId': typeof AuthedShowsShowIdIndexRoute
   '/organizer/shows': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
 }
 export interface FileRoutesById {
@@ -125,6 +133,7 @@ export interface FileRoutesById {
   '/_authed/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
+  '/_authed/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
   '/_authed/_organizer/_approved/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
 }
 export interface FileRouteTypes {
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/organizer/apply'
     | '/organizer/sign-up/$'
     | '/shows/'
+    | '/shows/$showId/'
     | '/organizer/shows/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/organizer/apply'
     | '/organizer/sign-up/$'
     | '/shows'
+    | '/shows/$showId'
     | '/organizer/shows'
   id:
     | '__root__'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/_authed/organizer/apply'
     | '/organizer/sign-up/$'
     | '/_authed/shows/'
+    | '/_authed/shows/$showId/'
     | '/_authed/_organizer/_approved/organizer/shows/'
   fileRoutesById: FileRoutesById
 }
@@ -264,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrganizerSignUpSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/shows/$showId/': {
+      id: '/_authed/shows/$showId/'
+      path: '/shows/$showId'
+      fullPath: '/shows/$showId/'
+      preLoaderRoute: typeof AuthedShowsShowIdIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/_organizer/_approved/organizer/shows/': {
       id: '/_authed/_organizer/_approved/organizer/shows/'
       path: '/organizer/shows'
@@ -307,6 +326,7 @@ interface AuthedRouteChildren {
   AuthedAccountSplatRoute: typeof AuthedAccountSplatRoute
   AuthedOrganizerApplyRoute: typeof AuthedOrganizerApplyRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
+  AuthedShowsShowIdIndexRoute: typeof AuthedShowsShowIdIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -315,6 +335,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAccountSplatRoute: AuthedAccountSplatRoute,
   AuthedOrganizerApplyRoute: AuthedOrganizerApplyRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
+  AuthedShowsShowIdIndexRoute: AuthedShowsShowIdIndexRoute,
 }
 
 const AuthedRouteWithChildren =

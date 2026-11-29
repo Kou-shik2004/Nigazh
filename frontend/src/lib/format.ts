@@ -20,3 +20,21 @@ const showDay = new Intl.DateTimeFormat('en-IN', {
 export function formatShowDay(utc: string): string {
   return showDay.format(new Date(utc))
 }
+
+// A price from the API's decimal string, in rupees (frontend design 3, the money row). The browser never adds prices.
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+
+export function formatRupees(amount: string): string {
+  // The string itself is formatted, so no step through a binary fraction can change a digit.
+  return rupees.format(amount as `${number}`)
+}
+
+// What is left of a countdown: `1 day 02:03:04`, or `02:03:04` within the last day.
+export function formatTimeLeft(seconds: number): string {
+  const days = Math.floor(seconds / 86_400)
+  const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':')
+  if (days === 0) return clock
+  return `${days} ${days === 1 ? 'day' : 'days'} ${clock}`
+}

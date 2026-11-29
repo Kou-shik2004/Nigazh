@@ -49,6 +49,16 @@ export default defineConfig(({ mode }) => {
       // so CI moves it out of the folder to publish (`.github/workflows/frontend.yml`) and `scripts/check-build.sh` fails
       // if it is still there. It feeds the size budget (`.size-limit.mjs`) and the deploy (layer D).
       manifest: true,
+      // Zod and our setting for it (`lib/zod-jitless`) go into one chunk, so the setting has run before any chunk that
+      // builds a schema. Left to the bundler, a chunk shared by the entry and a page can run before `main.tsx`'s first
+      // import: Zod then tries `new Function`, which the page's policy reports as a violation (`e2e/edge.spec.ts`).
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [{ name: 'zod', test: /node_modules\/zod\/|lib\/zod-jitless/ }],
+          },
+        },
+      },
     },
     plugins: [
       tailwindcss(),

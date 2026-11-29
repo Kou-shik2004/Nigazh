@@ -26,3 +26,11 @@ export function useSecondsLeft(deadline: number | null): number {
     deadline === null ? 0 : secondsUntil(deadline),
   )
 }
+
+// The server's time now, to the whole second, so a page redraws once a second at most.
+export function useServerNow(): number {
+  return useSyncExternalStore(
+    everyTick,
+    () => Math.floor((Date.now() + serverClockOffset()) / 1000) * 1000,
+  )
+}

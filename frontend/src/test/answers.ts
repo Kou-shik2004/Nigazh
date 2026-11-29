@@ -64,3 +64,36 @@ export const venuesAnswer = {
   total: 3,
   totalPages: 1,
 }
+
+// `GET /api/v1/shows/{showId}`: booking opens at 10:00 on 25 Nov in India.
+export const showAnswer = {
+  id: '0b1c8f0e-5a4d-4c55-9a3e-6a2a0e8f7c01',
+  name: 'Midnight Ragas',
+  performer: 'Arijit Singh',
+  description: 'An evening of ragas.',
+  venue: { id: '8d2f5d52-1b0c-4a3e-8c47-0f6b1e3a9d10', name: 'Jio World Garden', city: 'Mumbai' },
+  startsAt: '2026-12-05T20:30:00Z',
+  bookingOpensAt: '2026-11-25T04:30:00Z',
+  bookingClosesAt: '2026-12-05T20:30:00Z',
+  refundDeadline: '2026-12-01T00:00:00Z',
+  ticketLimit: 4,
+  queueEnabled: false,
+  status: 'published',
+  blocks: [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Gold',
+      rowCount: 5,
+      seatsPerRow: 20,
+      price: '2500.00',
+    },
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Silver',
+      rowCount: 10,
+      seatsPerRow: 30,
+      price: '999.50',
+    },
+  ],
+  poster: null,
+}

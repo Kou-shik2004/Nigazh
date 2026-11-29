@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { showsAnswer, venuesAnswer } from '../src/test/answers'
+import { showAnswer, showsAnswer, venuesAnswer } from '../src/test/answers'
 
 // The Show list (14-04) as the built site draws it, signed in. The API's answers are fixed here, so the picture does not
 // change with what the database holds.
@@ -19,6 +19,31 @@ test.describe('the Show list', () => {
       await expect(page).toHaveScreenshot(`shows-${width}.png`, {
         fullPage: true,
         animations: 'disabled',
+      })
+    })
+  }
+})
+
+// The Show page (14-05), before booking opens, with its countdown masked.
+test.describe('the Show page', () => {
+  test.use({ baseURL: 'http://localhost:8080', storageState: 'playwright/.clerk/buyer.json' })
+
+  for (const width of [360, 768, 1280, 1920]) {
+    test(`the Show page at ${width} px`, async ({ page }) => {
+      const later = { ...showAnswer, bookingOpensAt: '2099-11-25T04:30:00Z' }
+      const dated = { ...later, bookingClosesAt: '2099-12-05T20:30:00Z' }
+      await page.route(`**/api/v1/shows/${showAnswer.id}`, (route) =>
+        route.fulfill({ json: { ...dated, startsAt: '2099-12-05T20:30:00Z' } }),
+      )
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/shows/${showAnswer.id}`)
+      await expect(page.getByRole('heading', { level: 1, name: 'Midnight Ragas' })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+
+      await expect(page).toHaveScreenshot(`show-${width}.png`, {
+        fullPage: true,
+        animations: 'disabled',
+        mask: [page.getByRole('timer')],
       })
     })
   }

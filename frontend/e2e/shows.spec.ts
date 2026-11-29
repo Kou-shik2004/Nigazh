@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { testShow } from './fixture'
+import { insertScriptShow, removeScriptShow, scriptShow, testShow } from './fixture'
 
 // The walking skeleton (frontend design 10, E16): a Buyer signed in by Clerk sees a Show that is stored in Postgres,
 // through Nginx, the API and the built frontend. The Buyer's session is the one `setup.ts` saved.
@@ -40,4 +40,48 @@ test('the search and the city are kept in the URL, and a reload shows the same l
   await expect(page.getByRole('combobox', { name: 'City' })).toHaveValue('Testville')
   await expect(page.getByRole('heading', { level: 2, name: testShow.name })).toBeVisible()
   await expect(page.getByRole('listitem')).toHaveCount(1)
+})
+
+// Coverage 06, item 12 (XF7): what an Organizer typed is text on the page, never markup that runs.
+test('script-like text in a Show is shown as text on the list and the page', async ({ page }) => {
+  const dialogs: string[] = []
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message())
+    void dialog.dismiss()
+  })
+  insertScriptShow()
+  try {
+    // With a search text: the server keeps a list without one for a minute (3.16), made before this Show was.
+    await page.goto('/shows?city=Testville&text=pwned')
+    await page.getByRole('link', { name: scriptShow.name }).click()
+
+    await expect(page.getByRole('heading', { level: 1, name: scriptShow.name })).toBeVisible()
+    await expect(page.getByText(scriptShow.performer)).toBeVisible()
+    await expect(page.getByText(scriptShow.description)).toBeVisible()
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
+    expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
+    expect(dialogs).toEqual([])
+  } finally {
+    removeScriptShow()
+  }
+})
+
+// A Poster comes from the Poster store, another address than the page's: the policy must let it through (14-05). No file
+// is there, so no picture arrives; what must not happen is the browser refusing to ask.
+test('the page policy lets a Poster be asked for from the local store', async ({ page }) => {
+  await page.goto('/shows')
+  await expect(page.getByRole('heading', { level: 1, name: 'Shows' })).toBeVisible()
+
+  const refused = await page.evaluate(
+    () =>
+      new Promise<boolean>((done) => {
+        document.addEventListener('securitypolicyviolation', () => done(true))
+        const picture = new Image()
+        // A refusal by the policy is reported before the picture's own error.
+        picture.onerror = () => setTimeout(() => done(false), 100)
+        picture.src = 'http://127.0.0.1:8333/concert-posters/posters/none.webp'
+      }),
+  )
+
+  expect(refused).toBe(false)
 })
