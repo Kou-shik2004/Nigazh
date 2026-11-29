@@ -38,3 +38,15 @@ export function formatTimeLeft(seconds: number): string {
   if (days === 0) return clock
   return `${days} ${days === 1 ? 'day' : 'days'} ${clock}`
 }
+
+// India is UTC+5:30 all year. The Show form's `datetime-local` fields hold India time, whatever zone the device is set
+// to (frontend design 3 and 4): `2026-12-06T02:00` there is `2026-12-05T20:30:00.000Z`.
+const IST_OFFSET_MS = 330 * 60_000
+
+export function istToUtc(local: string): string {
+  return new Date(`${local}:00+05:30`).toISOString()
+}
+
+export function utcToIst(utc: string): string {
+  return new Date(Date.parse(utc) + IST_OFFSET_MS).toISOString().slice(0, 16)
+}

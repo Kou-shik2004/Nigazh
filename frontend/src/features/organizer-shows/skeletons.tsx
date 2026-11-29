@@ -25,3 +25,15 @@ export function OverviewSkeleton() {
     </div>
   )
 }
+
+export function ShowFormSkeleton() {
+  return (
+    <div aria-busy="true" className="flex max-w-prose flex-col gap-md">
+      <Skeleton className="h-14 w-2/3" />
+      <Skeleton className="h-11" />
+      <Skeleton className="h-11" />
+      <Skeleton className="h-11" />
+      <Skeleton className="h-32" />
+    </div>
+  )
+}

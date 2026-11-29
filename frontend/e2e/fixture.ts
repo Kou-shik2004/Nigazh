@@ -131,3 +131,13 @@ export function insertScriptShow() {
               '2099-11-01T04:30:00Z', '2099-12-04T18:00:00Z', '2099-12-01T00:00:00Z');
   `)
 }
+
+// A Show made through the app has Blocks and Seats, which point at it: children first. By name, as the app picks the ID.
+export function removeShowsNamed(name: string) {
+  const ids = `(SELECT id FROM show WHERE name = '${name.replaceAll("'", "''")}')`
+  psql(`
+    DELETE FROM show_seat WHERE show_id IN ${ids};
+    DELETE FROM show_block WHERE show_id IN ${ids};
+    DELETE FROM show WHERE id IN ${ids};
+  `)
+}
