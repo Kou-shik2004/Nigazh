@@ -132,6 +132,10 @@ export const strings = {
     fit: 'Show the whole map',
     seat: (block: string, row: string, number: number, price: string) =>
       `${block} · Row ${row} · Seat ${number} · ${price}`,
+    yourSeats: 'Your Seats',
+    noneSelected: 'Tap a Seat on the map to choose it.',
+    remove: (seat: string) => `Remove ${seat}`,
+    limit: (count: number) => `You can pick up to ${count} ${count === 1 ? 'Seat' : 'Seats'}`,
   },
   // The Organizer's own Shows: the table, one Show's overview and cancelling it (frontend design 2 and 4).
   organizerShows: {

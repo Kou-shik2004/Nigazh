@@ -1,20 +1,25 @@
 import * as Sentry from '@sentry/react'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 import type { ShowDetail } from '@/client/types.gen'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { serverClockOffset } from '@/lib/api'
 import { meOptions } from '@/lib/me'
 import { seatCount } from '@/lib/seat-layout'
+import { toastError } from '@/lib/toast'
 import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
 import type { SavedView } from './camera'
+import type { SeatPlace } from './hit-test'
 import { Legend } from './legend'
 import { seatMapOptions } from './queries'
 import { SeatCanvas } from './seat-canvas'
-import { freeCount, type SeatStates } from './seat-state'
+import { freeCount, isFree, type SeatStates } from './seat-state'
+import { createSelectionStore, type SelectionStore } from './selection'
+import { SelectionPanel } from './selection-panel'
 
 function MapFailed({ onRetry }: { onRetry: () => void }) {
   return (
@@ -38,8 +43,18 @@ function SoldOut({ states }: { states: SeatStates }) {
 // The canvas fails alone, with its own "Try again" (frontend design 7): the rest of the page keeps working.
 type CameraProps = { initialView: SavedView; onViewChange: (view: SavedView) => void }
 
-function SeatMapArea({ show, ...camera }: CameraProps & { show: ShowDetail }) {
+type AreaProps = CameraProps & { show: ShowDetail; selection: SelectionStore | undefined }
+
+function SeatMapArea({ show, selection, ...camera }: AreaProps) {
   const map = useQuery(seatMapOptions(show.id, seatCount(show.blocks)))
+  // A tap selects or unselects an available Seat; a taken one does nothing (its label already says "Taken").
+  const toggle = ({ index }: SeatPlace) => {
+    if (!selection || !map.data || !isFree(map.data, index, Date.now() + serverClockOffset()))
+      return
+    if (selection.getState().toggle(index) === 'limit') {
+      toastError(strings.seatMap.limit(show.ticketLimit))
+    }
+  }
   if (map.isError && !map.data) return <MapFailed onRetry={() => void map.refetch()} />
   return (
     <>
@@ -49,6 +64,8 @@ function SeatMapArea({ show, ...camera }: CameraProps & { show: ShowDetail }) {
           label={strings.seatMap.canvas(show.name)}
           blocks={show.blocks}
           states={map.data}
+          selection={selection}
+          onSeatTap={toggle}
           {...camera}
         />
       </Sentry.ErrorBoundary>
@@ -56,8 +73,8 @@ function SeatMapArea({ show, ...camera }: CameraProps & { show: ShowDetail }) {
   )
 }
 
-// Disabled with the reason, never hidden (frontend design 2): only a Buyer books. A Buyer's "Continue" comes with the
-// selection (15-03).
+// Disabled with the reason, never hidden (frontend design 2): only a Buyer books. A Buyer's "Continue" is in the
+// selection panel.
 function NotABuyer() {
   const { data: me } = useSuspenseQuery(meOptions())
   const reasonId = useId()
@@ -75,6 +92,12 @@ function NotABuyer() {
 }
 
 export function SeatMapPage({ show, ...camera }: CameraProps & { show: ShowDetail }) {
+  const { data: me } = useSuspenseQuery(meOptions())
+  const [store] = useState(() =>
+    createSelectionStore(show.id, show.ticketLimit, seatCount(show.blocks)),
+  )
+  // Only a Buyer books, so only a Buyer selects.
+  const selection = me.role === 'buyer' ? store : undefined
   return (
     <div className="flex flex-col gap-lg">
       <header className="flex flex-col items-start gap-xs wrap-break-word">
@@ -88,8 +111,13 @@ export function SeatMapPage({ show, ...camera }: CameraProps & { show: ShowDetai
           {strings.seatMap.back}
         </Link>
       </header>
-      <SeatMapArea show={show} {...camera} />
-      <Legend />
+      <div className="flex flex-col gap-lg lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-lg">
+          <SeatMapArea show={show} selection={selection} {...camera} />
+          <Legend />
+        </div>
+        {selection && <SelectionPanel selection={selection} blocks={show.blocks} />}
+      </div>
       <NotABuyer />
     </div>
   )

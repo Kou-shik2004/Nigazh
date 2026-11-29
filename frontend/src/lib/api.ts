@@ -67,6 +67,13 @@ let clerk: ClerkConnection | null = null
 // operation. A `null` token sends no header at all.
 client.setConfig({ auth: async () => (await clerk?.getToken()) ?? undefined })
 
+// Nothing of the account stays on the device (frontend design 3): the cache, and in `sessionStorage` the Seat selection
+// and the queue passes, which are all this app keeps there.
+function forgetAccount() {
+  queryClient.clear()
+  sessionStorage.clear()
+}
+
 // Returns the function that undoes it. Called once the real Clerk exists (`components/api-auth.tsx`).
 export function connectClerk(connection: ClerkConnection): () => void {
   clerk = connection
@@ -75,7 +82,7 @@ export function connectClerk(connection: ClerkConnection): () => void {
   let wasSignedIn = false
   const stopListening = connection.addListener(({ session }) => {
     const signedIn = Boolean(session)
-    if (wasSignedIn && !signedIn) queryClient.clear()
+    if (wasSignedIn && !signedIn) forgetAccount()
     wasSignedIn = signedIn
   })
   return () => {
@@ -123,7 +130,7 @@ function endSession(connection: ClerkConnection): Promise<void> {
     try {
       await connection.signOut(`/sign-in?redirect=${encodeURIComponent(wanted)}`)
     } finally {
-      queryClient.clear()
+      forgetAccount()
     }
   })().finally(() => {
     ending = null

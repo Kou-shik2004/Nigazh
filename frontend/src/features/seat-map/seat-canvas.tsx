@@ -13,16 +13,22 @@ import { strings } from '@/strings'
 import type { SavedView } from './camera'
 import { createSeatMapController, type Hover, type SeatMapController } from './controller'
 import type { Scene } from './draw'
+import type { SeatPlace } from './hit-test'
 import { isFree } from './seat-state'
+import type { SelectionStore } from './selection'
 
 type CanvasProps = Scene & {
   label: string
   initialView: SavedView
   onViewChange: (view: SavedView) => void
+  selection?: SelectionStore | undefined
+  // A tap on a Seat drawn large enough to select.
+  onSeatTap?: (place: SeatPlace) => void
 }
 
 // Connects the one canvas to its controller. React passes state in; the drawing and the gestures are outside it.
-function useController({ blocks, states, initialView, onViewChange }: CanvasProps) {
+function useController(props: CanvasProps) {
+  const { blocks, states, initialView, onViewChange, selection, onSeatTap } = props
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const labelRef = useRef<HTMLDivElement>(null)
   const controllerRef = useRef<SeatMapController | null>(null)
@@ -30,11 +36,14 @@ function useController({ blocks, states, initialView, onViewChange }: CanvasProp
   // A draw runs outside React, where an error boundary cannot see it: it is kept here and thrown while rendering.
   const [crash, setCrash] = useState<{ error: unknown } | null>(null)
 
+  const tapped = useEffectEvent((place: SeatPlace) => onSeatTap?.(place))
+  const settled = useEffectEvent((view: SavedView) => onViewChange(view))
+
   const start = useEffectEvent((canvas: HTMLCanvasElement, label: HTMLDivElement) =>
-    createSeatMapController({ canvas, label }, { blocks, states }, initialView, {
-      onTap: () => undefined,
+    createSeatMapController({ canvas, label }, selection, { blocks, states }, initialView, {
+      onTap: (place) => tapped(place),
       onHover: setHover,
-      onViewSettled: (view) => onViewChange(view),
+      onViewSettled: (view) => settled(view),
       onCrash: (error) => setCrash({ error }),
     }),
   )

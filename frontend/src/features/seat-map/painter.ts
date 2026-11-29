@@ -2,7 +2,7 @@ import { serverClockOffset } from '@/lib/api'
 import { strings } from '@/strings'
 
 import { type Frame, frameFor, type SavedView, toCamera } from './camera'
-import { type Colours, drawSeatMap, type Scene } from './draw'
+import { type Colours, drawSeatMap, type Picture, type Scene } from './draw'
 import { nextEnd } from './seat-state'
 
 // The draw loop (frontend design 5): at most one draw per animation frame, only when something asked for it.
@@ -18,6 +18,8 @@ function coloursOf(element: Element): Colours {
     available: token('seat-available'),
     taken: token('seat-taken'),
     takenMark: token('seat-taken-mark'),
+    selected: token('seat-selected'),
+    selectedMark: token('seat-selected-mark'),
     font: style.fontFamily,
   }
 }
@@ -35,7 +37,7 @@ function measure(canvas: HTMLCanvasElement, scene: Scene): Frame {
   return frame
 }
 
-type Latest = () => { scene: Scene; view: SavedView }
+type Latest = () => { scene: Picture; view: SavedView }
 
 export function createPainter(
   canvas: HTMLCanvasElement,

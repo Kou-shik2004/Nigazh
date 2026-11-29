@@ -42,3 +42,13 @@ export function hitTest(layout: Layout, x: number, y: number): SeatPlace | null 
   }
   return null
 }
+
+export function seatAt(layout: Layout, index: number): SeatPlace | null {
+  const block = layout.blocks.findIndex(
+    (box) => index >= box.firstIndex && index < box.firstIndex + box.width * box.height,
+  )
+  const box = layout.blocks[block]
+  if (!box) return null
+  const within = index - box.firstIndex
+  return placeIn(layout, block, Math.floor(within / box.width), within % box.width)
+}

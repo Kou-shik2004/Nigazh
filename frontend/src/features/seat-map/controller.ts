@@ -17,6 +17,7 @@ import { listenToGestures } from './gestures'
 import { glide } from './glide'
 import { hitTest, type SeatPlace } from './hit-test'
 import { createPainter } from './painter'
+import type { SelectionStore } from './selection'
 
 // Everything the canvas does outside React (frontend design 5): it holds the camera, and joins the draw loop and the
 // gestures. React passes the scene in and hears of taps, hovers and settled views.
@@ -63,6 +64,8 @@ function putLabel(label: HTMLElement, now: Now, place: SeatPlace) {
 
 export function createSeatMapController(
   { canvas, label }: Elements,
+  // Read at each draw, without a React render (frontend design 1). Absent where nothing can be selected.
+  selection: SelectionStore | undefined,
   firstScene: Scene,
   firstView: SavedView,
   events: MapEvents,
@@ -72,7 +75,12 @@ export function createSeatMapController(
   let view = firstView
   let hovered: number | null = null
   let interrupt: () => void = () => undefined
-  const painter = createPainter(canvas, () => ({ scene, view }), events.onCrash)
+  const latest = () => ({
+    scene: { ...scene, selected: new Set(selection?.getState().seats) },
+    view,
+  })
+  const painter = createPainter(canvas, latest, events.onCrash)
+  const unsubscribe = selection?.subscribe(painter.redraw)
 
   const current = (): Now | null => {
     const frame = painter.frame()
@@ -140,6 +148,7 @@ export function createSeatMapController(
     },
     destroy: () => {
       stop.abort()
+      unsubscribe?.()
       interrupt()
       painter.destroy()
     },
