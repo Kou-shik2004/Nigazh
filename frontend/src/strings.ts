@@ -47,7 +47,7 @@ export const strings = {
     admin: 'The Admin account cannot apply. Use another email to be an Organizer.',
   },
   // The header's controls for a signed-in person.
-  header: { account: 'Account', signOut: 'Sign out' },
+  header: { account: 'Account', signOut: 'Sign out', myTickets: 'My tickets' },
   // The ready accounts a visitor can try the app with, beside sign-in (3.27).
   demoLogins: {
     title: 'Try the demo',
@@ -152,6 +152,25 @@ export const strings = {
     noneSelected: 'Tap a Seat on the map to choose it.',
     remove: (seat: string) => `Remove ${seat}`,
     limit: (count: number) => `You can pick up to ${count} ${count === 1 ? 'Seat' : 'Seats'}`,
+  },
+  // "My tickets" and the Booking page (frontend design 4).
+  bookings: {
+    myTickets: 'My tickets',
+    booking: 'Booking',
+    periods: 'Which Shows',
+    period: { upcoming: 'Upcoming', past: 'Past' },
+    none: 'No tickets yet.',
+    findShow: 'Find a Show',
+    loadMore: 'Load more',
+    summary: (code: string, count: number) =>
+      `${code} · ${count} ${count === 1 ? 'Ticket' : 'Tickets'}`,
+    status: { cancelled: 'Cancelled', refunded: 'Refunded' },
+    refund: { pending: 'Your refund is on its way.', refunded: 'Your money was refunded.' },
+    lastRefundDay: (when: string) => `Last day for a refund: ${when}`,
+    code: (code: string) => `Booking ${code}`,
+    ticket: (block: string, row: string, seat: number) => `${block} · Row ${row} · Seat ${seat}`,
+    download: 'Download PDF',
+    downloadOf: (name: string) => `Download PDF of Ticket ${name}`,
   },
   // The checkout page (frontend design 6).
   checkout: {
@@ -493,6 +512,7 @@ export const strings = {
     TICKET_LIMIT_EXCEEDED: 'This is more than the ticket limit for this Show.',
     UNPAID_LIMIT_REACHED:
       'Your Seats for this Show were left unpaid too many times. Try again later.',
+    TICKET_NOT_VALID: 'This ticket is no longer valid.',
     SHOW_CHANGED: 'Someone else changed this Show. Reload the page to see the latest version.',
     PAYLOAD_TOO_LARGE: 'That is too large to send. Choose something smaller.',
     RATE_LIMITED: 'Too many tries. Wait a moment and try again.',

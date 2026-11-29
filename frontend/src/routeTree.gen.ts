@@ -18,6 +18,8 @@ import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
 import { Route as AuthedOrganizerApprovedRouteImport } from './routes/_authed/_organizer/_approved'
 import { Route as AuthedAccountSplatRouteImport } from './routes/_authed/account.$'
+import { Route as AuthedBookingsIndexRouteImport } from './routes/_authed/bookings/index'
+import { Route as AuthedBookingsBookingIdRouteImport } from './routes/_authed/bookings/$bookingId'
 import { Route as AuthedOrganizerApplyRouteImport } from './routes/_authed/organizer/apply'
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
@@ -70,6 +72,16 @@ const AuthedOrganizerApprovedRoute = AuthedOrganizerApprovedRouteImport.update({
 const AuthedAccountSplatRoute = AuthedAccountSplatRouteImport.update({
   id: '/account/$',
   path: '/account/$',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedBookingsIndexRoute = AuthedBookingsIndexRouteImport.update({
+  id: '/bookings/',
+  path: '/bookings/',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedBookingsBookingIdRoute = AuthedBookingsBookingIdRouteImport.update({
+  id: '/bookings/$bookingId',
+  path: '/bookings/$bookingId',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedOrganizerApplyRoute = AuthedOrganizerApplyRouteImport.update({
@@ -141,8 +153,10 @@ export interface FileRoutesByFullPath {
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/account/$': typeof AuthedAccountSplatRoute
+  '/bookings/$bookingId': typeof AuthedBookingsBookingIdRoute
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
+  '/bookings/': typeof AuthedBookingsIndexRoute
   '/shows/': typeof AuthedShowsIndexRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
@@ -160,8 +174,10 @@ export interface FileRoutesByTo {
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/account/$': typeof AuthedAccountSplatRoute
+  '/bookings/$bookingId': typeof AuthedBookingsBookingIdRoute
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
+  '/bookings': typeof AuthedBookingsIndexRoute
   '/shows': typeof AuthedShowsIndexRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
@@ -183,8 +199,10 @@ export interface FileRoutesById {
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/_organizer/_approved': typeof AuthedOrganizerApprovedRouteWithChildren
   '/_authed/account/$': typeof AuthedAccountSplatRoute
+  '/_authed/bookings/$bookingId': typeof AuthedBookingsBookingIdRoute
   '/_authed/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
+  '/_authed/bookings/': typeof AuthedBookingsIndexRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
   '/_authed/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/_authed/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
@@ -204,8 +222,10 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/sign-up/$'
     | '/account/$'
+    | '/bookings/$bookingId'
     | '/organizer/apply'
     | '/organizer/sign-up/$'
+    | '/bookings/'
     | '/shows/'
     | '/shows/$showId/checkout'
     | '/shows/$showId/seats'
@@ -223,8 +243,10 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/sign-up/$'
     | '/account/$'
+    | '/bookings/$bookingId'
     | '/organizer/apply'
     | '/organizer/sign-up/$'
+    | '/bookings'
     | '/shows'
     | '/shows/$showId/checkout'
     | '/shows/$showId/seats'
@@ -245,8 +267,10 @@ export interface FileRouteTypes {
     | '/_authed/'
     | '/_authed/_organizer/_approved'
     | '/_authed/account/$'
+    | '/_authed/bookings/$bookingId'
     | '/_authed/organizer/apply'
     | '/organizer/sign-up/$'
+    | '/_authed/bookings/'
     | '/_authed/shows/'
     | '/_authed/shows/$showId/checkout'
     | '/_authed/shows/$showId/seats'
@@ -330,6 +354,20 @@ declare module '@tanstack/react-router' {
       path: '/account/$'
       fullPath: '/account/$'
       preLoaderRoute: typeof AuthedAccountSplatRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/bookings/': {
+      id: '/_authed/bookings/'
+      path: '/bookings'
+      fullPath: '/bookings/'
+      preLoaderRoute: typeof AuthedBookingsIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/bookings/$bookingId': {
+      id: '/_authed/bookings/$bookingId'
+      path: '/bookings/$bookingId'
+      fullPath: '/bookings/$bookingId'
+      preLoaderRoute: typeof AuthedBookingsBookingIdRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/organizer/apply': {
@@ -455,7 +493,9 @@ interface AuthedRouteChildren {
   AuthedOrganizerRoute: typeof AuthedOrganizerRouteWithChildren
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedAccountSplatRoute: typeof AuthedAccountSplatRoute
+  AuthedBookingsBookingIdRoute: typeof AuthedBookingsBookingIdRoute
   AuthedOrganizerApplyRoute: typeof AuthedOrganizerApplyRoute
+  AuthedBookingsIndexRoute: typeof AuthedBookingsIndexRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
   AuthedShowsShowIdCheckoutRoute: typeof AuthedShowsShowIdCheckoutRoute
   AuthedShowsShowIdSeatsRoute: typeof AuthedShowsShowIdSeatsRoute
@@ -466,7 +506,9 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedOrganizerRoute: AuthedOrganizerRouteWithChildren,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedAccountSplatRoute: AuthedAccountSplatRoute,
+  AuthedBookingsBookingIdRoute: AuthedBookingsBookingIdRoute,
   AuthedOrganizerApplyRoute: AuthedOrganizerApplyRoute,
+  AuthedBookingsIndexRoute: AuthedBookingsIndexRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
   AuthedShowsShowIdCheckoutRoute: AuthedShowsShowIdCheckoutRoute,
   AuthedShowsShowIdSeatsRoute: AuthedShowsShowIdSeatsRoute,

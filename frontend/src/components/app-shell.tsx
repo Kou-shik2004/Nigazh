@@ -1,7 +1,9 @@
 import { useClerk } from '@clerk/react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import { Button, buttonVariants } from '@/components/ui/button'
+import { meOptions } from '@/lib/me'
 import { strings } from '@/strings'
 
 // What the app's name is set in, a link home.
@@ -83,8 +85,15 @@ function AppFrame({
 // A signed-in person's account and sign-out. The cache is emptied by the session listener (`lib/api.ts`).
 function SessionControls() {
   const clerk = useClerk()
+  // Only a Buyer has Bookings (3.23).
+  const { data: me } = useQuery(meOptions())
   return (
-    <div className="flex gap-sm">
+    <div className="flex flex-wrap gap-sm">
+      {me?.role === 'buyer' && (
+        <Link to="/bookings" className={buttonVariants({ variant: 'secondary' })}>
+          {strings.header.myTickets}
+        </Link>
+      )}
       <Link
         to="/account/$"
         params={{ _splat: '' }}

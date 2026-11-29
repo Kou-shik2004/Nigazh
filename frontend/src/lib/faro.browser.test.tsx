@@ -124,7 +124,8 @@ describe('what Faro sends', () => {
     ['/sign-in/factor-one?redirect=%2Fshows&email=a%40example.com', '/sign-in/$'],
     ['/privacy?from=footer', '/privacy'],
     ['/shows#top', '/shows'],
-    [`/bookings/${showId}`, '/(not-found)'],
+    [`/bookings/${showId}`, '/bookings/$bookingId'],
+    [`/nowhere/${showId}`, '/(not-found)'],
   ])('names the page %s as %s', async (address, template) => {
     const before = location.href
     history.replaceState(null, '', address)
