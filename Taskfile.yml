@@ -89,6 +89,21 @@ tasks:
     cmds:
       - docker compose logs --follow api
 
+  staging:
+    desc: "Start staging on the Linux host over SSH from the image CI built: task staging [-- <BMS commit SHA>]"
+    cmds:
+      - scripts/staging.sh up {{.CLI_ARGS}}
+
+  staging-down:
+    desc: Stop staging (its volumes are kept)
+    cmds:
+      - scripts/staging.sh down
+
+  staging-tunnel:
+    desc: Open staging's site, Faro and Mailpit on this machine's localhost (stop the development stack first)
+    cmds:
+      - scripts/staging.sh tunnel
+
   build:
     desc: Build the production image for this commit
     cmds:

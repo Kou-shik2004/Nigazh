@@ -1,0 +1,153 @@
+# Nginx in front of the app (ticket 17-02; low-level 3, Edge and server settings). Staging runs it now; production uses
+# the same file. The image fills `${...}` at start (NGINX_ENVSUBST_FILTER names the only two).
+
+# The client's address for the flood limit: CloudFront's header in production (every connection there comes from
+# CloudFront, 3.9), the connection's where there is none.
+map $http_cloudfront_viewer_address $client_address {
+    ""                      $remote_addr;
+    "~^(?<viewer>.+):\d+$"  $viewer;
+    default                 $remote_addr;
+}
+
+# The browser's `traceparent` gives the line the trace the app continues (low-level 7).
+map $http_traceparent $trace_id {
+    default                              "";
+    "~^00-(?<tp_trace>[0-9a-f]{32})-"    $tp_trace;
+}
+map $http_traceparent $span_id {
+    default                                       "";
+    "~^00-[0-9a-f]{32}-(?<tp_span>[0-9a-f]{16})-" $tp_span;
+}
+
+# One JSON line per request. `$uri` has no query string; `request_id` is the app's own, so a line is found beside the
+# app's even without a trace.
+log_format json escape=json
+    '{"timestamp":"$time_iso8601","level":"info","service":"nginx","event":"request",'
+    '"method":"$request_method","path":"$uri","status":$status,"duration_s":$request_time,'
+    '"upstream":"$upstream_addr","request_id":"$sent_http_x_request_id",'
+    '"trace_id":"$trace_id","span_id":"$span_id"}';
+
+# A flood must not fill the logs (D12): refused requests are not written.
+map $status $loggable {
+    429     0;
+    default 1;
+}
+
+limit_req_zone $client_address zone=flood:10m rate=${EDGE_FLOOD_RATE};
+
+# `resolve` re-reads the names (Nginx 1.27.3 on), so a recreated app copy is found with no restart of Nginx.
+upstream api {
+    zone api 64k;
+    resolver 127.0.0.11 valid=5s;
+    server api:8000 resolve;
+    keepalive 32;
+    # Below Uvicorn's 65 s, so Nginx closes an idle connection first (low-level 3).
+    keepalive_timeout 60s;
+}
+
+upstream posters {
+    zone posters 64k;
+    resolver 127.0.0.11 valid=5s;
+    server posters-store:8333 resolve;
+}
+
+server {
+    listen 80;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    access_log /var/log/nginx/access.log json if=$loggable;
+
+    # Above CloudFront's 5 s keep-alive to its origin (low-level 3).
+    keepalive_timeout 75s;
+    client_max_body_size 64k;
+    limit_req zone=flood burst=200 nodelay;
+    limit_req_status 429;
+    limit_req_log_level info;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 30s;
+
+    # Nginx's own errors in the app's error shape (low-level 3). The app's own answers pass through untouched.
+    error_page 413 @too_large;
+    error_page 429 @rate_limited;
+    error_page 502 @bad_gateway;
+    error_page 504 @gateway_timeout;
+
+    location @too_large {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 413 '{"code":"PAYLOAD_TOO_LARGE","message":"Content Too Large","status":413,"override":false,"errors":[]}';
+    }
+    location @rate_limited {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Retry-After "1" always;
+        return 429 '{"code":"RATE_LIMITED","message":"Too many requests","status":429,"override":false,"errors":[]}';
+    }
+    # 30 s, as the app's own: the "back soon" page covers a deploy (D30).
+    location @bad_gateway {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Retry-After "30" always;
+        return 502 '{"code":"SERVICE_UNAVAILABLE","message":"We will be back in a few minutes","status":502,"override":false,"errors":[]}';
+    }
+    location @gateway_timeout {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Retry-After "30" always;
+        return 504 '{"code":"SERVICE_UNAVAILABLE","message":"We will be back in a few minutes","status":504,"override":false,"errors":[]}';
+    }
+
+    # The API (D2). `^~` keeps the page rule below away from it.
+    location ^~ /api/ {
+        proxy_pass http://api;
+
+        location ~ ^/api/v1/(organizer|admin)/shows/[^/]+/poster$ {
+            client_max_body_size 6m;
+            proxy_pass http://api;
+        }
+
+        # The three streams: quiet only between FastAPI's 15 s pings; an hour ends the abandoned ones. FastAPI sends
+        # `X-Accel-Buffering: no`, so nothing else is set.
+        location ~ ^/api/v1/(shows/[^/]+/(seat-map|queue-entries/me)|organizer/shows/[^/]+/sales)/stream$ {
+            proxy_read_timeout 3600s;
+            proxy_pass http://api;
+        }
+    }
+
+    # Posters, from the store's bucket, read only (3.18). In production CloudFront serves them from S3.
+    location ^~ /posters/ {
+        limit_except GET {
+            deny all;
+        }
+        include /etc/nginx/conf.d/snippets/headers.conf;
+        proxy_set_header Host posters-store:8333;
+        proxy_pass http://posters/concert-posters/;
+    }
+
+    # The frontend, with CloudFront's path split and page rewrite (frontend design 10; compose/edge/nginx.conf is the
+    # browser tests' copy).
+    location ^~ /assets/ {
+        include /etc/nginx/conf.d/snippets/headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    location ~ ^(?:.*/)?[^/.]*$ {
+        rewrite ^ /index.html last;
+    }
+
+    location / {
+        include /etc/nginx/conf.d/snippets/headers.conf;
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+}

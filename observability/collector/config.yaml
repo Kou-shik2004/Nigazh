@@ -51,7 +51,7 @@ receivers:
           parse_from: attributes.trace_id
         span_id:
           parse_from: attributes.span_id
-        if: 'attributes.trace_id != nil'
+        if: 'attributes.trace_id != nil and attributes.trace_id != ""'
       # The app's own `service` field (api, worker, scheduler) is the service name, so a log line and the traces of
       # the same process share it; other containers take their Compose service name.
       - type: move

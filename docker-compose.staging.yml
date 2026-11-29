@@ -1,0 +1,203 @@
+# Staging (3.26, ticket 17-01), on top of docker-compose.yml: the whole app as it deploys, on a Linux host with Docker
+# Engine. Its own project name, so its volumes never touch development's. Start it with `task staging` (README, Staging).
+# Run by hand: `STAGING_SHA=<commit> docker compose -f docker-compose.yml -f docker-compose.staging.yml <command>`.
+# Needs Compose 2.24 or later (`!override`, `!reset`).
+
+name: concert-staging
+
+# Logs rotate (low-level 7): an unbounded log fills the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    labels: com.docker.compose.service
+    max-size: 10m
+    max-file: "3"
+
+# Every secret must be set: a missing one stops `docker compose up` and names it (D20, D40). The values reach the app
+# through `env_file: .env` (the base file) and the settings below them.
+x-app-environment: &app-environment
+  CONCERT_CORE_ENVIRONMENT: staging
+  # The image carries its commit; `.env` must not hide it.
+  CONCERT_CORE_RELEASE: ${STAGING_SHA:?set STAGING_SHA to the commit to run}
+  CONCERT_CORE_DOCS_ENABLED: "false"
+  CONCERT_CORE_LOG_FORMAT: json
+  CONCERT_CORE_LOG_LEVEL: INFO
+  CONCERT_CORE_OTLP_ENDPOINT: http://collector:4318
+  # No CloudFront here: the client IP is the connection's, which is Nginx (low-level 3).
+  CONCERT_CORE_CLIENT_IP_SOURCE: connection
+  CONCERT_CORE_ALLOWED_HOSTS: '["localhost","127.0.0.1"]'
+  CONCERT_ACCOUNTS_AUTHORIZED_PARTIES: '["http://localhost:8080"]'
+  CONCERT_NOTIFICATIONS_PUBLIC_BASE_URL: http://localhost:8080
+  CONCERT_SHOWS_POSTERS_PUBLIC_BASE_URL: http://localhost:8080/posters
+  CONCERT_CORE_DATABASE_PASSWORD: ${CONCERT_CORE_DATABASE_PASSWORD:?set it in .env}
+  CONCERT_CORE_STORE_PASSWORD: ${CONCERT_CORE_STORE_PASSWORD:?set it in .env}
+  CONCERT_CORE_CACHE_PASSWORD: ${CONCERT_CORE_CACHE_PASSWORD:?set it in .env}
+  CONCERT_ACCOUNTS_CLERK_SECRET_KEY: ${CONCERT_ACCOUNTS_CLERK_SECRET_KEY:?set it in .env}
+  CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET: ${CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET:?set it in .env}
+  CONCERT_ACCOUNTS_CLERK_JWT_KEY: ${CONCERT_ACCOUNTS_CLERK_JWT_KEY:?set it in .env}
+  CONCERT_ACCOUNTS_CLERK_ISSUER: ${CONCERT_ACCOUNTS_CLERK_ISSUER:?set it in .env}
+  CONCERT_ACCOUNTS_DEVICE_COOKIE_KEYS: ${CONCERT_ACCOUNTS_DEVICE_COOKIE_KEYS:?set it in .env}
+  CONCERT_BOOKINGS_QR_KEYS: ${CONCERT_BOOKINGS_QR_KEYS:?set it in .env}
+  CONCERT_QUEUE_PASS_KEYS: ${CONCERT_QUEUE_PASS_KEYS:?set it in .env}
+  CONCERT_QUEUE_TURNSTILE_SECRET_KEY: ${CONCERT_QUEUE_TURNSTILE_SECRET_KEY:?set it in .env}
+  CONCERT_PAYMENTS_RAZORPAY_KEY_ID: ${CONCERT_PAYMENTS_RAZORPAY_KEY_ID:?set it in .env}
+  CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET: ${CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET:?set it in .env}
+  CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: ${CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET:?set it in .env}
+  CONCERT_NOTIFICATIONS_SMTP_PASSWORD: ${CONCERT_NOTIFICATIONS_SMTP_PASSWORD:?set it in .env}
+  CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID: ${CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID:?set it in .env}
+  CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY: ${CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY:?set it in .env}
+
+# The image CI built from one commit, x86 here (3.26, D31). Nothing of the backend is built or mounted on this host.
+x-app: &app
+  image: ${STAGING_IMAGE:-ghcr.io/kou-shik2004/concert-api}:${STAGING_SHA:?set STAGING_SHA to the commit to run}
+  build: !reset null
+  volumes: !reset []
+  environment: *app-environment
+  logging: *logging
+  restart: unless-stopped
+
+services:
+  postgres:
+    ports: !reset []
+    logging: *logging
+    restart: unless-stopped
+
+  # Staging's memory limits, each below its container's (3.11): the largest Show's rush is only run here.
+  kept-store:
+    command: !override
+      - redis-server
+      - --requirepass
+      - ${CONCERT_CORE_STORE_PASSWORD:?set it in .env}
+      - --maxmemory
+      - 2gb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    mem_limit: 2560m
+    ports: !reset []
+    logging: *logging
+    restart: unless-stopped
+
+  cache-store:
+    command: !override
+      - redis-server
+      - --requirepass
+      - ${CONCERT_CORE_CACHE_PASSWORD:?set it in .env}
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    mem_limit: 384m
+    ports: !reset []
+    logging: *logging
+    restart: unless-stopped
+
+  # Two copies behind Nginx, as production (3.25). Neither publishes a port.
+  api:
+    <<: *app
+    ports: !reset []
+    deploy:
+      replicas: 2
+
+  worker:
+    <<: *app
+
+  worker-critical:
+    <<: *app
+
+  scheduler:
+    <<: *app
+
+  # Staging sends no real email: Mailpit catches it. Its page only, on this host.
+  mailpit:
+    ports: !override
+      - "127.0.0.1:8025:8025"
+    logging: *logging
+    restart: unless-stopped
+
+  # Browsers read Posters through Nginx at /posters/*, as CloudFront serves them.
+  posters-store:
+    ports: !reset []
+    logging: *logging
+    restart: unless-stopped
+
+  # The development server never runs here.
+  web:
+    profiles: !override [development-only]
+
+  # Nginx with the staging frontend inside (frontend/Dockerfile, target `staging`), built on this host from the same
+  # commit. The site is opened through an SSH tunnel (`task staging-tunnel`): `localhost` is a secure context, which the
+  # payment page needs, and nothing but Grafana is published beyond this host (low-level 5).
+  edge:
+    profiles: !reset []
+    image: concert-staging-edge:${STAGING_SHA:?set STAGING_SHA to the commit to run}
+    build:
+      context: ./frontend
+      target: staging
+      args:
+        VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?set it in .env}
+        VITE_DEMO_BUYER_EMAIL: ${DEMO_BUYER_EMAIL:-}
+        VITE_DEMO_BUYER_PASSWORD: ${DEMO_BUYER_PASSWORD:-}
+        VITE_DEMO_ORGANIZER_EMAIL: ${DEMO_ORGANIZER_EMAIL:-}
+        VITE_DEMO_ORGANIZER_PASSWORD: ${DEMO_ORGANIZER_PASSWORD:-}
+    environment:
+      # Where the page's CSP violations go while the policy only reports (frontend design 7).
+      CSP_REPORT_URI: ${STAGING_CSP_REPORT_URI:?set STAGING_CSP_REPORT_URI in .env (the Sentry security endpoint)}
+      # The loose flood limit (3.9): above the app's 3,000 a minute, which stays the real limit.
+      EDGE_FLOOD_RATE: ${STAGING_EDGE_FLOOD_RATE:-100r/s}
+      NGINX_ENVSUBST_FILTER: "CSP_REPORT_URI|EDGE_FLOOD_RATE"
+    volumes: !override
+      - ./compose/staging/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./compose/staging/headers.conf.template:/etc/nginx/templates/snippets/headers.conf.template:ro
+    ports: !override
+      - "127.0.0.1:8080:80"
+    depends_on:
+      posters-store:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # Grafana is opened from the Mac over the LAN (3.26), so this one port is on the host's LAN address, with a password:
+  # the image's default lets anyone in as Admin. Its volume keeps 7 days, so a week of load runs can be compared
+  # (low-level 7).
+  lgtm:
+    profiles: !reset []
+    ports: !override
+      - "${STAGING_LAN_IP:?set STAGING_LAN_IP in .env (this host's address on the LAN)}:3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: ${STAGING_GRAFANA_PASSWORD:?set STAGING_GRAFANA_PASSWORD in .env}
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=7d
+      LOKI_EXTRA_ARGS: >-
+        -compactor.retention-enabled=true -compactor.delete-request-store=filesystem -store.retention=7d
+      TEMPO_EXTRA_ARGS: >-
+        -backend-worker.compaction.block-retention=168h
+        -backend-scheduler.provider.work.compaction.block-retention=168h
+    volumes:
+      - telemetry:/data
+    logging: *logging
+    restart: unless-stopped
+
+  # The same collector config as development and production. Only Faro's receiver is published, for the browser behind
+  # the SSH tunnel.
+  collector:
+    profiles: !reset []
+    ports: !override
+      - "127.0.0.1:12347:12347"
+    logging: *logging
+    restart: unless-stopped
+
+  autoheal:
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  # Grafana's data, Loki's, Tempo's and Prometheus's.
+  telemetry:

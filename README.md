@@ -126,6 +126,33 @@ letters and digits) in `.env`. The name is reserved once, so the address never c
 The tests never need the tunnel: they sign their own events with a test secret. A failed delivery is retried by Razorpay
 for 24 hours; `docs/runbooks/razorpay-webhook-replay.md` says how to replay one.
 
+## Staging
+
+Staging is the whole app as it deploys, on a Linux machine with Docker Engine, for the load, stress and failure runs.
+It runs the backend image CI built from one commit, two app copies behind Nginx, and the staging frontend built on the
+machine from the same commit. It is a test bench, not a release gate.
+
+On the machine: a clone of the repository at `~/concert-staging`, a login to `ghcr.io` that can read packages, and an
+ignored `.env` there with test-mode keys only. Besides the values of `.env.example` it needs `STAGING_LAN_IP`,
+`STAGING_GRAFANA_PASSWORD` and `STAGING_CSP_REPORT_URI`; a missing one stops the start and names it. On the Mac, set
+`STAGING_HOST=user@address` in `.env`.
+
+```sh
+task staging              # the newest published commit; `task staging -- <sha>` for another
+task staging-tunnel       # leave it running; stop the development stack first (the same ports)
+task staging-down         # volumes are kept
+```
+
+| What | Address from the Mac |
+|---|---|
+| The site (through the tunnel) | http://localhost:8080 |
+| Mailpit (through the tunnel) | http://localhost:8025 |
+| Grafana (over the LAN) | http://`STAGING_LAN_IP`:3000, user `admin`, password `STAGING_GRAFANA_PASSWORD` |
+
+Grafana keeps 7 days of logs, traces and metrics. The checks of the Nginx settings run on the machine:
+`scripts/check-edge.sh`. App, job and Nginx access lines are JSON; Postgres, Redis and Nginx's error log write plain
+text, which the collector keeps with the container's name.
+
 ## Without Docker
 
 From `backend/`:
