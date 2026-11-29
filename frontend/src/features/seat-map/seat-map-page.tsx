@@ -10,6 +10,7 @@ import { seatCount } from '@/lib/seat-layout'
 import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
+import type { SavedView } from './camera'
 import { Legend } from './legend'
 import { seatMapOptions } from './queries'
 import { SeatCanvas } from './seat-canvas'
@@ -35,7 +36,9 @@ function SoldOut({ states }: { states: SeatStates }) {
 }
 
 // The canvas fails alone, with its own "Try again" (frontend design 7): the rest of the page keeps working.
-function SeatMapArea({ show }: { show: ShowDetail }) {
+type CameraProps = { initialView: SavedView; onViewChange: (view: SavedView) => void }
+
+function SeatMapArea({ show, ...camera }: CameraProps & { show: ShowDetail }) {
   const map = useQuery(seatMapOptions(show.id, seatCount(show.blocks)))
   if (map.isError && !map.data) return <MapFailed onRetry={() => void map.refetch()} />
   return (
@@ -46,6 +49,7 @@ function SeatMapArea({ show }: { show: ShowDetail }) {
           label={strings.seatMap.canvas(show.name)}
           blocks={show.blocks}
           states={map.data}
+          {...camera}
         />
       </Sentry.ErrorBoundary>
     </>
@@ -70,7 +74,7 @@ function NotABuyer() {
   )
 }
 
-export function SeatMapPage({ show }: { show: ShowDetail }) {
+export function SeatMapPage({ show, ...camera }: CameraProps & { show: ShowDetail }) {
   return (
     <div className="flex flex-col gap-lg">
       <header className="flex flex-col items-start gap-xs wrap-break-word">
@@ -84,7 +88,7 @@ export function SeatMapPage({ show }: { show: ShowDetail }) {
           {strings.seatMap.back}
         </Link>
       </header>
-      <SeatMapArea show={show} />
+      <SeatMapArea show={show} {...camera} />
       <Legend />
       <NotABuyer />
     </div>

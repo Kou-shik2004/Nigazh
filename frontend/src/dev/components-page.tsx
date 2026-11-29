@@ -19,6 +19,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { FITTED } from '@/features/seat-map/camera'
 import { Legend } from '@/features/seat-map/legend'
 import { SeatCanvas } from '@/features/seat-map/seat-canvas'
 import { toSeatStates } from '@/features/seat-map/seat-state'
@@ -376,7 +377,13 @@ function SeatMapSection() {
   const [states] = useState(seededStates)
   return (
     <Section title="Seat map">
-      <SeatCanvas label="Seat map of a seeded Show" blocks={seededBlocks} states={states} />
+      <SeatCanvas
+        label="Seat map of a seeded Show"
+        blocks={seededBlocks}
+        states={states}
+        initialView={FITTED}
+        onViewChange={() => undefined}
+      />
       <Legend />
     </Section>
   )

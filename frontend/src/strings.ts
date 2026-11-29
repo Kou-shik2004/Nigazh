@@ -127,6 +127,11 @@ export const strings = {
     failed: 'The seat map could not be shown.',
     tryAgain: 'Try again',
     continue: 'Continue',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    fit: 'Show the whole map',
+    seat: (block: string, row: string, number: number, price: string) =>
+      `${block} · Row ${row} · Seat ${number} · ${price}`,
   },
   // The Organizer's own Shows: the table, one Show's overview and cancelling it (frontend design 2 and 4).
   organizerShows: {

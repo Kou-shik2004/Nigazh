@@ -1,108 +1,131 @@
-import { useEffect, useRef, useState } from 'react'
+import { CornersOutIcon } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import { serverClockOffset } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatRupees } from '@/lib/format'
+import { rowLabel } from '@/lib/seat-layout'
+import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
-import { type Camera, type Colours, drawSeatMap, fitCamera, type Scene } from './draw'
-import { nextEnd } from './seat-state'
+import type { SavedView } from './camera'
+import { createSeatMapController, type Hover, type SeatMapController } from './controller'
+import type { Scene } from './draw'
+import { isFree } from './seat-state'
 
-// A canvas cannot use classes, so the colours are read from the tokens once. The legend uses the same tokens as
-// classes, which also makes Tailwind keep them in the built CSS.
-function coloursOf(element: Element): Colours {
-  const style = getComputedStyle(element)
-  const token = (name: string) => style.getPropertyValue(`--color-${name}`).trim()
-  return {
-    stage: token('muted-foreground'),
-    name: token('foreground'),
-    available: token('seat-available'),
-    taken: token('seat-taken'),
-    takenMark: token('seat-taken-mark'),
-    font: style.fontFamily,
-  }
+type CanvasProps = Scene & {
+  label: string
+  initialView: SavedView
+  onViewChange: (view: SavedView) => void
 }
 
-// Draws the scene on the canvas, at the size of its box and the screen's pixel density. Returns the camera it used.
-function paint(canvas: HTMLCanvasElement, scene: Scene, colours: Colours, now: number): Camera {
-  const width = canvas.clientWidth
-  const camera = fitCamera(scene.blocks, width, window.innerHeight * 0.8)
-  const height = Math.ceil(camera.height)
-  const ratio = window.devicePixelRatio
-  canvas.style.height = `${height}px`
-  canvas.width = Math.round(width * ratio)
-  canvas.height = Math.round(height * ratio)
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('The canvas has no 2d context')
-  context.setTransform(ratio, 0, 0, ratio, 0, 0)
-  drawSeatMap(context, scene, camera, { width, height, stage: strings.seatMap.stage }, colours, now)
-  return camera
-}
-
-// The one canvas (frontend design 5, ADR 0002), drawn outside React's render: the draw reads the latest scene from a
-// ref, at most once per animation frame, and only when something changed. Whatever else changes the picture later
-// (camera, selection, focus) writes its ref and asks for the same frame.
-function useDrawing(scene: Scene) {
+// Connects the one canvas to its controller. React passes state in; the drawing and the gestures are outside it.
+function useController({ blocks, states, initialView, onViewChange }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const sceneRef = useRef(scene)
-  const redrawRef = useRef<() => void>(() => undefined)
+  const labelRef = useRef<HTMLDivElement>(null)
+  const controllerRef = useRef<SeatMapController | null>(null)
+  const [hover, setHover] = useState<Hover | null>(null)
   // A draw runs outside React, where an error boundary cannot see it: it is kept here and thrown while rendering.
   const [crash, setCrash] = useState<{ error: unknown } | null>(null)
 
+  const start = useEffectEvent((canvas: HTMLCanvasElement, label: HTMLDivElement) =>
+    createSeatMapController({ canvas, label }, { blocks, states }, initialView, {
+      onTap: () => undefined,
+      onHover: setHover,
+      onViewSettled: (view) => onViewChange(view),
+      onCrash: (error) => setCrash({ error }),
+    }),
+  )
+
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return undefined
-    const colours = coloursOf(canvas)
-    let frame: number | null = null
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const redraw = () => {
-      frame ??= requestAnimationFrame(draw)
-    }
-    function draw() {
-      frame = null
-      if (!canvas) return
-      const now = Date.now() + serverClockOffset()
-      try {
-        paint(canvas, sceneRef.current, colours, now)
-      } catch (error) {
-        setCrash({ error })
-        return
-      }
-      // A reserved Seat turns available at its end time, by the server's clock, with no message (frontend design 6).
-      clearTimeout(timer)
-      const { states } = sceneRef.current
-      const next = states ? nextEnd(states, now) : null
-      if (next !== null) timer = setTimeout(redraw, next - now)
-    }
-    redrawRef.current = redraw
-    const observer = new ResizeObserver(redraw)
-    observer.observe(canvas)
-    // The web font may arrive after the first frame; canvas text does not redraw itself.
-    void document.fonts.ready.then(redraw)
+    if (!canvasRef.current || !labelRef.current) return undefined
+    const controller = start(canvasRef.current, labelRef.current)
+    controllerRef.current = controller
     return () => {
-      observer.disconnect()
-      if (frame !== null) cancelAnimationFrame(frame)
-      clearTimeout(timer)
-      redrawRef.current = () => undefined
+      controller.destroy()
+      controllerRef.current = null
     }
   }, [])
 
   useEffect(() => {
-    sceneRef.current = scene
-    redrawRef.current()
-  }, [scene])
+    controllerRef.current?.setScene({ blocks, states })
+  }, [blocks, states])
 
   if (crash) throw crash.error
-  return canvasRef
+  return { canvasRef, labelRef, controllerRef, hover }
 }
 
-export function SeatCanvas({ label, blocks, states }: Scene & { label: string }) {
-  const canvasRef = useDrawing({ blocks, states })
+function ZoomButton(props: { name: string; onClick: () => void; children: ReactNode }) {
   return (
-    <canvas
-      ref={canvasRef}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawing: the role names it as one picture; its keyboard path is 15-05
-      role="img"
-      aria-label={label}
-      className="block w-full touch-none rounded-md bg-seat-map"
-    />
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button variant="secondary" size="icon" aria-label={props.name} onClick={props.onClick} />
+        }
+      >
+        {props.children}
+      </TooltipTrigger>
+      <TooltipContent>{props.name}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+function ZoomButtons({ controller }: { controller: RefObject<SeatMapController | null> }) {
+  return (
+    <div className="flex gap-sm">
+      <ZoomButton name={strings.seatMap.zoomIn} onClick={() => controller.current?.zoomIn()}>
+        <PlusIcon aria-hidden />
+      </ZoomButton>
+      <ZoomButton name={strings.seatMap.zoomOut} onClick={() => controller.current?.zoomOut()}>
+        <MinusIcon aria-hidden />
+      </ZoomButton>
+      <ZoomButton name={strings.seatMap.fit} onClick={() => controller.current?.fit()}>
+        <CornersOutIcon aria-hidden />
+      </ZoomButton>
+    </div>
+  )
+}
+
+// What the pointer is on: the Seat's place and price, or "Taken" (frontend design 5).
+function HoverText({ hover, blocks, states }: Scene & { hover: Hover }) {
+  const now = useServerNow()
+  const { place } = hover
+  const block = blocks[place.block]
+  if (!block) return null
+  if (states && !isFree(states, place.index, now)) return strings.seatMap.taken
+  return strings.seatMap.seat(
+    block.name,
+    rowLabel(place.row),
+    place.seat + 1,
+    formatRupees(block.price),
+  )
+}
+
+// The one canvas (frontend design 5, ADR 0002), with its zoom buttons and hover label.
+export function SeatCanvas(props: CanvasProps) {
+  const { canvasRef, labelRef, controllerRef, hover } = useController(props)
+  return (
+    <div className="flex flex-col gap-sm">
+      <ZoomButtons controller={controllerRef} />
+      <div className="relative overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawing: the role names it as one picture; its keyboard path is 15-05
+          role="img"
+          aria-label={props.label}
+          className="block w-full touch-none rounded-md bg-seat-map"
+        />
+        <div
+          ref={labelRef}
+          aria-hidden="true"
+          hidden={!hover}
+          className="pointer-events-none absolute top-0 left-0 rounded-sm border border-border bg-surface-raised px-md py-xs type-body-sm whitespace-nowrap"
+        >
+          {hover && <HoverText hover={hover} blocks={props.blocks} states={props.states} />}
+        </div>
+      </div>
+    </div>
   )
 }
