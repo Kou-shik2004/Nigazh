@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 
 import { queueJoinQueueMutation } from '@/client/@tanstack/react-query.gen'
 import type { QueueEntry } from '@/client/types.gen'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/errors'
+import { savePass } from '@/lib/queue-pass'
 import { strings } from '@/strings'
 
 import { handledCodes, JoinForm } from './join-form'
@@ -16,7 +18,11 @@ const numbers = new Intl.NumberFormat('en-IN')
 
 // `unknown` until the stream answers; `lost` is a place that was there and is gone (the store came back empty), where
 // the Buyer joins again while the stream keeps trying.
-type Entry = 'unknown' | 'waiting' | 'none' | 'lost'
+type Entry = 'unknown' | 'waiting' | 'none' | 'lost' | 'admitted'
+
+// After a turn ends, the server's once-a-second run puts an unpaid Reservation's Buyer back in the queue; the stream
+// is opened after it has.
+const BACK_IN_QUEUE_MS = 3000
 
 type StreamProps = {
   showId: string
@@ -35,7 +41,18 @@ function PlaceStream({ showId, entry, setEntry, onJoined }: StreamProps) {
       if (error instanceof ApiError && error.code === 'CAPTCHA_FAILED') setEntry(() => 'lost')
     },
   })
+  const navigate = useNavigate()
   const { reconnecting } = useQueueStream(showId, {
+    onAdmitted: (pass) => {
+      savePass(showId, pass)
+      setEntry(() => 'admitted')
+      void navigate({
+        to: '/shows/$showId/seats',
+        params: { showId },
+        search: { admitted: true },
+        replace: true,
+      })
+    },
     onPlace: () => setEntry(() => 'waiting'),
     onUnreachable: () => setEntry((old) => (old === 'unknown' ? 'none' : old)),
     onClosed: (failures) => {
@@ -48,12 +65,20 @@ function PlaceStream({ showId, entry, setEntry, onJoined }: StreamProps) {
   return <output className="block">{text.reconnecting}</output>
 }
 
-export function Waiting({ showId, beforeOpening }: { showId: string; beforeOpening: boolean }) {
+type Props = { showId: string; beforeOpening: boolean; turnEnded: boolean }
+
+export function Waiting({ showId, beforeOpening, turnEnded }: Props) {
   const queryClient = useQueryClient()
   const { data } = useQuery(queueStateOptions(showId))
   const [entry, setEntry] = useState<Entry>('unknown')
   // A join opens a new stream, so it does not wait out an old one's retry.
   const [stream, setStream] = useState(0)
+  const [ready, setReady] = useState(!turnEnded)
+  useEffect(() => {
+    if (ready) return
+    const wait = setTimeout(() => setReady(true), BACK_IN_QUEUE_MS)
+    return () => clearTimeout(wait)
+  }, [ready])
   const keep = ({ place }: QueueEntry) => {
     queryClient.setQueryData(queueStateOptions(showId).queryKey, { place, paused: false })
     setEntry('waiting')
@@ -65,7 +90,13 @@ export function Waiting({ showId, beforeOpening }: { showId: string; beforeOpeni
   const place = data?.place ?? null
   return (
     <>
+      {turnEnded && (
+        <output className="block rounded-sm bg-surface-raised p-lg">
+          {entry === 'waiting' ? `${text.turnEnded} ${text.backInQueue}` : text.turnEnded}
+        </output>
+      )}
       {entry === 'unknown' && <Skeleton className="h-14 w-2/3" />}
+      {entry === 'admitted' && <output className="block type-headline-md">{text.yourTurn}</output>}
       {entry === 'waiting' && place !== null && (
         <>
           <output className="block type-headline-md">{text.place(numbers.format(place))}</output>
@@ -74,7 +105,7 @@ export function Waiting({ showId, beforeOpening }: { showId: string; beforeOpeni
           {data?.paused && <output className="block">{text.paused}</output>}
         </>
       )}
-      {entry !== 'none' && (
+      {ready && entry !== 'none' && (
         <PlaceStream
           key={stream}
           showId={showId}

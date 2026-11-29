@@ -8,6 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { serverClockOffset } from '@/lib/api'
 import { ApiError } from '@/lib/errors'
 import { meOptions } from '@/lib/me'
+import { readPass } from '@/lib/queue-pass'
 import { layoutBlocks, rowLabel, seatCount } from '@/lib/seat-layout'
 import { toastError } from '@/lib/toast'
 import { useServerNow } from '@/lib/use-countdown'
@@ -18,6 +19,7 @@ import { BestAvailable } from './best-available'
 import type { SavedView } from './camera'
 import { seatAt, type SeatPlace } from './hit-test'
 import { Legend } from './legend'
+import { PassEnd } from './pass-end'
 import { seatMapOptions } from './queries'
 import { useReserve, useToCheckout } from './reserve'
 import { SeatCanvas } from './seat-canvas'
@@ -184,8 +186,9 @@ function BuyerSide({
 export function SeatMapPage({
   show,
   timeUp,
+  admitted,
   ...camera
-}: CameraProps & { show: ShowDetail; timeUp: boolean }) {
+}: CameraProps & { show: ShowDetail; timeUp: boolean; admitted: boolean }) {
   const { data: me } = useSuspenseQuery(meOptions())
   const [store] = useState(() =>
     createSelectionStore(show.id, show.ticketLimit, seatCount(show.blocks)),
@@ -196,6 +199,9 @@ export function SeatMapPage({
   const reserve = useReserve(selection)
   const best = useReserve()
   const toCheckout = useToCheckout(show.id)
+  const [passEndsAt] = useState(
+    () => readPass(show.id, Date.now() + serverClockOffset())?.passEndsAt ?? null,
+  )
   // The Seats of the last reserve that was refused because one of them was taken.
   const [asked, setAsked] = useState<number[]>([])
   const onContinue = (seats: number[]) => {
@@ -226,6 +232,12 @@ export function SeatMapPage({
           {strings.seatMap.back}
         </Link>
       </header>
+      {passEndsAt !== null && <PassEnd showId={show.id} endsAt={passEndsAt} />}
+      {admitted && (
+        <output className="block rounded-sm bg-surface-raised p-lg">
+          {strings.seatMap.admitted}
+        </output>
+      )}
       {timeUp && (
         <output className="block rounded-sm bg-surface-raised p-lg">
           {strings.seatMap.timeUp}

@@ -14,6 +14,8 @@ import { Waiting } from './waiting'
 
 const text = strings.queue
 
+type Props = { show: ShowDetail; turnEnded: boolean }
+
 // The join, shown but not usable, with why (standard 11, F39).
 function JoinDisabled({ label, reason }: { label: string; reason?: string }) {
   const reasonId = useId()
@@ -31,7 +33,7 @@ function JoinDisabled({ label, reason }: { label: string; reason?: string }) {
   )
 }
 
-function Phase({ show }: { show: ShowDetail }) {
+function Phase({ show, turnEnded }: Props) {
   const { data: me } = useSuspenseQuery(meOptions())
   const now = useServerNow()
   const action = mainAction(show, now)
@@ -54,14 +56,14 @@ function Phase({ show }: { show: ShowDetail }) {
           reason={strings.showPage.queueOpens(formatShowTime(new Date(action.until).toISOString()))}
         />
       ) : (
-        <Waiting showId={show.id} beforeOpening={now < opens} />
+        <Waiting showId={show.id} beforeOpening={now < opens} turnEnded={turnEnded} />
       )}
     </>
   )
 }
 
 // The queue of one Show (3.8; frontend design 6, "The queue page").
-export function QueuePage({ show }: { show: ShowDetail }) {
+export function QueuePage({ show, turnEnded }: Props) {
   return (
     <div className="flex max-w-prose flex-col items-start gap-lg wrap-break-word">
       <header className="flex flex-col items-start gap-xs">
@@ -75,7 +77,7 @@ export function QueuePage({ show }: { show: ShowDetail }) {
           {strings.seatMap.back}
         </Link>
       </header>
-      <Phase show={show} />
+      <Phase show={show} turnEnded={turnEnded} />
     </div>
   )
 }

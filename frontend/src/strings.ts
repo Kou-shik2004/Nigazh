@@ -122,6 +122,9 @@ export const strings = {
     keepOpen: 'Keep this page open. If you are away for more than 2 minutes you lose your place.',
     paused: 'Booking is paused. You keep your place.',
     reconnecting: 'Live updates paused. Reconnecting…',
+    yourTurn: 'It’s your turn',
+    turnEnded: 'Your turn ended.',
+    backInQueue: 'You are back in the queue.',
     ticketLimit: 'You already have as many Tickets for this Show as one account may buy.',
   },
   // The seat map page (frontend design 5).
@@ -150,6 +153,7 @@ export const strings = {
       `${block}, row ${row}, Seat ${number}, ${price}, ${taken ? 'taken' : 'available'}`,
     justTaken: (seat: string) => `Seat ${seat} was just taken.`,
     timeUp: 'Time is up. Your Seats were released.',
+    admitted: 'Pick your Seats and continue within 5 minutes.',
     pickAgain: (count: number) =>
       `${count} of your Seats ${count === 1 ? 'was' : 'were'} just taken. Pick again.`,
     bookingPaused: 'Booking is paused for a moment. Try again shortly.',
@@ -568,6 +572,7 @@ export const strings = {
     CAPTCHA_REQUIRED: 'One quick check before you go on',
     QUEUE_NOT_ENABLED: 'This Show has no queue.',
     QUEUE_NOT_OPEN: 'The queue is not open yet.',
+    QUEUE_PASS_REQUIRED: 'This Show uses a queue. Join it to book.',
     BOOKING_CLOSED: 'Booking for this Show is closed.',
     DEVICE_LIMIT_REACHED: 'Too many accounts joined this queue from this device.',
     POSTERS_UNAVAILABLE: 'Poster upload is not available right now. Try again soon.',

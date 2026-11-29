@@ -19,17 +19,15 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
   const navigate = useNavigate()
   // Checkout succeeded: the page is on its way to the confirming page.
   const [sent, setSent] = useState(false)
-  // The Reservation's end is the server's clock reaching it: back to the seat map, which says why.
+  // The Reservation's end is the server's clock reaching it: back to the seat map, which says why. A queued Show's
+  // Buyer goes back to the queue instead (3.8).
   useEffect(() => {
     if (seconds > 0 || sent) return
-    void navigate({
-      to: '/shows/$showId/seats',
-      params: { showId: show.id },
-      search: { timeUp: true },
-      replace: true,
-      ignoreBlocker: true,
-    })
-  }, [seconds, sent, navigate, show.id])
+    const back = { params: { showId: show.id }, replace: true, ignoreBlocker: true } as const
+    void (show.queueEnabled
+      ? navigate({ ...back, to: '/shows/$showId/queue', search: { turnEnded: true } })
+      : navigate({ ...back, to: '/shows/$showId/seats', search: { timeUp: true } }))
+  }, [seconds, sent, navigate, show.id, show.queueEnabled])
   return (
     <div className="flex max-w-prose flex-col gap-lg">
       <header className="flex flex-col gap-xs wrap-break-word">

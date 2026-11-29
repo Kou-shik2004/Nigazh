@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { reservationsReserveSeatsMutation } from '@/client/@tanstack/react-query.gen'
 import type { ErrorCode } from '@/lib/errors'
+import { removePass } from '@/lib/queue-pass'
 
 import type { SelectionStore } from './selection'
 
@@ -14,6 +15,7 @@ export const handledCodes: ErrorCode[] = [
   'TICKET_LIMIT_EXCEEDED',
   'UNPAID_LIMIT_REACHED',
   'BOOKING_PAUSED',
+  'QUEUE_PASS_REQUIRED',
 ]
 
 // Reserves Seats (frontend design 5). Never tried again by the client: a repeat is the Buyer's
@@ -22,7 +24,9 @@ export function useReserve(selection?: SelectionStore) {
   return useMutation({
     ...reservationsReserveSeatsMutation(),
     meta: { handledCodes },
-    onSuccess: (_reservation, { body }) => {
+    onSuccess: (_reservation, { body, path }) => {
+      // The pass allows one Reservation (3.8).
+      removePass(path.showId)
       if (body.seats) selection?.getState().remove(body.seats)
     },
   })

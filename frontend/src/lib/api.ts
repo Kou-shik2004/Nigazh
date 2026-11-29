@@ -2,6 +2,7 @@ import { client } from '@/client/client.gen'
 import { apiErrorFrom } from '@/lib/errors'
 import { countExpectedError, faroStarted } from '@/lib/faro'
 import { queryClient } from '@/lib/query-client'
+import { readPass } from '@/lib/queue-pass'
 
 // Hey API throws the parsed body of an error answer, or a `TypeError` when the request never got an answer. The error
 // interceptor sees both with the response, so it turns the first into an `ApiError` and leaves the second alone.
@@ -100,7 +101,17 @@ export async function refreshSessionCookie(): Promise<void> {
 // second try is made from the copy (a PUT with a JSON body is sent again whole).
 const copies = new WeakMap<Request, Request>()
 
+// A reserve on a queued Show carries the pass (frontend design 3).
+function addQueuePass(request: Request): void {
+  if (request.method !== 'PUT') return
+  const showId = /\/shows\/([^/]+)\/reservation$/.exec(new URL(request.url).pathname)?.[1]
+  if (!showId) return
+  const pass = readPass(showId, Date.now() + clockOffset)
+  if (pass) request.headers.set('Queue-Pass', pass.pass)
+}
+
 client.interceptors.request.use((request) => {
+  addQueuePass(request)
   copies.set(request, request.clone())
   return request
 })
