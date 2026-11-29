@@ -37,3 +37,14 @@ export function ShowFormSkeleton() {
     </div>
   )
 }
+
+export function BuyersSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-md">
+      <Skeleton className="h-11 w-1/3" />
+      <Skeleton className="h-11" />
+      <Skeleton className="h-11" />
+      <Skeleton className="h-11" />
+    </div>
+  )
+}

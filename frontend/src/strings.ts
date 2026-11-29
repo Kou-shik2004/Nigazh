@@ -221,6 +221,18 @@ export const strings = {
     crashed: 'The Poster part could not be shown.',
     cancelled: 'A cancelled Show keeps its Poster.',
   },
+  // The Buyer list of one Show (frontend design 4, Long lists).
+  buyers: {
+    name: 'Name',
+    email: 'Email',
+    code: 'Booking code',
+    seats: 'Seats',
+    erased: 'Account deleted',
+    empty: 'No Bookings yet',
+    next: 'Next page',
+    first: 'First page',
+    download: 'Download CSV',
+  },
   // Asked when a half-filled form is about to be left (frontend design 4, Forms).
   leaveForm: {
     title: 'Leave this form?',

@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 
 import {
+  organizerSalesListBuyersOptions,
   organizerShowsListOwnShowsOptions,
   organizerShowsReadOwnShowOptions,
   organizerShowsReadOwnShowQueryKey,
@@ -40,4 +41,12 @@ export function editShowOptions(showId: string) {
     },
     staleTime: 0,
   })
+}
+
+// One cursor page of a Show's Buyers (50 at most, the API's default), kept 30 s like the Organizer's other tables.
+export function buyersOptions(showId: string, after: string | undefined) {
+  return {
+    ...organizerSalesListBuyersOptions({ path: { showId }, query: { cursor: after } }),
+    staleTime: 30_000,
+  }
 }
