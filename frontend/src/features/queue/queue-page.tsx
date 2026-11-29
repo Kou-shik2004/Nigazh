@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 
@@ -10,11 +10,9 @@ import { meOptions } from '@/lib/me'
 import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
-import { JoinForm } from './join-form'
-import { queueStateOptions } from './queries'
+import { Waiting } from './waiting'
 
 const text = strings.queue
-const numbers = new Intl.NumberFormat('en-IN')
 
 // The join, shown but not usable, with why (standard 11, F39).
 function JoinDisabled({ label, reason }: { label: string; reason?: string }) {
@@ -30,24 +28,6 @@ function JoinDisabled({ label, reason }: { label: string; reason?: string }) {
         </p>
       )}
     </div>
-  )
-}
-
-function Waiting({ showId }: { showId: string }) {
-  const queryClient = useQueryClient()
-  const { data } = useQuery(queueStateOptions(showId))
-  if (!data || data.place === null) {
-    return (
-      <JoinForm
-        showId={showId}
-        onJoined={({ place }) =>
-          queryClient.setQueryData(queueStateOptions(showId).queryKey, { place, paused: false })
-        }
-      />
-    )
-  }
-  return (
-    <output className="block type-headline-md">{text.place(numbers.format(data.place))}</output>
   )
 }
 
@@ -74,7 +54,7 @@ function Phase({ show }: { show: ShowDetail }) {
           reason={strings.showPage.queueOpens(formatShowTime(new Date(action.until).toISOString()))}
         />
       ) : (
-        <Waiting showId={show.id} />
+        <Waiting showId={show.id} beforeOpening={now < opens} />
       )}
     </>
   )

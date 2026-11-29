@@ -24,6 +24,8 @@ type Options = {
   onMessage: (event: string, data: string) => void
   // The stream was closed for good without ever opening.
   onUnreachable?: () => void
+  // The stream was closed for good; `failures` counts the closes since it was last open.
+  onClosed?: (failures: number) => void
   // Close after the tab has been hidden for 30 s and open again when it is visible. Never for the queue (3.8).
   closeWhenHidden: boolean
 }
@@ -33,6 +35,7 @@ export function useEventStream({ url, events, closeWhenHidden, ...handlers }: Op
   const opened = useEffectEvent(() => handlers.onOpen())
   const message = useEffectEvent((event: string, data: string) => handlers.onMessage(event, data))
   const unreachable = useEffectEvent(() => handlers.onUnreachable?.())
+  const closed = useEffectEvent((failures: number) => handlers.onClosed?.(failures))
   const names = events.join(' ')
 
   useEffect(() => {
@@ -71,6 +74,7 @@ export function useEventStream({ url, events, closeWhenHidden, ...handlers }: Op
         if (next.readyState !== EventSource.CLOSED) return
         failures++
         if (!everOpen && failures === 1) unreachable()
+        closed(failures)
         if (failures >= PAUSED_AFTER) setPaused(true)
         void reopen(waitFor(failures))
       })

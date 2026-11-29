@@ -118,6 +118,10 @@ export const strings = {
     heading: 'The queue',
     opensIn: 'Booking opens in',
     place: (place: string) => `You are number ${place}`,
+    raffle: 'Everyone here before the opening gets a random place.',
+    keepOpen: 'Keep this page open. If you are away for more than 2 minutes you lose your place.',
+    paused: 'Booking is paused. You keep your place.',
+    reconnecting: 'Live updates paused. Reconnecting…',
     ticketLimit: 'You already have as many Tickets for this Show as one account may buy.',
   },
   // The seat map page (frontend design 5).

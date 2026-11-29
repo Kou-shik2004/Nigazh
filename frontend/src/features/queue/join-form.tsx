@@ -10,7 +10,7 @@ import { ApiError, errorText, type ErrorCode } from '@/lib/errors'
 import { strings } from '@/strings'
 
 // Said under the button, not in a toast (frontend design 4).
-const handledCodes: ErrorCode[] = [
+export const handledCodes: ErrorCode[] = [
   'CAPTCHA_FAILED',
   'SHOW_CANCELLED',
   'QUEUE_NOT_ENABLED',
