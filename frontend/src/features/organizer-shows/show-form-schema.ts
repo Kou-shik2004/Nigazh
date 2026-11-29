@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-import type { ShowRequest } from '@/client/types.gen'
+import type { OrganizerShow, ShowPatch, ShowRequest } from '@/client/types.gen'
 import { zBlockRequest, zShowRequest } from '@/client/zod.gen'
-import { istToUtc } from '@/lib/format'
+import { istToUtc, utcToIst } from '@/lib/format'
 import { seatCount } from '@/lib/seat-layout'
 import { strings } from '@/strings'
 
@@ -78,4 +78,49 @@ export function toShowRequest(values: ShowValues): ShowRequest {
     bookingClosesAt: values.bookingClosesAt ? istToUtc(values.bookingClosesAt) : null,
     refundDeadline: istToUtc(values.refundDeadline),
   }
+}
+
+// The stored Show as the fields hold it.
+export function toShowValues(show: OrganizerShow): ShowValues {
+  return {
+    venueId: show.venueId,
+    name: show.name,
+    performer: show.performer,
+    description: show.description ?? '',
+    startsAt: utcToIst(show.startsAt),
+    bookingOpensAt: utcToIst(show.bookingOpensAt),
+    bookingClosesAt: utcToIst(show.bookingClosesAt),
+    refundDeadline: utcToIst(show.refundDeadline),
+    ticketLimit: show.ticketLimit,
+    queueEnabled: show.queueEnabled,
+    blocks: show.blocks.map(({ name, rowCount, seatsPerRow, price }) => ({
+      name,
+      rowCount,
+      seatsPerRow,
+      price,
+    })),
+  }
+}
+
+// An edit's own rules (low-level 2): the closing time is stored and cannot be cleared, and once booking has opened the
+// Show can only move later.
+export function editSchema(initial: ShowValues, open: boolean) {
+  return showSchema.superRefine((values, context) => {
+    const refuse = (path: string, message: string) => {
+      context.addIssue({ code: 'custom', path: [path], message })
+    }
+    if (!values.bookingClosesAt) refuse('bookingClosesAt', text.bookingClosesAt)
+    if (open && values.startsAt < initial.startsAt) refuse('startsAt', text.onlyLater)
+  })
+}
+
+// Only what changed is sent (a merge): a field left as it was is not named, and a cleared description goes as `null`.
+// Both sides go through `toShowRequest`, so they are compared as they would be sent.
+export function toShowPatch(initial: ShowValues, values: ShowValues): ShowPatch {
+  const before: Record<string, unknown> = toShowRequest(initial)
+  return Object.fromEntries(
+    Object.entries(toShowRequest(values)).filter(
+      ([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name]),
+    ),
+  )
 }

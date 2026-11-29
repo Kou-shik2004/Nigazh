@@ -64,3 +64,39 @@ test('an Organizer creates a Show, and the table, the list and the Show page hol
   await expect(heading).toBeVisible()
   expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
 })
+
+// Two tabs edit the same Show (14-08): the second save is refused and reloads; the table and the public list follow.
+test('a stale edit asks to reload, and the saved change is seen everywhere', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/organizer/shows/new')
+  await fill(page)
+  await page.getByRole('button', { name: 'Create the Show' }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  const edit = `${new URL(page.url()).pathname}/edit`
+
+  await page.goto(edit)
+  const other = await context.newPage()
+  await other.goto(edit)
+  await expect(other.getByLabel('Performer')).toHaveValue('E2E Performer')
+
+  await page.getByLabel('Performer').fill('First Tab')
+  await page.getByRole('button', { name: 'Save the changes' }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByText('First Tab', { exact: true })).toBeVisible()
+
+  await other.getByLabel('Performer').fill('Second Tab')
+  await other.getByRole('button', { name: 'Save the changes' }).click()
+  const dialog = other.getByRole('alertdialog', { name: 'This Show changed' })
+  await expect(dialog).toBeVisible()
+  await expect(other.getByLabel('Performer')).toHaveValue('Second Tab')
+  expect((await new AxeBuilder({ page: other }).analyze()).violations).toEqual([])
+  await dialog.getByRole('button', { name: 'Reload' }).click()
+  await expect(other.getByLabel('Performer')).toHaveValue('First Tab')
+
+  await page.goto('/organizer/shows')
+  await expect(page.getByRole('link', { name })).toBeVisible()
+  await page.goto(`/shows?text=${encodeURIComponent('E2E Form')}`)
+  await expect(page.getByText('First Tab')).toBeVisible()
+})

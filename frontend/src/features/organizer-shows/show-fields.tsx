@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 
 import type { Venue } from '@/client/types.gen'
@@ -9,7 +10,21 @@ import type { ShowValues } from './show-form-schema'
 
 const text = strings.showForm
 
-type Props = { form: UseFormReturn<ShowValues>; venues: Venue[] }
+type Props = { form: UseFormReturn<ShowValues>; venues: Venue[]; locked?: boolean }
+
+// Fields that may not change once booking has opened: shown, disabled, with the reason (standard 11).
+function Fixed({ locked, children }: { locked?: boolean; children: React.ReactNode }) {
+  const reason = useId()
+  if (!locked) return children
+  return (
+    <fieldset disabled aria-describedby={reason} className="flex flex-col gap-md">
+      <p id={reason} className="type-body-sm text-muted-foreground">
+        {text.fixed}
+      </p>
+      {children}
+    </fieldset>
+  )
+}
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -20,16 +35,22 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-function Details({ form, venues }: Props) {
+function Details({ form, venues, locked }: Props) {
   const { errors } = form.formState
   return (
     <Group title={text.details}>
-      <SelectField label={text.venue} error={errors.venueId?.message} {...form.register('venueId')}>
-        <option value="">{text.chooseVenue}</option>
-        {venues.map((venue) => (
-          <option key={venue.id} value={venue.id}>{`${venue.name}, ${venue.city}`}</option>
-        ))}
-      </SelectField>
+      <Fixed locked={locked}>
+        <SelectField
+          label={text.venue}
+          error={errors.venueId?.message}
+          {...form.register('venueId')}
+        >
+          <option value="">{text.chooseVenue}</option>
+          {venues.map((venue) => (
+            <option key={venue.id} value={venue.id}>{`${venue.name}, ${venue.city}`}</option>
+          ))}
+        </SelectField>
+      </Fixed>
       <TextField label={text.name} error={errors.name?.message} {...form.register('name')} />
       <TextField
         label={text.performer}
@@ -45,7 +66,7 @@ function Details({ form, venues }: Props) {
   )
 }
 
-function Times({ form }: Props) {
+function Times({ form, locked }: Props) {
   const { errors } = form.formState
   const time = (name: 'startsAt' | 'bookingOpensAt' | 'bookingClosesAt' | 'refundDeadline') => (
     <TextField
@@ -58,33 +79,37 @@ function Times({ form }: Props) {
   return (
     <Group title={text.times}>
       {time('startsAt')}
-      {time('bookingOpensAt')}
-      {time('bookingClosesAt')}
-      <p className="type-body-sm text-muted-foreground">{text.closesHint}</p>
-      {time('refundDeadline')}
+      <Fixed locked={locked}>
+        {time('bookingOpensAt')}
+        {time('bookingClosesAt')}
+        <p className="type-body-sm text-muted-foreground">{text.closesHint}</p>
+        {time('refundDeadline')}
+      </Fixed>
     </Group>
   )
 }
 
-function Booking({ form }: Props) {
+function Booking({ form, locked }: Props) {
   const { errors } = form.formState
   return (
     <Group title={text.booking}>
-      <TextField
-        label={text.ticketLimit}
-        type="number"
-        inputMode="numeric"
-        error={errors.ticketLimit && text.invalid.ticketLimit}
-        {...form.register('ticketLimit', { valueAsNumber: true })}
-      />
-      <label className="flex min-h-11 items-center gap-md type-body-md">
-        <input
-          type="checkbox"
-          className="size-5 accent-primary"
-          {...form.register('queueEnabled')}
+      <Fixed locked={locked}>
+        <TextField
+          label={text.ticketLimit}
+          type="number"
+          inputMode="numeric"
+          error={errors.ticketLimit && text.invalid.ticketLimit}
+          {...form.register('ticketLimit', { valueAsNumber: true })}
         />
-        {text.queueEnabled}
-      </label>
+        <label className="flex min-h-11 items-center gap-md type-body-md">
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            {...form.register('queueEnabled')}
+          />
+          {text.queueEnabled}
+        </label>
+      </Fixed>
     </Group>
   )
 }
@@ -96,7 +121,9 @@ export function ShowFields(props: Props) {
       <Details {...props} />
       <Times {...props} />
       <Booking {...props} />
-      <BlocksFields form={props.form} />
+      <Fixed locked={props.locked}>
+        <BlocksFields form={props.form} />
+      </Fixed>
     </>
   )
 }

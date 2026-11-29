@@ -9,16 +9,12 @@ import {
   organizerShowsReadOwnShowQueryKey,
   showsBrowseShowsQueryKey,
 } from '@/client/@tanstack/react-query.gen'
-import { FormError } from '@/components/form-error'
-import { LeaveGuard } from '@/components/leave-guard'
-import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { ApiError, type ErrorCode } from '@/lib/errors'
 import { showServerErrors } from '@/lib/form-errors'
 import { strings } from '@/strings'
 
 import { venueOptions } from './queries'
-import { ShowFields } from './show-fields'
+import { ShowForm } from './show-form'
 import { showResolverOptions } from './show-form-errors'
 import { newShowValues, showSchema, type ShowValues, toShowRequest } from './show-form-schema'
 
@@ -51,29 +47,14 @@ export function CreateShow() {
       }
     },
   })
-  const submit = form.handleSubmit((values) => {
-    if (create.isPending) return
-    create.mutate({ body: toShowRequest(values) })
-  })
-
   return (
-    <form
-      noValidate
-      onSubmit={(event) => void submit(event)}
-      className="flex max-w-prose flex-col gap-xl"
-    >
-      <LeaveGuard when={form.formState.isDirty && !create.isSuccess} />
-      <FormError message={form.formState.errors.root?.message} />
-      <ShowFields form={form} venues={venues.data} />
-      <Button
-        type="submit"
-        disabled={create.isPending}
-        focusableWhenDisabled
-        aria-busy={create.isPending}
-      >
-        {create.isPending && <Spinner />}
-        {strings.showForm.create}
-      </Button>
-    </form>
+    <ShowForm
+      form={form}
+      venues={venues.data}
+      pending={create.isPending}
+      saved={create.isSuccess}
+      submitLabel={strings.showForm.create}
+      onValid={(values) => create.mutate({ body: toShowRequest(values) })}
+    />
   )
 }

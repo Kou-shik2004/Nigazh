@@ -176,6 +176,15 @@ export const strings = {
     preview: 'Preview of the Blocks',
     stage: 'Stage',
     create: 'Create the Show',
+    save: 'Save the changes',
+    fixed: 'Fixed once booking opens',
+    cancelled: 'This Show is cancelled, so it cannot be edited.',
+    back: 'Back to the Show',
+    changedTitle: 'This Show changed',
+    changedText:
+      'Someone else saved it. Reload it to see the latest version; what you typed is replaced.',
+    reload: 'Reload',
+    keepTyping: 'Keep editing',
     invalid: {
       venueId: 'Choose a Venue.',
       name: 'Enter a name of at most 200 characters.',
@@ -194,6 +203,7 @@ export const strings = {
       price: 'A price above 0 and at most 5,00,000, with at most 2 decimals.',
       opensAfterCloses: 'Booking must open before it closes.',
       afterStart: 'This cannot be after the Show starts.',
+      onlyLater: 'The Show can only move later.',
       tooManySeats: 'A Show holds at most 15,000 Seats.',
     },
   },
