@@ -7,6 +7,6 @@ set -euo pipefail
 dc stop api worker worker-critical scheduler
 store_cli cache-store FLUSHALL
 store_cli kept-store FLUSHALL
-dc up --detach --force-recreate --no-deps --wait api worker worker-critical scheduler
+dc up --detach --force-recreate --no-deps --wait --scale api="${API_COPIES:-2}" api worker worker-critical scheduler
 curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/api/health
 echo

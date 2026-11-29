@@ -1,19 +1,30 @@
 #!/usr/bin/env bash
 # One run: a fresh start, the sampler, then k6 on its own CPUs, writing into staging's Prometheus.
+# Environment: LABEL names the run; API_COPIES is the app copies (2); CACHE_DOWN=1 stops the cache store,
+# so every read misses.
 # Usage: loadtest/run.sh <script, such as smoke.js> [k6 arguments]
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 script=${1:?usage: loadtest/run.sh <script> [k6 arguments]}
 shift
-testid="$(date -u +%Y%m%dT%H%M%SZ)-${script%.js}"
+testid="$(date -u +%Y%m%dT%H%M%SZ)-${script%.js}${LABEL:+-$LABEL}"
 folder="loadtest/runs/$testid"
 mkdir -p "$folder"
 
 loadtest/fresh.sh
+if [ -n "${CACHE_DOWN:-}" ]; then dc stop cache-store; fi
 loadtest/sample.sh "$folder/samples.jsonl" &
 sampler=$!
-trap 'kill "$sampler" 2>/dev/null || true' EXIT
+# Followed while the run lasts: the containers keep only 30 MB of logs.
+docker compose -f docker-compose.yml -f docker-compose.staging.yml logs --follow --no-log-prefix api \
+  > >(grep --line-buffered -E 'slow_query|limit_check_skipped|"level": ?"error"' >"$folder/warnings.jsonl") &
+follower=$!
+finish() {
+  kill "$sampler" "$follower" 2>/dev/null || true
+  if [ -n "${CACHE_DOWN:-}" ]; then dc start cache-store; fi
+}
+trap finish EXIT
 
 LOAD_TEST_KEY=$(env_value CONCERT_ACCOUNTS_LOAD_TEST_KEY)
 ISSUER=$(env_value CONCERT_ACCOUNTS_CLERK_ISSUER)
