@@ -5,7 +5,19 @@ against production.
 
 ## Status
 
-The harness is written. Nothing here has run yet.
+Seeded, and `smoke.js` passes (30 Nov 2026, on the 16-thread host: 20 requests a second, none failed or dropped, p95
+under 20 ms, k6 near idle). No capacity run yet; next is the step run.
+
+Measured after seeding (`measure.sql`), in bytes per row, table and then indexes:
+
+| Table | Rows | Table | Indexes |
+|---|---|---|---|
+| `show_seat` | 5,000,000 | 109 | 114 |
+| `account` | 50,000 | 134 | 398 |
+| `show` | 1,000 | 246 | 1,360 |
+| `show_block` | 5,000 | 110 | 108 |
+
+`show_seat` takes 1,066 MB in all. Bookings and payments are empty until a write run.
 
 ## Pass criteria (written before any run)
 
