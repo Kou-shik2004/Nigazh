@@ -74,6 +74,8 @@ export const strings = {
     buyers: 'Buyer list',
     organizerProfiles: 'Organizer applications',
     adminAccounts: 'Accounts',
+    adminShows: 'All Shows',
+    adminShow: 'Show',
     privacy: 'Privacy notice',
     terms: 'Terms of use',
     error: 'Something went wrong',
@@ -414,6 +416,21 @@ export const strings = {
       keep: 'Go back',
       lift: 'Lift suspension',
     },
+    shows: {
+      link: 'Shows',
+      empty: 'No Shows yet',
+      organizer: 'Organizer',
+      organizerDeleted: 'Account deleted',
+      organizerActive: 'Has an account',
+      cancelConsequence:
+        'Booking stops, every ticket holder gets a full refund, and this cannot be undone.',
+      turnQueueOn: 'Turn the queue on',
+      queueIsOn: 'The queue is on',
+      edit: 'Edit text, date and Poster',
+      editOnlyWhen: 'Only when the Organizer has deleted their account.',
+      fixed: 'Only the text, date and time can change for a Show whose Organizer left',
+      saved: 'The changes are saved.',
+    },
   },
   // Asked when a half-filled form is about to be left (frontend design 4, Forms).
   leaveForm: {
@@ -646,6 +663,8 @@ export const strings = {
     ACCOUNT_ALREADY_SUSPENDED: 'This account is already suspended.',
     ACCOUNT_NOT_SUSPENDED: 'This account is not suspended.',
     ADMIN_NOT_SUSPENDABLE: 'The Admin account cannot be suspended.',
+    SALE_NOT_LIVE: 'Booking has not opened for this Show.',
+    ORGANIZER_NOT_DELETED: 'The Organizer still has an account, so only they can change this.',
     ACCOUNT_HAS_PAYMENTS:
       'This account has bought tickets, so it stays a Buyer account. Sign up with another email to be an Organizer.',
   },

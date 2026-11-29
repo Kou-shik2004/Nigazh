@@ -81,7 +81,22 @@ export function toShowRequest(values: ShowValues): ShowRequest {
 }
 
 // The stored Show as the fields hold it.
-export function toShowValues(show: OrganizerShow): ShowValues {
+export type StoredShow = Pick<
+  OrganizerShow,
+  | 'venueId'
+  | 'name'
+  | 'performer'
+  | 'description'
+  | 'startsAt'
+  | 'bookingOpensAt'
+  | 'bookingClosesAt'
+  | 'refundDeadline'
+  | 'ticketLimit'
+  | 'queueEnabled'
+  | 'blocks'
+>
+
+export function toShowValues(show: StoredShow): ShowValues {
   return {
     venueId: show.venueId,
     name: show.name,

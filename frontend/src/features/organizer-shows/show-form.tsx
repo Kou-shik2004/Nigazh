@@ -13,6 +13,7 @@ type Props = {
   form: UseFormReturn<ShowValues>
   venues: Venue[]
   locked?: boolean
+  fixedReason?: string
   pending: boolean
   saved: boolean
   submitLabel: string
@@ -21,7 +22,8 @@ type Props = {
 
 // The Show form's frame, for create and edit: the general error at the top, the question before a typed form is left,
 // and one send at a time (frontend design 4, Forms).
-export function ShowForm({ form, venues, locked, pending, saved, submitLabel, onValid }: Props) {
+export function ShowForm(props: Props) {
+  const { form, venues, locked, fixedReason, pending, saved, submitLabel, onValid } = props
   const submit = form.handleSubmit((values) => {
     if (!pending) onValid(values)
   })
@@ -33,7 +35,7 @@ export function ShowForm({ form, venues, locked, pending, saved, submitLabel, on
     >
       <LeaveGuard when={form.formState.isDirty && !saved} />
       <FormError message={form.formState.errors.root?.message} />
-      <ShowFields form={form} venues={venues} locked={locked} />
+      <ShowFields form={form} venues={venues} locked={locked} fixedReason={fixedReason} />
       <Button type="submit" disabled={pending} focusableWhenDisabled aria-busy={pending}>
         {pending && <Spinner />}
         {submitLabel}

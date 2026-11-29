@@ -14,6 +14,9 @@ export function AdminNav() {
       <Link to="/admin/accounts" className={link}>
         {strings.admin.accounts.link}
       </Link>
+      <Link to="/admin/shows" className={link}>
+        {strings.admin.shows.link}
+      </Link>
     </nav>
   )
 }

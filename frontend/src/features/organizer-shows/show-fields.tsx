@@ -10,16 +10,29 @@ import type { ShowValues } from './show-form-schema'
 
 const text = strings.showForm
 
-type Props = { form: UseFormReturn<ShowValues>; venues: Venue[]; locked?: boolean }
+type Props = {
+  form: UseFormReturn<ShowValues>
+  venues: Venue[]
+  locked?: boolean
+  fixedReason?: string
+}
 
 // Fields that may not change once booking has opened: shown, disabled, with the reason (standard 11).
-function Fixed({ locked, children }: { locked?: boolean; children: React.ReactNode }) {
+function Fixed({
+  locked,
+  fixedReason = text.fixed,
+  children,
+}: {
+  locked?: boolean
+  fixedReason?: string
+  children: React.ReactNode
+}) {
   const reason = useId()
   if (!locked) return children
   return (
     <fieldset disabled aria-describedby={reason} className="flex flex-col gap-md">
       <p id={reason} className="type-body-sm text-muted-foreground">
-        {text.fixed}
+        {fixedReason}
       </p>
       {children}
     </fieldset>
@@ -35,11 +48,11 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-function Details({ form, venues, locked }: Props) {
+function Details({ form, venues, locked, fixedReason }: Props) {
   const { errors } = form.formState
   return (
     <Group title={text.details}>
-      <Fixed locked={locked}>
+      <Fixed locked={locked} fixedReason={fixedReason}>
         <SelectField
           label={text.venue}
           error={errors.venueId?.message}
@@ -66,7 +79,7 @@ function Details({ form, venues, locked }: Props) {
   )
 }
 
-function Times({ form, locked }: Props) {
+function Times({ form, locked, fixedReason }: Props) {
   const { errors } = form.formState
   const time = (name: 'startsAt' | 'bookingOpensAt' | 'bookingClosesAt' | 'refundDeadline') => (
     <TextField
@@ -79,7 +92,7 @@ function Times({ form, locked }: Props) {
   return (
     <Group title={text.times}>
       {time('startsAt')}
-      <Fixed locked={locked}>
+      <Fixed locked={locked} fixedReason={fixedReason}>
         {time('bookingOpensAt')}
         {time('bookingClosesAt')}
         <p className="type-body-sm text-muted-foreground">{text.closesHint}</p>
@@ -89,11 +102,11 @@ function Times({ form, locked }: Props) {
   )
 }
 
-function Booking({ form, locked }: Props) {
+function Booking({ form, locked, fixedReason }: Props) {
   const { errors } = form.formState
   return (
     <Group title={text.booking}>
-      <Fixed locked={locked}>
+      <Fixed locked={locked} fixedReason={fixedReason}>
         <TextField
           label={text.ticketLimit}
           type="number"
@@ -121,7 +134,7 @@ export function ShowFields(props: Props) {
       <Details {...props} />
       <Times {...props} />
       <Booking {...props} />
-      <Fixed locked={props.locked}>
+      <Fixed locked={props.locked} fixedReason={props.fixedReason}>
         <BlocksFields form={props.form} />
       </Fixed>
     </>

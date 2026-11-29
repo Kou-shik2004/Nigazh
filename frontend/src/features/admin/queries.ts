@@ -4,6 +4,7 @@ import {
   adminAccountsListAccountsOptions,
   adminListActionsQueryKey,
   adminOrganizersListProfilesOptions,
+  adminShowsListAnyShowsOptions,
 } from '@/client/@tanstack/react-query.gen'
 import type { ProfileStatus } from '@/client/types.gen'
 
@@ -16,6 +17,10 @@ export function profilesOptions(status: ProfileStatus, page: number | undefined)
 
 export function accountsOptions(email: string | undefined, page: number | undefined) {
   return { ...adminAccountsListAccountsOptions({ query: { email, page } }), staleTime }
+}
+
+export function showsOptions(page: number | undefined) {
+  return { ...adminShowsListAnyShowsOptions({ query: { page } }), staleTime }
 }
 
 // An action's returned row is written into every cached page of its list, so the new state shows at once (F70). The

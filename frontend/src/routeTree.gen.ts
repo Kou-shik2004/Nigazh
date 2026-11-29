@@ -32,6 +32,8 @@ import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/sho
 import { Route as AuthedShowsShowIdCheckoutRouteImport } from './routes/_authed/shows/$showId/checkout'
 import { Route as AuthedShowsShowIdQueueRouteImport } from './routes/_authed/shows/$showId/queue'
 import { Route as AuthedShowsShowIdSeatsRouteImport } from './routes/_authed/shows/$showId/seats'
+import { Route as AuthedAdminAdminShowsIndexRouteImport } from './routes/_authed/_admin/admin/shows/index'
+import { Route as AuthedAdminAdminShowsShowIdRouteImport } from './routes/_authed/_admin/admin/shows/$showId'
 import { Route as AuthedOrganizerApprovedOrganizerShowsIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/index'
 import { Route as AuthedOrganizerApprovedOrganizerShowsNewRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/new'
 import { Route as AuthedOrganizerApprovedOrganizerShowsShowIdIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/$showId/index'
@@ -152,6 +154,18 @@ const AuthedShowsShowIdSeatsRoute = AuthedShowsShowIdSeatsRouteImport.update({
   path: '/shows/$showId/seats',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedAdminAdminShowsIndexRoute =
+  AuthedAdminAdminShowsIndexRouteImport.update({
+    id: '/admin/shows/',
+    path: '/admin/shows/',
+    getParentRoute: () => AuthedAdminRoute,
+  } as any)
+const AuthedAdminAdminShowsShowIdRoute =
+  AuthedAdminAdminShowsShowIdRouteImport.update({
+    id: '/admin/shows/$showId',
+    path: '/admin/shows/$showId',
+    getParentRoute: () => AuthedAdminRoute,
+  } as any)
 const AuthedOrganizerApprovedOrganizerShowsIndexRoute =
   AuthedOrganizerApprovedOrganizerShowsIndexRouteImport.update({
     id: '/organizer/shows/',
@@ -203,6 +217,8 @@ export interface FileRoutesByFullPath {
   '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/admin/': typeof AuthedAdminAdminIndexRoute
   '/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
+  '/admin/shows/$showId': typeof AuthedAdminAdminShowsShowIdRoute
+  '/admin/shows/': typeof AuthedAdminAdminShowsIndexRoute
   '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
   '/organizer/shows/$showId/buyers': typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
@@ -229,6 +245,8 @@ export interface FileRoutesByTo {
   '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/admin': typeof AuthedAdminAdminIndexRoute
   '/shows/$showId': typeof AuthedShowsShowIdIndexRoute
+  '/admin/shows/$showId': typeof AuthedAdminAdminShowsShowIdRoute
+  '/admin/shows': typeof AuthedAdminAdminShowsIndexRoute
   '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/organizer/shows': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
   '/organizer/shows/$showId/buyers': typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
@@ -260,6 +278,8 @@ export interface FileRoutesById {
   '/_authed/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/_authed/_admin/admin/': typeof AuthedAdminAdminIndexRoute
   '/_authed/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
+  '/_authed/_admin/admin/shows/$showId': typeof AuthedAdminAdminShowsShowIdRoute
+  '/_authed/_admin/admin/shows/': typeof AuthedAdminAdminShowsIndexRoute
   '/_authed/_organizer/_approved/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/_authed/_organizer/_approved/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
   '/_authed/_organizer/_approved/organizer/shows/$showId/buyers': typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
@@ -288,6 +308,8 @@ export interface FileRouteTypes {
     | '/shows/$showId/seats'
     | '/admin/'
     | '/shows/$showId/'
+    | '/admin/shows/$showId'
+    | '/admin/shows/'
     | '/organizer/shows/new'
     | '/organizer/shows/'
     | '/organizer/shows/$showId/buyers'
@@ -314,6 +336,8 @@ export interface FileRouteTypes {
     | '/shows/$showId/seats'
     | '/admin'
     | '/shows/$showId'
+    | '/admin/shows/$showId'
+    | '/admin/shows'
     | '/organizer/shows/new'
     | '/organizer/shows'
     | '/organizer/shows/$showId/buyers'
@@ -344,6 +368,8 @@ export interface FileRouteTypes {
     | '/_authed/shows/$showId/seats'
     | '/_authed/_admin/admin/'
     | '/_authed/shows/$showId/'
+    | '/_authed/_admin/admin/shows/$showId'
+    | '/_authed/_admin/admin/shows/'
     | '/_authed/_organizer/_approved/organizer/shows/new'
     | '/_authed/_organizer/_approved/organizer/shows/'
     | '/_authed/_organizer/_approved/organizer/shows/$showId/buyers'
@@ -523,6 +549,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShowsShowIdSeatsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/_admin/admin/shows/': {
+      id: '/_authed/_admin/admin/shows/'
+      path: '/admin/shows'
+      fullPath: '/admin/shows/'
+      preLoaderRoute: typeof AuthedAdminAdminShowsIndexRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
+    '/_authed/_admin/admin/shows/$showId': {
+      id: '/_authed/_admin/admin/shows/$showId'
+      path: '/admin/shows/$showId'
+      fullPath: '/admin/shows/$showId'
+      preLoaderRoute: typeof AuthedAdminAdminShowsShowIdRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
     '/_authed/_organizer/_approved/organizer/shows/': {
       id: '/_authed/_organizer/_approved/organizer/shows/'
       path: '/organizer/shows'
@@ -565,6 +605,8 @@ interface AuthedAdminRouteChildren {
   AuthedAdminAdminAccountsRoute: typeof AuthedAdminAdminAccountsRoute
   AuthedAdminAdminOrganizerProfilesRoute: typeof AuthedAdminAdminOrganizerProfilesRoute
   AuthedAdminAdminIndexRoute: typeof AuthedAdminAdminIndexRoute
+  AuthedAdminAdminShowsShowIdRoute: typeof AuthedAdminAdminShowsShowIdRoute
+  AuthedAdminAdminShowsIndexRoute: typeof AuthedAdminAdminShowsIndexRoute
 }
 
 const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
@@ -572,6 +614,8 @@ const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
   AuthedAdminAdminOrganizerProfilesRoute:
     AuthedAdminAdminOrganizerProfilesRoute,
   AuthedAdminAdminIndexRoute: AuthedAdminAdminIndexRoute,
+  AuthedAdminAdminShowsShowIdRoute: AuthedAdminAdminShowsShowIdRoute,
+  AuthedAdminAdminShowsIndexRoute: AuthedAdminAdminShowsIndexRoute,
 }
 
 const AuthedAdminRouteWithChildren = AuthedAdminRoute._addFileChildren(

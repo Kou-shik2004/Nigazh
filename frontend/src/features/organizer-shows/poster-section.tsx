@@ -3,6 +3,7 @@ import { CatchBoundary } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import {
+  adminShowsReplaceAnyShowPosterMutation,
   organizerShowsReplaceShowPosterMutation,
   showsBrowseShowsQueryKey,
   showsReadShowOptions,
@@ -28,6 +29,7 @@ const handledCodes: ErrorCode[] = [
   'VALIDATION_FAILED',
   'SHOW_CANCELLED',
   'SHOW_NOT_FOUND',
+  'ORGANIZER_NOT_DELETED',
 ]
 
 function refusal(error: unknown): string | undefined {
@@ -54,11 +56,16 @@ function readPreview(file: File): Promise<string> {
 
 type Chosen = { file: File; preview: string }
 
-function useUpload(showId: string, onDone: () => void) {
+// Whose upload route: the Organizer's own, or the Admin's for a Show whose Organizer left.
+type Area = 'organizer' | 'admin'
+
+function useUpload(showId: string, area: Area, onDone: () => void) {
   const queryClient = useQueryClient()
   const [percent, setPercent] = useState(0)
   const mutation = useMutation({
-    ...organizerShowsReplaceShowPosterMutation(),
+    ...(area === 'admin'
+      ? adminShowsReplaceAnyShowPosterMutation()
+      : organizerShowsReplaceShowPosterMutation()),
     meta: { handledCodes },
     onSuccess: (links) => {
       // The new links go into the page's copy: a read now could still answer with the server's 60 s copy (3.16).
@@ -80,11 +87,11 @@ function useUpload(showId: string, onDone: () => void) {
   return { mutation, percent, send }
 }
 
-function Choose({ showId }: { showId: string }) {
+function Choose({ showId, area }: { showId: string; area: Area }) {
   const input = useRef<HTMLInputElement>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const { mutation, percent, send } = useUpload(showId, () => {
+  const { mutation, percent, send } = useUpload(showId, area, () => {
     setChosen(null)
     if (input.current) input.current.value = ''
   })
@@ -131,9 +138,9 @@ function Choose({ showId }: { showId: string }) {
   )
 }
 
-type Props = { showId: string; name: string; cancelled: boolean }
+type Props = { showId: string; name: string; cancelled: boolean; area?: Area }
 
-function Body({ showId, name, cancelled }: Props) {
+function Body({ showId, name, cancelled, area = 'organizer' }: Props) {
   // The Organizer's own read holds no Poster, so the current one is read from the public Show.
   const show = useQuery({ ...showsReadShowOptions({ path: { showId } }), staleTime: 60_000 })
   const url = show.data?.poster?.large ?? null
@@ -149,7 +156,7 @@ function Body({ showId, name, cancelled }: Props) {
       {cancelled ? (
         <p className="type-body-sm text-muted-foreground">{text.cancelled}</p>
       ) : (
-        <Choose showId={showId} />
+        <Choose showId={showId} area={area} />
       )}
     </>
   )
