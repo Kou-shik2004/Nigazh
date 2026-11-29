@@ -171,6 +171,23 @@ export const strings = {
     ticket: (block: string, row: string, seat: number) => `${block} · Row ${row} · Seat ${seat}`,
     download: 'Download PDF',
     downloadOf: (name: string) => `Download PDF of Ticket ${name}`,
+    cancel: {
+      trigger: 'Cancel Booking',
+      title: 'Cancel this Booking?',
+      feeKept: (amount: string) => `${amount} comes back; the booking fee is kept.`,
+      all: (amount: string) => `${amount} comes back.`,
+      noRefund: 'No refund after the deadline.',
+      confirm: 'Yes, cancel it',
+      keep: 'Keep Booking',
+    },
+    refundRequest: {
+      trigger: 'Ask for a refund',
+      title: 'Ask for a refund?',
+      consequence:
+        'The ticket prices come back to you and the booking fee is kept. Your Tickets stop working when the money is sent.',
+      confirm: 'Ask for the refund',
+      keep: 'Keep Booking',
+    },
   },
   // The confirming page (frontend design 4).
   payment: {
@@ -522,6 +539,10 @@ export const strings = {
     UNPAID_LIMIT_REACHED:
       'Your Seats for this Show were left unpaid too many times. Try again later.',
     REQUEST_IN_PROGRESS: 'Your payment is already being started. Wait a moment.',
+    BOOKING_NOT_CANCELLABLE:
+      'This Booking is already cancelled or refunded, or its refund has started.',
+    REFUND_NOT_AVAILABLE: 'A refund cannot be asked for now, or it was already asked for.',
+    PAYMENT_SETTLING: 'Your payment is still being completed. Try again in a few minutes.',
     TICKET_NOT_VALID: 'This ticket is no longer valid.',
     SHOW_CHANGED: 'Someone else changed this Show. Reload the page to see the latest version.',
     PAYLOAD_TOO_LARGE: 'That is too large to send. Choose something smaller.',

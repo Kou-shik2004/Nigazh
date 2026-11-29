@@ -5,6 +5,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
+import { BookingActions } from './booking-actions'
 import { bookingOptions } from './queries'
 import { TicketDownload } from './ticket-download'
 
@@ -58,6 +59,7 @@ export function BookingPage({ bookingId }: { bookingId: string }) {
           )
         })}
       </ul>
+      <BookingActions booking={booking} />
       <Link to="/bookings" className={buttonVariants({ variant: 'link' })}>
         {text.myTickets}
       </Link>
