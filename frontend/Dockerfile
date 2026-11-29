@@ -15,7 +15,7 @@ RUN npm install --global "npm@$(node -p "require('./package.json').packageManage
 # By number, so a host can check it is not root without reading /etc/passwd (hadolint DL3066).
 USER 1000:1000
 # Dependencies live in the image, not on the bind mount: a mounted node_modules is what makes file watching
-# slow on Docker Desktop for Mac. `.npmrc` makes the install refuse an unapproved install script.
+# slow where Docker runs in a VM. `.npmrc` makes the install refuse an unapproved install script.
 RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci
 
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json tsconfig.e2e.json vite.config.ts index.html ./

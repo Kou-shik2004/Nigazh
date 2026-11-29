@@ -9,9 +9,23 @@ Built so far: the backend's core (settings, logs, database, stores, errors, midd
 
 ## What you need
 
-- Docker with Compose 2.24 or later (Docker Desktop on a Mac)
-- [Task](https://taskfile.dev) (`brew install go-task`)
-- For work outside Docker: [uv](https://docs.astral.sh/uv/) (it installs the Python version in `backend/.python-version`)
+Developed on Ubuntu 26.04 with Docker Engine.
+
+- [Docker Engine](https://docs.docker.com/engine/install/ubuntu/) with Compose 2.24 or later, usable without `sudo`
+  (your user in the `docker` group)
+- [Task](https://taskfile.dev) (`sudo snap install task --classic`)
+- [uv](https://docs.astral.sh/uv/) 0.13 or later, for the backend outside Docker (it installs the Python version in
+  `backend/.python-version`)
+- Node (the version in `frontend/.node-version`) and the npm named in `frontend/package.json`, for the frontend's checks:
+  then `cd frontend && npm ci && npm run hooks`, and `npx playwright install chromium` for the browser tests
+
+When the stack runs on another machine, forward its ports from your own computer over SSH; the site must stay on
+`localhost`, the only origin Clerk's development instance allows:
+
+```sh
+ssh -N -L 5173:127.0.0.1:5173 -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 \
+  -L 8025:127.0.0.1:8025 -L 8333:127.0.0.1:8333 -L 12347:127.0.0.1:12347 user@address
+```
 
 ## Start, test, stop
 
@@ -68,8 +82,7 @@ everything to Grafana. Production uses the same collector config, with only its 
 - The stack keeps no volume in development: `task down` followed by `task up` starts clean.
 - The app logs coloured text in development (`CONCERT_CORE_LOG_FORMAT=console`). Set `json` in `.env` to have each line
   parsed and linked to its trace by `trace_id`; staging and production always log JSON.
-- Docker Desktop keeps its default memory limit (half of the Mac's memory, 7.75 GB on a 16 GB Mac), which the whole stack
-  fits in. The Grafana image is 3.6 GB on disk, so it is in the Compose profile `observability`: `task up` turns it on,
+- The Grafana image is 3.6 GB on disk, so it is in the Compose profile `observability`: `task up` turns it on,
   and a plain `docker compose up` (CI's) does not pull it.
 
 ## Sign-in (Clerk)
@@ -132,21 +145,21 @@ Staging is the whole app as it deploys, on a Linux machine with Docker Engine, f
 It runs the backend image CI built from one commit, two app copies behind Nginx, and the staging frontend built on the
 machine from the same commit. It is a test bench, not a release gate.
 
-On the machine: a clone of the repository at `~/concert-staging`, a login to `ghcr.io` that can read packages, and an
-ignored `.env` there with test-mode keys only. Besides the values of `.env.example` it needs `STAGING_LAN_IP`,
-`STAGING_GRAFANA_PASSWORD` and `STAGING_CSP_REPORT_URI`; a missing one stops the start and names it. On the Mac, set
-`STAGING_HOST=user@address` in `.env`.
+It has its own clone of the repository at `~/concert-staging`, with an ignored `.env` there that holds test-mode keys
+only, and a login to `ghcr.io` that can read packages. Besides the values of `.env.example` that `.env` needs
+`STAGING_LAN_IP`, `STAGING_GRAFANA_PASSWORD` and `STAGING_CSP_REPORT_URI`; a missing one stops the start and names it.
+Its Compose project is `concert-staging`, so its volumes never touch development's, but it takes the same ports:
 
 ```sh
+task down                 # stop the development stack first
 task staging              # the newest published commit; `task staging -- <sha>` for another
-task staging-tunnel       # leave it running; stop the development stack first (the same ports)
 task staging-down         # volumes are kept
 ```
 
-| What | Address from the Mac |
+| What | Address |
 |---|---|
-| The site (through the tunnel) | http://localhost:8080 |
-| Mailpit (through the tunnel) | http://localhost:8025 |
+| The site | http://localhost:8080 |
+| Mailpit | http://localhost:8025 |
 | Grafana (over the LAN) | http://`STAGING_LAN_IP`:3000, user `admin`, password `STAGING_GRAFANA_PASSWORD` |
 
 Grafana keeps 7 days of logs, traces and metrics. The checks of the Nginx settings run on the machine:

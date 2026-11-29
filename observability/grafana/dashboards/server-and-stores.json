@@ -43,7 +43,7 @@
       "id": 1,
       "type": "stat",
       "title": "Host CPU busy",
-      "description": "On Docker Desktop this is its VM, which the containers share.",
+      "description": "The machine the containers run on.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"
@@ -161,7 +161,7 @@
       "id": 3,
       "type": "stat",
       "title": "Disk used",
-      "description": "Writable file systems only: Docker Desktop's read-only root always reads 100%.",
+      "description": "Writable file systems only: a read-only root always reads 100%.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prom}"

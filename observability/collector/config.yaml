@@ -125,8 +125,8 @@ receivers:
     collection_interval: 10s
     metrics: *store_metrics
 
-  # The host and every container (low-level 7, Saturation). Inside Docker Desktop this is its VM, which is what
-  # the containers share; on the staging and production Linux hosts it is the machine. `/hostfs` is the host's
+  # The host and every container (low-level 7, Saturation). On a Linux host this is
+  # the machine (where Docker runs in a VM, it is the VM). `/hostfs` is the host's
   # root, mounted read-only. Only what the dashboards and alerts read is on; the CPU's per-state time and the
   # containers' network and block I/O are off (series).
   host_metrics:

@@ -1,7 +1,8 @@
 # Migrations
 
 Alembic with hand-written SQL (low-level 1, D6; standard `05`). New file: `alembic revision --rev-id 0002 -m "what it
-does"` (the next number), then write the SQL by hand: one `op.execute()` per statement, no autogenerate.
+does"` (the next number; from the repo root run it as your own user, so the new file is yours:
+`docker compose run --rm --no-deps --user "$(id -u):$(id -g)" api alembic revision ...`), then write the SQL by hand: one `op.execute()` per statement, no autogenerate.
 
 ## Rules for every migration
 

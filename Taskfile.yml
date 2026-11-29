@@ -81,7 +81,7 @@ tasks:
     desc: Write every email with its preview data to email-previews/ (HTML and text), sending nothing (3.20)
     cmds:
       # The tests service mounts ./backend, so the files land in backend/email-previews/; moved to the repo root.
-      - docker compose --profile test run --rm --no-deps tests python -m src.notifications.preview email-previews
+      - docker compose --profile test run --rm --no-deps --user "$(id -u):$(id -g)" tests python -m src.notifications.preview email-previews
       - rm -rf email-previews && mv backend/email-previews email-previews
 
   logs:
@@ -90,7 +90,7 @@ tasks:
       - docker compose logs --follow api
 
   staging:
-    desc: "Start staging on the Linux host over SSH from the image CI built: task staging [-- <BMS commit SHA>]"
+    desc: "Start staging on this machine from the image CI built: task staging [-- <BMS commit SHA>]"
     cmds:
       - scripts/staging.sh up {{.CLI_ARGS}}
 
@@ -98,11 +98,6 @@ tasks:
     desc: Stop staging (its volumes are kept)
     cmds:
       - scripts/staging.sh down
-
-  staging-tunnel:
-    desc: Open staging's site, Faro and Mailpit on this machine's localhost (stop the development stack first)
-    cmds:
-      - scripts/staging.sh tunnel
 
   build:
     desc: Build the production image for this commit
@@ -136,7 +131,8 @@ tasks:
   format:
     desc: Fix lint findings that are safe to fix, and format the code
     cmds:
-      - docker compose --profile test run --rm --build tests sh -c "ruff check --fix . && ruff format ."
+      # As your own user: the image's user cannot write into the mounted folder on Linux.
+      - docker compose --profile test run --rm --build --user "$(id -u):$(id -g)" tests sh -c "ruff check --fix . && ruff format ."
 
   typecheck:
     desc: Run mypy in strict mode

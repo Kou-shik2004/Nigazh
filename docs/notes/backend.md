@@ -599,3 +599,10 @@ broker options. The tests now install a default app that has a visibility timeou
 The finder gauges were read over 1 hour. A finder that runs daily or weekly records its reading once, in one worker; when
 that worker restarts, the series ends, and an hour later the alert and the dashboard no longer knew the finder existed.
 Both now read 7 days.
+
+## A bind mount keeps real user IDs on Linux
+
+On a Linux host with Docker Engine, a container that writes into a mounted folder writes as its own user ID. The dev image
+runs as 10001, so it cannot create files in a folder owned by the developer (mode 755). Docker Desktop's VM hid this. The
+commands that write into the repository (`task format`, `task email-preview`, a new Alembic revision) run with
+`--user "$(id -u):$(id -g)"`; commands that only read keep the image's user.

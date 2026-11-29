@@ -18,7 +18,7 @@ fail() {
   failed=1
 }
 
-# `find` and `grep` print the files they found, so a red run names them. Quoted globs: zsh would stop on them.
+# `find` and `grep` print the files they found, so a red run names them. Quoted globs: `find` expands them, not the shell.
 maps=$(find "$dir" -name '*.map')
 [[ -z "$maps" ]] || fail "source map files are in the build:"$'\n'"$maps"
 
@@ -33,7 +33,7 @@ dev_text=$(grep -rlF -e '/dev/components' -e 'Disabled with a reason' "$dir" --i
 dev_chunk=$(find "$dir" -name 'components-page*')
 [[ -z "$dev_text$dev_chunk" ]] || fail "the component page is in the build:"$'\n'"$dev_text$dev_chunk"
 
-paths=$(grep -rlE '(^|[^A-Za-z0-9_.-])src/(routes|components|lib|features|dev|client)/|node_modules/|/Users/|/home/runner/' \
+paths=$(grep -rlE '(^|[^A-Za-z0-9_.-])src/(routes|components|lib|features|dev|client)/|node_modules/|/Users/|/home/[a-z0-9_-]+/' \
   "$dir" --include='*.js' --include='*.css' --include='*.html' || true)
 [[ -z "$paths" ]] || fail "a source path is in:"$'\n'"$paths"
 

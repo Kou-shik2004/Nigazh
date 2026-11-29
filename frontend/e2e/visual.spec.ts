@@ -51,7 +51,7 @@ test.describe('the Show page', () => {
 
 // The component page at the four widths, compared with committed images (frontend design 10, E16; standard 11, F69, F91).
 // A change fails until the images are approved with `--update-snapshots`. The images are made on Linux, by the CI run that
-// started by hand (`.github/workflows/frontend.yml`): fonts and anti-aliasing differ per system, so a Mac image never
+// started by hand (`.github/workflows/frontend.yml`): fonts and anti-aliasing differ per system, so an image made elsewhere never
 // matches. Animations are switched off by Playwright; what moves on its own (the spinners) is masked.
 for (const width of [360, 768, 1280, 1920]) {
   test(`the component page at ${width} px`, async ({ page }) => {

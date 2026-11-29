@@ -302,7 +302,7 @@ soonest-first list: the database must hold fewer than 20 other Shows.
 
 **Visual baselines are Linux images made by CI.** A manual run of `frontend.yml` with `update_visual_baselines` makes them in
 the pinned Playwright image and uploads them as the `visual-baselines` artifact; they are downloaded and committed under
-`frontend/e2e/visual.spec.ts-snapshots/`. A Mac image never matches. `/dev/components` exists only in a development build, so
+`frontend/e2e/visual.spec.ts-snapshots/`. An image made on a development machine never matches. `/dev/components` exists only in a development build, so
 that project looks at the `web` dev server, not at the built frontend.
 
 ## Grafana Faro in the browser (14-01)

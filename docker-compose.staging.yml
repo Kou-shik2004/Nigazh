@@ -25,7 +25,7 @@ x-app-environment: &app-environment
   CONCERT_CORE_OTLP_ENDPOINT: http://collector:4318
   # Read as production reads it (low-level 3). No CloudFront here: k6 sends the header, one address per Buyer, so the
   # per-IP limits see many clients; a browser sends none and counts as Nginx's address. Staging is reached only on this
-  # host and through the SSH tunnel.
+  # host (or through SSH port forwarding).
   CONCERT_CORE_CLIENT_IP_SOURCE: cloudfront
   CONCERT_CORE_ALLOWED_HOSTS: '["localhost","127.0.0.1"]'
   CONCERT_ACCOUNTS_AUTHORIZED_PARTIES: '["http://localhost:8080"]'
@@ -144,7 +144,7 @@ services:
     profiles: !override [development-only]
 
   # Nginx with the staging frontend inside (frontend/Dockerfile, target `staging`), built on this host from the same
-  # commit. The site is opened through an SSH tunnel (`task staging-tunnel`): `localhost` is a secure context, which the
+  # commit. The site is opened at `localhost` (from another computer through SSH port forwarding): a secure context, which the
   # payment page needs, and nothing but Grafana is published beyond this host (low-level 5).
   edge:
     cpuset: ${LOADTEST_APP_CPUS:-0-11}
@@ -176,7 +176,7 @@ services:
     logging: *logging
     restart: unless-stopped
 
-  # Grafana is opened from the Mac over the LAN (3.26), so this one port is on the host's LAN address, with a password:
+  # Grafana is also opened from another computer over the LAN (3.26), so this one port is on the host's LAN address, with a password:
   # the image's default lets anyone in as Admin. Its volume keeps 7 days, so a week of load runs can be compared
   # (low-level 7).
   lgtm:
