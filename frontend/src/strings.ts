@@ -133,6 +133,7 @@ export const strings = {
     seat: (block: string, row: string, number: number, price: string) =>
       `${block} · Row ${row} · Seat ${number} · ${price}`,
     yourSeats: 'Your Seats',
+    paused: 'Live updates paused. Reconnecting…',
     noneSelected: 'Tap a Seat on the map to choose it.',
     remove: (seat: string) => `Remove ${seat}`,
     limit: (count: number) => `You can pick up to ${count} ${count === 1 ? 'Seat' : 'Seats'}`,

@@ -91,6 +91,11 @@ export function connectClerk(connection: ClerkConnection): () => void {
   }
 }
 
+// A stream signs in with Clerk's `__session` cookie (3.22); asking for the token makes Clerk renew it.
+export async function refreshSessionCookie(): Promise<void> {
+  await clerk?.getToken()
+}
+
 // A request's body can be read only once, and `fetch` reads it. So each request is copied before it is sent, and a
 // second try is made from the copy (a PUT with a JSON body is sent again whole).
 const copies = new WeakMap<Request, Request>()

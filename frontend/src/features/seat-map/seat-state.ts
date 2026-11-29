@@ -21,6 +21,33 @@ export function toSeatStates(map: SeatMap, count: number): SeatStates {
   return { version: map.version, state, reservedEnds }
 }
 
+// One `seats` message of the stream (low-level 9): Seats by index, with the version one higher than the last.
+export type SeatChanges = {
+  v: number
+  reserved: [index: number, endsAt: number][]
+  available: number[]
+  booked: number[]
+}
+
+// A new copy with the changes (frontend design 5): the cache's value is never changed in place.
+export function applySeats(states: SeatStates, changes: SeatChanges): SeatStates {
+  const state = new Uint8Array(states.state)
+  const reservedEnds = new Map(states.reservedEnds)
+  for (const [index, endsAt] of changes.reserved) {
+    state[index] = seat.reserved
+    reservedEnds.set(index, endsAt)
+  }
+  for (const index of changes.available) {
+    state[index] = seat.available
+    reservedEnds.delete(index)
+  }
+  for (const index of changes.booked) {
+    state[index] = seat.booked
+    reservedEnds.delete(index)
+  }
+  return { version: changes.v, state, reservedEnds }
+}
+
 // Free to pick at `now` (server time): a reserved Seat frees itself at its end time, with no message (3.2).
 export function isFree(states: SeatStates, index: number, now: number): boolean {
   const state = states.state[index]
