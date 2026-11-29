@@ -16,6 +16,7 @@ import type { Scene } from './draw'
 import { listenToGestures } from './gestures'
 import { glide } from './glide'
 import { hitTest, type SeatPlace } from './hit-test'
+import { createKeyboardFocus } from './keyboard-focus'
 import { createPainter } from './painter'
 import type { SelectionStore } from './selection'
 
@@ -41,10 +42,13 @@ export type SeatMapController = {
   zoomIn: () => void
   zoomOut: () => void
   fit: () => void
+  // The Seat the keyboard is on; with `ring` it is drawn, and moving to it brings it into view.
+  setFocus: (index: number, ring: boolean) => void
   destroy: () => void
 }
 
-type Elements = { canvas: HTMLCanvasElement; label: HTMLElement }
+// `button` is the focus button laid over the focused Seat.
+type Elements = { canvas: HTMLCanvasElement; label: HTMLElement; button: () => HTMLElement | null }
 
 type Now = { frame: Frame; camera: Camera }
 
@@ -63,7 +67,7 @@ function putLabel(label: HTMLElement, now: Now, place: SeatPlace) {
 }
 
 export function createSeatMapController(
-  { canvas, label }: Elements,
+  { canvas, label, button }: Elements,
   // Read at each draw, without a React render (frontend design 1). Absent where nothing can be selected.
   selection: SelectionStore | undefined,
   firstScene: Scene,
@@ -76,10 +80,14 @@ export function createSeatMapController(
   let hovered: number | null = null
   let interrupt: () => void = () => undefined
   const latest = () => ({
-    scene: { ...scene, selected: new Set(selection?.getState().seats) },
+    scene: {
+      ...scene,
+      selected: new Set(selection?.getState().seats),
+      focus: keyboard.ringed(),
+    },
     view,
   })
-  const painter = createPainter(canvas, latest, events.onCrash)
+  const painter = createPainter(canvas, latest, events.onCrash, () => keyboard.placeButton())
   const unsubscribe = selection?.subscribe(painter.redraw)
 
   const current = (): Now | null => {
@@ -129,6 +137,15 @@ export function createSeatMapController(
     else events.onTap(place)
   }
 
+  const keyboard = createKeyboardFocus({
+    button,
+    current,
+    show,
+    interrupt: () => interrupt(),
+    settle,
+    redraw: painter.redraw,
+  })
+
   listenToGestures(
     canvas,
     { current, show, interrupt: () => interrupt(), settle, hover, tap },
@@ -146,7 +163,9 @@ export function createSeatMapController(
       const frame = painter.frame()
       if (frame) moveTo(toCamera(FITTED, frame))
     },
+    setFocus: keyboard.set,
     destroy: () => {
+      keyboard.destroy()
       stop.abort()
       unsubscribe?.()
       interrupt()

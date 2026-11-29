@@ -7,13 +7,14 @@ import type { ShowDetail } from '@/client/types.gen'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { serverClockOffset } from '@/lib/api'
 import { meOptions } from '@/lib/me'
-import { seatCount } from '@/lib/seat-layout'
+import { layoutBlocks, rowLabel, seatCount } from '@/lib/seat-layout'
 import { toastError } from '@/lib/toast'
 import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
+import { Announcer, type Taken } from './announcer'
 import type { SavedView } from './camera'
-import type { SeatPlace } from './hit-test'
+import { seatAt, type SeatPlace } from './hit-test'
 import { Legend } from './legend'
 import { seatMapOptions } from './queries'
 import { SeatCanvas } from './seat-canvas'
@@ -46,17 +47,30 @@ type CameraProps = { initialView: SavedView; onViewChange: (view: SavedView) => 
 
 type AreaProps = CameraProps & { show: ShowDetail; selection: SelectionStore | undefined }
 
+// The selected Seats that are no longer free leave the selection; returns their names, such as "C12".
+function dropTaken(selection: SelectionStore, show: ShowDetail, states: SeatStates): string[] {
+  const now = Date.now() + serverClockOffset()
+  const taken = selection.getState().seats.filter((index) => !isFree(states, index, now))
+  if (taken.length === 0) return []
+  selection.getState().remove(taken)
+  const layout = layoutBlocks(show.blocks, 0)
+  return taken.flatMap((index) => {
+    const place = seatAt(layout, index)
+    return place ? [`${rowLabel(place.row)}${place.seat + 1}`] : []
+  })
+}
+
 function SeatMapArea({ show, selection, ...camera }: AreaProps) {
   const count = seatCount(show.blocks)
   // Not read by itself: the stream opens first and then reads (frontend design 6). `enabled` and not `skipToken`, because
   // the feed fetches this same query and a retry would find no query function.
   const map = useQuery({ ...seatMapOptions(show.id, count), enabled: false })
-  // A selected Seat that someone else took leaves the selection.
+  const [taken, setTaken] = useState<Taken | null>(null)
+  // A selected Seat that someone else took leaves the selection, and the page says so.
   const { paused, read } = useSeatMapStream(show.id, count, (states) => {
     if (!selection) return
-    const now = Date.now() + serverClockOffset()
-    const taken = selection.getState().seats.filter((index) => !isFree(states, index, now))
-    if (taken.length > 0) selection.getState().remove(taken)
+    const names = dropTaken(selection, show, states)
+    if (names.length > 0) setTaken({ names, left: selection.getState().seats.length })
   })
   // A tap selects or unselects an available Seat; a taken one does nothing (its label already says "Taken").
   const toggle = ({ index }: SeatPlace) => {
@@ -69,6 +83,7 @@ function SeatMapArea({ show, selection, ...camera }: AreaProps) {
   if (map.isError && !map.data) return <MapFailed onRetry={read} />
   return (
     <>
+      {selection && <Announcer selection={selection} taken={taken} />}
       {paused && (
         <output className="block rounded-sm bg-surface-raised p-lg">
           {strings.seatMap.paused}

@@ -19,13 +19,18 @@ export type Colours = {
   takenMark: string
   selected: string
   selectedMark: string
+  ring: string
   font: string
 }
 
 export type Scene = { blocks: Block[]; states: SeatStates | undefined }
 
 // What a draw shows: the scene and the Seats the Buyer has selected.
-export type Picture = Scene & { selected: ReadonlySet<number> }
+export type Picture = Scene & {
+  selected: ReadonlySet<number>
+  // The Seat the keyboard is on, `null` when the map has no focus.
+  focus: number | null
+}
 
 // Where the layout's point 0,0 is on the canvas, and the pitch.
 type Placing = { zoom: number; x: number; y: number }
@@ -144,6 +149,24 @@ function drawChosen(
   }
 }
 
+// The keyboard's ring around the focused Seat, at least 8 px so it shows when zoomed far out.
+function drawFocus(
+  context: CanvasRenderingContext2D,
+  frame: Frame,
+  index: number,
+  placing: Placing,
+  colours: Colours,
+) {
+  const seat = seatAt(frame.layout, index)
+  if (!seat) return
+  const size = Math.max(placing.zoom, 8)
+  const x = placing.x + seat.x * placing.zoom - size / 2
+  const y = placing.y + seat.y * placing.zoom - size / 2
+  context.lineWidth = 2
+  context.strokeStyle = colours.ring
+  context.strokeRect(x, y, size, size)
+}
+
 // The whole map. Before the seat map read answers, the Blocks are drawn as outlines only (frontend design 4). Block
 // names are drawn with the canvas's text call, so a name that looks like markup stays text (coverage 06, item 12).
 export function drawSeatMap(
@@ -184,4 +207,5 @@ export function drawSeatMap(
     }
   })
   if (camera.zoom < DETAIL_FROM) drawChosen(context, frame, scene, placing, colours)
+  if (scene.focus !== null) drawFocus(context, frame, scene.focus, placing, colours)
 }

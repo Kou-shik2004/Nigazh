@@ -20,6 +20,7 @@ function coloursOf(element: Element): Colours {
     takenMark: token('seat-taken-mark'),
     selected: token('seat-selected'),
     selectedMark: token('seat-selected-mark'),
+    ring: token('ring'),
     font: style.fontFamily,
   }
 }
@@ -43,6 +44,8 @@ export function createPainter(
   canvas: HTMLCanvasElement,
   latest: Latest,
   onCrash: (error: unknown) => void,
+  // After each draw, with the geometry it used: for what is laid over the canvas.
+  drawn: () => void,
 ) {
   const colours = coloursOf(canvas)
   let frame: Frame | null = null
@@ -70,6 +73,7 @@ export function createPainter(
       onCrash(error)
       return
     }
+    drawn()
     // A reserved Seat turns available at its end time, by the server's clock, with no message (frontend design 6).
     clearTimeout(expiry)
     const next = scene.states ? nextEnd(scene.states, now) : null

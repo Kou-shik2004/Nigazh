@@ -139,3 +139,17 @@ export function blockCamera(frame: Frame, place: SeatPlace): Camera {
     frame,
   )
 }
+
+// Pans just enough for the focused Seat and one pitch around it to be in view.
+export function reveal(camera: Camera, frame: Frame, place: SeatPlace): Camera {
+  const keep = (centre: number, at: number, half: number) =>
+    half <= 1 ? at : Math.min(Math.max(centre, at + 1 - half), at - 1 + half)
+  return clamp(
+    {
+      zoom: camera.zoom,
+      cx: keep(camera.cx, place.x, frame.width / camera.zoom / 2),
+      cy: keep(camera.cy, place.y, frame.height / camera.zoom / 2),
+    },
+    frame,
+  )
+}
