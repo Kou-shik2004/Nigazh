@@ -4,6 +4,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 STAGING_SHA=${STAGING_SHA:-$(git rev-parse HEAD)}
 export STAGING_SHA
 
+# Recreated containers keep the image staging runs: an image built on the host (`task staging-image`) has another name
+# than CI's, which is the Compose file's default.
+if [ -z "${STAGING_IMAGE:-}" ] && running=$(docker inspect -f '{{.Config.Image}}' concert-staging-api-1 2>/dev/null); then
+  export STAGING_IMAGE=${running%:*}
+fi
+
 dc() { docker compose -f docker-compose.yml -f docker-compose.staging.yml "$@"; }
 
 # A value from `.env`, without running the file as shell.

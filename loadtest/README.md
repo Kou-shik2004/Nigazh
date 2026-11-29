@@ -58,7 +58,7 @@ replaced by measured ones. The step run's highest passing step becomes the state
 
 | Run | Shows | About |
 |---|---|---|
-| `smoke.js` | The harness works and is not the limit | 5 min |
+| `smoke.js` | The harness works and is not the limit | 1 min of load, after a fresh start |
 | Step, then mixed | The highest passing rate (run twice) | 2 h |
 | Write path, then correctness | Write capacity; exact counts and no double booking | 2 h |
 | Queue rush and live map | Open streams and joins per second | 2 h |
