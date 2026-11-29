@@ -7,6 +7,8 @@ from collections.abc import AsyncIterator, MutableMapping
 from typing import Any
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from asgi_lifespan import LifespanManager
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -15,6 +17,7 @@ from structlog.testing import capture_logs
 from src import main
 from src.core import database
 from tests.support import (
+    BACKEND,
     DATABASE,
     SERVICES,
     TEST_CA,
@@ -234,6 +237,8 @@ async def test_a_fast_query_is_no_warning() -> None:
 
 
 async def test_the_clean_start_empties_every_table_but_the_migration_version() -> None:
+    # Read from the migration files, so a new migration does not change this test.
+    newest = ScriptDirectory.from_config(Config(BACKEND / "alembic.ini")).get_current_head()
     migrator = await connect_as_migrator()
     try:
         await migrator.execute("CREATE TABLE clean_start_marker (id int PRIMARY KEY)")
@@ -242,7 +247,7 @@ async def test_the_clean_start_empties_every_table_but_the_migration_version() -
         await empty_tables(migrator)
 
         assert await migrator.fetchval("SELECT count(*) FROM clean_start_marker") == 0
-        assert await migrator.fetchval("SELECT version_num FROM alembic_version") == "0021"
+        assert await migrator.fetchval("SELECT version_num FROM alembic_version") == newest
     finally:
         await migrator.execute("DROP TABLE IF EXISTS clean_start_marker")
         await migrator.close()

@@ -41,6 +41,8 @@ TASK_MODULES = (
     "src.payments.tasks",
     # Job 7, apart for its 2-minute time limit (`cancel_tasks.py`).
     "src.payments.cancel_tasks",
+    # Job 13, apart for the same reason (`money_tasks.py`).
+    "src.payments.money_tasks",
     "src.notifications.tasks",
     "src.shows.tasks",
 )

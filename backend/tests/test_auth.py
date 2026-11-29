@@ -423,6 +423,7 @@ def test_the_start_up_line_reads_back_the_token_check() -> None:
         clerk_issuer="https://other.clerk.accounts.dev",
         authorized_parties=["https://concert.example", "http://localhost:5173"],
         clock_skew_seconds=12,
+        load_test_key="a-load-test-key-of-32-characters",
     )
     with capture_logs() as logs:
         accounts_router.log_token_check_ready(accounts_router.build_token_check(settings.accounts))
@@ -434,6 +435,8 @@ def test_the_start_up_line_reads_back_the_token_check() -> None:
             "issuer": "https://other.clerk.accounts.dev",
             "authorized_parties": ["https://concert.example", "http://localhost:5173"],
             "clock_skew_ms": 12000,
+            # 17-04: only whether the load test's key is set, never the key.
+            "load_test_key": True,
         }
     ]
 

@@ -42,13 +42,6 @@ async def poster_by_post(
     return {"size": len(await request.body())}
 
 
-@router.put("/admin/shows/{showId}/poster")
-async def admin_poster(
-    show_id: Annotated[str, Path(alias="showId")], request: Request
-) -> dict[str, int]:
-    return {"size": len(await request.body())}
-
-
 @router.get("/bug")
 async def bug() -> None:
     raise RuntimeError("boom")
@@ -252,24 +245,39 @@ async def test_a_chunked_body_over_the_limit_is_refused(client: Any) -> None:
     assert_security_headers(response.headers)
 
 
-# The Admin's Poster route does not exist yet (B12), so a stand-in reads the body there.
+# The real routes refuse a caller with no token before reading, and read at most 5 MB, so the limit
+# on a body that is read is shown with a reader of its own at the same two paths.
+def reading_everything() -> FastAPI:
+    app = FastAPI()
+    app.add_middleware(middleware.BodyLimitMiddleware)
+
+    @app.put("/api/v1/{area}/shows/{show_id}/poster")
+    async def read(request: Request) -> dict[str, int]:
+        return {"size": len(await request.body())}
+
+    return app
+
+
+@pytest.mark.parametrize("area", ["organizer", "admin"])
 @pytest.mark.parametrize("send", ["declared", "chunked"])
-async def test_a_poster_put_has_the_larger_limit(client: Any, send: str) -> None:
-    path = "/api/v1/admin/shows/s1/poster"
+async def test_a_poster_put_has_the_larger_limit(area: str, send: str) -> None:
+    path = f"/api/v1/{area}/shows/s1/poster"
 
     def body(size: int) -> Any:
         return b"x" * size if send == "declared" else chunked(size)
 
-    at_limit = await client.put(path, content=body(6 * MB))
-    over = await client.put(path, content=body(6 * MB + 1))
+    async with serving(reading_everything()) as http:
+        at_limit = await http.put(path, content=body(6 * MB))
+        over = await http.put(path, content=body(6 * MB + 1))
 
     assert at_limit.json() == {"size": 6 * MB}
-    assert_error(over, 413, "PAYLOAD_TOO_LARGE")
+    assert over.status_code == 413
 
 
-async def test_the_organizers_poster_put_has_the_larger_limit_too(client: Any) -> None:
-    # The real route: with no token it answers 401, so the body limit let the request through.
-    path = "/api/v1/organizer/shows/s1/poster"
+@pytest.mark.parametrize("area", ["organizer", "admin"])
+async def test_the_real_poster_routes_get_the_larger_limit(client: Any, area: str) -> None:
+    # With no token they answer 401, so the body limit let the request through.
+    path = f"/api/v1/{area}/shows/s1/poster"
 
     at_limit = await client.put(path, content=b"x" * (6 * MB))
     over = await client.put(path, content=b"x" * (6 * MB + 1))

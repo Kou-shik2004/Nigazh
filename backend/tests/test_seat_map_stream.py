@@ -11,6 +11,8 @@ import pytest
 from fastapi import routing
 from fastapi.sse import ServerSentEvent
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 from structlog.testing import capture_logs
 
 from src.core import sse
@@ -262,8 +264,9 @@ async def test_a_subscriber_whose_first_connection_failed_checks_the_accounts_on
 
 
 def store_client_refused() -> Redis:
-    """A client for a port that refuses every connection."""
-    return Redis(host=SERVICES.store_host, port=1)
+    """A client for a port that refuses every connection, with no retries, as the app builds its
+    clients (`core/stores.py`): redis-py's 10 default retries take about 4 s of jittered waits."""
+    return Redis(host=SERVICES.store_host, port=1, retry=Retry(NoBackoff(), 0))
 
 
 async def _a_ping(opened: Stream) -> None:

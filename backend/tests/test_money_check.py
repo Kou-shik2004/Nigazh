@@ -15,7 +15,7 @@ from structlog.testing import capture_logs
 
 from src.core import celery_app, database
 from src.payments import integrity
-from src.payments import tasks as _payments_tasks  # noqa: F401  (binds the task, as a worker does)
+from src.payments import money_tasks as _money_tasks  # noqa: F401  (binds it, as a worker does)
 from tests.auth import add_account
 from tests.bookings import Show, add_booking, show_with_seats
 from tests.shows import query

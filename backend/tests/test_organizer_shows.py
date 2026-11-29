@@ -332,14 +332,15 @@ async def test_a_path_that_is_not_a_uuid_is_a_field_error() -> None:
 
 
 async def test_the_list_is_read_in_order_from_the_owner_index() -> None:
-    # The planner's own choice on 20,000 rows of 20 Organizers (testing lessons: an empty table
-    # proves little).
+    # The planner's own choice on 20,000 rows of 200 Organizers (testing lessons: an empty table
+    # proves little). Not 20 Organizers: with one in 20 rows theirs, reading the Admin list's date
+    # index (0026) and filtering is estimated the same as reading the owner index.
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     account, _ = await organizer()
     await query(
         "INSERT INTO account (clerk_user_id, email, name, role) "
         "SELECT 'bulk_' || n, 'bulk' || n || '@example.org', 'Bulk', 'organizer'::account_role "
-        "FROM generate_series(1, 19) AS n"
+        "FROM generate_series(1, 199) AS n"
     )
     await query(
         "INSERT INTO show (organizer_id, venue_id, name, performer, starts_at, booking_opens_at, "
@@ -347,7 +348,7 @@ async def test_the_list_is_read_in_order_from_the_owner_index() -> None:
         "SELECT o.id, $1::uuid, 'Show ' || n, 'Performer', t.at, t.at - interval '30 days', t.at, "
         "t.at - interval '5 days' "
         "FROM (SELECT id FROM account WHERE role = 'organizer') o "
-        "CROSS JOIN generate_series(1, 1000) AS n "
+        "CROSS JOIN generate_series(1, 100) AS n "
         "CROSS JOIN LATERAL (SELECT timestamptz '2030-01-01' + n * interval '1 hour' AS at) t",
         venue_id,
     )

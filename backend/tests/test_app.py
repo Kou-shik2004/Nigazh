@@ -184,6 +184,7 @@ async def test_start_up_and_shutdown_are_logged() -> None:
             "issuer": "https://concert-test.clerk.accounts.dev",
             "authorized_parties": ["http://localhost:5173"],
             "clock_skew_ms": 5000,
+            "load_test_key": False,
             "log_level": "info",
         },
         # 05-01: the server each store really is, after the start-up check (test_stores.py).

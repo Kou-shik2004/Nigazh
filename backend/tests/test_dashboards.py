@@ -376,6 +376,18 @@ SALE_PANELS = {
         "sum by (stream) (rate(concert_sse_messages_total[$__rate_interval]))"
     ),
 }
+# 17-05: k6's results beside the app's own, on one time axis (3.26).
+LOAD_TEST_PANELS = {
+    "Load test: requests a second": ["sum by (route) (rate(k6_http_reqs_total[$__rate_interval]))"],
+    "Load test: time per request": [
+        "max by (route) (k6_http_req_duration_p95)",
+        "max by (route) (k6_http_req_duration_p99)",
+    ],
+    "Load test: virtual users": ["sum(k6_vus)"],
+    "Load test: dropped iterations": [
+        "sum(increase(k6_dropped_iterations_total[$__rate_interval]))"
+    ],
+}
 
 
 def test_the_sale_shows_each_panel_of_its_row_with_its_query() -> None:
@@ -384,7 +396,7 @@ def test_the_sale_shows_each_panel_of_its_row_with_its_query() -> None:
         for panel in panels("the-sale")
     }
 
-    assert found == {title: [expr] for title, expr in SALE_PANELS.items()}
+    assert found == {title: [expr] for title, expr in SALE_PANELS.items()} | LOAD_TEST_PANELS
 
 
 def test_the_sale_picks_shows_from_the_queues_that_report() -> None:
