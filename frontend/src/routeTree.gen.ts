@@ -26,6 +26,7 @@ import { Route as AuthedPaymentsPaymentIdRouteImport } from './routes/_authed/pa
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
 import { Route as AuthedAdminAdminIndexRouteImport } from './routes/_authed/_admin/admin/index'
+import { Route as AuthedAdminAdminAccountsRouteImport } from './routes/_authed/_admin/admin/accounts'
 import { Route as AuthedAdminAdminOrganizerProfilesRouteImport } from './routes/_authed/_admin/admin/organizer-profiles'
 import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
 import { Route as AuthedShowsShowIdCheckoutRouteImport } from './routes/_authed/shows/$showId/checkout'
@@ -118,6 +119,12 @@ const AuthedAdminAdminIndexRoute = AuthedAdminAdminIndexRouteImport.update({
   path: '/admin/',
   getParentRoute: () => AuthedAdminRoute,
 } as any)
+const AuthedAdminAdminAccountsRoute =
+  AuthedAdminAdminAccountsRouteImport.update({
+    id: '/admin/accounts',
+    path: '/admin/accounts',
+    getParentRoute: () => AuthedAdminRoute,
+  } as any)
 const AuthedAdminAdminOrganizerProfilesRoute =
   AuthedAdminAdminOrganizerProfilesRouteImport.update({
     id: '/admin/organizer-profiles',
@@ -189,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/bookings/': typeof AuthedBookingsIndexRoute
   '/shows/': typeof AuthedShowsIndexRoute
+  '/admin/accounts': typeof AuthedAdminAdminAccountsRoute
   '/admin/organizer-profiles': typeof AuthedAdminAdminOrganizerProfilesRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
@@ -214,6 +222,7 @@ export interface FileRoutesByTo {
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/bookings': typeof AuthedBookingsIndexRoute
   '/shows': typeof AuthedShowsIndexRoute
+  '/admin/accounts': typeof AuthedAdminAdminAccountsRoute
   '/admin/organizer-profiles': typeof AuthedAdminAdminOrganizerProfilesRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
@@ -244,6 +253,7 @@ export interface FileRoutesById {
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/_authed/bookings/': typeof AuthedBookingsIndexRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
+  '/_authed/_admin/admin/accounts': typeof AuthedAdminAdminAccountsRoute
   '/_authed/_admin/admin/organizer-profiles': typeof AuthedAdminAdminOrganizerProfilesRoute
   '/_authed/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/_authed/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
@@ -271,6 +281,7 @@ export interface FileRouteTypes {
     | '/organizer/sign-up/$'
     | '/bookings/'
     | '/shows/'
+    | '/admin/accounts'
     | '/admin/organizer-profiles'
     | '/shows/$showId/checkout'
     | '/shows/$showId/queue'
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/organizer/sign-up/$'
     | '/bookings'
     | '/shows'
+    | '/admin/accounts'
     | '/admin/organizer-profiles'
     | '/shows/$showId/checkout'
     | '/shows/$showId/queue'
@@ -325,6 +337,7 @@ export interface FileRouteTypes {
     | '/organizer/sign-up/$'
     | '/_authed/bookings/'
     | '/_authed/shows/'
+    | '/_authed/_admin/admin/accounts'
     | '/_authed/_admin/admin/organizer-profiles'
     | '/_authed/shows/$showId/checkout'
     | '/_authed/shows/$showId/queue'
@@ -468,6 +481,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAdminAdminIndexRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
+    '/_authed/_admin/admin/accounts': {
+      id: '/_authed/_admin/admin/accounts'
+      path: '/admin/accounts'
+      fullPath: '/admin/accounts'
+      preLoaderRoute: typeof AuthedAdminAdminAccountsRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
     '/_authed/_admin/admin/organizer-profiles': {
       id: '/_authed/_admin/admin/organizer-profiles'
       path: '/admin/organizer-profiles'
@@ -542,11 +562,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedAdminRouteChildren {
+  AuthedAdminAdminAccountsRoute: typeof AuthedAdminAdminAccountsRoute
   AuthedAdminAdminOrganizerProfilesRoute: typeof AuthedAdminAdminOrganizerProfilesRoute
   AuthedAdminAdminIndexRoute: typeof AuthedAdminAdminIndexRoute
 }
 
 const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
+  AuthedAdminAdminAccountsRoute: AuthedAdminAdminAccountsRoute,
   AuthedAdminAdminOrganizerProfilesRoute:
     AuthedAdminAdminOrganizerProfilesRoute,
   AuthedAdminAdminIndexRoute: AuthedAdminAdminIndexRoute,

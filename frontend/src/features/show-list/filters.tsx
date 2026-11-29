@@ -3,10 +3,10 @@ import { useEffect, useRef } from 'react'
 
 import { venuesListVenuesOptions } from '@/client/@tanstack/react-query.gen'
 import { SelectField, TextField } from '@/components/ui/text-field'
+import { useUrlDraft } from '@/lib/use-url-draft'
 import { strings } from '@/strings'
 
 import { endsBeforeStart, letterCount, type ShowSearch, tooShort } from './search'
-import { useUrlDraft } from './use-url-draft'
 
 type Change = (changes: Partial<ShowSearch>) => void
 
