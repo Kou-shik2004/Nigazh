@@ -1,0 +1,70 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Page, test } from '@playwright/test'
+
+import { insertOwnShow, otherShowId, ownShow, removeOwnShow, testShow } from './fixture'
+import { organizerEmail } from './organizer'
+
+// The approved Organizer's pages against the real stack (14-06): their own Shows only, and a cancel that every page
+// shows. The session is the one `setup.ts` saved.
+test.use({ storageState: 'playwright/.clerk/organizer.json' })
+
+test.beforeEach(() => insertOwnShow(organizerEmail))
+test.afterEach(() => removeOwnShow())
+
+// No accessibility violation, and nothing to scroll sideways on a phone.
+async function checkPage(page: Page) {
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  const before = page.viewportSize()
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+  if (before) await page.setViewportSize(before)
+}
+
+test('an Organizer cancels their own Show, and every page shows it', async ({ page }) => {
+  const search = `/shows?text=${encodeURIComponent(ownShow.name)}`
+  const publicCard = page.getByRole('heading', { level: 2, name: ownShow.name })
+  await page.goto(search)
+  await expect(publicCard).toBeVisible()
+
+  await page.goto('/organizer/shows')
+  const row = page.getByRole('row').filter({ hasText: ownShow.name })
+  await expect(row).toContainText('On sale')
+  // Another Organizer's Show is not in the table.
+  await expect(page.getByRole('link', { name: testShow.name })).toHaveCount(0)
+  await checkPage(page)
+
+  await row.getByRole('link', { name: ownShow.name }).click()
+  await expect(page.getByRole('heading', { level: 1, name: ownShow.name })).toBeVisible()
+  await expect(page.getByText('E2E Arena, Testville')).toBeVisible()
+  await checkPage(page)
+
+  await page.getByRole('button', { name: 'Cancel this Show' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Cancel this Show?' })
+  await expect(dialog).toBeVisible()
+  await checkPage(page)
+  await dialog.getByRole('button', { name: 'Yes, cancel the Show' }).click()
+
+  await expect(page.getByText('This Show is cancelled.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel this Show' })).toHaveCount(0)
+  await page.goBack()
+  await expect(row).toContainText('Cancelled')
+  // The public list holds published Shows only.
+  await page.goto(search)
+  await expect(page.getByRole('heading', { level: 1, name: 'Shows' })).toBeVisible()
+  await expect(page.locator('[aria-busy="false"]').first()).toBeAttached()
+  await expect(publicCard).toHaveCount(0)
+  await page.goto(`/shows/${ownShow.id}`)
+  await expect(page.getByText('This Show is cancelled.', { exact: false })).toBeVisible()
+})
+
+test("another Organizer's Show is said to be gone", async ({ page }) => {
+  await page.goto(`/organizer/shows/${otherShowId}`)
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'This Show no longer exists' }),
+  ).toBeVisible()
+})

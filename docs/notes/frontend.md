@@ -346,3 +346,14 @@ that project looks at the `web` dev server, not at the built frontend.
   looks for it must search by text.
 - **Chromium hides a failed cross-origin picture behind `ERR_BLOCKED_BY_ORB`** (a 404 answered with XML): no response
   event arrives. A test of the page policy listens for `securitypolicyviolation`.
+
+## Organizer Shows and the first page's size (14-06)
+
+- Symptom: the first page went over its 220 kB budget by 21 kB after two Organizer pages were added. Cause: TanStack
+  Router splits a route's `component` and `errorComponent` out, but not its `pendingComponent`, so a skeleton exported
+  from the page's file carried that page and its dialog. Fix: skeletons in their own file.
+- Symptom: still 3.5 kB over with only 2 kB of new code. Cause: each new page made the bundler cut the shared code into
+  more small files (16 became 25), and small files compress worse. Fix: a Rolldown `codeSplitting` group with the
+  `$initial` tag, below Zod's group in priority; 212.5 kB.
+- Vitest: the first run after a new dependency import can fail every test with "Invalid hook call" (Vite bundles it
+  mid-run). A run from an empty `node_modules/.vite/vitest` passed, so CI is not affected.

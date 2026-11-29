@@ -62,8 +62,8 @@ describe('errorText', () => {
   // A code of one route (a conflict, a missing thing) has no entry yet: the API's message is written for people
   // (standard 03), so it is the better text than a guess.
   it('shows the API message for a code that has no entry', () => {
-    expect(errorText(apiError('SHOW_NOT_FOUND', 'This Show does not exist'))).toBe(
-      'This Show does not exist',
+    expect(errorText(apiError('VENUE_NOT_FOUND', 'This Venue does not exist'))).toBe(
+      'This Venue does not exist',
     )
   })
 

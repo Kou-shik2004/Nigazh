@@ -55,7 +55,12 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [{ name: 'zod', test: /node_modules\/zod\/|lib\/zod-jitless/ }],
+            // Everything the entry loads at once goes into one chunk: left apart, each new page splits it into more small
+            // files, which compress worse and push the first page over its budget (`.size-limit.mjs`).
+            groups: [
+              { name: 'zod', test: /node_modules\/zod\/|lib\/zod-jitless/, priority: 2 },
+              { name: 'initial', tags: ['$initial'], priority: 1 },
+            ],
           },
         },
       },

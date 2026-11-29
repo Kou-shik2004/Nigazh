@@ -47,8 +47,30 @@ export function resetRateLimits() {
   )
 }
 
+// A Show of the signed-in test Organizer (14-06), the soonest-first list's last like the others.
+const ownShowId = 'e2e00000-0000-4000-8000-000000000005'
+export const ownShow = { id: ownShowId, name: 'E2E Own Evening' }
+// The made-up Organizer's Show, for what another Organizer may not see.
+export const otherShowId = showId
+
+export function removeOwnShow() {
+  psql(`DELETE FROM show WHERE id = '${ownShowId}';`)
+}
+
+export function insertOwnShow(organizerEmail: string) {
+  removeOwnShow()
+  psql(`
+    INSERT INTO show (id, organizer_id, venue_id, name, performer, starts_at, booking_opens_at,
+                      booking_closes_at, refund_deadline)
+      VALUES ('${ownShowId}', (SELECT id FROM account WHERE email = '${organizerEmail}'),
+              '${venueId}', '${ownShow.name}', 'E2E Performer', '2099-12-03T20:30:00Z',
+              '2099-11-01T04:30:00Z', '2099-12-03T18:00:00Z', '2099-12-01T00:00:00Z');
+  `)
+}
+
 // Children first: the Show points at the Venue and the Organizer.
 export function removeTestShow() {
+  removeOwnShow()
   psql(`
     DELETE FROM show WHERE id = '${showId}';
     DELETE FROM account WHERE id = '${organizerId}';

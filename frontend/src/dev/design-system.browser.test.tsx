@@ -337,8 +337,9 @@ describe('focus', () => {
 
     // Counted from the page: skip link, wordmark, 4 idle buttons, 4 loading buttons (they keep focus; the pinned
     // pictures and the native disabled ones are not tab stops), the disabled-with-reason button, the icon button,
-    // 2 buttons in the empty states, 2 toast buttons, the footer email, and the footer's two links to the notices.
-    expect(stops.length).toBe(19)
+    // 2 buttons in the empty states, 2 toast buttons, 2 dialog triggers, the footer email, and the footer's two links to
+    // the notices.
+    expect(stops.length).toBe(21)
     expect(new Set(stops.map((stop) => JSON.stringify(stop)))).toEqual(
       new Set([
         JSON.stringify({

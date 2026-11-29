@@ -1,0 +1,111 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+
+import { venuesReadVenueOptions } from '@/client/@tanstack/react-query.gen'
+import type { OrganizerShow } from '@/client/types.gen'
+import { buttonVariants } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { formatRupees, formatShowTime } from '@/lib/format'
+import { strings } from '@/strings'
+
+import { CancelShow } from './cancel-show'
+
+const text = strings.organizerShows
+
+function Detail({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="type-label-sm text-muted-foreground">{name}</dt>
+      <dd className="type-label-md">{children}</dd>
+    </div>
+  )
+}
+
+function Venue({ venueId }: { venueId: string }) {
+  const { data } = useQuery({
+    ...venuesReadVenueOptions({ path: { venueId } }),
+    staleTime: 60_000,
+  })
+  return data ? `${data.name}, ${data.city}` : <Skeleton className="h-4 w-40" />
+}
+
+function Blocks({ blocks }: { blocks: OrganizerShow['blocks'] }) {
+  return (
+    <table className="w-full max-w-prose text-left wrap-break-word">
+      <caption className="pb-sm text-left type-headline-sm">{text.blocks}</caption>
+      <thead className="type-label-sm text-muted-foreground">
+        <tr>
+          <th scope="col" className="py-xs pr-sm">
+            {text.block}
+          </th>
+          <th scope="col" className="py-xs pr-sm text-right">
+            {text.seats}
+          </th>
+          <th scope="col" className="py-xs text-right">
+            {text.price}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {blocks.map((block) => (
+          <tr key={block.id} className="border-t border-border">
+            <th scope="row" className="py-sm pr-sm">
+              {block.name}
+            </th>
+            <td className="py-sm pr-sm text-right type-label-md">
+              {block.rowCount} × {block.seatsPerRow}
+            </td>
+            <td className="py-sm text-right type-label-md">{formatRupees(block.price)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+// One Show as its Organizer reads it. The live sales per Block are F4's, the Poster 14-09's.
+export function Overview({ show }: { show: OrganizerShow }) {
+  const params = { showId: show.id }
+  const cancelled = show.status === 'cancelled'
+  return (
+    <article aria-labelledby="own-show-heading" className="flex flex-col gap-xl wrap-break-word">
+      <header className="flex flex-col gap-sm">
+        <h1 id="own-show-heading" className="type-headline-lg">
+          {show.name}
+        </h1>
+        <p className="type-body-md">{show.performer}</p>
+        {cancelled && <p className="type-body-md text-destructive">{text.cancelled}</p>}
+      </header>
+      <div className="flex flex-wrap gap-md">
+        <Link
+          to="/organizer/shows/$showId/edit"
+          params={params}
+          className={buttonVariants({ variant: 'secondary' })}
+        >
+          {text.edit}
+        </Link>
+        <Link
+          to="/organizer/shows/$showId/buyers"
+          params={params}
+          className={buttonVariants({ variant: 'secondary' })}
+        >
+          {text.buyers}
+        </Link>
+        <CancelShow showId={show.id} cancelled={cancelled} />
+      </div>
+      <dl className="grid gap-md lg:grid-cols-2">
+        <Detail name={text.venue}>
+          <Venue venueId={show.venueId} />
+        </Detail>
+        <Detail name={text.when}>{formatShowTime(show.startsAt)}</Detail>
+        <Detail name={text.bookingOpens}>{formatShowTime(show.bookingOpensAt)}</Detail>
+        <Detail name={text.bookingCloses}>{formatShowTime(show.bookingClosesAt)}</Detail>
+        <Detail name={text.refundDeadline}>{formatShowTime(show.refundDeadline)}</Detail>
+        <Detail name={text.ticketLimit}>{show.ticketLimit}</Detail>
+        <Detail name={text.queue}>{show.queueEnabled ? text.queueOn : text.queueOff}</Detail>
+      </dl>
+      {show.description && <p className="max-w-prose whitespace-pre-line">{show.description}</p>}
+      <Blocks blocks={show.blocks} />
+    </article>
+  )
+}

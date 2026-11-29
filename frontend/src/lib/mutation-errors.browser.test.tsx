@@ -90,11 +90,11 @@ describe('the global handler for a failed change', () => {
   })
 
   it('shows the API message for a code of one route that has no text yet', async () => {
-    await fail(createQueryClient(), apiError('SHOW_NOT_FOUND', 'This Show does not exist'))
+    await fail(createQueryClient(), apiError('VENUE_NOT_FOUND', 'This Venue does not exist'))
 
-    await screen.findByText('This Show does not exist')
+    await screen.findByText('This Venue does not exist')
     await settleToasts()
-    expect(toastTexts()).toEqual(['This Show does not exist'])
+    expect(toastTexts()).toEqual(['This Venue does not exist'])
   })
 
   it('shows the connection text for a request that got no answer', async () => {

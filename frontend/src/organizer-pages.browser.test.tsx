@@ -8,7 +8,7 @@ import { AppRouter } from '@/components/app-router'
 import { configureApi } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
-import { meAnswer } from '@/test/answers'
+import { meAnswer, noShowsAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { worker } from '@/test/worker'
 
@@ -284,6 +284,7 @@ describe('the Organizer guards', () => {
 
   it('lets an approved Organizer in', async () => {
     signedInAs('organizer', 'approved')
+    worker.use(http.get('/api/v1/organizer/shows', () => HttpResponse.json(noShowsAnswer)))
     renderApp('/organizer/shows')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Your Shows' })).toBeTruthy()

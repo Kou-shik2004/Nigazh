@@ -23,6 +23,10 @@ import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/ind
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
 import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
 import { Route as AuthedOrganizerApprovedOrganizerShowsIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/index'
+import { Route as AuthedOrganizerApprovedOrganizerShowsNewRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/new'
+import { Route as AuthedOrganizerApprovedOrganizerShowsShowIdIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/$showId/index'
+import { Route as AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/$showId/buyers'
+import { Route as AuthedOrganizerApprovedOrganizerShowsShowIdEditRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/$showId/edit'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -92,6 +96,30 @@ const AuthedOrganizerApprovedOrganizerShowsIndexRoute =
     path: '/organizer/shows/',
     getParentRoute: () => AuthedOrganizerApprovedRoute,
   } as any)
+const AuthedOrganizerApprovedOrganizerShowsNewRoute =
+  AuthedOrganizerApprovedOrganizerShowsNewRouteImport.update({
+    id: '/organizer/shows/new',
+    path: '/organizer/shows/new',
+    getParentRoute: () => AuthedOrganizerApprovedRoute,
+  } as any)
+const AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute =
+  AuthedOrganizerApprovedOrganizerShowsShowIdIndexRouteImport.update({
+    id: '/organizer/shows/$showId/',
+    path: '/organizer/shows/$showId/',
+    getParentRoute: () => AuthedOrganizerApprovedRoute,
+  } as any)
+const AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute =
+  AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRouteImport.update({
+    id: '/organizer/shows/$showId/buyers',
+    path: '/organizer/shows/$showId/buyers',
+    getParentRoute: () => AuthedOrganizerApprovedRoute,
+  } as any)
+const AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute =
+  AuthedOrganizerApprovedOrganizerShowsShowIdEditRouteImport.update({
+    id: '/organizer/shows/$showId/edit',
+    path: '/organizer/shows/$showId/edit',
+    getParentRoute: () => AuthedOrganizerApprovedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -104,7 +132,11 @@ export interface FileRoutesByFullPath {
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows/': typeof AuthedShowsIndexRoute
   '/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
+  '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
+  '/organizer/shows/$showId/buyers': typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
+  '/organizer/shows/$showId/edit': typeof AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute
+  '/organizer/shows/$showId/': typeof AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
@@ -117,7 +149,11 @@ export interface FileRoutesByTo {
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows': typeof AuthedShowsIndexRoute
   '/shows/$showId': typeof AuthedShowsShowIdIndexRoute
+  '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/organizer/shows': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
+  '/organizer/shows/$showId/buyers': typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
+  '/organizer/shows/$showId/edit': typeof AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute
+  '/organizer/shows/$showId': typeof AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -134,7 +170,11 @@ export interface FileRoutesById {
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
   '/_authed/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
+  '/_authed/_organizer/_approved/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/_authed/_organizer/_approved/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
+  '/_authed/_organizer/_approved/organizer/shows/$showId/buyers': typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
+  '/_authed/_organizer/_approved/organizer/shows/$showId/edit': typeof AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute
+  '/_authed/_organizer/_approved/organizer/shows/$showId/': typeof AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -149,7 +189,11 @@ export interface FileRouteTypes {
     | '/organizer/sign-up/$'
     | '/shows/'
     | '/shows/$showId/'
+    | '/organizer/shows/new'
     | '/organizer/shows/'
+    | '/organizer/shows/$showId/buyers'
+    | '/organizer/shows/$showId/edit'
+    | '/organizer/shows/$showId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/privacy'
@@ -162,7 +206,11 @@ export interface FileRouteTypes {
     | '/organizer/sign-up/$'
     | '/shows'
     | '/shows/$showId'
+    | '/organizer/shows/new'
     | '/organizer/shows'
+    | '/organizer/shows/$showId/buyers'
+    | '/organizer/shows/$showId/edit'
+    | '/organizer/shows/$showId'
   id:
     | '__root__'
     | '/_authed'
@@ -178,7 +226,11 @@ export interface FileRouteTypes {
     | '/organizer/sign-up/$'
     | '/_authed/shows/'
     | '/_authed/shows/$showId/'
+    | '/_authed/_organizer/_approved/organizer/shows/new'
     | '/_authed/_organizer/_approved/organizer/shows/'
+    | '/_authed/_organizer/_approved/organizer/shows/$showId/buyers'
+    | '/_authed/_organizer/_approved/organizer/shows/$showId/edit'
+    | '/_authed/_organizer/_approved/organizer/shows/$showId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -290,17 +342,57 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedOrganizerApprovedOrganizerShowsIndexRouteImport
       parentRoute: typeof AuthedOrganizerApprovedRoute
     }
+    '/_authed/_organizer/_approved/organizer/shows/new': {
+      id: '/_authed/_organizer/_approved/organizer/shows/new'
+      path: '/organizer/shows/new'
+      fullPath: '/organizer/shows/new'
+      preLoaderRoute: typeof AuthedOrganizerApprovedOrganizerShowsNewRouteImport
+      parentRoute: typeof AuthedOrganizerApprovedRoute
+    }
+    '/_authed/_organizer/_approved/organizer/shows/$showId/': {
+      id: '/_authed/_organizer/_approved/organizer/shows/$showId/'
+      path: '/organizer/shows/$showId'
+      fullPath: '/organizer/shows/$showId/'
+      preLoaderRoute: typeof AuthedOrganizerApprovedOrganizerShowsShowIdIndexRouteImport
+      parentRoute: typeof AuthedOrganizerApprovedRoute
+    }
+    '/_authed/_organizer/_approved/organizer/shows/$showId/buyers': {
+      id: '/_authed/_organizer/_approved/organizer/shows/$showId/buyers'
+      path: '/organizer/shows/$showId/buyers'
+      fullPath: '/organizer/shows/$showId/buyers'
+      preLoaderRoute: typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRouteImport
+      parentRoute: typeof AuthedOrganizerApprovedRoute
+    }
+    '/_authed/_organizer/_approved/organizer/shows/$showId/edit': {
+      id: '/_authed/_organizer/_approved/organizer/shows/$showId/edit'
+      path: '/organizer/shows/$showId/edit'
+      fullPath: '/organizer/shows/$showId/edit'
+      preLoaderRoute: typeof AuthedOrganizerApprovedOrganizerShowsShowIdEditRouteImport
+      parentRoute: typeof AuthedOrganizerApprovedRoute
+    }
   }
 }
 
 interface AuthedOrganizerApprovedRouteChildren {
+  AuthedOrganizerApprovedOrganizerShowsNewRoute: typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   AuthedOrganizerApprovedOrganizerShowsIndexRoute: typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
+  AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute: typeof AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute
+  AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute: typeof AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute
+  AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute: typeof AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute
 }
 
 const AuthedOrganizerApprovedRouteChildren: AuthedOrganizerApprovedRouteChildren =
   {
+    AuthedOrganizerApprovedOrganizerShowsNewRoute:
+      AuthedOrganizerApprovedOrganizerShowsNewRoute,
     AuthedOrganizerApprovedOrganizerShowsIndexRoute:
       AuthedOrganizerApprovedOrganizerShowsIndexRoute,
+    AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute:
+      AuthedOrganizerApprovedOrganizerShowsShowIdBuyersRoute,
+    AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute:
+      AuthedOrganizerApprovedOrganizerShowsShowIdEditRoute,
+    AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute:
+      AuthedOrganizerApprovedOrganizerShowsShowIdIndexRoute,
   }
 
 const AuthedOrganizerApprovedRouteWithChildren =

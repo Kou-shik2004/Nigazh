@@ -1,9 +1,10 @@
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { TicketIcon } from '@phosphor-icons/react/dist/csr/Ticket'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DateTab } from '@/components/ui/date-tab'
@@ -297,6 +298,43 @@ function ColourSection() {
   )
 }
 
+// The dialog idle and refused. Pressing the confirm button shows the pending state for two seconds.
+function ConfirmDialogExample({ name, error }: { name: string; error?: string }) {
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  return (
+    <ConfirmDialog
+      trigger={name}
+      title="Cancel this Show?"
+      consequence="Booking stops, every ticket holder gets a full refund, and this cannot be undone."
+      confirm="Yes, cancel the Show"
+      keep="Keep the Show"
+      open={open}
+      pending={pending}
+      error={error ?? null}
+      onOpenChange={setOpen}
+      onConfirm={() => {
+        setPending(true)
+        setTimeout(() => {
+          setPending(false)
+          setOpen(false)
+        }, 2000)
+      }}
+    />
+  )
+}
+
+function ConfirmDialogSection() {
+  return (
+    <Section title="Confirm dialog">
+      <div className="flex flex-wrap gap-md">
+        <ConfirmDialogExample name="Open dialog" />
+        <ConfirmDialogExample name="Open refused dialog" error="This Show is already cancelled." />
+      </div>
+    </Section>
+  )
+}
+
 function NotBuiltSection() {
   return (
     <Section title="Not built yet">
@@ -320,6 +358,7 @@ export function ComponentsPage() {
       <EmptySection />
       <LoadingSection />
       <ToastSection />
+      <ConfirmDialogSection />
       <TypeSection />
       <ColourSection />
       <NotBuiltSection />

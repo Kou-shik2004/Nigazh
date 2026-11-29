@@ -40,6 +40,7 @@ describe('the component page', () => {
       'Empty',
       'Loading',
       'Toast',
+      'Confirm dialog',
       'Type',
       'Colour',
       'Not built yet',
