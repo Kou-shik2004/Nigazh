@@ -27,6 +27,8 @@ import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/ind
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
 import { Route as AuthedAdminAdminIndexRouteImport } from './routes/_authed/_admin/admin/index'
 import { Route as AuthedAdminAdminAccountsRouteImport } from './routes/_authed/_admin/admin/accounts'
+import { Route as AuthedAdminAdminActionsRouteImport } from './routes/_authed/_admin/admin/actions'
+import { Route as AuthedAdminAdminFailedRefundsRouteImport } from './routes/_authed/_admin/admin/failed-refunds'
 import { Route as AuthedAdminAdminOrganizerProfilesRouteImport } from './routes/_authed/_admin/admin/organizer-profiles'
 import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
 import { Route as AuthedShowsShowIdCheckoutRouteImport } from './routes/_authed/shows/$showId/checkout'
@@ -127,6 +129,17 @@ const AuthedAdminAdminAccountsRoute =
     path: '/admin/accounts',
     getParentRoute: () => AuthedAdminRoute,
   } as any)
+const AuthedAdminAdminActionsRoute = AuthedAdminAdminActionsRouteImport.update({
+  id: '/admin/actions',
+  path: '/admin/actions',
+  getParentRoute: () => AuthedAdminRoute,
+} as any)
+const AuthedAdminAdminFailedRefundsRoute =
+  AuthedAdminAdminFailedRefundsRouteImport.update({
+    id: '/admin/failed-refunds',
+    path: '/admin/failed-refunds',
+    getParentRoute: () => AuthedAdminRoute,
+  } as any)
 const AuthedAdminAdminOrganizerProfilesRoute =
   AuthedAdminAdminOrganizerProfilesRouteImport.update({
     id: '/admin/organizer-profiles',
@@ -211,6 +224,8 @@ export interface FileRoutesByFullPath {
   '/bookings/': typeof AuthedBookingsIndexRoute
   '/shows/': typeof AuthedShowsIndexRoute
   '/admin/accounts': typeof AuthedAdminAdminAccountsRoute
+  '/admin/actions': typeof AuthedAdminAdminActionsRoute
+  '/admin/failed-refunds': typeof AuthedAdminAdminFailedRefundsRoute
   '/admin/organizer-profiles': typeof AuthedAdminAdminOrganizerProfilesRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
@@ -239,6 +254,8 @@ export interface FileRoutesByTo {
   '/bookings': typeof AuthedBookingsIndexRoute
   '/shows': typeof AuthedShowsIndexRoute
   '/admin/accounts': typeof AuthedAdminAdminAccountsRoute
+  '/admin/actions': typeof AuthedAdminAdminActionsRoute
+  '/admin/failed-refunds': typeof AuthedAdminAdminFailedRefundsRoute
   '/admin/organizer-profiles': typeof AuthedAdminAdminOrganizerProfilesRoute
   '/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
@@ -272,6 +289,8 @@ export interface FileRoutesById {
   '/_authed/bookings/': typeof AuthedBookingsIndexRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
   '/_authed/_admin/admin/accounts': typeof AuthedAdminAdminAccountsRoute
+  '/_authed/_admin/admin/actions': typeof AuthedAdminAdminActionsRoute
+  '/_authed/_admin/admin/failed-refunds': typeof AuthedAdminAdminFailedRefundsRoute
   '/_authed/_admin/admin/organizer-profiles': typeof AuthedAdminAdminOrganizerProfilesRoute
   '/_authed/shows/$showId/checkout': typeof AuthedShowsShowIdCheckoutRoute
   '/_authed/shows/$showId/queue': typeof AuthedShowsShowIdQueueRoute
@@ -302,6 +321,8 @@ export interface FileRouteTypes {
     | '/bookings/'
     | '/shows/'
     | '/admin/accounts'
+    | '/admin/actions'
+    | '/admin/failed-refunds'
     | '/admin/organizer-profiles'
     | '/shows/$showId/checkout'
     | '/shows/$showId/queue'
@@ -330,6 +351,8 @@ export interface FileRouteTypes {
     | '/bookings'
     | '/shows'
     | '/admin/accounts'
+    | '/admin/actions'
+    | '/admin/failed-refunds'
     | '/admin/organizer-profiles'
     | '/shows/$showId/checkout'
     | '/shows/$showId/queue'
@@ -362,6 +385,8 @@ export interface FileRouteTypes {
     | '/_authed/bookings/'
     | '/_authed/shows/'
     | '/_authed/_admin/admin/accounts'
+    | '/_authed/_admin/admin/actions'
+    | '/_authed/_admin/admin/failed-refunds'
     | '/_authed/_admin/admin/organizer-profiles'
     | '/_authed/shows/$showId/checkout'
     | '/_authed/shows/$showId/queue'
@@ -514,6 +539,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAdminAdminAccountsRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
+    '/_authed/_admin/admin/actions': {
+      id: '/_authed/_admin/admin/actions'
+      path: '/admin/actions'
+      fullPath: '/admin/actions'
+      preLoaderRoute: typeof AuthedAdminAdminActionsRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
+    '/_authed/_admin/admin/failed-refunds': {
+      id: '/_authed/_admin/admin/failed-refunds'
+      path: '/admin/failed-refunds'
+      fullPath: '/admin/failed-refunds'
+      preLoaderRoute: typeof AuthedAdminAdminFailedRefundsRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
     '/_authed/_admin/admin/organizer-profiles': {
       id: '/_authed/_admin/admin/organizer-profiles'
       path: '/admin/organizer-profiles'
@@ -603,6 +642,8 @@ declare module '@tanstack/react-router' {
 
 interface AuthedAdminRouteChildren {
   AuthedAdminAdminAccountsRoute: typeof AuthedAdminAdminAccountsRoute
+  AuthedAdminAdminActionsRoute: typeof AuthedAdminAdminActionsRoute
+  AuthedAdminAdminFailedRefundsRoute: typeof AuthedAdminAdminFailedRefundsRoute
   AuthedAdminAdminOrganizerProfilesRoute: typeof AuthedAdminAdminOrganizerProfilesRoute
   AuthedAdminAdminIndexRoute: typeof AuthedAdminAdminIndexRoute
   AuthedAdminAdminShowsShowIdRoute: typeof AuthedAdminAdminShowsShowIdRoute
@@ -611,6 +652,8 @@ interface AuthedAdminRouteChildren {
 
 const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
   AuthedAdminAdminAccountsRoute: AuthedAdminAdminAccountsRoute,
+  AuthedAdminAdminActionsRoute: AuthedAdminAdminActionsRoute,
+  AuthedAdminAdminFailedRefundsRoute: AuthedAdminAdminFailedRefundsRoute,
   AuthedAdminAdminOrganizerProfilesRoute:
     AuthedAdminAdminOrganizerProfilesRoute,
   AuthedAdminAdminIndexRoute: AuthedAdminAdminIndexRoute,

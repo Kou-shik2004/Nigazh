@@ -1,8 +1,8 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 
 import { organizerSalesListBuyers } from '@/client/sdk.gen'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { CursorPager } from '@/components/cursor-pager'
+import { Button } from '@/components/ui/button'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { strings } from '@/strings'
@@ -47,9 +47,6 @@ function DownloadCsv({ showId }: { showId: string }) {
 // pushed, so Back returns to the page before.
 export function Buyers({ showId, after }: { showId: string; after: string | undefined }) {
   const { data } = useSuspenseQuery(buyersOptions(showId, after))
-  const to = '/organizer/shows/$showId/buyers'
-  const params = { showId }
-  const turn = buttonVariants({ variant: 'secondary' })
   return (
     <div className="flex flex-col items-start gap-lg">
       <DownloadCsv showId={showId} />
@@ -86,18 +83,7 @@ export function Buyers({ showId, after }: { showId: string; after: string | unde
           </tbody>
         </table>
       )}
-      <div className="flex flex-wrap gap-md">
-        {after && (
-          <Link to={to} params={params} search={{}} className={turn}>
-            {text.first}
-          </Link>
-        )}
-        {data.nextCursor && (
-          <Link to={to} params={params} search={{ after: data.nextCursor }} className={turn}>
-            {text.next}
-          </Link>
-        )}
-      </div>
+      <CursorPager after={after} nextCursor={data.nextCursor} />
     </div>
   )
 }

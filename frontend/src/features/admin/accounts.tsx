@@ -18,6 +18,7 @@ import { formatShowTime } from '@/lib/format'
 import { useUrlDraft } from '@/lib/use-url-draft'
 import { strings } from '@/strings'
 
+import { HistoryLink } from './history-link'
 import { accountsOptions, afterAction, writeRow } from './queries'
 import { Nothing, Table } from './table'
 
@@ -158,6 +159,7 @@ export function Accounts({ email, page }: { email: string | undefined; page: num
               <td className="py-sm pr-sm">{formatShowTime(account.createdAt)}</td>
               <td className="py-sm">
                 <Suspension account={account} />
+                <HistoryLink targetType="account" targetId={account.id} />
               </td>
             </tr>
           ))}

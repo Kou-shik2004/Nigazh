@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
+import { HistoryLink } from './history-link'
 import { AdminCancel, QueueSwitch } from './show-actions'
 
 const text = strings.admin.shows
@@ -30,6 +31,7 @@ export function ShowDetails({ show, etag }: { show: AdminShow; etag: string }) {
       </dl>
       <QueueSwitch show={show} etag={etag} />
       <AdminCancel show={show} />
+      <HistoryLink targetType="show" targetId={show.id} />
       {!show.organizerDeleted && (
         // Disabled with the reason, never hidden (standard 11).
         <div className="flex flex-col items-start gap-xs">
