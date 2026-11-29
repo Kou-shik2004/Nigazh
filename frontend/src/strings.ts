@@ -137,10 +137,29 @@ export const strings = {
     focusSeat: (block: string, row: string, number: number, price: string, taken: boolean) =>
       `${block}, row ${row}, Seat ${number}, ${price}, ${taken ? 'taken' : 'available'}`,
     justTaken: (seat: string) => `Seat ${seat} was just taken.`,
+    timeUp: 'Time is up. Your Seats were released.',
     selectedCount: (count: number) => `${count} ${count === 1 ? 'Seat' : 'Seats'} selected.`,
     noneSelected: 'Tap a Seat on the map to choose it.',
     remove: (seat: string) => `Remove ${seat}`,
     limit: (count: number) => `You can pick up to ${count} ${count === 1 ? 'Seat' : 'Seats'}`,
+  },
+  // The checkout page (frontend design 6).
+  checkout: {
+    title: 'Checkout',
+    heading: 'Checkout',
+    summary: 'Your Seats',
+    seat: (block: string, row: string, number: number) => `${block} · Row ${row} · Seat ${number}`,
+    total: 'Total',
+    includes: 'includes fees and taxes',
+    timeLeft: (clock: string) => `Time left ${clock}`,
+    oneMinute: 'One minute left.',
+    timeUp: 'Time is up.',
+    leave: {
+      title: 'Leave and release your Seats?',
+      consequence: 'Other people will be able to book them.',
+      confirm: 'Leave',
+      stay: 'Stay here',
+    },
   },
   // The Organizer's own Shows: the table, one Show's overview and cancelling it (frontend design 2 and 4).
   organizerShows: {

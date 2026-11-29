@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
 
 import { ShowError } from '@/components/show-gone'
 import { cameraSearch, searchFromView, viewFromSearch } from '@/features/seat-map/camera-search'
@@ -10,7 +11,8 @@ import { showOptions } from '@/lib/show-query'
 import { strings } from '@/strings'
 
 export const Route = createFileRoute('/_authed/shows/$showId/seats')({
-  validateSearch: cameraSearch,
+  // `timeUp` is set by the checkout page when the Reservation ran out there.
+  validateSearch: cameraSearch.extend({ timeUp: z.boolean().optional().catch(undefined) }),
   loader: ({ context, params }) => context.queryClient.ensureQueryData(showOptions(params.showId)),
   head: ({ loaderData }) =>
     pageHead(loaderData ? strings.seatMap.title(loaderData.name) : strings.pages.show),
@@ -29,9 +31,14 @@ function Seats() {
       key={showId}
       show={data}
       initialView={viewFromSearch(search)}
+      timeUp={search.timeUp ?? false}
       // Replaces the history entry, so zoom steps do not fill Back and Forward (frontend design 5).
       onViewChange={(view) =>
-        void navigate({ search: searchFromView(view), replace: true, resetScroll: false })
+        void navigate({
+          search: (old) => ({ ...old, ...searchFromView(view) }),
+          replace: true,
+          resetScroll: false,
+        })
       }
     />
   )

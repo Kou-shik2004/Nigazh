@@ -122,7 +122,11 @@ function NotABuyer() {
   )
 }
 
-export function SeatMapPage({ show, ...camera }: CameraProps & { show: ShowDetail }) {
+export function SeatMapPage({
+  show,
+  timeUp,
+  ...camera
+}: CameraProps & { show: ShowDetail; timeUp: boolean }) {
   const { data: me } = useSuspenseQuery(meOptions())
   const [store] = useState(() =>
     createSelectionStore(show.id, show.ticketLimit, seatCount(show.blocks)),
@@ -142,6 +146,11 @@ export function SeatMapPage({ show, ...camera }: CameraProps & { show: ShowDetai
           {strings.seatMap.back}
         </Link>
       </header>
+      {timeUp && (
+        <output className="block rounded-sm bg-surface-raised p-lg">
+          {strings.seatMap.timeUp}
+        </output>
+      )}
       <div className="flex flex-col gap-lg lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-lg">
           <SeatMapArea show={show} selection={selection} {...camera} />
