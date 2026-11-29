@@ -112,6 +112,22 @@ export const strings = {
     closed: 'Booking closed',
     buyerOnly: 'Use a Buyer account to book',
   },
+  // The seat map page (frontend design 5).
+  seatMap: {
+    title: (name: string) => `Seats · ${name}`,
+    heading: 'Pick your Seats',
+    back: 'Back to the Show',
+    canvas: (name: string) => `Seat map of ${name}`,
+    stage: 'Stage',
+    legend: 'Legend',
+    available: 'Available',
+    taken: 'Taken',
+    selected: 'Selected',
+    soldOut: 'No Seats left',
+    failed: 'The seat map could not be shown.',
+    tryAgain: 'Try again',
+    continue: 'Continue',
+  },
   // The Organizer's own Shows: the table, one Show's overview and cancelling it (frontend design 2 and 4).
   organizerShows: {
     show: 'Show',

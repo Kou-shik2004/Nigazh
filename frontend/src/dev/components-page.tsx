@@ -19,6 +19,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Legend } from '@/features/seat-map/legend'
+import { SeatCanvas } from '@/features/seat-map/seat-canvas'
+import { toSeatStates } from '@/features/seat-map/seat-state'
 
 // The component index page (frontend design 9, Component index page): every component in every state, built from
 // the same files the screens use. It is for the developer, in English, and exists in development builds only
@@ -340,8 +343,41 @@ function NotBuiltSection() {
     <Section title="Not built yet">
       <p className="type-body-sm text-muted-foreground">
         Input, field and the field error text come with the first form. The copy button with its
-        copied and could-not-copy states is built in 04-08. The seat states are F3&apos;s.
+        copied and could-not-copy states is built in 04-08.
       </p>
+    </Section>
+  )
+}
+
+// A 15,000-Seat Show with about a third of its Seats taken, the same on every load (a fixed seed).
+const seededBlocks = [1, 2, 3, 4, 5].map((position) => ({
+  id: String(position),
+  name: `Block ${position}`,
+  rowCount: 25,
+  seatsPerRow: 120,
+  price: `${3000 - position * 500}.00`,
+}))
+
+function seededStates() {
+  let seed = 42
+  const roll = () => (seed = (seed * 48_271) % 2_147_483_647) % 100
+  const inAnHour = new Date(Date.now() + 3_600_000).toISOString()
+  const bookedSeats: number[] = []
+  const reservedSeats: { index: number; endsAt: string }[] = []
+  for (let index = 0; index < 15_000; index++) {
+    const value = roll()
+    if (value < 25) bookedSeats.push(index)
+    else if (value < 33) reservedSeats.push({ index, endsAt: inAnHour })
+  }
+  return toSeatStates({ version: 1, bookedSeats, reservedSeats }, 15_000)
+}
+
+function SeatMapSection() {
+  const [states] = useState(seededStates)
+  return (
+    <Section title="Seat map">
+      <SeatCanvas label="Seat map of a seeded Show" blocks={seededBlocks} states={states} />
+      <Legend />
     </Section>
   )
 }
@@ -358,6 +394,7 @@ export function ComponentsPage() {
       <EmptySection />
       <LoadingSection />
       <ToastSection />
+      <SeatMapSection />
       <ConfirmDialogSection />
       <TypeSection />
       <ColourSection />

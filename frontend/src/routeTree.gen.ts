@@ -22,6 +22,7 @@ import { Route as AuthedOrganizerApplyRouteImport } from './routes/_authed/organ
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
 import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
+import { Route as AuthedShowsShowIdSeatsRouteImport } from './routes/_authed/shows/$showId/seats'
 import { Route as AuthedOrganizerApprovedOrganizerShowsIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/index'
 import { Route as AuthedOrganizerApprovedOrganizerShowsNewRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/new'
 import { Route as AuthedOrganizerApprovedOrganizerShowsShowIdIndexRouteImport } from './routes/_authed/_organizer/_approved/organizer/shows/$showId/index'
@@ -90,6 +91,11 @@ const AuthedShowsShowIdIndexRoute = AuthedShowsShowIdIndexRouteImport.update({
   path: '/shows/$showId/',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedShowsShowIdSeatsRoute = AuthedShowsShowIdSeatsRouteImport.update({
+  id: '/shows/$showId/seats',
+  path: '/shows/$showId/seats',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedOrganizerApprovedOrganizerShowsIndexRoute =
   AuthedOrganizerApprovedOrganizerShowsIndexRouteImport.update({
     id: '/organizer/shows/',
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows/': typeof AuthedShowsIndexRoute
+  '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
   '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/shows': typeof AuthedShowsIndexRoute
+  '/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/shows/$showId': typeof AuthedShowsShowIdIndexRoute
   '/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/organizer/shows': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/_authed/organizer/apply': typeof AuthedOrganizerApplyRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
+  '/_authed/shows/$showId/seats': typeof AuthedShowsShowIdSeatsRoute
   '/_authed/shows/$showId/': typeof AuthedShowsShowIdIndexRoute
   '/_authed/_organizer/_approved/organizer/shows/new': typeof AuthedOrganizerApprovedOrganizerShowsNewRoute
   '/_authed/_organizer/_approved/organizer/shows/': typeof AuthedOrganizerApprovedOrganizerShowsIndexRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/organizer/apply'
     | '/organizer/sign-up/$'
     | '/shows/'
+    | '/shows/$showId/seats'
     | '/shows/$showId/'
     | '/organizer/shows/new'
     | '/organizer/shows/'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/organizer/apply'
     | '/organizer/sign-up/$'
     | '/shows'
+    | '/shows/$showId/seats'
     | '/shows/$showId'
     | '/organizer/shows/new'
     | '/organizer/shows'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '/_authed/organizer/apply'
     | '/organizer/sign-up/$'
     | '/_authed/shows/'
+    | '/_authed/shows/$showId/seats'
     | '/_authed/shows/$showId/'
     | '/_authed/_organizer/_approved/organizer/shows/new'
     | '/_authed/_organizer/_approved/organizer/shows/'
@@ -335,6 +347,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShowsShowIdIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/shows/$showId/seats': {
+      id: '/_authed/shows/$showId/seats'
+      path: '/shows/$showId/seats'
+      fullPath: '/shows/$showId/seats'
+      preLoaderRoute: typeof AuthedShowsShowIdSeatsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/_organizer/_approved/organizer/shows/': {
       id: '/_authed/_organizer/_approved/organizer/shows/'
       path: '/organizer/shows'
@@ -418,6 +437,7 @@ interface AuthedRouteChildren {
   AuthedAccountSplatRoute: typeof AuthedAccountSplatRoute
   AuthedOrganizerApplyRoute: typeof AuthedOrganizerApplyRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
+  AuthedShowsShowIdSeatsRoute: typeof AuthedShowsShowIdSeatsRoute
   AuthedShowsShowIdIndexRoute: typeof AuthedShowsShowIdIndexRoute
 }
 
@@ -427,6 +447,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAccountSplatRoute: AuthedAccountSplatRoute,
   AuthedOrganizerApplyRoute: AuthedOrganizerApplyRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
+  AuthedShowsShowIdSeatsRoute: AuthedShowsShowIdSeatsRoute,
   AuthedShowsShowIdIndexRoute: AuthedShowsShowIdIndexRoute,
 }
 

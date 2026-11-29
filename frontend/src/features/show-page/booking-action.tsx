@@ -1,8 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 
 import type { ShowDetail } from '@/client/types.gen'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { formatShowTime, formatTimeLeft } from '@/lib/format'
 import { meOptions } from '@/lib/me'
 import { useServerNow } from '@/lib/use-countdown'
@@ -38,14 +39,20 @@ export function BookingAction({ show }: { show: ShowDetail }) {
   const waiting = action.kind !== 'joinQueue' && action.kind !== 'pickSeats'
   return (
     <div className="flex flex-col items-start gap-sm">
-      {/* The queue page and the seat map are F4's and F3's; they make this a link to their page. */}
-      <Button
-        disabled={waiting || !buyer}
-        focusableWhenDisabled={!buyer}
-        aria-describedby={buyer ? undefined : reasonId}
-      >
-        {label(action)}
-      </Button>
+      {action.kind === 'pickSeats' && buyer ? (
+        <Link to="/shows/$showId/seats" params={{ showId: show.id }} className={buttonVariants()}>
+          {label(action)}
+        </Link>
+      ) : (
+        // The queue page is F4's; it makes "Join the queue" a link to its page.
+        <Button
+          disabled={waiting || !buyer}
+          focusableWhenDisabled={!buyer}
+          aria-describedby={buyer ? undefined : reasonId}
+        >
+          {label(action)}
+        </Button>
+      )}
       {!buyer && (
         <p id={reasonId} className="type-body-sm text-muted-foreground">
           {strings.showPage.buyerOnly}

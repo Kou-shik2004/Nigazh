@@ -105,15 +105,23 @@ describe('the Show page', () => {
     expect(button('The queue opens 25 Nov 2026, 9:30 am').disabled).toBe(true)
   })
 
-  it.each([
-    ['Pick seats', open],
-    ['Join the queue', { ...open, queueEnabled: true }],
-  ])('offers "%s" to a Buyer', async (name, show) => {
-    serve(show)
+  it('offers "Pick seats" to a Buyer as a link to the seat map', async () => {
+    serve(open)
     renderApp()
     await title()
 
-    expect(button(name).disabled).toBe(false)
+    expect(screen.getByRole('link', { name: 'Pick seats' }).getAttribute('href')).toBe(
+      '/shows/0b1c8f0e-5a4d-4c55-9a3e-6a2a0e8f7c01/seats',
+    )
+    expect(screen.queryByRole('timer')).toBeNull()
+  })
+
+  it('offers "Join the queue" to a Buyer', async () => {
+    serve({ ...open, queueEnabled: true })
+    renderApp()
+    await title()
+
+    expect(button('Join the queue').disabled).toBe(false)
     expect(screen.queryByRole('timer')).toBeNull()
   })
 

@@ -23,6 +23,9 @@ const keys = new Set([...chunkFiles('index.html'), ...chunkFiles(firstPageRoute)
 // Faro's SDK loads beside the first page, with `import()` (14-01), so the first page does not wait for it. A first visit
 // still downloads it, so it has a budget of its own: what it adds to the first page's files.
 const faroFiles = [...chunkFiles('src/lib/faro-sdk.ts')].filter((key) => !keys.has(key))
+// The seat map page's own files (its route chunk, with the canvas), on top of the first page's (frontend design 9).
+const seatMapRoute = 'src/routes/_authed/shows/$showId/seats.tsx?tsr-split=component'
+const seatMapFiles = [...chunkFiles(seatMapRoute)].filter((key) => !keys.has(key))
 const paths = (chunks) => [...chunks].map((key) => `dist/production/${manifest[key].file}`)
 
 export default [
@@ -39,5 +42,11 @@ export default [
     path: paths(faroFiles),
     // 57.7 kB when added (29 Nov, 14-01): 57.7 x 1.1 = 63.5, so 64 kB.
     limit: '64 kB',
+  },
+  {
+    name: 'seat map route JavaScript (production, brotli)',
+    path: paths(seatMapFiles),
+    // Frontend design 9: the seat map route at most 60 KB more than the first page.
+    limit: '60 kB',
   },
 ]
