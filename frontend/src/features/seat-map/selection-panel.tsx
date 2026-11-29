@@ -3,11 +3,13 @@ import { useStore } from 'zustand'
 
 import type { Block } from '@/client/types.gen'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { formatRupees } from '@/lib/format'
 import { layoutBlocks, rowLabel } from '@/lib/seat-layout'
 import { strings } from '@/strings'
 
 import { seatAt } from './hit-test'
+import { ReserveRefusal } from './reserve-refusal'
 import type { SelectionStore } from './selection'
 
 // The chosen Seats (frontend design 5): beside the map on wide screens, at the bottom of the screen on phones. A plain
@@ -15,9 +17,15 @@ import type { SelectionStore } from './selection'
 export function SelectionPanel({
   selection,
   blocks,
+  onContinue,
+  pending,
+  error,
 }: {
   selection: SelectionStore
   blocks: Block[]
+  onContinue: (seats: number[]) => void
+  pending: boolean
+  error: unknown
 }) {
   const seats = useStore(selection, (state) => state.seats)
   const layout = layoutBlocks(blocks, 0)
@@ -58,8 +66,16 @@ export function SelectionPanel({
           )
         })}
       </ul>
-      {/* Sends the selection to reserve in 15-06. */}
-      <Button disabled={seats.length === 0}>{strings.seatMap.continue}</Button>
+      <ReserveRefusal error={error} />
+      <Button
+        disabled={seats.length === 0 || pending}
+        focusableWhenDisabled={pending}
+        aria-busy={pending}
+        onClick={() => onContinue(seats)}
+      >
+        {pending && <Spinner />}
+        {strings.seatMap.continue}
+      </Button>
     </section>
   )
 }

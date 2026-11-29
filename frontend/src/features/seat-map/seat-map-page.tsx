@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import type { ShowDetail } from '@/client/types.gen'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { serverClockOffset } from '@/lib/api'
+import { ApiError } from '@/lib/errors'
 import { meOptions } from '@/lib/me'
 import { layoutBlocks, rowLabel, seatCount } from '@/lib/seat-layout'
 import { toastError } from '@/lib/toast'
@@ -13,10 +14,12 @@ import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
 import { Announcer, type Taken } from './announcer'
+import { BestAvailable } from './best-available'
 import type { SavedView } from './camera'
 import { seatAt, type SeatPlace } from './hit-test'
 import { Legend } from './legend'
 import { seatMapOptions } from './queries'
+import { useReserve } from './reserve'
 import { SeatCanvas } from './seat-canvas'
 import { freeCount, isFree, type SeatStates } from './seat-state'
 import { createSelectionStore, type SelectionStore } from './selection'
@@ -45,7 +48,11 @@ function SoldOut({ states }: { states: SeatStates }) {
 // The canvas fails alone, with its own "Try again" (frontend design 7): the rest of the page keeps working.
 type CameraProps = { initialView: SavedView; onViewChange: (view: SavedView) => void }
 
-type AreaProps = CameraProps & { show: ShowDetail; selection: SelectionStore | undefined }
+type AreaProps = CameraProps & {
+  show: ShowDetail
+  selection: SelectionStore | undefined
+  live: LiveSeatMap
+}
 
 // The selected Seats that are no longer free leave the selection; returns their names, such as "C12".
 function dropTaken(selection: SelectionStore, show: ShowDetail, states: SeatStates): string[] {
@@ -60,7 +67,10 @@ function dropTaken(selection: SelectionStore, show: ShowDetail, states: SeatStat
   })
 }
 
-function SeatMapArea({ show, selection, ...camera }: AreaProps) {
+type LiveSeatMap = ReturnType<typeof useLiveSeatMap>
+
+// The map's states, kept current: read by the canvas, and again after a reserve is refused for a taken Seat.
+function useLiveSeatMap(show: ShowDetail, selection: SelectionStore | undefined) {
   const count = seatCount(show.blocks)
   // Not read by itself: the stream opens first and then reads (frontend design 6). `enabled` and not `skipToken`, because
   // the feed fetches this same query and a retry would find no query function.
@@ -72,6 +82,23 @@ function SeatMapArea({ show, selection, ...camera }: AreaProps) {
     const names = dropTaken(selection, show, states)
     if (names.length > 0) setTaken({ names, left: selection.getState().seats.length })
   })
+  return { map, paused, read, taken }
+}
+
+// How many of the Seats a reserve asked for were no longer free (frontend design 5), once the map is read again.
+function TakenNotice({ states, asked }: { states: SeatStates; asked: number[] }) {
+  const now = useServerNow()
+  const count = asked.filter((index) => !isFree(states, index, now)).length
+  if (count === 0) return null
+  return (
+    <output className="block rounded-sm bg-surface-raised p-lg">
+      {strings.seatMap.pickAgain(count)}
+    </output>
+  )
+}
+
+function SeatMapArea({ show, selection, live, ...camera }: AreaProps) {
+  const { map, paused, read, taken } = live
   // A tap selects or unselects an available Seat; a taken one does nothing (its label already says "Taken").
   const toggle = ({ index }: SeatPlace) => {
     if (!selection || !map.data || !isFree(map.data, index, Date.now() + serverClockOffset()))
@@ -122,6 +149,34 @@ function NotABuyer() {
   )
 }
 
+// A Buyer's side of the map: the chosen Seats with "Continue", and best available (frontend design 5). Outside the
+// canvas's error boundary, so both still reserve when the canvas has failed.
+function BuyerSide({
+  show,
+  selection,
+  onContinue,
+  reserve,
+}: {
+  show: ShowDetail
+  selection: SelectionStore
+  onContinue: (seats: number[]) => void
+  reserve: ReturnType<typeof useReserve>
+}) {
+  return (
+    // `contents` on a phone, so the panel can stick to the bottom of the whole page.
+    <div className="contents lg:flex lg:w-80 lg:shrink-0 lg:flex-col lg:gap-lg">
+      <SelectionPanel
+        selection={selection}
+        blocks={show.blocks}
+        onContinue={onContinue}
+        pending={reserve.isPending}
+        error={reserve.error}
+      />
+      <BestAvailable show={show} />
+    </div>
+  )
+}
+
 export function SeatMapPage({
   show,
   timeUp,
@@ -133,6 +188,24 @@ export function SeatMapPage({
   )
   // Only a Buyer books, so only a Buyer selects.
   const selection = me.role === 'buyer' ? store : undefined
+  const live = useLiveSeatMap(show, selection)
+  const reserve = useReserve(show.id, selection)
+  // The Seats of the last reserve that was refused because one of them was taken.
+  const [asked, setAsked] = useState<number[]>([])
+  const onContinue = (seats: number[]) => {
+    if (reserve.isPending) return
+    setAsked([])
+    reserve.mutate(
+      { path: { showId: show.id }, body: { seats } },
+      {
+        onError: (error) => {
+          if (!(error instanceof ApiError) || error.code !== 'SEAT_TAKEN') return
+          setAsked(seats)
+          live.read()
+        },
+      },
+    )
+  }
   return (
     <div className="flex flex-col gap-lg">
       <header className="flex flex-col items-start gap-xs wrap-break-word">
@@ -151,12 +224,15 @@ export function SeatMapPage({
           {strings.seatMap.timeUp}
         </output>
       )}
+      {live.map.data && <TakenNotice states={live.map.data} asked={asked} />}
       <div className="flex flex-col gap-lg lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-lg">
-          <SeatMapArea show={show} selection={selection} {...camera} />
+          <SeatMapArea show={show} selection={selection} live={live} {...camera} />
           <Legend />
         </div>
-        {selection && <SelectionPanel selection={selection} blocks={show.blocks} />}
+        {selection && (
+          <BuyerSide show={show} selection={selection} onContinue={onContinue} reserve={reserve} />
+        )}
       </div>
       <NotABuyer />
     </div>
