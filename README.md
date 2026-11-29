@@ -19,14 +19,6 @@ Developed on Ubuntu 26.04 with Docker Engine.
 - Node (the version in `frontend/.node-version`) and the npm named in `frontend/package.json`, for the frontend's checks:
   then `cd frontend && npm ci && npm run hooks`, and `npx playwright install chromium` for the browser tests
 
-When the stack runs on another machine, forward its ports from your own computer over SSH; the site must stay on
-`localhost`, the only origin Clerk's development instance allows:
-
-```sh
-ssh -N -L 5173:127.0.0.1:5173 -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 \
-  -L 8025:127.0.0.1:8025 -L 8333:127.0.0.1:8333 -L 12347:127.0.0.1:12347 user@address
-```
-
 ## Start, test, stop
 
 ```sh
