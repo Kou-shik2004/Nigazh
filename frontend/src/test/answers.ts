@@ -28,6 +28,7 @@ export const showsAnswer = {
       },
       startsAt: '2026-12-05T20:30:00Z',
       bookingOpensAt: '2026-11-25T04:30:00Z',
+      posterUrl: null,
     },
     {
       id: '6e9d3a14-7c22-4f1b-b8a0-3d5c9e7a2b02',
@@ -40,6 +41,7 @@ export const showsAnswer = {
       },
       startsAt: '2026-12-20T13:30:00Z',
       bookingOpensAt: '2026-12-01T04:30:00Z',
+      posterUrl: null,
     },
   ],
   page: 1,
@@ -49,3 +51,16 @@ export const showsAnswer = {
 }
 
 export const noShowsAnswer = { data: [], page: 1, limit: 20, total: 0, totalPages: 0 }
+
+// `GET /api/v1/venues?pageSize=100`: two Venues share a city.
+export const venuesAnswer = {
+  data: [
+    { id: '8d2f5d52-1b0c-4a3e-8c47-0f6b1e3a9d10', name: 'Jio World Garden', city: 'Mumbai' },
+    { id: '2a7c4b90-3e11-4d68-a5f2-9b0d6c1e8f20', name: 'Phoenix Marketcity', city: 'Pune' },
+    { id: '5c1e7a44-9d02-4b8e-a3f6-1e4d8b2c6a31', name: 'NSCI Dome', city: 'Mumbai' },
+  ],
+  page: 1,
+  limit: 100,
+  total: 3,
+  totalPages: 1,
+}

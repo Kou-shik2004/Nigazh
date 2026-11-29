@@ -2,7 +2,7 @@ import { clerk, clerkSetup } from '@clerk/testing/playwright'
 import { expect, test as setup } from '@playwright/test'
 
 import { ensureUser } from './clerk'
-import { decideProfile, insertTestShow } from './fixture'
+import { decideProfile, insertTestShow, resetRateLimits } from './fixture'
 import { apply, organizerEmail } from './organizer'
 
 // The Buyer is signed in by a server-side sign-in token, never a password: Device Trust interrupts a fresh test browser
@@ -26,6 +26,7 @@ setup('configure Clerk for the tests', async () => {
 })
 
 setup('make the Show and the users', async () => {
+  resetRateLimits()
   insertTestShow()
   await ensureUser(buyerEmail, 'E2E')
   await ensureDemoUsers()

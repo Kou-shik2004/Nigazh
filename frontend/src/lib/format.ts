@@ -9,3 +9,14 @@ const showTime = new Intl.DateTimeFormat('en-IN', {
 export function formatShowTime(utc: string): string {
   return showTime.format(new Date(utc))
 }
+
+// The date tab on a Poster (DESIGN.md): the day and the month, in India time.
+const showDay = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+})
+
+export function formatShowDay(utc: string): string {
+  return showDay.format(new Date(utc))
+}

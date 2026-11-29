@@ -1,5 +1,29 @@
 import { expect, test } from '@playwright/test'
 
+import { showsAnswer, venuesAnswer } from '../src/test/answers'
+
+// The Show list (14-04) as the built site draws it, signed in. The API's answers are fixed here, so the picture does not
+// change with what the database holds.
+test.describe('the Show list', () => {
+  test.use({ baseURL: 'http://localhost:8080', storageState: 'playwright/.clerk/buyer.json' })
+
+  for (const width of [360, 768, 1280, 1920]) {
+    test(`the Show list at ${width} px`, async ({ page }) => {
+      await page.route('**/api/v1/shows*', (route) => route.fulfill({ json: showsAnswer }))
+      await page.route('**/api/v1/venues*', (route) => route.fulfill({ json: venuesAnswer }))
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/shows')
+      await expect(page.getByRole('heading', { level: 2, name: 'Midnight Ragas' })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+
+      await expect(page).toHaveScreenshot(`shows-${width}.png`, {
+        fullPage: true,
+        animations: 'disabled',
+      })
+    })
+  }
+})
+
 // The component page at the four widths, compared with committed images (frontend design 10, E16; standard 11, F69, F91).
 // A change fails until the images are approved with `--update-snapshots`. The images are made on Linux, by the CI run that
 // started by hand (`.github/workflows/frontend.yml`): fonts and anti-aliasing differ per system, so a Mac image never

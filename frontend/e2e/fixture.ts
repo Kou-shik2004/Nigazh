@@ -35,6 +35,18 @@ function psql(sql: string) {
   )
 }
 
+// The rate limit counts of earlier tests (and of earlier runs) are removed, so no test is refused for what another one
+// sent. Only the limiter's own keys (low-level 9), in the store the API counts in.
+export function resetRateLimits() {
+  execFileSync(
+    'docker',
+    ['compose', 'exec', '-T', 'kept-store', 'sh', '-c'].concat([
+      "redis-cli --scan --pattern 'ratelimit:*' | xargs -r redis-cli unlink",
+    ]),
+    { cwd: repoRoot, stdio: ['ignore', 'ignore', 'inherit'] },
+  )
+}
+
 // Children first: the Show points at the Venue and the Organizer.
 export function removeTestShow() {
   psql(`

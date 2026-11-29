@@ -1,81 +1,42 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
-import { showsBrowseShowsOptions } from '@/client/@tanstack/react-query.gen'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Skeleton } from '@/components/ui/skeleton'
-import { formatShowTime } from '@/lib/format'
+import { endsBeforeStart, showListOptions, showSearch } from '@/features/show-list/search'
+import { ShowList } from '@/features/show-list/show-list'
 import { pageHead } from '@/lib/page-head'
 import { strings } from '@/strings'
 
-// The Shows still ahead (`GET /shows`), soonest first; kept a minute (frontend design 3, "How fresh each query must be").
-// The loader and the component read it through these same options. 04-11 is the plain list; F2 adds search, filters,
-// cards with Posters and prices, and the page numbers.
-function showListOptions() {
-  return { ...showsBrowseShowsOptions(), staleTime: 60_000 }
-}
-
 export const Route = createFileRoute('/_authed/shows/')({
   head: () => pageHead(strings.pages.shows),
-  loader: ({ context }) => context.queryClient.ensureQueryData(showListOptions()),
-  pendingComponent: ShowListSkeleton,
-  component: ShowList,
+  validateSearch: showSearch,
+  loaderDeps: ({ search }) => search,
+  // Starts the read as the route is entered (or a link to it hovered) and does not wait for it: the page draws its own
+  // loading state, so the search box stays on screen and keeps the focus while a new search loads.
+  loader: ({ context, deps }) => {
+    if (!endsBeforeStart(deps)) void context.queryClient.prefetchQuery(showListOptions(deps))
+  },
+  component: ShowListPage,
 })
 
-function ShowList() {
-  const { data: page } = useSuspenseQuery(showListOptions())
+function ShowListPage() {
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   return (
     <section aria-labelledby="shows-heading" className="flex flex-col gap-xl">
       <h1 id="shows-heading" className="type-display-sm">
         {strings.pages.shows}
       </h1>
-      {page.data.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{strings.showList.emptyTitle}</EmptyTitle>
-            <EmptyDescription>{strings.showList.emptyText}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ul className="grid gap-md sm:grid-cols-2 lg:grid-cols-3">
-          {page.data.map((show) => (
-            <li key={show.id}>
-              <Card className="h-full">
-                <CardHeader>
-                  <CardTitle level={2}>{show.name}</CardTitle>
-                  <CardDescription>{show.performer}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="type-body-sm">{formatShowTime(show.startsAt)}</p>
-                  <p className="type-body-sm">
-                    {show.venue.name}, {show.venue.city}
-                  </p>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-// The page's own shape, in the main area, so the header and footer do not move (frontend design 4, Page states). The
-// grey boxes are hidden from a screen reader and the region says it is busy, so it hears the list once, when it arrives.
-function ShowListSkeleton() {
-  return (
-    <section aria-labelledby="shows-heading" aria-busy="true" className="flex flex-col gap-xl">
-      <h1 id="shows-heading" className="type-display-sm">
-        {strings.pages.shows}
-      </h1>
-      <ul aria-hidden="true" className="grid gap-md sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((slot) => (
-          <li key={slot}>
-            <Skeleton className="h-32" />
-          </li>
-        ))}
-      </ul>
+      <ShowList
+        search={search}
+        // A filter replaces the history entry (standard 11, F10) and starts again at the first page.
+        onChange={(changes) =>
+          void navigate({
+            search: (previous) => ({ ...previous, ...changes, page: undefined }),
+            replace: true,
+            resetScroll: false,
+          })
+        }
+        onClear={() => void navigate({ search: {}, replace: true, resetScroll: false })}
+      />
     </section>
   )
 }

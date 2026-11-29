@@ -25,3 +25,19 @@ test('a signed-in Buyer sees the Show stored in Postgres, with its date in India
   await expect(card).toContainText(testShow.when)
   await expect(page).toHaveTitle('Shows · Rowlight')
 })
+
+test('the search and the city are kept in the URL, and a reload shows the same list', async ({
+  page,
+}) => {
+  await page.goto('/shows')
+  await page.getByRole('combobox', { name: 'City' }).selectOption('Testville')
+  await page.getByRole('searchbox', { name: 'Search Shows or performers' }).fill('Midnight')
+  await expect(page).toHaveURL('/shows?city=Testville&text=Midnight')
+
+  await page.reload()
+
+  await expect(page.getByRole('searchbox')).toHaveValue('Midnight')
+  await expect(page.getByRole('combobox', { name: 'City' })).toHaveValue('Testville')
+  await expect(page.getByRole('heading', { level: 2, name: testShow.name })).toBeVisible()
+  await expect(page.getByRole('listitem')).toHaveCount(1)
+})

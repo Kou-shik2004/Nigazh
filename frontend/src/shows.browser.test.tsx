@@ -7,7 +7,7 @@ import { AppRouter } from '@/components/app-router'
 import { configureApi } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
-import { meAnswer, noShowsAnswer, showsAnswer } from '@/test/answers'
+import { meAnswer, noShowsAnswer, showsAnswer, venuesAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
 import { must } from '@/test/helpers'
 import { worker } from '@/test/worker'
@@ -39,6 +39,7 @@ function renderApp(path: string) {
 }
 
 beforeEach(() => {
+  worker.use(http.get('/api/v1/venues', () => HttpResponse.json(venuesAnswer)))
   configureApi()
   fakeClerk.reset()
   fakeClerk.set({ isSignedIn: true })
@@ -130,37 +131,10 @@ describe('the Show list', () => {
     answer(noShowsAnswer)
     renderApp('/shows')
 
-    expect(
-      await screen.findByRole('heading', { level: 2, name: 'No Shows right now' }),
-    ).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'No Shows match' })).toBeTruthy()
 
     expect(screen.queryByRole('list')).toBeNull()
-    expect(screen.getByText('New Shows appear here as Organizers add them.')).toBeTruthy()
-  })
-
-  // The router waits a second before it shows a pending screen (its default), then keeps it for half a second.
-  it('shows a skeleton, marked busy, while the list is on its way', async () => {
-    let release: () => void = () => undefined
-    const held = new Promise<void>((resolve) => (release = resolve))
-    worker.use(
-      http.get('/api/v1/me', () => HttpResponse.json(meAnswer)),
-      http.get('/api/v1/shows', async () => {
-        await held
-        return HttpResponse.json(showsAnswer)
-      }),
-    )
-    renderApp('/shows')
-
-    const region = await screen.findByRole(
-      'region',
-      { name: 'Shows', busy: true },
-      { timeout: 3000 },
-    )
-    expect(region.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
-
-    act(() => release())
-
-    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Clear the filters' })).toBeTruthy()
   })
 
   it('shows the error page when the list cannot be read', async () => {

@@ -55,6 +55,9 @@ export function createAppRouter({
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
+    // A route's loading screen appears only after 200 ms (the library's default is a second) and then stays the
+    // library's 500 ms (frontend design 4, Page states).
+    defaultPendingMs: 200,
   })
   // A full-page failure from a mutation (`lib/page-state.ts`) ends when the person goes to another page.
   router.subscribe('onBeforeNavigate', clearFullPage)

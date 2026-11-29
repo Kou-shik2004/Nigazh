@@ -72,11 +72,25 @@ export const strings = {
     error: 'Something went wrong',
     notFound: 'Page not found',
   },
-  // The Show list (04-11); F2 adds its search and filters.
+  // The Show list: search, filters, pages (frontend design 2 and 4).
   showList: {
-    emptyTitle: 'No Shows right now',
-    emptyText: 'New Shows appear here as Organizers add them.',
+    search: 'Search Shows or performers',
+    city: 'City',
+    allCities: 'All cities',
+    from: 'From',
+    to: 'To',
+    tooShort: 'Type 3 letters or more to search.',
+    tooLong: 'Use 100 characters or fewer.',
+    endsBeforeStart: 'The end date is before the start date.',
+    emptyTitle: 'No Shows match',
+    clear: 'Clear the filters',
+    tooMany: (seconds: number) =>
+      `Too many tries. Wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
+    mayTry: 'You can try again now.',
+    pageOf: (page: number, last: number, total: number) =>
+      `Page ${page} of ${last}, ${total} Shows`,
   },
+  pagination: { label: 'Pages', previous: 'Previous page', next: 'Next page' },
   // The privacy notice and the terms (frontend design 8, E11): plain words that say what this app really does. Every
   // `Name: text` item is shown as it is written here.
   legal: {

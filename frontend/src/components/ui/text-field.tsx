@@ -5,7 +5,7 @@ import { useId } from 'react'
 // corners. The error sits under the field, is tied to it for a screen reader and marks it invalid. The focus ring is the
 // global `:focus-visible` rule.
 const fieldClass =
-  'w-full border border-border-input bg-surface px-4.5 type-body-md text-foreground aria-invalid:border-destructive'
+  'w-full border border-border-input bg-surface px-4.5 type-body-md text-foreground disabled:opacity-50 aria-invalid:border-destructive'
 
 type FieldProps = { label: string; error?: string }
 
@@ -71,4 +71,19 @@ function TextAreaField({
   )
 }
 
-export { TextAreaField, TextField }
+// The browser's own list: it works with a keyboard, a screen reader and a phone's picker with no code of ours.
+function SelectField({
+  label,
+  error,
+  className,
+  ...props
+}: FieldProps & React.ComponentProps<'select'>) {
+  const shared = useFieldProps(error)
+  return (
+    <FieldFrame id={shared.id} label={label} error={error}>
+      <select {...props} {...shared} className={cn(fieldClass, 'h-11 rounded-full', className)} />
+    </FieldFrame>
+  )
+}
+
+export { SelectField, TextAreaField, TextField }
