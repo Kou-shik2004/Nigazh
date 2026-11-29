@@ -606,3 +606,15 @@ On a Linux host with Docker Engine, a container that writes into a mounted folde
 runs as 10001, so it cannot create files in a folder owned by the developer (mode 755). Docker Desktop's VM hid this. The
 commands that write into the repository (`task format`, `task email-preview`, a new Alembic revision) run with
 `--user "$(id -u):$(id -g)"`; commands that only read keep the image's user.
+
+## Staging's edge and image (tickets 17-01, 17-02, 30 Nov 2026)
+
+- Nginx's `proxy_next_upstream` retries `error timeout` by default and has no time limit. With two app copies and
+  `proxy_read_timeout 30s`, a slow call waited 30 s on one copy and 30 s on the other. `proxy_next_upstream_timeout 30s`
+  ends it at 30 s and still moves a request off a copy that cannot be reached.
+- With every app copy stopped, a request in the first seconds gets 504 (the connect times out: the network still holds
+  the old address); later ones get 502 (`Host is unreachable`, then `no live upstreams`). Both carry the same body code
+  and `Retry-After`.
+- The live streams are signed in by the `__session` cookie, never an `Authorization` header: a check of a stream sends
+  the cookie.
+- `docker compose pull` fails on an image that exists only on the machine; `--policy missing` skips what is there.

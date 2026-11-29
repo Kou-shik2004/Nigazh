@@ -2,7 +2,7 @@
 # The checks of Nginx's settings (ticket 17-02), run on the machine that serves it, against staging now and production
 # later. Usage: scripts/check-edge.sh [base URL]
 # Optional: STOPPED=1 with the app copies stopped (502), PAUSED=1 with them paused (504, takes 30 s),
-# STREAM_PATH=/api/v1/shows/<id>/seat-map/stream and TOKEN=<bearer token> (the stream outlives the API timeout).
+# STREAM_PATH=/api/v1/shows/<id>/seat-map/stream and TOKEN=<session token> (the stream outlives the API timeout).
 set -euo pipefail
 
 base=${1:-http://127.0.0.1:8080}
@@ -54,8 +54,11 @@ expect "a 5 MB Poster upload passes Nginx" is 401
 
 if [ -n "${STREAM_PATH:-}" ]; then
   start=$(date +%s)
-  request --max-time 40 -H "Authorization: Bearer ${TOKEN:-}" -H 'Origin: http://localhost:8080' "$base$STREAM_PATH"
-  expect "a stream is open after 40 s" test "$(($(date +%s) - start))" -ge 39
+  # A stream is signed in by the session cookie, as a browser's EventSource sends it.
+  request --max-time 40 -H "Cookie: __session=${TOKEN:-}" -H 'Origin: http://localhost:8080' "$base$STREAM_PATH"
+  open_for=$(($(date +%s) - start))
+  expect "a stream answers 200" is 200
+  expect "a stream is open after 40 s" test "$open_for" -ge 39
 fi
 
 # Last: it fills the bucket. The answers of the app's own limit are also RATE_LIMITED, so Nginx's is told by its

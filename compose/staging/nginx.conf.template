@@ -70,6 +70,9 @@ server {
     proxy_set_header Host $http_host;
     proxy_connect_timeout 5s;
     proxy_read_timeout 30s;
+    # A copy that cannot be reached hands the request to the other one, but never after the 30 s above: with no limit a
+    # slow answer is tried on each copy in turn, and the caller waits 60 s.
+    proxy_next_upstream_timeout 30s;
 
     # Nginx's own errors in the app's error shape (low-level 3). The app's own answers pass through untouched.
     error_page 413 @too_large;
