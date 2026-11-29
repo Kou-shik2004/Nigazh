@@ -11,13 +11,14 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
+import jwt
 import structlog
 from clerk_backend_api import Clerk
 from clerk_backend_api.security import TokenVerificationError, VerifyTokenOptions, verify_token
 from clerk_backend_api.security.machine import is_machine_token
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.security import APIKeyCookie, APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from svix.webhooks import Webhook, WebhookVerificationError
 
@@ -35,6 +36,8 @@ class TokenCheck:
 
     options: VerifyTokenOptions
     issuer: str
+    # Set on staging only (3.22): a second accepted signer, never a replacement for Clerk's.
+    load_test_key: SecretStr | None
 
 
 def build_token_check(settings: accounts_models.AccountsSettings) -> TokenCheck:
@@ -45,6 +48,7 @@ def build_token_check(settings: accounts_models.AccountsSettings) -> TokenCheck:
             clock_skew_in_ms=settings.clock_skew_seconds * 1000,
         ),
         issuer=settings.clerk_issuer,
+        load_test_key=settings.load_test_key,
     )
 
 
@@ -55,6 +59,7 @@ def log_token_check_ready(check: TokenCheck) -> None:
         issuer=check.issuer,
         authorized_parties=check.options.authorized_parties,
         clock_skew_ms=check.options.clock_skew_in_ms,
+        load_test_key=check.load_test_key is not None,
     )
 
 
@@ -85,11 +90,41 @@ def _session_claims(request: Request, token: str) -> accounts_models.SessionClai
     try:
         claims = accounts_models.SessionClaims.model_validate(verify_token(token, check.options))
     except (TokenVerificationError, ValidationError) as error:
+        if (load_test := _load_test_claims(check, token)) is not None:
+            return load_test
         log.debug("token_refused", reason=type(error).__name__)
         raise accounts_service.unauthorized() from error
     if claims.iss != check.issuer:
         log.debug("token_refused", reason="issuer")
         raise accounts_service.unauthorized()
+    return claims
+
+
+def _load_test_claims(check: TokenCheck, token: str) -> accounts_models.SessionClaims | None:
+    """The load test's token, or None when there is no key or the token is not one of its own.
+
+    It is held to what Clerk's tokens are held to: signature, expiry, issuer, allowed party. Only
+    HS256 is accepted here and only RS256 by Clerk's check, so neither signer passes as the other.
+    """
+    if check.load_test_key is None:
+        return None
+    try:
+        payload = jwt.decode(
+            token,
+            check.load_test_key.get_secret_value(),
+            algorithms=["HS256"],
+            issuer=check.issuer,
+            leeway=(check.options.clock_skew_in_ms or 0) / 1000,
+            options={"require": ["exp", "iss", "sub"]},
+        )
+        claims = accounts_models.SessionClaims.model_validate(payload)
+    except jwt.InvalidTokenError, ValidationError:
+        return None
+    if payload.get("azp") not in (check.options.authorized_parties or []):
+        return None
+    # A security event for every use (low-level 7). The request ID and client IP are already bound;
+    # never the `sub`, which is the Clerk user ID.
+    log.warning("load_test_key_used")
     return claims
 
 

@@ -291,6 +291,7 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
             "CONCERT_CORE_OTLP_ENDPOINT: telemetry must be on in production "
             "(the collector's address)"
         )
+    lines += _load_test_problems(settings.accounts)
     lines += _email_problems(settings.notifications)
     lines += _poster_store_problems(settings.shows)
     lines += _turnstile_problems(settings.queue)
@@ -300,6 +301,13 @@ def check_production(settings: Settings, *others: BaseSettings) -> None:
 
 # Mailpit's Compose service name: an SMTP host that names it is the local catcher.
 MAILPIT_HOST = "mailpit"
+
+
+def _load_test_problems(accounts: accounts_models.AccountsSettings) -> list[str]:
+    """3.22: the load test's signer exists on staging only."""
+    if accounts.load_test_key is None:
+        return []
+    return ["CONCERT_ACCOUNTS_LOAD_TEST_KEY: the load test's signing key is refused in production"]
 
 
 def _email_problems(notifications: notifications_models.NotificationsSettings) -> list[str]:

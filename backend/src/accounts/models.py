@@ -62,6 +62,10 @@ class AccountsSettings(BaseSettings):
     # The instance's Frontend API URL, the token's `iss`. Clerk's SDK skips the issuer
     # (`verify_iss: False`), so the auth step compares it (low-level 10 C1).
     clerk_issuer: str
+    # Staging only (3.22): the load test signs its own tokens with this shared key (HS256), so it
+    # never calls Clerk. Unset everywhere else; the production check refuses it. 32 characters is
+    # HS256's own size, below which a key is too weak (RFC 7518, 3.2).
+    load_test_key: SecretStr | None = Field(default=None, min_length=32)
     # Our origins, the only parties a token may be made for (`azp`, 3.22, low-level 10 C2).
     authorized_parties: list[str] = Field(min_length=1)
     # "A few seconds of clock difference" (3.22; clerk-sdk-python #188); Clerk's SDK defaults to 5.
