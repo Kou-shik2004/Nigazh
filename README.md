@@ -148,6 +148,14 @@ task staging              # the newest published commit; `task staging -- <sha>`
 task staging-down         # volumes are kept
 ```
 
+When CI has published no image for the commit, build and scan it on the machine and start from that one (both commands
+take the same commit):
+
+```sh
+task staging-image
+STAGING_IMAGE=concert-api task staging
+```
+
 | What | Address |
 |---|---|
 | The site | http://localhost:8080 |

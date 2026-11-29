@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Staging on this machine, from its own clone and .env in ~/concert-staging (README, Staging).
-# Usage: scripts/staging.sh up [<commit>] | down
+# Usage: scripts/staging.sh build [<commit>] | up [<commit>] | down
+# `build` makes the image here when CI has published none; start it with STAGING_IMAGE=concert-api.
 set -euo pipefail
 
 dir=${STAGING_DIR:-$HOME/concert-staging}
@@ -8,13 +9,29 @@ dir=${STAGING_DIR:-$HOME/concert-staging}
 cd "$dir"
 dc() { docker compose -f docker-compose.yml -f docker-compose.staging.yml "$@"; }
 
+checkout() {
+  git fetch --quiet origin
+  git checkout --quiet --detach "${1:-origin/main}"
+  STAGING_SHA=$(git rev-parse HEAD)
+  export STAGING_SHA
+}
+
 case "${1:-}" in
+  build)
+    checkout "${2:-}"
+    # The build and the scan of CI's image job (.github/workflows/backend.yml). The local name never hides CI's image.
+    docker build --target runtime --build-arg COMMIT_SHA="$STAGING_SHA" --tag "concert-api:$STAGING_SHA" backend
+    scan=$(mktemp -d)
+    trap 'rm -rf "$scan"' EXIT
+    docker save "concert-api:$STAGING_SHA" -o "$scan/image.tar"
+    docker run --rm -v "$scan:/scan:ro" \
+      aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+      image --input /scan/image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+    ;;
   up)
-    git fetch --quiet origin
-    git checkout --quiet --detach "${2:-origin/main}"
-    STAGING_SHA=$(git rev-parse HEAD)
-    export STAGING_SHA
-    dc pull --quiet --ignore-buildable
+    checkout "${2:-}"
+    # `missing`: an image built here is in no registry, and a commit's tag never changes.
+    dc pull --quiet --ignore-buildable --policy missing
     dc build edge
     dc up --detach --wait postgres kept-store cache-store
     dc run --rm --no-deps api alembic upgrade head
@@ -27,7 +44,7 @@ case "${1:-}" in
     STAGING_SHA=$(git rev-parse HEAD) dc down
     ;;
   *)
-    echo "usage: scripts/staging.sh up [<commit>] | down" >&2
+    echo "usage: scripts/staging.sh build [<commit>] | up [<commit>] | down" >&2
     exit 2
     ;;
 esac

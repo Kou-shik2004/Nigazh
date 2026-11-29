@@ -94,6 +94,11 @@ tasks:
     cmds:
       - scripts/staging.sh up {{.CLI_ARGS}}
 
+  staging-image:
+    desc: "Build and scan the app image here when CI has made none: task staging-image [-- <BMS commit SHA>]"
+    cmds:
+      - scripts/staging.sh build {{.CLI_ARGS}}
+
   staging-down:
     desc: Stop staging (its volumes are kept)
     cmds:
