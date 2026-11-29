@@ -29,7 +29,8 @@ function failureText(reason: FailureReason | null): string {
 // "Confirming your payment…" until the server has settled it (frontend design 4).
 export function PaymentPage({ paymentId }: { paymentId: string }) {
   const { data } = useSuspenseQuery(paymentOptions(paymentId))
-  if (data.status === 'paid' && data.bookingId) {
+  // With a Booking, also one being refunded or refunded since: its page says so.
+  if (data.bookingId && data.status !== 'created' && data.status !== 'failed') {
     return <Navigate to="/bookings/$bookingId" params={{ bookingId: data.bookingId }} replace />
   }
   if (data.status === 'created') {

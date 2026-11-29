@@ -19,7 +19,7 @@ import type { SavedView } from './camera'
 import { seatAt, type SeatPlace } from './hit-test'
 import { Legend } from './legend'
 import { seatMapOptions } from './queries'
-import { useReserve } from './reserve'
+import { useReserve, useToCheckout } from './reserve'
 import { SeatCanvas } from './seat-canvas'
 import { freeCount, isFree, type SeatStates } from './seat-state'
 import { createSelectionStore, type SelectionStore } from './selection'
@@ -156,12 +156,16 @@ function BuyerSide({
   selection,
   onContinue,
   reserve,
+  best,
 }: {
   show: ShowDetail
   selection: SelectionStore
   onContinue: (seats: number[]) => void
   reserve: ReturnType<typeof useReserve>
+  best: ReturnType<typeof useReserve>
 }) {
+  // One reserve at a time: a second would replace the first one's Seats.
+  const busy = reserve.isPending || best.isPending
   return (
     // `contents` on a phone, so the panel can stick to the bottom of the whole page.
     <div className="contents lg:flex lg:w-80 lg:shrink-0 lg:flex-col lg:gap-lg">
@@ -169,10 +173,10 @@ function BuyerSide({
         selection={selection}
         blocks={show.blocks}
         onContinue={onContinue}
-        pending={reserve.isPending}
+        pending={busy}
         error={reserve.error}
       />
-      <BestAvailable show={show} />
+      <BestAvailable show={show} reserve={best} busy={busy} />
     </div>
   )
 }
@@ -189,15 +193,18 @@ export function SeatMapPage({
   // Only a Buyer books, so only a Buyer selects.
   const selection = me.role === 'buyer' ? store : undefined
   const live = useLiveSeatMap(show, selection)
-  const reserve = useReserve(show.id, selection)
+  const reserve = useReserve(selection)
+  const best = useReserve()
+  const toCheckout = useToCheckout(show.id)
   // The Seats of the last reserve that was refused because one of them was taken.
   const [asked, setAsked] = useState<number[]>([])
   const onContinue = (seats: number[]) => {
-    if (reserve.isPending) return
+    if (reserve.isPending || best.isPending) return
     setAsked([])
     reserve.mutate(
       { path: { showId: show.id }, body: { seats } },
       {
+        onSuccess: toCheckout,
         onError: (error) => {
           if (!(error instanceof ApiError) || error.code !== 'SEAT_TAKEN') return
           setAsked(seats)
@@ -231,7 +238,13 @@ export function SeatMapPage({
           <Legend />
         </div>
         {selection && (
-          <BuyerSide show={show} selection={selection} onContinue={onContinue} reserve={reserve} />
+          <BuyerSide
+            show={show}
+            selection={selection}
+            onContinue={onContinue}
+            reserve={reserve}
+            best={best}
+          />
         )}
       </div>
       <NotABuyer />

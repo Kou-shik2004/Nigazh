@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
 import { ShowError } from '@/components/show-gone'
@@ -26,12 +27,22 @@ function Seats() {
   const { data } = useSuspenseQuery(showOptions(showId))
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  // Said once: kept for this visit, and taken out of the address so a reload or Back does not say it again.
+  const [timeUp] = useState(search.timeUp ?? false)
+  useEffect(() => {
+    if (search.timeUp === undefined) return
+    void navigate({
+      search: (old) => ({ ...old, timeUp: undefined }),
+      replace: true,
+      resetScroll: false,
+    })
+  }, [search.timeUp, navigate])
   return (
     <SeatMapPage
       key={showId}
       show={data}
       initialView={viewFromSearch(search)}
-      timeUp={search.timeUp ?? false}
+      timeUp={timeUp}
       // Replaces the history entry, so zoom steps do not fill Back and Forward (frontend design 5).
       onViewChange={(view) =>
         void navigate({

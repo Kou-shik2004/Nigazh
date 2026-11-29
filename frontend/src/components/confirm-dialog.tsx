@@ -15,6 +15,7 @@ export function ConfirmDialog({
   confirm,
   keep,
   pending,
+  confirmDisabled = false,
   error,
   open,
   onOpenChange,
@@ -27,6 +28,8 @@ export function ConfirmDialog({
   confirm: string
   keep: string
   pending: boolean
+  // The consequence is not known yet, so it cannot be agreed to.
+  confirmDisabled?: boolean
   error: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -57,7 +60,7 @@ export function ConfirmDialog({
               </AlertDialog.Close>
               <Button
                 variant="destructive"
-                disabled={pending}
+                disabled={pending || confirmDisabled}
                 focusableWhenDisabled
                 aria-busy={pending}
                 onClick={onConfirm}

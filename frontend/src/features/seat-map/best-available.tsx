@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { SelectField, TextField } from '@/components/ui/text-field'
 import { strings } from '@/strings'
 
-import { useReserve } from './reserve'
+import { type useReserve, useToCheckout } from './reserve'
 import { ReserveRefusal } from './reserve-refusal'
 
 const text = strings.seatMap.best
@@ -23,17 +23,26 @@ function schemaFor(limit: number) {
 }
 
 // Seats side by side in a Block, picked by the server, for a Buyer who does not want the map (frontend design 5).
-export function BestAvailable({ show }: { show: ShowDetail }) {
+export function BestAvailable({
+  show,
+  reserve,
+  busy,
+}: {
+  show: ShowDetail
+  reserve: ReturnType<typeof useReserve>
+  // A reserve is on its way, from this form or from "Continue".
+  busy: boolean
+}) {
   const headingId = useId()
-  const reserve = useReserve(show.id)
+  const toCheckout = useToCheckout(show.id)
   const form = useForm<z.output<ReturnType<typeof schemaFor>>>({
     resolver: zodResolver(schemaFor(show.ticketLimit)),
     mode: 'onBlur',
     defaultValues: { blockId: show.blocks[0]?.id ?? '', count: 1 },
   })
   const submit = form.handleSubmit((body) => {
-    if (reserve.isPending) return
-    reserve.mutate({ path: { showId: show.id }, body })
+    if (busy) return
+    reserve.mutate({ path: { showId: show.id }, body }, { onSuccess: toCheckout })
   })
   return (
     <form
@@ -64,7 +73,7 @@ export function BestAvailable({ show }: { show: ShowDetail }) {
       <Button
         type="submit"
         variant="secondary"
-        disabled={reserve.isPending}
+        disabled={busy}
         focusableWhenDisabled
         aria-busy={reserve.isPending}
       >

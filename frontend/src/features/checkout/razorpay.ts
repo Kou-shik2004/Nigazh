@@ -21,8 +21,10 @@ type CheckoutOptions = {
   modal: { ondismiss: () => void }
 }
 
-type Checkout = {
+export type Checkout = {
   open: () => void
+  // Not in the documentation read, so called only when it is there.
+  close?: () => void
   on: (
     event: 'payment.failed',
     listener: (response: { error: { description: string } }) => void,

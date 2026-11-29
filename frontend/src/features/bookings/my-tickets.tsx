@@ -2,9 +2,11 @@ import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import type { BookingPeriod } from '@/client/types.gen'
+import { FormError } from '@/components/form-error'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
+import { errorText } from '@/lib/errors'
 import { formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
@@ -67,6 +69,7 @@ export function MyTickets({ period }: { period: BookingPeriod }) {
           ))}
         </ul>
       )}
+      <FormError message={list.isFetchNextPageError ? errorText(list.error) : undefined} />
       {list.hasNextPage && (
         <Button
           variant="secondary"

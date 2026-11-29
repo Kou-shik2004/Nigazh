@@ -34,11 +34,13 @@ export function BookingPage({ bookingId }: { bookingId: string }) {
       {booking.refundStatus !== 'none' && (
         <p className="type-body-md">{text.refund[booking.refundStatus]}</p>
       )}
-      {booking.refundRequestEndsAt && booking.status === 'confirmed' && (
-        <p className="type-body-md">
-          {text.lastRefundDay(formatShowTime(booking.refundRequestEndsAt))}
-        </p>
-      )}
+      {booking.refundRequestEndsAt &&
+        booking.status === 'confirmed' &&
+        show.status !== 'cancelled' && (
+          <p className="type-body-md">
+            {text.lastRefundDay(formatShowTime(booking.refundRequestEndsAt))}
+          </p>
+        )}
       <ul className="flex flex-col gap-md">
         {booking.tickets.map((ticket) => {
           const name = `${ticket.row}${ticket.seat}`

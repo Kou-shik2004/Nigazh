@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import isNetworkError from 'is-network-error'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   paymentsStartPaymentMutation,
@@ -14,12 +14,15 @@ import { Spinner } from '@/components/ui/spinner'
 import { ApiError, type ErrorCode, errorText } from '@/lib/errors'
 import { strings } from '@/strings'
 
-import { loadRazorpay, toPaise } from './razorpay'
+import { type Checkout, loadRazorpay, toPaise } from './razorpay'
 
 const handledCodes: ErrorCode[] = ['PAYMENTS_UNAVAILABLE', 'SHOW_CANCELLED', 'REQUEST_IN_PROGRESS']
 
 // A request that got no answer is sent twice more.
 const retryUnanswered = (failures: number, error: unknown) => failures < 2 && isNetworkError(error)
+
+// Not final answers: the same press's key is sent again after these.
+const unfinished = ['REQUEST_IN_PROGRESS', 'RATE_LIMITED']
 
 // "Pay" (frontend design 7, "Razorpay Checkout in the page"). `onSent` tells the page that Checkout succeeded, so the
 // timer's end and the leave question no longer apply.
@@ -32,13 +35,25 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
   // Razorpay's reason for a failed try, or that Checkout did not load.
   const [failure, setFailure] = useState<string | null>(null)
 
+  // Checkout never opens, or stays open, over another page: the Seats may be released by then.
+  const page = useRef<{ left: boolean; checkout: Checkout | null }>({ left: false, checkout: null })
+  useEffect(() => {
+    const current = page.current
+    current.left = false
+    return () => {
+      current.left = true
+      current.checkout?.close?.()
+    }
+  }, [])
+
   const result = useMutation({
     ...paymentsTakeCheckoutResultMutation(),
     retry: retryUnanswered,
     // On to the confirming page whatever the answer: the money may be taken, and the server also learns of it from
     // Razorpay's webhook.
+    // `replace`: Back must not return to a checkout of Seats already paid for.
     onSettled: (_data, _error, { path }) =>
-      navigate({ to: '/payments/$paymentId', params: path, ignoreBlocker: true }),
+      navigate({ to: '/payments/$paymentId', params: path, replace: true, ignoreBlocker: true }),
   })
 
   const openCheckout = async ({
@@ -50,6 +65,7 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
   }: PaymentStarted) => {
     try {
       const Razorpay = await loadRazorpay()
+      if (page.current.left) return
       const checkout = new Razorpay({
         key: keyId,
         order_id: orderId,
@@ -71,6 +87,7 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
         modal: { ondismiss: () => setOpen(false) },
       })
       checkout.on('payment.failed', ({ error }) => setFailure(error.description))
+      page.current.checkout = checkout
       checkout.open()
     } catch {
       setOpen(false)
@@ -84,12 +101,15 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
     retry: retryUnanswered,
     onSuccess: (payment) => {
       key.current = null
+      if (page.current.left) return undefined
       return openCheckout(payment)
     },
     onError: (error) => {
       setOpen(false)
       // A refusal is a final answer; a failure of ours or of the network is not.
-      if (error instanceof ApiError && error.status < 500) key.current = null
+      if (error instanceof ApiError && error.status < 500 && !unfinished.includes(error.code)) {
+        key.current = null
+      }
     },
   })
 

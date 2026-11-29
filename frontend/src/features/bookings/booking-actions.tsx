@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import {
@@ -45,6 +45,8 @@ function CancelBooking({ booking }: { booking: BookingRead }) {
   const [open, setOpen] = useState(false)
   const changed = useBookingChanged(booking.id)
   const queryClient = useQueryClient()
+  // Read again when the dialog opens: the amount changes at the refund deadline, and a cancel cannot be undone.
+  const read = useQuery(bookingOptions(booking.id))
   const cancel = useMutation({
     ...bookingsCancelBookingMutation(),
     meta: { handledCodes },
@@ -64,10 +66,14 @@ function CancelBooking({ booking }: { booking: BookingRead }) {
       keep={text.cancel.keep}
       open={open}
       pending={cancel.isPending}
+      confirmDisabled={read.isFetching || read.isError}
       error={cancel.error ? errorText(cancel.error) : null}
       onOpenChange={(next) => {
         setOpen(next)
-        if (next) return
+        if (next) {
+          void read.refetch()
+          return
+        }
         // After a refusal the Booking is not what the page shows: read it again.
         if (cancel.error) void queryClient.invalidateQueries(bookingOptions(booking.id))
         cancel.reset()
@@ -93,6 +99,8 @@ function RequestRefund({ booking }: { booking: BookingRead }) {
   })
   const allowed =
     booking.status === 'confirmed' &&
+    // A cancelled Show refunds by itself; the server refuses a request.
+    booking.show.status !== 'cancelled' &&
     booking.refundStatus === 'none' &&
     booking.refundRequestEndsAt !== null &&
     Date.parse(booking.refundRequestEndsAt) > now

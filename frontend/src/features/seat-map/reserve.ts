@@ -7,7 +7,7 @@ import type { ErrorCode } from '@/lib/errors'
 import type { SelectionStore } from './selection'
 
 // Said where the action was (frontend design 4), not in a toast.
-const handledCodes: ErrorCode[] = [
+export const handledCodes: ErrorCode[] = [
   'SEAT_TAKEN',
   'NO_SEATS_TOGETHER',
   'BLOCK_NOT_FOUND',
@@ -16,16 +16,20 @@ const handledCodes: ErrorCode[] = [
   'BOOKING_PAUSED',
 ]
 
-// Reserves Seats and goes to checkout (frontend design 5). Never tried again by the client: a repeat is the Buyer's
+// Reserves Seats (frontend design 5). Never tried again by the client: a repeat is the Buyer's
 // choice (frontend design 3).
-export function useReserve(showId: string, selection?: SelectionStore) {
-  const navigate = useNavigate()
+export function useReserve(selection?: SelectionStore) {
   return useMutation({
     ...reservationsReserveSeatsMutation(),
     meta: { handledCodes },
     onSuccess: (_reservation, { body }) => {
       if (body.seats) selection?.getState().remove(body.seats)
-      return navigate({ to: '/shows/$showId/checkout', params: { showId } })
     },
   })
+}
+
+// Passed to `mutate`, not to the hook: it does not run once the Buyer has left the seat map.
+export function useToCheckout(showId: string) {
+  const navigate = useNavigate()
+  return () => void navigate({ to: '/shows/$showId/checkout', params: { showId } })
 }
