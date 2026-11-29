@@ -1,0 +1,16 @@
+import { Link } from '@tanstack/react-router'
+
+import { buttonVariants } from '@/components/ui/button'
+import { strings } from '@/strings'
+
+const link = buttonVariants({ variant: 'link' })
+
+export function AdminNav() {
+  return (
+    <nav aria-label={strings.admin.nav} className="flex flex-wrap gap-x-xl gap-y-md">
+      <Link to="/admin/organizer-profiles" className={link}>
+        {strings.admin.profiles.link}
+      </Link>
+    </nav>
+  )
+}

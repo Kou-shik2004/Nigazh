@@ -80,3 +80,17 @@ export function errorText(error: unknown): string {
   }
   return isNetworkError(error) ? strings.networkError : strings.unexpectedResponse
 }
+
+// What a guard throws for a signed-in person with the wrong role: the same page as a 403 from the API.
+export function forbidden(): ApiError {
+  return new ApiError({
+    status: 403,
+    code: 'FORBIDDEN',
+    message: strings.errorTexts.FORBIDDEN,
+    errors: [],
+    override: false,
+    action: null,
+    requestId: null,
+    retryAfter: null,
+  })
+}

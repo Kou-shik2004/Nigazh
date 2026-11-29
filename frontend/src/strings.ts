@@ -47,7 +47,7 @@ export const strings = {
     admin: 'The Admin account cannot apply. Use another email to be an Organizer.',
   },
   // The header's controls for a signed-in person.
-  header: { account: 'Account', signOut: 'Sign out', myTickets: 'My tickets' },
+  header: { account: 'Account', signOut: 'Sign out', myTickets: 'My tickets', admin: 'Admin' },
   // The ready accounts a visitor can try the app with, beside sign-in (3.27).
   demoLogins: {
     title: 'Try the demo',
@@ -72,6 +72,7 @@ export const strings = {
     newShow: 'New Show',
     editShow: 'Edit Show',
     buyers: 'Buyer list',
+    organizerProfiles: 'Organizer applications',
     privacy: 'Privacy notice',
     terms: 'Terms of use',
     error: 'Something went wrong',
@@ -368,6 +369,32 @@ export const strings = {
     first: 'First page',
     download: 'Download CSV',
   },
+  // The Admin's pages (frontend design 2 and 4).
+  admin: {
+    nav: 'Admin pages',
+    pageOf: (page: number, last: number, total: number) =>
+      `Page ${page} of ${last}, ${total} in all`,
+    profiles: {
+      link: 'Applications',
+      tabs: 'Applications by status',
+      statuses: { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' },
+      organization: 'Organization',
+      contact: 'Contact',
+      applied: 'Applied',
+      decision: 'Decision',
+      empty: {
+        pending: 'Nothing waiting',
+        approved: 'No approved applications',
+        rejected: 'No rejected applications',
+      },
+      approve: 'Approve',
+      reject: 'Reject',
+      rejectTitle: 'Reject this application?',
+      rejectConsequence: 'They are told by email and cannot create Shows unless they apply again.',
+      rejectConfirm: 'Yes, reject',
+      keep: 'Go back',
+    },
+  },
   // Asked when a half-filled form is about to be left (frontend design 4, Forms).
   leaveForm: {
     title: 'Leave this form?',
@@ -593,6 +620,8 @@ export const strings = {
     POSTERS_UNAVAILABLE: 'Poster upload is not available right now. Try again soon.',
     SIGN_IN_UNAVAILABLE: 'Sign-in is unavailable right now. We are trying again.',
     INTERNAL_SERVER_ERROR: 'Something went wrong on our side. Please try again.',
+    ORGANIZER_PROFILE_NOT_FOUND: 'This application no longer exists.',
+    ORGANIZER_PROFILE_ALREADY_DECIDED: 'This application was already decided.',
     ACCOUNT_HAS_PAYMENTS:
       'This account has bought tickets, so it stays a Buyer account. Sign up with another email to be an Organizer.',
   },

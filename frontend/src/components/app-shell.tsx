@@ -94,6 +94,11 @@ function SessionControls() {
           {strings.header.myTickets}
         </Link>
       )}
+      {me?.role === 'admin' && (
+        <Link to="/admin" className={buttonVariants({ variant: 'secondary' })}>
+          {strings.header.admin}
+        </Link>
+      )}
       <Link
         to="/account/$"
         params={{ _splat: '' }}
