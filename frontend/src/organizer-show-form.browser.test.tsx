@@ -10,6 +10,7 @@ import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 import { meAnswer, venuesAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
+import { salesHandlers } from '@/test/sales-handlers'
 import { worker } from '@/test/worker'
 
 vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
@@ -106,6 +107,7 @@ beforeEach(() => {
     http.get('/api/v1/venues', () => HttpResponse.json(venuesAnswer)),
     http.get(`/api/v1/venues/${saved.venueId}`, () => HttpResponse.json(venuesAnswer.data[0])),
   )
+  worker.use(...salesHandlers)
 })
 
 describe('the new Show form', () => {

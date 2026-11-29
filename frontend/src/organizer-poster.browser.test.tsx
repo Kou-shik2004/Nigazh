@@ -11,6 +11,7 @@ import { createAppRouter } from '@/router'
 import { strings } from '@/strings'
 import { meAnswer, showAnswer, venuesAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
+import { salesHandlers } from '@/test/sales-handlers'
 import { worker } from '@/test/worker'
 
 vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
@@ -78,6 +79,7 @@ beforeEach(() => {
     http.get(`/api/v1/organizer/shows/${showId}`, () => HttpResponse.json(ownShow)),
     http.get(`/api/v1/venues/${ownShow.venueId}`, () => HttpResponse.json(venuesAnswer.data[0])),
   )
+  worker.use(...salesHandlers)
 })
 afterEach(() => vi.restoreAllMocks())
 

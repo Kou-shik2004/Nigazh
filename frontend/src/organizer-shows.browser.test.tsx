@@ -11,6 +11,7 @@ import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 import { meAnswer, showAnswer, showsAnswer, venuesAnswer } from '@/test/answers'
 import { fakeClerk } from '@/test/fake-clerk'
+import { salesHandlers } from '@/test/sales-handlers'
 import { worker } from '@/test/worker'
 
 vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
@@ -97,6 +98,7 @@ beforeEach(() => {
       HttpResponse.json({ ...meAnswer, role: 'organizer', organizerProfileStatus: 'approved' }),
     ),
   )
+  worker.use(...salesHandlers)
 })
 
 describe("the Organizer's Shows table", () => {

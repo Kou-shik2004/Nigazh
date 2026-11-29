@@ -127,6 +127,19 @@ export const strings = {
     backInQueue: 'You are back in the queue.',
     ticketLimit: 'You already have as many Tickets for this Show as one account may buy.',
   },
+  // The Organizer's live sales (frontend design 4).
+  sales: {
+    heading: 'Sales',
+    block: 'Block',
+    sold: 'Sold',
+    left: 'Left',
+    revenue: 'Revenue',
+    none: 'No Seats sold yet',
+    live: 'Live',
+    paused: 'Live updates paused',
+    failed: 'The sales could not be shown.',
+    tryAgain: 'Try again',
+  },
   // The seat map page (frontend design 5).
   seatMap: {
     title: (name: string) => `Seats · ${name}`,

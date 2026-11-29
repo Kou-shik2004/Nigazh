@@ -32,6 +32,8 @@ type Options = {
 
 export function useEventStream({ url, events, closeWhenHidden, ...handlers }: Options) {
   const [paused, setPaused] = useState(false)
+  // Open now: for a live dot.
+  const [live, setLive] = useState(false)
   const opened = useEffectEvent(() => handlers.onOpen())
   const message = useEffectEvent((event: string, data: string) => handlers.onMessage(event, data))
   const unreachable = useEffectEvent(() => handlers.onUnreachable?.())
@@ -64,12 +66,14 @@ export function useEventStream({ url, events, closeWhenHidden, ...handlers }: Op
         failures = 0
         everOpen = true
         setPaused(false)
+        setLive(true)
         opened()
       })
       for (const name of names.split(' ')) {
         next.addEventListener(name, (event: MessageEvent<string>) => message(name, event.data))
       }
       next.addEventListener('error', () => {
+        setLive(false)
         // Still connecting: the browser tries again after the server's `retry`.
         if (next.readyState !== EventSource.CLOSED) return
         failures++
@@ -96,6 +100,7 @@ export function useEventStream({ url, events, closeWhenHidden, ...handlers }: Op
       if (document.visibilityState === 'hidden') {
         hidden = setTimeout(() => {
           asleep = true
+          setLive(false)
           close()
         }, HIDDEN_CLOSE_MS)
       } else if (asleep) {
@@ -111,8 +116,9 @@ export function useEventStream({ url, events, closeWhenHidden, ...handlers }: Op
       clearTimeout(hidden)
       close()
       setPaused(false)
+      setLive(false)
     }
   }, [url, names, closeWhenHidden])
 
-  return { paused }
+  return { paused, live }
 }
