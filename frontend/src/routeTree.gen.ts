@@ -21,6 +21,7 @@ import { Route as AuthedAccountSplatRouteImport } from './routes/_authed/account
 import { Route as AuthedBookingsIndexRouteImport } from './routes/_authed/bookings/index'
 import { Route as AuthedBookingsBookingIdRouteImport } from './routes/_authed/bookings/$bookingId'
 import { Route as AuthedOrganizerApplyRouteImport } from './routes/_authed/organizer/apply'
+import { Route as AuthedPaymentsPaymentIdRouteImport } from './routes/_authed/payments/$paymentId'
 import { Route as AuthedShowsIndexRouteImport } from './routes/_authed/shows/index'
 import { Route as OrganizerSignUpSplatRouteImport } from './routes/organizer/sign-up.$'
 import { Route as AuthedShowsShowIdIndexRouteImport } from './routes/_authed/shows/$showId/index'
@@ -89,6 +90,11 @@ const AuthedOrganizerApplyRoute = AuthedOrganizerApplyRouteImport.update({
   path: '/organizer/apply',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedPaymentsPaymentIdRoute = AuthedPaymentsPaymentIdRouteImport.update({
+  id: '/payments/$paymentId',
+  path: '/payments/$paymentId',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedShowsIndexRoute = AuthedShowsIndexRouteImport.update({
   id: '/shows/',
   path: '/shows/',
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/account/$': typeof AuthedAccountSplatRoute
   '/bookings/$bookingId': typeof AuthedBookingsBookingIdRoute
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
+  '/payments/$paymentId': typeof AuthedPaymentsPaymentIdRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/bookings/': typeof AuthedBookingsIndexRoute
   '/shows/': typeof AuthedShowsIndexRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByTo {
   '/account/$': typeof AuthedAccountSplatRoute
   '/bookings/$bookingId': typeof AuthedBookingsBookingIdRoute
   '/organizer/apply': typeof AuthedOrganizerApplyRoute
+  '/payments/$paymentId': typeof AuthedPaymentsPaymentIdRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/bookings': typeof AuthedBookingsIndexRoute
   '/shows': typeof AuthedShowsIndexRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   '/_authed/account/$': typeof AuthedAccountSplatRoute
   '/_authed/bookings/$bookingId': typeof AuthedBookingsBookingIdRoute
   '/_authed/organizer/apply': typeof AuthedOrganizerApplyRoute
+  '/_authed/payments/$paymentId': typeof AuthedPaymentsPaymentIdRoute
   '/organizer/sign-up/$': typeof OrganizerSignUpSplatRoute
   '/_authed/bookings/': typeof AuthedBookingsIndexRoute
   '/_authed/shows/': typeof AuthedShowsIndexRoute
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/account/$'
     | '/bookings/$bookingId'
     | '/organizer/apply'
+    | '/payments/$paymentId'
     | '/organizer/sign-up/$'
     | '/bookings/'
     | '/shows/'
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
     | '/account/$'
     | '/bookings/$bookingId'
     | '/organizer/apply'
+    | '/payments/$paymentId'
     | '/organizer/sign-up/$'
     | '/bookings'
     | '/shows'
@@ -269,6 +280,7 @@ export interface FileRouteTypes {
     | '/_authed/account/$'
     | '/_authed/bookings/$bookingId'
     | '/_authed/organizer/apply'
+    | '/_authed/payments/$paymentId'
     | '/organizer/sign-up/$'
     | '/_authed/bookings/'
     | '/_authed/shows/'
@@ -375,6 +387,13 @@ declare module '@tanstack/react-router' {
       path: '/organizer/apply'
       fullPath: '/organizer/apply'
       preLoaderRoute: typeof AuthedOrganizerApplyRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/payments/$paymentId': {
+      id: '/_authed/payments/$paymentId'
+      path: '/payments/$paymentId'
+      fullPath: '/payments/$paymentId'
+      preLoaderRoute: typeof AuthedPaymentsPaymentIdRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/shows/': {
@@ -495,6 +514,7 @@ interface AuthedRouteChildren {
   AuthedAccountSplatRoute: typeof AuthedAccountSplatRoute
   AuthedBookingsBookingIdRoute: typeof AuthedBookingsBookingIdRoute
   AuthedOrganizerApplyRoute: typeof AuthedOrganizerApplyRoute
+  AuthedPaymentsPaymentIdRoute: typeof AuthedPaymentsPaymentIdRoute
   AuthedBookingsIndexRoute: typeof AuthedBookingsIndexRoute
   AuthedShowsIndexRoute: typeof AuthedShowsIndexRoute
   AuthedShowsShowIdCheckoutRoute: typeof AuthedShowsShowIdCheckoutRoute
@@ -508,6 +528,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAccountSplatRoute: AuthedAccountSplatRoute,
   AuthedBookingsBookingIdRoute: AuthedBookingsBookingIdRoute,
   AuthedOrganizerApplyRoute: AuthedOrganizerApplyRoute,
+  AuthedPaymentsPaymentIdRoute: AuthedPaymentsPaymentIdRoute,
   AuthedBookingsIndexRoute: AuthedBookingsIndexRoute,
   AuthedShowsIndexRoute: AuthedShowsIndexRoute,
   AuthedShowsShowIdCheckoutRoute: AuthedShowsShowIdCheckoutRoute,

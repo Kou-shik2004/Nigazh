@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import type { ShowDetail } from '@/client/types.gen'
 import { formatRupees } from '@/lib/format'
@@ -8,6 +8,7 @@ import { useSecondsLeft } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
 import { LeaveCheckout } from './leave-checkout'
+import { Pay } from './pay'
 import { reservationOptions } from './queries'
 import { Timer } from './timer'
 
@@ -16,9 +17,11 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
   const { data: reservation } = useSuspenseQuery(reservationOptions(show.id))
   const seconds = useSecondsLeft(Date.parse(reservation.endsAt))
   const navigate = useNavigate()
+  // Checkout succeeded: the page is on its way to the confirming page.
+  const [sent, setSent] = useState(false)
   // The Reservation's end is the server's clock reaching it: back to the seat map, which says why.
   useEffect(() => {
-    if (seconds > 0) return
+    if (seconds > 0 || sent) return
     void navigate({
       to: '/shows/$showId/seats',
       params: { showId: show.id },
@@ -26,7 +29,7 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
       replace: true,
       ignoreBlocker: true,
     })
-  }, [seconds, navigate, show.id])
+  }, [seconds, sent, navigate, show.id])
   return (
     <div className="flex max-w-prose flex-col gap-lg">
       <header className="flex flex-col gap-xs wrap-break-word">
@@ -57,7 +60,8 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
         </p>
         <p className="type-body-sm text-muted-foreground">{strings.checkout.includes}</p>
       </section>
-      <LeaveCheckout showId={show.id} active={seconds > 0} />
+      <Pay showId={show.id} onSent={() => setSent(true)} />
+      <LeaveCheckout showId={show.id} active={seconds > 0 && !sent} />
     </div>
   )
 }

@@ -172,6 +172,14 @@ export const strings = {
     download: 'Download PDF',
     downloadOf: (name: string) => `Download PDF of Ticket ${name}`,
   },
+  // The confirming page (frontend design 4).
+  payment: {
+    title: 'Payment',
+    confirming: 'Confirming your payment…',
+    failed: 'No booking was made',
+    notThrough: 'Your payment did not go through.',
+    notBooked: 'We could not finish your booking. Your money will return by itself.',
+  },
   // The checkout page (frontend design 6).
   checkout: {
     title: 'Checkout',
@@ -183,6 +191,7 @@ export const strings = {
     timeLeft: (clock: string) => `Time left ${clock}`,
     oneMinute: 'One minute left.',
     timeUp: 'Time is up.',
+    pay: 'Pay',
     leave: {
       title: 'Leave and release your Seats?',
       consequence: 'Other people will be able to book them.',
@@ -512,6 +521,7 @@ export const strings = {
     TICKET_LIMIT_EXCEEDED: 'This is more than the ticket limit for this Show.',
     UNPAID_LIMIT_REACHED:
       'Your Seats for this Show were left unpaid too many times. Try again later.',
+    REQUEST_IN_PROGRESS: 'Your payment is already being started. Wait a moment.',
     TICKET_NOT_VALID: 'This ticket is no longer valid.',
     SHOW_CHANGED: 'Someone else changed this Show. Reload the page to see the latest version.',
     PAYLOAD_TOO_LARGE: 'That is too large to send. Choose something smaller.',
@@ -519,7 +529,7 @@ export const strings = {
     SERVICE_BUSY: 'We are very busy right now. Please try again in a moment.',
     SERVICE_UNAVAILABLE: 'We will be back in a few minutes.',
     BOOKING_PAUSED: 'Booking is paused for a moment. You can still browse Shows.',
-    PAYMENTS_UNAVAILABLE: 'Payments are not available right now. Try again soon.',
+    PAYMENTS_UNAVAILABLE: 'Payments are unavailable, try again.',
     SHOW_NOT_FOUND: 'This Show no longer exists.',
     SHOW_ALREADY_CANCELLED: 'This Show is already cancelled.',
     SHOW_CANCELLED: 'This Show has been cancelled.',
