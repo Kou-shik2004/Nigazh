@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, Navigate } from '@tanstack/react-router'
 
 import { buttonVariants } from '@/components/ui/button'
 import { strings } from '@/strings'
@@ -14,11 +14,13 @@ export function Pagination({
   summary: string
   last: number
 }) {
-  if (last <= 1) return null
   const to = (next: number) => (previous: object) => ({
     ...previous,
     page: next === 1 ? undefined : next,
   })
+  // A link to a page that is no longer there (Shows were removed or have passed) goes to the last one.
+  if (last >= 1 && page > last) return <Navigate to="." search={to(last)} replace />
+  if (last <= 1) return null
   return (
     <nav aria-label={strings.pagination.label} className="flex flex-wrap items-center gap-md">
       {page > 1 && (

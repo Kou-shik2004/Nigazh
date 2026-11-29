@@ -7,9 +7,10 @@ import {
   organizersApplyMutation,
   organizersReadProfileQueryKey,
 } from '@/client/@tanstack/react-query.gen'
-import type { OrganizerProfile } from '@/client/types.gen'
+import type { OrganizerProfile, ProfileRequest } from '@/client/types.gen'
 import { zProfileRequest } from '@/client/zod.gen'
 import { FormError } from '@/components/form-error'
+import { LeaveGuard } from '@/components/leave-guard'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { TextAreaField, TextField } from '@/components/ui/text-field'
@@ -22,7 +23,7 @@ import { strings } from '@/strings'
 // page: a website left empty is allowed, and is sent as `null`.
 const schema = zProfileRequest.extend({
   website: zProfileRequest.shape.website.unwrap().unwrap().or(z.literal('')),
-})
+}) satisfies z.ZodType<ProfileRequest>
 type Values = z.input<typeof schema>
 
 const handledCodes: ErrorCode[] = ['VALIDATION_FAILED', 'ACCOUNT_HAS_PAYMENTS']
@@ -68,6 +69,8 @@ export function ApplyForm({ profile }: { profile?: OrganizerProfile }) {
     },
   })
   const { errors } = form.formState
+  // Not once it has been sent: the page then moves on by itself.
+  const unsent = form.formState.isDirty && !apply.isSuccess
   const submit = form.handleSubmit((values) => {
     if (apply.isPending) return
     apply.mutate({ body: { ...values, website: values.website || null } })
@@ -75,6 +78,7 @@ export function ApplyForm({ profile }: { profile?: OrganizerProfile }) {
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-lg">
+      <LeaveGuard when={unsent} />
       <FormError message={errors.root?.message} />
       <TextField
         label={fields.organizationName}

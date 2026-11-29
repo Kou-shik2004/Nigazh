@@ -290,3 +290,35 @@ describe('the Organizer guards', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Your Shows' })).toBeTruthy()
   })
 })
+
+describe('leaving a half-filled apply form', () => {
+  it('asks first, keeps the text when the person stays, and leaves when they say so', async () => {
+    signedInAs('buyer', null)
+    const router = renderApp('/organizer/apply')
+    const user = userEvent.setup()
+    await fill(user)
+
+    await user.click(screen.getByRole('link', { name: 'Account' }))
+    await screen.findByRole('alertdialog', { name: 'Leave this form?' })
+    await user.click(screen.getByRole('button', { name: 'Stay here' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/organizer/apply')
+    expect(field(/About/)).toHaveProperty('value', 'Concerts in Mumbai.')
+
+    await user.click(screen.getByRole('link', { name: 'Account' }))
+    await user.click(await screen.findByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
+  })
+
+  it('does not ask when nothing was typed', async () => {
+    signedInAs('buyer', null)
+    const router = renderApp('/organizer/apply')
+    const user = userEvent.setup()
+    await screen.findByRole('textbox', { name: /Organization name/ })
+
+    await user.click(screen.getByRole('link', { name: 'Account' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
+  })
+})

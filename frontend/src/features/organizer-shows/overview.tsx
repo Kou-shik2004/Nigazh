@@ -3,8 +3,9 @@ import { Link } from '@tanstack/react-router'
 
 import { venuesReadVenueOptions } from '@/client/@tanstack/react-query.gen'
 import type { OrganizerShow } from '@/client/types.gen'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { errorText } from '@/lib/errors'
 import { formatRupees, formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
@@ -22,11 +23,22 @@ function Detail({ name, children }: { name: string; children: React.ReactNode })
 }
 
 function Venue({ venueId }: { venueId: string }) {
-  const { data } = useQuery({
+  const { data, error, refetch } = useQuery({
     ...venuesReadVenueOptions({ path: { venueId } }),
     staleTime: 60_000,
   })
-  return data ? `${data.name}, ${data.city}` : <Skeleton className="h-4 w-40" />
+  if (data) return `${data.name}, ${data.city}`
+  if (!error) return <Skeleton className="h-4 w-40" />
+  return (
+    <div className="flex flex-wrap items-center gap-md">
+      <p role="alert" className="text-destructive">
+        {errorText(error)}
+      </p>
+      <Button variant="secondary" onClick={() => void refetch()}>
+        {strings.failures.other.tryAgain}
+      </Button>
+    </div>
+  )
 }
 
 function Blocks({ blocks }: { blocks: OrganizerShow['blocks'] }) {

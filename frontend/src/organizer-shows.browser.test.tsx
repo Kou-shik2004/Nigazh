@@ -260,3 +260,34 @@ describe('the Show overview', () => {
     ).toBeTruthy()
   })
 })
+
+describe('what can go wrong around the Organizer pages', () => {
+  it('goes to the last page when the URL names one past it', async () => {
+    worker.use(
+      http.get('/api/v1/organizer/shows', ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page') ?? 1)
+        return HttpResponse.json(numbered(page === 1 ? [card] : [], page, 1, 1))
+      }),
+    )
+    const { router } = renderApp('/organizer/shows?page=3')
+
+    expect(await screen.findByRole('link', { name: 'Midnight Ragas' })).toBeTruthy()
+    expect(router.state.location.href).toBe('/organizer/shows')
+  })
+
+  it('says why the Venue is missing, and reads it again when asked', async () => {
+    ownShowApi()
+    worker.use(
+      http.get(`/api/v1/venues/${venue?.id}`, () => refusal(429, 'RATE_LIMITED'), { once: true }),
+    )
+    renderApp(`/organizer/shows/${showId}`)
+    const user = userEvent.setup()
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Too many tries. Wait a moment and try again.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('Jio World Garden, Mumbai')).toBeTruthy()
+  })
+})

@@ -19,6 +19,10 @@ function refusal(error: unknown): ApiError | null {
   return error.code === 'RATE_LIMITED' || error.code === 'VALIDATION_FAILED' ? error : null
 }
 
+function limitedBy(error: unknown): boolean {
+  return refusal(error)?.code === 'RATE_LIMITED'
+}
+
 function useShows(search: ShowSearch) {
   const options = showListOptions(search)
   return useQuery({
@@ -27,6 +31,9 @@ function useShows(search: ShowSearch) {
     queryFn: endsBeforeStart(search) ? skipToken : options.queryFn,
     // The last answer stays on screen while the next one is on its way.
     placeholderData: keepPreviousData,
+    // A refused search is not sent again by itself: coming back to the tab or the network would lift the wait.
+    refetchOnWindowFocus: (query) => !limitedBy(query.state.error),
+    refetchOnReconnect: (query) => !limitedBy(query.state.error),
     throwOnError: (error, query) => query.state.data === undefined && !refusal(error),
   })
 }
@@ -83,7 +90,7 @@ function Results({
   answer: NonNullable<ReturnType<typeof useShows>['data']>
   onClear: () => void
 }) {
-  if (answer.data.length === 0) {
+  if (answer.total === 0) {
     return (
       <Empty>
         <EmptyHeader>

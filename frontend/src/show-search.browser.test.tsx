@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query'
 import { createMemoryHistory } from '@tanstack/react-router'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -323,5 +324,68 @@ describe('a Poster', () => {
 
     await waitFor(() => expect(card.querySelector('img')).toBeNull())
     expect(card.querySelector('[data-slot="poster-placeholder"]')).toBeTruthy()
+  })
+})
+
+describe('changes still on their way', () => {
+  it('drops a search that was waiting when the person went Back', async () => {
+    serve()
+    const router = renderApp('/shows?text=first')
+    const user = userEvent.setup()
+    await screen.findAllByRole('listitem')
+    await act(() => router.navigate({ to: '/shows', search: { text: 'second' } }))
+    await user.type(await searchBox(), 'x')
+
+    act(() => router.history.back())
+    await wait(600)
+
+    expect(router.state.location.search).toEqual({ text: 'first' })
+    expect(await searchBox()).toHaveProperty('value', 'first')
+  })
+
+  it('does not search for a year that is still being typed', async () => {
+    const queries = serve()
+    const router = renderApp('/shows')
+    const user = userEvent.setup()
+    await screen.findAllByRole('listitem')
+    const from = screen.getByLabelText('From')
+
+    await user.type(from, '0202-12-01')
+    expect(from).toHaveProperty('value', '0202-12-01')
+    await wait(100)
+    expect(router.state.location.search).toEqual({})
+
+    await user.clear(from)
+    await user.type(from, '2026-12-01')
+    await waitFor(() => expect(queries.at(-1)).toBe('dateFrom=2026-12-01'))
+    expect(queries.join()).not.toContain('0202')
+  })
+
+  it('sends nothing again during the wait when the person comes back to the tab', async () => {
+    const queries = serve(() =>
+      HttpResponse.json(
+        {
+          code: 'RATE_LIMITED',
+          message: 'Too many requests',
+          status: 429,
+          errors: [],
+          override: false,
+          action: null,
+        },
+        { status: 429, headers: { 'Retry-After': '30' } },
+      ),
+    )
+    renderApp('/shows')
+    await screen.findByRole('alert')
+    const sent = queries.length
+
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    await wait(200)
+
+    expect(queries.length).toBe(sent)
+    focusManager.setFocused(undefined)
   })
 })

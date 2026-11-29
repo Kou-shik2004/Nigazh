@@ -357,3 +357,5 @@ that project looks at the `web` dev server, not at the built frontend.
   `$initial` tag, below Zod's group in priority; 212.5 kB.
 - Vitest: the first run after a new dependency import can fail every test with "Invalid hook call" (Vite bundles it
   mid-run). A run from an empty `node_modules/.vite/vitest` passed, so CI is not affected.
+- A native date input reports a whole, valid date after each digit of the year (0002, 0020, 0202), so a filter applied
+  on every change searches for those years. Fix: ignore dates before 2000.

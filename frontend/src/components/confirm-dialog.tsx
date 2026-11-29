@@ -20,7 +20,8 @@ export function ConfirmDialog({
   onOpenChange,
   onConfirm,
 }: {
-  trigger: string
+  // Left out when something other than a button asks (a navigation).
+  trigger?: string
   title: string
   consequence: string
   confirm: string
@@ -36,7 +37,11 @@ export function ConfirmDialog({
       open={open}
       onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}
     >
-      <AlertDialog.Trigger render={<Button variant="destructive" />}>{trigger}</AlertDialog.Trigger>
+      {trigger && (
+        <AlertDialog.Trigger render={<Button variant="destructive" />}>
+          {trigger}
+        </AlertDialog.Trigger>
+      )}
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 bg-background/80" />
         <AlertDialog.Viewport className="fixed inset-0 flex items-center justify-center p-lg">

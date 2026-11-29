@@ -142,6 +142,13 @@ export const strings = {
     cancelConfirm: 'Yes, cancel the Show',
     keep: 'Keep the Show',
   },
+  // Asked when a half-filled form is about to be left (frontend design 4, Forms).
+  leaveForm: {
+    title: 'Leave this form?',
+    consequence: 'What you typed will be lost.',
+    confirm: 'Leave',
+    stay: 'Stay here',
+  },
   showGone: { title: 'This Show no longer exists', action: 'See all Shows' },
   pagination: { label: 'Pages', previous: 'Previous page', next: 'Next page' },
   // The privacy notice and the terms (frontend design 8, E11): plain words that say what this app really does. Every

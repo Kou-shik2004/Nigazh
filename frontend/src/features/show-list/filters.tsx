@@ -13,6 +13,8 @@ type Change = (changes: Partial<ShowSearch>) => void
 // 3.15: the list is asked for once the typing has stopped this long.
 const PAUSE_MS = 300
 const MAX_LETTERS = 100
+// No Show is this old, so an earlier date is a year not yet typed in full.
+const FIRST_DATE = '2000-01-01'
 
 function SearchBox({
   text,
@@ -25,9 +27,9 @@ function SearchBox({
   error: string | undefined
   onChange: Change
 }) {
-  const { draft, setDraft, sent } = useUrlDraft(text)
+  const { draft, setDraft, sent, outside } = useUrlDraft(text)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => () => clearTimeout(timer.current), [outside])
   const tooLong = letterCount(draft) > MAX_LETTERS
 
   function type(next: string) {
@@ -102,9 +104,12 @@ function DateFilter({
       value={draft}
       error={error}
       onChange={(event) => {
-        setDraft(event.target.value)
-        sent(event.target.value)
-        onPick(event.target.value)
+        const next = event.target.value
+        setDraft(next)
+        // A date field reports a whole date after each digit of the year: 0002, 0020, 0202.
+        if (next && next < FIRST_DATE) return
+        sent(next)
+        onPick(next)
       }}
     />
   )

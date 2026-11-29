@@ -84,6 +84,19 @@ describe('the Show page', () => {
     await waitFor(() => expect(screen.getByRole('timer').textContent).toBe('1 day 02:03:04'))
   })
 
+  // The API sends fractions of a second.
+  it('counts in whole seconds when the opening has a fraction', async () => {
+    serve({
+      bookingOpensAt: '2099-11-25T04:30:00.123456Z',
+      bookingClosesAt: '2099-12-05T20:30:00Z',
+      startsAt: '2099-12-05T20:30:00Z',
+    })
+    renderApp()
+
+    const timer = await screen.findByRole('timer')
+    expect(timer.textContent).toMatch(/^\d+ days \d\d:\d\d:\d\d$/)
+  })
+
   it('names the queue opening, 30 minutes before booking', async () => {
     serve({ queueEnabled: true })
     renderApp()

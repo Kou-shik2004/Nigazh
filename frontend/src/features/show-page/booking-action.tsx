@@ -54,7 +54,9 @@ export function BookingAction({ show }: { show: ShowDetail }) {
       {'until' in action && (
         <p className="type-label-md">
           {strings.showPage.timeLeft}{' '}
-          <span role="timer">{formatTimeLeft(Math.max(0, (action.until - now) / 1000))}</span>
+          <span role="timer">
+            {formatTimeLeft(Math.max(0, Math.ceil((action.until - now) / 1000)))}
+          </span>
         </p>
       )}
     </div>
