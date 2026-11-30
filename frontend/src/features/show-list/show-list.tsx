@@ -9,6 +9,7 @@ import { useSecondsLeft } from '@/lib/use-countdown'
 import { useDelayedPending } from '@/lib/use-delayed-pending'
 import { strings } from '@/strings'
 
+import { FeaturedShow } from './featured-show'
 import { ShowFilters } from './filters'
 import { endsBeforeStart, type ShowSearch, showListOptions } from './search'
 import { ShowCards, ShowCardsSkeleton } from './show-cards'
@@ -58,6 +59,7 @@ export function ShowList({
 
   return (
     <>
+      <FeaturedShow />
       <ShowFilters
         search={search}
         searchDisabled={secondsLeft > 0}

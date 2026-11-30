@@ -489,6 +489,10 @@ export type BrowseCard = {
      * Posterurl
      */
     posterUrl: string | null;
+    /**
+     * Fromprice
+     */
+    fromPrice: string;
 };
 
 /**

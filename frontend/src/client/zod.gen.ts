@@ -805,7 +805,8 @@ export const zBrowseCard = z.object({
     venue: zVenue,
     startsAt: z.iso.datetime(),
     bookingOpensAt: z.iso.datetime(),
-    posterUrl: z.string().nullable()
+    posterUrl: z.string().nullable(),
+    fromPrice: z.string()
 });
 
 /**

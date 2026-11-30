@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { venuesListVenuesOptions } from '@/client/@tanstack/react-query.gen'
-import { SelectField, TextField } from '@/components/ui/text-field'
+import { Button } from '@/components/ui/button'
+import { TextField } from '@/components/ui/text-field'
 import { useUrlDraft } from '@/lib/use-url-draft'
 import { strings } from '@/strings'
 
@@ -61,6 +62,7 @@ function SearchBox({
 }
 
 // The cities that have a Venue (3.15's city filter): read from `GET /venues`, so the list is written nowhere else.
+// One chip each, in a row that scrolls on a narrow screen; the chosen one is pressed.
 function CityFilter({ city, onChange }: { city: string; onChange: Change }) {
   const { data } = useQuery({
     ...venuesListVenuesOptions({ query: { pageSize: 100 } }),
@@ -70,18 +72,21 @@ function CityFilter({ city, onChange }: { city: string; onChange: Change }) {
   // A city from a shared link that the list does not hold (yet) stays visible and can be changed.
   if (city) cities.add(city)
   return (
-    <SelectField
-      label={strings.showList.city}
-      value={city}
-      onChange={(event) => onChange({ city: event.target.value || undefined })}
+    <fieldset
+      aria-label={strings.showList.city}
+      className="-m-xs flex min-w-0 gap-sm overflow-x-auto p-xs"
     >
-      <option value="">{strings.showList.allCities}</option>
-      {[...cities].sort().map((name) => (
-        <option key={name} value={name}>
-          {name}
-        </option>
+      {['', ...[...cities].sort()].map((name) => (
+        <Button
+          key={name}
+          variant={name === city ? 'primary' : 'secondary'}
+          aria-pressed={name === city}
+          onClick={() => onChange({ city: name || undefined })}
+        >
+          {name || strings.showList.allCities}
+        </Button>
       ))}
-    </SelectField>
+    </fieldset>
   )
 }
 
@@ -127,25 +132,29 @@ export function ShowFilters({
   onChange: Change
 }) {
   return (
-    <search className="grid gap-md lg:grid-cols-4">
-      <SearchBox
-        text={search.text ?? ''}
-        disabled={searchDisabled}
-        error={searchError}
-        onChange={onChange}
-      />
+    <search className="flex flex-col gap-lg">
+      <div className="grid grid-cols-2 gap-md rounded-lg border border-border bg-surface p-lg lg:grid-cols-4">
+        <div className="col-span-2">
+          <SearchBox
+            text={search.text ?? ''}
+            disabled={searchDisabled}
+            error={searchError}
+            onChange={onChange}
+          />
+        </div>
+        <DateFilter
+          label={strings.showList.from}
+          value={search.dateFrom ?? ''}
+          onPick={(value) => onChange({ dateFrom: value || undefined })}
+        />
+        <DateFilter
+          label={strings.showList.to}
+          value={search.dateTo ?? ''}
+          error={endsBeforeStart(search) ? strings.showList.endsBeforeStart : undefined}
+          onPick={(value) => onChange({ dateTo: value || undefined })}
+        />
+      </div>
       <CityFilter city={search.city ?? ''} onChange={onChange} />
-      <DateFilter
-        label={strings.showList.from}
-        value={search.dateFrom ?? ''}
-        onPick={(value) => onChange({ dateFrom: value || undefined })}
-      />
-      <DateFilter
-        label={strings.showList.to}
-        value={search.dateTo ?? ''}
-        error={endsBeforeStart(search) ? strings.showList.endsBeforeStart : undefined}
-        onPick={(value) => onChange({ dateTo: value || undefined })}
-      />
     </search>
   )
 }

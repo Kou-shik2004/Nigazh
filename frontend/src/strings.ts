@@ -90,6 +90,9 @@ export const strings = {
   },
   // The Show list: search, filters, pages (frontend design 2 and 4).
   showList: {
+    next: 'Next Show',
+    book: 'Book now',
+    fromPrice: (price: string) => `from ${price}`,
     search: 'Search Shows or performers',
     city: 'City',
     allCities: 'All cities',

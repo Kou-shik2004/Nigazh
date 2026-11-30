@@ -23,6 +23,9 @@
   /* The two shadows of DESIGN.md, Elevation & Depth. Their colours differ by theme. */
   --shadow-lift: 0 18px 40px -18px var(--shade);
   --shadow-glow: 0 10px 30px -10px var(--glow);
+
+  /* The Poster behind a heading. */
+  --blur-backdrop: 48px;
 }
 
 :root {

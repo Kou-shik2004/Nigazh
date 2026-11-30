@@ -29,6 +29,7 @@ export const showsAnswer = {
       startsAt: '2026-12-05T20:30:00Z',
       bookingOpensAt: '2026-11-25T04:30:00Z',
       posterUrl: null,
+      fromPrice: '499.00',
     },
     {
       id: '6e9d3a14-7c22-4f1b-b8a0-3d5c9e7a2b02',
@@ -42,6 +43,7 @@ export const showsAnswer = {
       startsAt: '2026-12-20T13:30:00Z',
       bookingOpensAt: '2026-12-01T04:30:00Z',
       posterUrl: null,
+      fromPrice: '499.00',
     },
   ],
   page: 1,

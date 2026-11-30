@@ -6119,6 +6119,10 @@
               }
             ],
             "title": "Posterurl"
+          },
+          "fromPrice": {
+            "type": "string",
+            "title": "Fromprice"
           }
         },
         "type": "object",
@@ -6129,7 +6133,8 @@
           "venue",
           "startsAt",
           "bookingOpensAt",
-          "posterUrl"
+          "posterUrl",
+          "fromPrice"
         ],
         "title": "BrowseCard",
         "description": "One line of the Buyer's list. Only `published` Shows are listed, so there is no status."

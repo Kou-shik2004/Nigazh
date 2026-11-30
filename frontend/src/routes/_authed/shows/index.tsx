@@ -22,7 +22,7 @@ function ShowListPage() {
   const navigate = Route.useNavigate()
   return (
     <section aria-labelledby="shows-heading" className="flex flex-col gap-xl">
-      <h1 id="shows-heading" className="type-display-sm">
+      <h1 id="shows-heading" className="type-headline-lg">
         {strings.pages.shows}
       </h1>
       <ShowList

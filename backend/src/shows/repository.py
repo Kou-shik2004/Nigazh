@@ -539,7 +539,8 @@ _DAY_START = "CAST(:{} AS date)::timestamp AT TIME ZONE 'Asia/Kolkata'"
 _NEXT_DAY_START = "(CAST(:{} AS date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'"
 BROWSE_COLUMNS = (
     "s.id, s.name, s.performer, s.starts_at, s.booking_opens_at, s.poster_id, "
-    "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city"
+    "v.id AS venue_id, v.name AS venue_name, v.city AS venue_city, "
+    "(SELECT min(b.price) FROM show_block b WHERE b.show_id = s.id) AS from_price"
 )
 
 

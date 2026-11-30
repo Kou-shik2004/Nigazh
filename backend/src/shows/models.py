@@ -396,3 +396,5 @@ class BrowseCard(ResponseModel):
     booking_opens_at: datetime
     # The 400 px Poster, or null.
     poster_url: str | None
+    # The cheapest Block's price per Seat, a decimal string.
+    from_price: Decimal
