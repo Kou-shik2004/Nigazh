@@ -1,9 +1,9 @@
 import { SignIn } from '@clerk/react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { AcceptNotices } from '@/components/accept-notices'
-import { DemoLogins } from '@/components/demo-logins'
+import { Landing } from '@/components/landing'
 import { pageHead } from '@/lib/page-head'
 import { safeReturnPath } from '@/lib/return-path'
 import { strings } from '@/strings'
@@ -18,23 +18,26 @@ export const Route = createFileRoute('/sign-in/$')({
 
 function SignInPage() {
   const { redirect } = Route.useSearch()
-  const { demoLogins } = Route.useRouteContext()
   return (
-    <div className="flex flex-col items-center gap-xl">
-      <p className="max-w-prose text-center type-body-md text-muted-foreground">
-        {strings.site.description}
-      </p>
+    <Landing title={strings.landing.title} intro={strings.site.description}>
       {/* `routing="path"`: in React Clerk's default is hash routing, which would keep its steps in the URL's `#`. */}
-      <div className="flex flex-col items-center gap-xl lg:flex-row lg:items-start">
-        <SignIn
-          routing="path"
-          path="/sign-in"
-          signUpUrl="/sign-up"
-          forceRedirectUrl={safeReturnPath(redirect)}
-        />
-        {demoLogins.length > 0 && <DemoLogins logins={demoLogins} />}
-      </div>
+      <SignIn
+        routing="path"
+        path="/sign-in"
+        signUpUrl="/sign-up"
+        forceRedirectUrl={safeReturnPath(redirect)}
+      />
+      <p className="text-center type-body-sm text-muted-foreground">
+        {strings.organizerSignUp.ask}{' '}
+        <Link
+          to="/organizer/sign-up/$"
+          params={{ _splat: '' }}
+          className="text-primary underline underline-offset-4"
+        >
+          {strings.organizerSignUp.link}
+        </Link>
+      </p>
       <AcceptNotices />
-    </div>
+    </Landing>
   )
 }

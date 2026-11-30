@@ -183,10 +183,6 @@ services:
       target: staging
       args:
         VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?set it in .env}
-        VITE_DEMO_BUYER_EMAIL: ${DEMO_BUYER_EMAIL:-}
-        VITE_DEMO_BUYER_PASSWORD: ${DEMO_BUYER_PASSWORD:-}
-        VITE_DEMO_ORGANIZER_EMAIL: ${DEMO_ORGANIZER_EMAIL:-}
-        VITE_DEMO_ORGANIZER_PASSWORD: ${DEMO_ORGANIZER_PASSWORD:-}
     environment:
       # Where the page's CSP violations go while the policy only reports (frontend design 7).
       CSP_REPORT_URI: ${STAGING_CSP_REPORT_URI:?set STAGING_CSP_REPORT_URI in .env (the Sentry security endpoint)}

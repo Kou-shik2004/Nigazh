@@ -2,6 +2,7 @@ import { SignUp } from '@clerk/react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 
 import { AcceptNotices } from '@/components/accept-notices'
+import { Landing } from '@/components/landing'
 import { pageHead } from '@/lib/page-head'
 import { strings } from '@/strings'
 
@@ -13,10 +14,7 @@ export const Route = createFileRoute('/sign-up/$')({
 
 function SignUpPage() {
   return (
-    <div className="flex flex-col items-center gap-xl">
-      <p className="max-w-prose text-center type-body-md text-muted-foreground">
-        {strings.site.description}
-      </p>
+    <Landing title={strings.landing.title} intro={strings.site.description}>
       <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" forceRedirectUrl="/shows" />
       <p className="type-body-sm text-muted-foreground">
         {strings.organizerSignUp.ask}{' '}
@@ -29,6 +27,6 @@ function SignUpPage() {
         </Link>
       </p>
       <AcceptNotices />
-    </div>
+    </Landing>
   )
 }

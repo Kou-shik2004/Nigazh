@@ -4,8 +4,20 @@ A production-grade ticket booking system: Seat Reservations, a virtual queue, a 
 emailed QR tickets. The backend is FastAPI with Celery jobs, Postgres and two Redis stores; the frontend is React with
 Vite. How the repository is laid out: `docs/project-structure.md`.
 
-Built so far: the backend's core (settings, logs, database, stores, errors, middleware, health, CI) and sign-in
-(Clerk's token check, the account table, `GET /api/v1/me`, the permission map).
+A Buyer finds a Show, waits in the virtual queue when there is one, picks Seats on a live map, pays and gets QR
+tickets by email. An Organizer creates Shows and watches sales. An Admin approves Organizers and handles accounts.
+
+## Try the demo
+
+It is a portfolio project: payments run in Razorpay's test mode, so no real money moves. Run it locally (below), add the
+demo data ([runbook](docs/runbooks/demo-data.md)) and sign in with:
+
+| Role | Email | Password |
+|---|---|---|
+| Buyer | `e2e-demo-buyer+clerk_test@example.com` | `rowlight-demo-buyer` |
+| Organizer | `e2e-demo-organizer+clerk_test@example.com` | `rowlight-demo-organizer` |
+
+These are test users of a Clerk development instance. If Clerk asks for an emailed code, it is `424242`.
 
 ## What you need
 

@@ -315,11 +315,6 @@ services:
       # Grafana Faro sends to the collector's receiver, from the browser (low-level 7). Without the collector the
       # sends fail and the app goes on.
       VITE_FARO_URL: http://localhost:12347/collect
-      # The demo logins the sign-in page shows (3.27), from .env; a pair left empty is not shown.
-      VITE_DEMO_BUYER_EMAIL: ${DEMO_BUYER_EMAIL:-}
-      VITE_DEMO_BUYER_PASSWORD: ${DEMO_BUYER_PASSWORD:-}
-      VITE_DEMO_ORGANIZER_EMAIL: ${DEMO_ORGANIZER_EMAIL:-}
-      VITE_DEMO_ORGANIZER_PASSWORD: ${DEMO_ORGANIZER_PASSWORD:-}
     volumes:
       - ./frontend/src:/app/frontend/src
     ports:

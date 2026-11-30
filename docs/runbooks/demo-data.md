@@ -1,7 +1,8 @@
 # Demo data and demo logins
 
 The seed command adds made-up Organizers and Shows (the largest at 15,000 Seats, behind the virtual queue) and makes the demo Organizer an
-approved one with two Shows. It is run by hand, never by itself. It writes through the app's own rules, finds what is already there by name,
+approved one with two Shows. Each Show that has no Poster gets one from
+`backend/src/seed_posters/`. It is run by hand, never by itself. It writes through the app's own rules, finds what is already there by name,
 and prints what it would do until it gets `--execute`.
 
 ## Before the first run
@@ -11,11 +12,10 @@ and prints what it would do until it gets `--execute`.
    app once with each, so their `account` rows exist.
 3. In the production Clerk instance, turn Device Trust off; leave the lockout and the breached-password check on.
 
-## Showing the logins on the sign-in page
+## Giving the logins to visitors
 
-Build the frontend with `VITE_DEMO_BUYER_EMAIL`, `VITE_DEMO_BUYER_PASSWORD`, `VITE_DEMO_ORGANIZER_EMAIL` and
-`VITE_DEMO_ORGANIZER_PASSWORD` set to the two accounts (local: the `DEMO_*` lines of `.env`). They ship in the page: use
-these two accounts for nothing else.
+The two logins are written in the repository's `README.md` ("Try the demo"), not on the sign-in page. They are public:
+use these two accounts for nothing else.
 
 ## Running it
 

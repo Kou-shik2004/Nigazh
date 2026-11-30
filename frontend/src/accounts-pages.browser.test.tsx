@@ -1,11 +1,10 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppRouter } from '@/components/app-router'
-import type { DemoLogin } from '@/env'
 import { configureApi } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
@@ -15,11 +14,10 @@ import { worker } from '@/test/worker'
 
 vi.mock('@clerk/react', async () => (await import('@/test/fake-clerk')).fakeClerkModule)
 
-function renderApp(path: string, demoLogins: DemoLogin[] = []) {
+function renderApp(path: string) {
   const router = createAppRouter({
     queryClient: createQueryClient(),
     history: createMemoryHistory({ initialEntries: [path] }),
-    demoLogins,
   })
   render(<AppRouter router={router} />)
   return router
@@ -55,32 +53,6 @@ describe('the sign-up page', () => {
     await screen.findByText('The Clerk sign-in form')
 
     expect(fakeClerk.signInProps).toMatchObject({ signUpUrl: '/sign-up' })
-  })
-})
-
-describe('the demo logins beside sign-in', () => {
-  it('shows each login’s email and password', async () => {
-    renderApp('/sign-in', [
-      { role: 'buyer', email: 'buyer@demo.invalid', password: 'buyer-words' },
-      { role: 'organizer', email: 'organizer@demo.invalid', password: 'organizer-words' },
-    ])
-
-    const box = await screen.findByRole('region', { name: 'Try the demo' })
-
-    expect(within(box).getByText('Demo Buyer')).toBeTruthy()
-    expect(within(box).getByText('buyer@demo.invalid')).toBeTruthy()
-    expect(within(box).getByText('buyer-words')).toBeTruthy()
-    expect(within(box).getByText('Demo Organizer')).toBeTruthy()
-    expect(within(box).getByText('organizer@demo.invalid')).toBeTruthy()
-    expect(within(box).getByText('organizer-words')).toBeTruthy()
-  })
-
-  it('is not there when no login is set', async () => {
-    renderApp('/sign-in')
-
-    await screen.findByText('The Clerk sign-in form')
-
-    expect(screen.queryByRole('region', { name: 'Try the demo' })).toBeNull()
   })
 })
 

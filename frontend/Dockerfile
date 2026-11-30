@@ -29,13 +29,6 @@ FROM dev AS staging-build
 # hadolint ignore=DL3002
 USER 0:0
 ARG VITE_CLERK_PUBLISHABLE_KEY
-ARG VITE_DEMO_BUYER_EMAIL
-# The demo passwords are public by design: the sign-in page prints them (3.27).
-# hadolint ignore=DL3064
-ARG VITE_DEMO_BUYER_PASSWORD
-ARG VITE_DEMO_ORGANIZER_EMAIL
-# hadolint ignore=DL3064
-ARG VITE_DEMO_ORGANIZER_PASSWORD
 # The site address is a placeholder: a staging build needs an https one and only link previews read it. Faro sends to
 # the collector through the SSH tunnel; the Turnstile key is Cloudflare's always-pass test key.
 ENV VITE_ENVIRONMENT=staging \

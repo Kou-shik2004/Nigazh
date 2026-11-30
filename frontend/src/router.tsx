@@ -8,7 +8,6 @@ import {
 
 import { NotFoundScreen } from '@/components/failure-screen'
 import { RouteError } from '@/components/route-error'
-import type { DemoLogin } from '@/env'
 import { clearFullPage } from '@/lib/page-state'
 import { Route as rootRoute } from '@/routes/__root'
 import { routeTree } from '@/routeTree.gen'
@@ -34,16 +33,14 @@ const tree = routeTree.addChildren([...Object.values(routeTree.children ?? {}), 
 export function createAppRouter({
   queryClient,
   history,
-  demoLogins = [],
 }: {
   queryClient: QueryClient
   history?: RouterHistory
-  demoLogins?: DemoLogin[]
 }) {
   const router = createRouter({
     routeTree: tree,
     history,
-    context: { queryClient, auth: { isSignedIn: false }, demoLogins },
+    context: { queryClient, auth: { isSignedIn: false } },
     defaultErrorComponent: RouteError,
     // An address that is no page. An unknown `/api/...` path never gets here: the API answers it with JSON (D2) and the
     // CDN rewrites only page paths (design 10).

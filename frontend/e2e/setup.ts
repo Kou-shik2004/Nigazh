@@ -9,7 +9,7 @@ import { apply, organizerEmail } from './organizer'
 // (Clerk's testing docs).
 const buyerEmail = 'e2e-buyer+clerk_test@example.com'
 
-// The demo logins the sign-in page shows (3.27), when this stack has them.
+// The demo logins the README gives (3.27), when this stack has them.
 async function ensureDemoUsers() {
   for (const role of ['BUYER', 'ORGANIZER']) {
     const email = process.env[`DEMO_${role}_EMAIL`]

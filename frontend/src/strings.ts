@@ -13,6 +13,11 @@ export const strings = {
     description:
       'Pick a Show, choose your Seats on a live seat map, pay, and get your tickets by email.',
   },
+  // The headlines of the signed-out pages.
+  landing: {
+    title: 'Pick a Seat. Hear it live.',
+    organizerTitle: 'Sell tickets for your Shows',
+  },
   // Under the sign-in form; the two links are the notice and the terms.
   signInNotices: { before: 'By continuing you accept the', between: 'and have read the' },
   // Under Buyer sign-up, and above Organizer sign-up.
@@ -55,14 +60,6 @@ export const strings = {
     myShows: 'Your Shows',
     sellTickets: 'Sell tickets',
     admin: 'Admin',
-  },
-  // The ready accounts a visitor can try the app with, beside sign-in (3.27).
-  demoLogins: {
-    title: 'Try the demo',
-    intro: 'Sign in with one of these accounts. No sign-up needed.',
-    roles: { buyer: 'Demo Buyer', organizer: 'Demo Organizer' },
-    email: 'Email',
-    password: 'Password',
   },
   // The loading screen while Clerk starts (frontend design 2): nothing is routed before it has answered.
   loading: 'Loading',

@@ -65,7 +65,7 @@ function AppFrame({
         {/* On a phone the links take a second row under the name and the theme switch. */}
         <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-md px-lg py-sm lg:px-xl">
           {brand}
-          <div className="ml-auto flex items-center lg:order-last lg:ml-0">
+          <div className={`ml-auto flex items-center lg:order-last ${nav ? 'lg:ml-0' : ''}`}>
             {action}
             <ThemeMenu />
           </div>
@@ -156,18 +156,16 @@ export function AppShell({ signedIn, children }: { signedIn: boolean; children: 
           <Brand />
         </Link>
       }
-      nav={
+      nav={signedIn && <SessionNav />}
+      action={
         signedIn ? (
-          <SessionNav />
+          <SignOut />
         ) : (
-          <nav aria-label={strings.header.nav} className="-mx-md flex lg:mx-0">
-            <Link to="/organizer/sign-up/$" params={{ _splat: '' }} className={navClass}>
-              {strings.header.sellTickets}
-            </Link>
-          </nav>
+          <Link to="/organizer/sign-up/$" params={{ _splat: '' }} className={navClass}>
+            {strings.header.sellTickets}
+          </Link>
         )
       }
-      action={signedIn && <SignOut />}
       noticeLink={({ to, className, children }) => (
         <Link to={to} className={className}>
           {children}

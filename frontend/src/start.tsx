@@ -4,9 +4,10 @@ import { createRoot } from 'react-dom/client'
 
 import { ApiAuth } from '@/components/api-auth'
 import { AppRouter } from '@/components/app-router'
-import { demoLogins, readEnv } from '@/env'
+import { readEnv } from '@/env'
 import { configureApi } from '@/lib/api'
 import { reloadOnStaleChunk } from '@/lib/chunk-reload'
+import { clerkAppearance, clerkLocalization } from '@/lib/clerk-appearance'
 import { faroSettled, startFaro } from '@/lib/faro'
 import { queryClient } from '@/lib/query-client'
 import { reloadPage } from '@/lib/reload'
@@ -24,7 +25,7 @@ export function start(container: HTMLElement | null) {
   }
   configureApi()
   // Once, here: a router made again would lose its caches (frontend design 2).
-  const router = createAppRouter({ queryClient, demoLogins: demoLogins(env) })
+  const router = createAppRouter({ queryClient })
   // Map 1: Faro, before Clerk and the first API call, so that call carries its trace. It names pages by their route.
   startFaro(env, router)
   // A tab left open across a deploy asks for a file that is gone; one reload loads the new build (frontend design 7, E8).
@@ -39,6 +40,8 @@ export function start(container: HTMLElement | null) {
           its own steps and to the page after sign-in through the router, so none of it reloads the page. */}
       <ClerkProvider
         publishableKey={env.VITE_CLERK_PUBLISHABLE_KEY}
+        appearance={clerkAppearance}
+        localization={clerkLocalization}
         afterSignOutUrl="/sign-in"
         routerPush={(to) => router.history.push(to)}
         routerReplace={(to) => router.history.replace(to)}

@@ -5,7 +5,6 @@ import { AppShell } from '@/components/app-shell'
 import { FullPageState } from '@/components/full-page-state'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { DemoLogin } from '@/env'
 import { pageHead } from '@/lib/page-head'
 import { useFullPage } from '@/lib/page-state'
 import { reloadPage } from '@/lib/reload'
@@ -16,8 +15,6 @@ import { strings } from '@/strings'
 export type RouterContext = {
   queryClient: QueryClient
   auth: { isSignedIn: boolean }
-  // The demo logins of this build (3.27), from the settings; the sign-in page shows them.
-  demoLogins: DemoLogin[]
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
