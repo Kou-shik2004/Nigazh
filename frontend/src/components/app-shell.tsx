@@ -3,7 +3,7 @@ import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
-import { ThemeMenu } from '@/components/theme-menu'
+import { ThemeSwitch } from '@/components/theme-switch'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { meOptions } from '@/lib/me'
 import { strings } from '@/strings'
@@ -67,7 +67,7 @@ function AppFrame({
           {brand}
           <div className={`ml-auto flex items-center lg:order-last ${nav ? 'lg:ml-0' : ''}`}>
             {action}
-            <ThemeMenu />
+            <ThemeSwitch />
           </div>
           {nav && <div className="w-full lg:ml-auto lg:w-auto">{nav}</div>}
         </div>
