@@ -12,7 +12,7 @@ import { arrive, warmedUp } from './lib/journey.js'
 
 const SHOW = showId(12)
 const PAIRS = Number(__ENV.PAIRS || 500)
-const PAIR_RATE = Number(__ENV.PAIR_RATE || 1)
+const PAIR_RATE = Number(__ENV.PAIR_RATE || 8)
 const RIVALS = 10
 const READS = Number(__ENV.READS || 83)
 const SECONDS = Math.ceil(PAIRS / PAIR_RATE) + 2

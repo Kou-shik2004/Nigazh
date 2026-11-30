@@ -5,8 +5,9 @@ against production.
 
 ## Status
 
-Step and mixed runs done (30 Nov 2026, results below). Highest passing step: **10,000 Buyers arriving in 60 s** (167 a
-second, about 340 requests a second); with writes added, 5,000. Next: the write path and correctness runs.
+Step, mixed, write path and correctness runs done (30 Nov 2026, results below). Highest passing step: **10,000 Buyers
+arriving in 60 s** (167 a second, about 340 requests a second); with writes added, 5,000. Write path: **1 purchase a
+second** with the app's 2 settle tasks at once, **20 a second** with 32. Next: the queue rush and live map runs.
 
 Measured after seeding (`measure.sql`), in bytes per row, table and then indexes:
 
@@ -30,11 +31,15 @@ replaced by measured ones. The step run's highest passing step becomes the state
 | Search (measured alone and during a rush) | 500 ms | 1 s |
 | Reserve | 500 ms | 1.5 s |
 | Join the virtual queue | 300 ms | 1 s |
+| Start a payment, hand back Checkout's result | 500 ms | 1.5 s |
+| Handed back to `paid` (an assumption: no source gives one; the app reads every 2 s) | 5 s | 10 s |
 
 - Failed requests under 0.1%. An expected refusal (a Seat already taken, an unknown ID) is not a failure.
 - Zero dropped iterations.
 - k6 under 80% of its own CPUs, and the host under 90% of its memory.
-- After a run that writes: no Seat booked twice, checked in the database, not from the HTTP answers.
+- After a run that writes: no Seat booked twice, no paid payment without its Booking and capture, checked in the
+  database (`verify.sh`), not from the HTTP answers.
+- The correctness run: winners equal the pairs of Seats, every loser `SEAT_TAKEN`, every winner paid, no server error.
 
 ## Method
 
@@ -45,6 +50,15 @@ replaced by measured ones. The step run's highest passing step becomes the state
   does not exist. No browsing, no live streams (the queue rush run has them).
 - **A step** is its own run from a fresh start: 30 s of ramp, then 3 min held. Only the held part is judged.
 - **Writes** are 50 reservations of 2 Seats a second (A3), each released at once so the Show never fills. No payments.
+- **Razorpay is a stand-in in the write runs** (`fake-razorpay.py`, `FAKE_RAZORPAY=1`): a load run sends no load to an
+  outside service, and its test mode can only be authorised by a person at the Checkout. Stripe advises the same for
+  its own sandbox (docs.stripe.com/rate-limits, "load testing"). Each call waits the real test mode's p99 (create
+  0.25 s, the rest 0.64 s: pessimistic, medians were not recorded; `FAKE_DELAY_SCALE` reruns it). The real test mode
+  is tested by the live suite and the browser runs.
+- **Write path** (`write.js`): a purchase is reserve (best available, 2 Seats), start the payment, hand back the signed
+  result, read until `paid`. Shows 2 to 11, a Buyer once a run.
+- **Correctness** (`race.js`): Block 1 of Show 12, 500 pairs of Seats, 10 Buyers sending the same pair at once, 8 pairs
+  a second (80 reserves, under the global cap of 100), with 32 settle tasks at once, beside 83 Buyers a second reading the sale Show. Each winner hands its result back twice at once.
 - **Open model** (`constant-arrival-rate` or `ramping-arrival-rate`): a slow server keeps getting the same load.
 - **One machine, CPUs split.** The app's containers run on `LOADTEST_APP_CPUS` (default `0-11`), k6 on
   `LOADTEST_K6_CPUS` (default `12-15`). Network delay is not in the numbers.
@@ -64,6 +78,10 @@ replaced by measured ones. The step run's highest passing step becomes the state
 | `lib/`, `smoke.js` | The k6 sign-in, request and pass-criteria helpers; the one-minute smoke run |
 | `steps.sh`, `step.js` | The step run: A3's Buyers, up to the first failing step |
 | `mixed.js` | Arrivals, reservations, search and other Shows together; `ONLY=search` for search alone |
+| `write.js`, `race.js`, `lib/book.js` | The write path alone, and the correctness run |
+| `fake-razorpay.py` | The stand-in for Razorpay; a Compose service of profile `loadtest` |
+| `reset.sh`, `reset.sql` | Frees the load test's Seats and removes its payments and Bookings, before a write run |
+| `verify.sh`, `verify.sql` | After a write run: the stored state's rules, and one capture per Booking |
 
 ## Machine setup
 
@@ -140,7 +158,68 @@ in failing runs against 2 in passing ones. No slow-query warning in any run.
   database instead, which adds load when there is least room.
 - Pool size 5 + 10 per copy is not the cause but is where it shows (17-11).
 
+## Write runs
+
+`loadtest/reset.sh`, then `FAKE_RAZORPAY=1 RATE=1 loadtest/run.sh write.js`, then `loadtest/verify.sh`.
+`LOADTEST_CRITICAL_CONCURRENCY=32` runs more settle tasks at once; the correctness run is
+`FAKE_RAZORPAY=1 LOADTEST_CRITICAL_CONCURRENCY=32 loadtest/run.sh race.js`. After the last write run, `loadtest/fresh.sh`
+removes the stand-in and points the app at Razorpay again.
+
+## Results: write path and correctness runs (30 Nov 2026)
+
+Same host and app image code as above (image of BMS `b83b6d9`), Razorpay replaced by the stand-in. 30 s of ramp, 3 min
+held, a fresh start and freed Seats before each run. "Paid" times are from handing back the result, read every 2 s; k6 stops waiting at 45 s, so in the failing runs they are of
+the payments it saw paid.
+
+**Write path** (p95 of the held part):
+
+| Settle tasks | Purchases a second | Reserve | Start payment | Hand back | Paid | Failed requests | Result |
+|---|---|---|---|---|---|---|---|
+| 2 (the app's own) | 1 | 13 ms | 271 ms | 9 ms | 2.0 s | 0 | **pass** (twice) |
+| 2 | 2 | 17 ms | 277 ms | 9 ms | 44 s | 0 | fail |
+| 32 | 10 | 14 ms | 304 ms | 9 ms | 2.0 s | 0 | pass (twice) |
+| 32 | 20 | 14 ms | 308 ms | 9 ms | 2.0 s | 0 | **pass** (twice) |
+| 32 | 25 | 27 ms | 320 ms | 24 ms | 16 s | 0 | fail |
+| 32 | 45 | 8.8 s | 7.1 s | 5.2 s | 47 s | 7.8% | fail |
+| 32 | 75 | 9.8 s | 8.1 s | 6.7 s | 47 s | 16% | fail |
+
+Start payment includes the stand-in's 250 ms for creating the order.
+
+**What limits it, first the settle tasks.** Each settle task holds its worker while it waits for two gateway calls
+(fetch and capture, 0.64 s each), so the worker finishes about *tasks at once / 1.45 s*: 1.44 Bookings a second were
+measured with 2 tasks, about 22 with 32. The critical worker was not CPU-bound (median 3% of a core with 2 tasks, about
+40% with 32). Past that rate payments wait in the queue; none was lost. **The 0.64 s is Razorpay's p99, so these two
+rates are low ends**: with faster calls the same tasks finish more.
+
+**Then the app copies' CPU**, as in the read runs. At 45 a second both copies sat at a median of 102 to 104% CPU, Postgres
+at 67% of one core, the app's CPUs together 35% busy. Every refusal was 503 `SERVICE_BUSY`: at 45 a second 5,485 after the
+5 s wait for a database connection and 11 at once from the payment route's cap of 50 a second; at 75 a second 10,120
+after that wait, 1,392 at once from the cap and 12 at once on the status read (not traced). No other server error. The health route answered 503 a few times (4 and 5), and at 75 a second the
+rate limit check was skipped 6 times (`limit_check_skipped`).
+
+**Correctness**, `race.js` at 80 reserves a second beside 83 Buyers a second reading, twice: 500 won, 4,500 `SEAT_TAKEN`,
+nothing else, 500 paid, no server error; paid in 2.2 s at p95. Two more runs at 10 reserves a second gave the same. In
+the last of those, the worker logged 500 `payment_settled` and 500 `payment_already_settled`: the doubled result booked
+once.
+
+**Stored state** (`verify.sh`), after every run above, the failing ones too: no Seat in two paid payments or with two
+tickets, no booked Seat without a ticket, no paid payment without its Booking and capture, captures equal to Bookings,
+no second capture, every payment `paid`.
+
+**Reconciliation** asked about payments still being settled: 0 to 8 in a passing run of 209 to 500 payments, 19 to 50 at
+10 to 25 a second, 783 and 1,603 at 45 and 75, where payments waited past its 2 minutes. Nothing was lost for it to
+repair; under a backlog it only adds more settle tasks.
+
+**For later tickets** (no code changed):
+- Settle concurrency is the first limit on selling: 2 at once is about 1.4 Bookings a second at these delays, far below
+  the 10 to 50 writes a second of A3 (17-11).
+- Measure the real median of the gateway's calls before sizing it (17-11).
+- The health route can answer 503 when the database pool is full, which a health check would read as a dead copy (17-11,
+  17-10).
+
 ## Known traps
+- PL/pgSQL has a variable `FOUND`: a column of that name in a `DO` block is an error.
+- A pipe after `verify.sh` hides its exit code.
 - k6 puts no scenario tag on `dropped_iterations`: a threshold on a tagged one passes with no data.
 - Health checks of the workers and scheduler use a full core for a moment; their CPU peaks in the samples are that.
 
@@ -152,9 +231,7 @@ in failing runs against 2 in passing ones. No slow-query warning in any run.
 
 ## Settle before the run that needs it
 
-- **Checkout and payment:** read Razorpay's test-mode rules first. A load run must not send load to an outside service.
 - **Joining the queue** checks a CAPTCHA: staging needs Turnstile's always-pass test keys for the queue run.
-- **Write runs** leave booked Seats behind: they need a reset of the sale Show's Seats between runs.
 
 ## Sizing
 
