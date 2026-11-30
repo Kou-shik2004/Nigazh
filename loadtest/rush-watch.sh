@@ -17,16 +17,20 @@ except ValueError:
     print("null")'
 }
 
+# The queue's own keys of the Show (waiting, inside, away, the device sets) and their bytes, summed in one step inside
+# the store. `KEYS` walks the whole keyspace: fine on staging every 10 s, never in production.
+memory_script="local keys = redis.call('KEYS', 'queue:show:' .. ARGV[1] .. ':*')
+local bytes, devices = 0, 0
+for _, key in ipairs(keys) do
+  bytes = bytes + (redis.call('MEMORY', 'USAGE', key) or 0)
+  if string.find(key, ':device:', 1, true) then devices = devices + 1 end
+end
+return {#keys, bytes, devices}"
+
 queue_memory() {
-  local total=0 key bytes keys=0
-  for key in "queue:show:$show:waiting" "queue:show:$show:inside" "queue:show:$show:away" \
-    $(store_cli kept-store --scan --pattern "queue:show:$show:device:*" | head -n 200 | tr -d '\r'); do
-    bytes=$(store_cli kept-store MEMORY USAGE "$key" | tr -d '\r')
-    total=$((total + ${bytes:-0}))
-    keys=$((keys + 1))
-  done
-  devices=$(store_cli kept-store --scan --pattern "queue:show:$show:device:*" | wc -l)
-  printf '"sampled_keys":%d,"sampled_bytes":%d,"device_sets":%d' "$keys" "$total" "$devices"
+  local keys bytes devices
+  read -r keys bytes devices < <(store_cli kept-store EVAL "$memory_script" 0 "$show" | tr -d '\r' | paste -s -d ' ')
+  printf '"queue_keys":%d,"queue_bytes":%d,"device_sets":%d' "${keys:-0}" "${bytes:-0}" "${devices:-0}"
 }
 
 tick=0
