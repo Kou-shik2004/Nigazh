@@ -3,7 +3,7 @@ import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { organizerSalesListBuyers } from '@/client/sdk.gen'
 import { CursorPager } from '@/components/cursor-pager'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { strings } from '@/strings'
 
@@ -54,6 +54,7 @@ export function Buyers({ showId, after }: { showId: string; after: string | unde
         <Empty>
           <EmptyHeader>
             <EmptyTitle level={2}>{text.empty}</EmptyTitle>
+            <EmptyDescription>{text.emptyText}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

@@ -59,7 +59,7 @@ export function ShowList({
 
   return (
     <>
-      <FeaturedShow />
+      <FeaturedShow search={search} />
       <ShowFilters
         search={search}
         searchDisabled={secondsLeft > 0}

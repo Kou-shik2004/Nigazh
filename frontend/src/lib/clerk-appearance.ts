@@ -32,7 +32,19 @@ export const clerkAppearance = {
 }
 
 // Clerk's dashboard names the app "BMS" (`.notes/wizard-clerk-name.sh`); the forms say the app's name either way.
+const toContinue = { subtitle: `to continue to ${strings.appName}` }
+
 export const clerkLocalization = {
-  signIn: { start: { title: `Sign in to ${strings.appName}` } },
-  signUp: { start: { title: `Create your ${strings.appName} account` } },
+  signIn: {
+    start: { title: `Sign in to ${strings.appName}` },
+    password: toContinue,
+    emailCode: toContinue,
+    emailLink: toContinue,
+    alternativePhoneCodeProvider: toContinue,
+  },
+  signUp: {
+    start: { title: `Create your ${strings.appName} account` },
+    emailCode: toContinue,
+    emailLink: toContinue,
+  },
 }

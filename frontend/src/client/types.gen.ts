@@ -2178,6 +2178,10 @@ export type VenuesListVenuesData = {
          * City
          */
         city?: string | null;
+        /**
+         * Withshows
+         */
+        withShows?: boolean;
     };
     url: '/api/v1/venues';
 };

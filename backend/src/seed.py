@@ -147,6 +147,13 @@ MADE_UP = [
         "Northstar Stagecraft",
         (
             SeededShow(
+                "Marina Midnight",
+                "Salt and Static",
+                ("Jawaharlal Nehru Indoor Stadium", "Chennai"),
+                44,
+                HALL_LAYOUT,
+            ),
+            SeededShow(
                 "Static and Gold",
                 "Ruhaan Vale",
                 ("Indira Gandhi Arena", "New Delhi"),
@@ -231,7 +238,9 @@ def show_request(show: SeededShow, venue_id: UUID) -> shows_models.ShowRequest:
             "venueId": str(venue_id),
             "name": show.name,
             "performer": show.performer,
-            "description": f"{show.performer} live. A made-up show of the demo data.",
+            "description": (
+                f"{show.performer} live, for one night. Doors open an hour before the show."
+            ),
             "startsAt": start.isoformat(),
             "bookingOpensAt": datetime.now(UTC).isoformat(),
             "refundDeadline": (start - timedelta(days=3)).isoformat(),

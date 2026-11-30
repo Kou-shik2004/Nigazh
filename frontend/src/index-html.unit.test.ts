@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 const indexPath = new URL('../index.html', import.meta.url)
 const siteUrl = 'https://rowlight.example'
 const description =
-  'Pick a Show, choose your Seats on a live seat map, pay, and get your tickets by email.'
+  'Concerts and gigs across India. Choose your seats and get your tickets by email.'
 
 // The page a crawler gets: `index.html` after Vite's build has put the site address in. Crawlers run no JavaScript, so
 // what is in this file is all a link preview ever sees (E11). Only the HTML is built: the entry script is an empty file.
@@ -75,7 +75,7 @@ describe('the built index.html', () => {
     expect(meta(html, 'og:image')).toBe('https://rowlight.example/og-image.png')
     expect(meta(html, 'og:image:width')).toBe('1200')
     expect(meta(html, 'og:image:height')).toBe('630')
-    expect(meta(html, 'og:image:alt')).toBe('Rowlight. Pick a Seat. Hear it live.')
+    expect(meta(html, 'og:image:alt')).toBe('Rowlight. Your next night out starts here.')
     expect(meta(html, 'twitter:card')).toBe('summary_large_image')
   })
 

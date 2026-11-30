@@ -17,3 +17,4 @@ read 30 Nov 2026). Cropped to 3:4 and re-encoded as WebP by Unsplash's image add
 | `slow-train-home.webp` | https://images.unsplash.com/photo-1624391673156-a7b7f6c5fb12 |
 | `winter-frequencies.webp` | https://images.unsplash.com/photo-1549046701-6bd11cf71796 |
 | `open-door-sampler.webp` | https://images.unsplash.com/photo-1558342706-2140d4e3c357 |
+| `marina-midnight.webp` | https://images.unsplash.com/photo-1617339859516-998a15d4ba42 |

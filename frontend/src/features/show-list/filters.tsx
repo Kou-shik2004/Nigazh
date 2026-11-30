@@ -65,7 +65,7 @@ function SearchBox({
 // One chip each, in a row that scrolls on a narrow screen; the chosen one is pressed.
 function CityFilter({ city, onChange }: { city: string; onChange: Change }) {
   const { data } = useQuery({
-    ...venuesListVenuesOptions({ query: { pageSize: 100 } }),
+    ...venuesListVenuesOptions({ query: { pageSize: 100, withShows: true } }),
     staleTime: 60_000,
   })
   const cities = new Set(data?.data.map((venue) => venue.city))

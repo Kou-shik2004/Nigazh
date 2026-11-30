@@ -1,4 +1,7 @@
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
+
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { strings } from '@/strings'
 
 // The Admin's tables share one shape: a header line and one row each.
 export function Table({ headings, children }: { headings: string[]; children: React.ReactNode }) {
@@ -20,11 +23,16 @@ export function Table({ headings, children }: { headings: string[]; children: Re
   )
 }
 
+// An empty list says what will show up in it.
 export function Nothing({ title }: { title: string }) {
   return (
     <Empty>
       <EmptyHeader>
+        <EmptyMedia>
+          <TrayIcon />
+        </EmptyMedia>
         <EmptyTitle level={2}>{title}</EmptyTitle>
+        <EmptyDescription>{strings.admin.emptyText}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   )

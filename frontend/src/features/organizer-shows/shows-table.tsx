@@ -3,7 +3,13 @@ import { Link } from '@tanstack/react-router'
 import type { NumberedPageShowCard } from '@/client/types.gen'
 import { Pagination } from '@/components/pagination'
 import { buttonVariants } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import { formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
@@ -15,6 +21,7 @@ export function ShowsTable({ answer }: { answer: NumberedPageShowCard }) {
       <Empty>
         <EmptyHeader>
           <EmptyTitle>{text.emptyTitle}</EmptyTitle>
+          <EmptyDescription>{text.emptyText}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Link to="/organizer/shows/new" className={buttonVariants()}>

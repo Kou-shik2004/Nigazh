@@ -11,36 +11,65 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.shows import models as shows_models
 
-# `GET /venues` has one order, by name; the ID breaks ties, because the same name can be in two
-# cities. Two statements, not one with `city IS NULL OR city = ...`: that form cannot use the
-# index once Postgres keeps a generic plan.
-LIST_ALL = text("SELECT id, name, city FROM venue ORDER BY name, id LIMIT :limit OFFSET :offset")
-LIST_BY_CITY = text(
-    "SELECT id, name, city FROM venue WHERE city = :city ORDER BY name, id "
-    "LIMIT :limit OFFSET :offset"
+# A Venue where a Buyer can book something: the cities the Show list offers.
+_HAS_SHOWS = (
+    "EXISTS (SELECT 1 FROM show s WHERE s.venue_id = venue.id AND s.status = 'published' "
+    "AND s.starts_at > now())"
 )
-COUNT_ALL = text("SELECT count(*) FROM venue")
-COUNT_BY_CITY = text("SELECT count(*) FROM venue WHERE city = :city")
+
+
+def _venues_where(*, city: bool, with_shows: bool) -> str:
+    """Built from the fixed pieces here and nothing a client sent."""
+    conditions = (["city = :city"] if city else []) + ([_HAS_SHOWS] if with_shows else [])
+    return f"WHERE {' AND '.join(conditions)} " if conditions else ""
+
+
+def _list_venues(*, city: bool = False, with_shows: bool = False) -> TextClause:
+    # One order, by name; the ID breaks ties, because the same name can be in two cities.
+    where = _venues_where(city=city, with_shows=with_shows)
+    return text(
+        f"SELECT id, name, city FROM venue {where}ORDER BY name, id LIMIT :limit OFFSET :offset"  # noqa: S608
+    )
+
+
+def _count_venues(*, city: bool = False, with_shows: bool = False) -> TextClause:
+    where = _venues_where(city=city, with_shows=with_shows)
+    return text(f"SELECT count(*) FROM venue {where}")  # noqa: S608
+
+
+# One statement per mix of filters, not one with `city IS NULL OR city = ...`: that form cannot
+# use the index once Postgres keeps a generic plan.
+LIST_ALL = _list_venues()
+LIST_BY_CITY = _list_venues(city=True)
+LIST_WITH_SHOWS = _list_venues(with_shows=True)
+LIST_BY_CITY_WITH_SHOWS = _list_venues(city=True, with_shows=True)
+COUNT_ALL = _count_venues()
+COUNT_BY_CITY = _count_venues(city=True)
+COUNT_WITH_SHOWS = _count_venues(with_shows=True)
+COUNT_BY_CITY_WITH_SHOWS = _count_venues(city=True, with_shows=True)
 GET = text("SELECT id, name, city FROM venue WHERE id = :venue_id")
 
 
-async def count(conn: AsyncConnection, *, city: str | None) -> int:
+async def count(conn: AsyncConnection, *, city: str | None, with_shows: bool) -> int:
     if city is None:
-        result = await conn.execute(COUNT_ALL)
+        statement = COUNT_WITH_SHOWS if with_shows else COUNT_ALL
+        result = await conn.execute(statement)
     else:
-        result = await conn.execute(COUNT_BY_CITY, {"city": city})
+        statement = COUNT_BY_CITY_WITH_SHOWS if with_shows else COUNT_BY_CITY
+        result = await conn.execute(statement, {"city": city})
     total: int = result.scalar_one()
     return total
 
 
 async def list_page(
-    conn: AsyncConnection, *, city: str | None, limit: int, offset: int
+    conn: AsyncConnection, *, city: str | None, with_shows: bool, limit: int, offset: int
 ) -> list[shows_models.Venue]:
     params: dict[str, object] = {"limit": limit, "offset": offset}
     if city is None:
-        result = await conn.execute(LIST_ALL, params)
+        result = await conn.execute(LIST_WITH_SHOWS if with_shows else LIST_ALL, params)
     else:
-        result = await conn.execute(LIST_BY_CITY, params | {"city": city})
+        statement = LIST_BY_CITY_WITH_SHOWS if with_shows else LIST_BY_CITY
+        result = await conn.execute(statement, params | {"city": city})
     return [shows_models.Venue.model_validate(dict(row._mapping)) for row in result]
 
 

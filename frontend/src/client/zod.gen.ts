@@ -1004,7 +1004,8 @@ export const zVenuesListVenuesQuery = z.object({
     page: z.int().gte(1).lte(1000000).optional().default(1),
     pageSize: z.int().gte(1).lte(100).optional().default(50),
     sortBy: zVenueSort.optional().default('name'),
-    city: z.string().max(100).nullish()
+    city: z.string().max(100).nullish(),
+    withShows: z.boolean().optional().default(false)
 });
 
 /**

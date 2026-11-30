@@ -68,6 +68,7 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
         </p>
         <p className="type-body-sm text-muted-foreground">{strings.checkout.includes}</p>
       </section>
+      <p className="rounded-md bg-surface-raised p-lg type-body-sm">{strings.checkout.demo}</p>
       <Pay showId={show.id} onSent={() => setSent(true)} />
       <LeaveCheckout showId={show.id} active={seconds > 0 && !sent} />
     </div>

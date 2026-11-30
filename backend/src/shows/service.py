@@ -44,9 +44,13 @@ async def list_venues(
     engine: AsyncEngine, query: shows_models.VenuesQuery
 ) -> pages.NumberedPage[shows_models.Venue]:
     async with engine.connect() as conn:
-        total = await shows_repository.count(conn, city=query.city)
+        total = await shows_repository.count(conn, city=query.city, with_shows=query.with_shows)
         venues = await shows_repository.list_page(
-            conn, city=query.city, limit=query.page_size, offset=query.offset
+            conn,
+            city=query.city,
+            with_shows=query.with_shows,
+            limit=query.page_size,
+            offset=query.offset,
         )
     return pages.NumberedPage.of(venues, total=total, query=query)
 

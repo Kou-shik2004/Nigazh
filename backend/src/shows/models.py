@@ -154,6 +154,8 @@ class VenuesQuery(PageQuery):
     sort_by: VenueSort = VenueSort.NAME
     # An exact match; the longest city name is far under 100 characters.
     city: str | None = Field(default=None, max_length=100)
+    # Only the Venues with a Show still ahead: the cities worth offering a Buyer.
+    with_shows: bool = False
 
 
 class ShowsQuery(PageQuery):

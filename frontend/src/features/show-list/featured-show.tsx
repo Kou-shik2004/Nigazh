@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import { Poster } from '@/components/poster'
@@ -8,13 +8,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatRupees, formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
-import { showListOptions } from './search'
+import { type ShowSearch, endsBeforeStart, showListOptions } from './search'
 
-// The soonest Show across the top (the first of the list with no filters, so it stays put while someone searches).
-// It only adds to the page: when it cannot be read, the list below says why.
-export function FeaturedShow() {
-  const { data, isPending } = useQuery({ ...showListOptions({}), throwOnError: false })
-  if (isPending) return <Skeleton className="h-80" />
+// The soonest Show across the top: the first of what the filters match, so a chosen city shows its own. The last one
+// stays while the next answer is on its way. It only adds to the page: when it cannot be read, the list below says why.
+export function FeaturedShow({ search }: { search: ShowSearch }) {
+  const options = showListOptions({ ...search, page: undefined })
+  const { data, isPending } = useQuery({
+    ...options,
+    queryFn: endsBeforeStart(search) ? skipToken : options.queryFn,
+    placeholderData: keepPreviousData,
+    throwOnError: false,
+  })
+  if (isPending && !endsBeforeStart(search)) return <Skeleton className="h-80" />
   const show = data?.data[0]
   if (!show) return null
   return (
