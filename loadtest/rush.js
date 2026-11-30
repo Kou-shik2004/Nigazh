@@ -12,7 +12,7 @@ import { sleep } from 'k6'
 import { Counter, Trend } from 'k6/metrics'
 
 import { blockId, call, judge, pay } from './lib/book.js'
-import { BUYERS, WORDS, oneOf, showId } from './lib/client.js'
+import { BASE, BUYERS, WORDS, oneOf, showId } from './lib/client.js'
 import { request } from './lib/journey.js'
 import { follow } from './lib/stream.js'
 
@@ -81,7 +81,7 @@ if (!ALONE) {
       timeUnit: '1s',
       duration: `${AFTER_FOR}s`,
       startTime: `${until(OPEN_AT) + 2}s`,
-      preAllocatedVUs: AFTER_RATE * AFTER_FOR,
+      preAllocatedVUs: AFTER_RATE * AFTER_FOR + AFTER_RATE,
       gracefulStop: `${RUN_AFTER - AFTER_FOR}s`,
     },
   })
@@ -132,9 +132,12 @@ function expect(name, response, status, code = null) {
   return false
 }
 
-// The Show page gives the browser its device cookie (3.9). k6's jar would not send a `Secure` cookie over http.
+// The Show page gives a browser its device cookie (3.9). Each Buyer is its own browser, but one virtual user may play
+// several: its cookie jar (which keeps `Secure` cookies for 127.0.0.1) is emptied, and the cookie is sent by hand.
 function device(buyer, show = SHOW) {
+  http.cookieJar().clear(`${BASE}/`)
   const response = http.request(...call(buyer, 'GET', 'show', `/shows/${show}`, [200]))
+  http.cookieJar().clear(`${BASE}/`)
   const cookie = response.cookies['__Host-device']
   return cookie ? `__Host-device=${cookie[0].value}` : ''
 }

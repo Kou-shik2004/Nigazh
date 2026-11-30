@@ -14,6 +14,11 @@ DELETE FROM booking WHERE payment_id IN (SELECT id FROM sold);
 DELETE FROM payment_seat WHERE payment_id IN (SELECT id FROM sold);
 DELETE FROM payment WHERE id IN (SELECT id FROM sold);
 
+-- The rush run's Show goes back to no queue: a queued Show on sale when the stores are emptied is paused as after a
+-- store restart (3.11), and its joins then get raffle places.
+UPDATE show SET queue_enabled = false, booking_opens_at = now() - interval '1 day'
+WHERE id = md5('loadtest-show-13')::uuid AND queue_enabled;
+
 UPDATE show_seat SET status = 'available'
 WHERE status = 'booked'
   AND show_id IN (SELECT md5('loadtest-show-' || n)::uuid FROM generate_series(1, 1000) AS n);
