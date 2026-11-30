@@ -49,6 +49,10 @@ x-app-environment: &app-environment
   CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: ${CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET:?set it in .env}
   # The write load runs alone point this at their stand-in (loadtest/README.md); everything else is Razorpay.
   CONCERT_PAYMENTS_RAZORPAY_API_URL: ${LOADTEST_RAZORPAY_URL:-https://api.razorpay.com}
+  # The rush run points Turnstile at the stand-in too, and tries other queue numbers; the defaults are the app's own.
+  CONCERT_QUEUE_TURNSTILE_URL: ${LOADTEST_TURNSTILE_URL:-https://challenges.cloudflare.com/turnstile/v0/siteverify}
+  CONCERT_QUEUE_SPACE_INSIDE: ${LOADTEST_SPACE_INSIDE:-1000}
+  CONCERT_CORE_QUEUE_JOIN_GLOBAL_LIMIT_PER_SECOND: ${LOADTEST_JOIN_CAP:-1000}
   # Settle tasks run at once. The write runs try other numbers (loadtest/README.md); the app's own default is 2.
   CONCERT_CORE_CRITICAL_WORKER_CONCURRENCY: ${LOADTEST_CRITICAL_CONCURRENCY:-2}
   CONCERT_NOTIFICATIONS_SMTP_PASSWORD: ${CONCERT_NOTIFICATIONS_SMTP_PASSWORD:?set it in .env}
@@ -118,6 +122,12 @@ services:
     ports: !reset []
     deploy:
       replicas: 2
+    # Open files, and so open live streams, one copy may hold. 1,024 is the container's own soft limit; the rush run
+    # raises it to measure past it (loadtest/README.md).
+    ulimits:
+      nofile:
+        soft: ${LOADTEST_NOFILE:-1024}
+        hard: 524288
 
   worker:
     <<: *app
@@ -128,17 +138,18 @@ services:
   scheduler:
     <<: *app
 
-  # The write load runs' stand-in for Razorpay (loadtest/fresh.sh starts it). On k6's CPUs, so it takes none from
-  # the app. No port is published.
-  fake-razorpay:
+  # The write and rush load runs' stand-in for Razorpay and Turnstile (loadtest/fresh.sh starts it). On k6's CPUs,
+  # so it takes none from the app. No port is published.
+  fake-outside:
     profiles: [loadtest]
     cpuset: ${LOADTEST_K6_CPUS:-12-15}
     image: ${STAGING_IMAGE:-ghcr.io/kou-shik2004/concert-api}:${STAGING_SHA:?set STAGING_SHA to the commit to run}
-    command: ["python", "/loadtest/fake-razorpay.py"]
+    command: ["python", "/loadtest/fake-outside.py"]
     environment:
       FAKE_DELAY_SCALE: ${FAKE_DELAY_SCALE:-1}
+      TURNSTILE_HOSTNAME: ${CONCERT_QUEUE_TURNSTILE_HOSTNAME:-example.com}
     volumes:
-      - ./loadtest/fake-razorpay.py:/loadtest/fake-razorpay.py:ro
+      - ./loadtest/fake-outside.py:/loadtest/fake-outside.py:ro
     logging: *logging
 
   # Staging sends no real email: Mailpit catches it. Its page only, on this host.

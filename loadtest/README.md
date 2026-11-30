@@ -40,6 +40,11 @@ replaced by measured ones. The step run's highest passing step becomes the state
 - After a run that writes: no Seat booked twice, no paid payment without its Booking and capture, checked in the
   database (`verify.sh`), not from the HTTP answers.
 - The correctness run: winners equal the pairs of Seats, every loser `SEAT_TAKEN`, every winner paid, no server error.
+- The queue rush and live map run: join as in the table; a Seat change reaches an open seat map in 1 s at p95 ("about
+  a second", `01-requirements.md`); a Reservation that ran out is back on sale on the map in 5 s at p95 (an
+  assumption for "within seconds": the 1 s sweep, the 0.5 s flush and a margin); handed back to `paid` in 10 s at p95;
+  every scripted bot case refused exactly as designed; `order.py` finds the queue's order right; the second Show's
+  routes inside their bars; every countdown Buyer let in.
 
 ## Method
 
@@ -50,11 +55,20 @@ replaced by measured ones. The step run's highest passing step becomes the state
   does not exist. No browsing, no live streams (the queue rush run has them).
 - **A step** is its own run from a fresh start: 30 s of ramp, then 3 min held. Only the held part is judged.
 - **Writes** are 50 reservations of 2 Seats a second (A3), each released at once so the Show never fills. No payments.
-- **Razorpay is a stand-in in the write runs** (`fake-razorpay.py`, `FAKE_RAZORPAY=1`): a load run sends no load to an
-  outside service, and its test mode can only be authorised by a person at the Checkout. Stripe advises the same for
-  its own sandbox (docs.stripe.com/rate-limits, "load testing"). Each call waits the real test mode's p99 (create
-  0.25 s, the rest 0.64 s: pessimistic, medians were not recorded; `FAKE_DELAY_SCALE` reruns it). The real test mode
-  is tested by the live suite and the browser runs.
+- **Razorpay and Turnstile are a stand-in in the write and rush runs** (`fake-outside.py`, `FAKE_OUTSIDE=1`): a load
+  run sends no load to an outside service, and Razorpay's test mode can only be authorised by a person at the Checkout.
+  Stripe advises the same for its own sandbox (docs.stripe.com/rate-limits, "load testing"). Each Razorpay call waits
+  the real test mode's p99 (create 0.25 s, the rest 0.64 s: pessimistic, medians were not recorded; `FAKE_DELAY_SCALE`
+  reruns it). The real test mode is tested by the live suite and the browser runs. Turnstile's stand-in answers at once
+  and refuses the token `fail`.
+- **Queue rush and live map** (`rush.js`, `rush.sh`): 1,500 Buyers join Show 13's queue during the countdown, 70% in
+  its last 20 s, the first 40 of them scripted bots; 5 a second arrive for 2 minutes after the opening; a Buyer let in
+  takes 3 to 20 s to pick, then pays; every 40th never pays. 2,000 more keep the seat map stream open. A second Show
+  has a light load of its own (rush isolation). **32 settle tasks** (not the app's 2) so that payments are not what the
+  run measures. The delays come from the Seat's end time in the message: the end is the store's clock plus 5 minutes,
+  and k6 shares its host.
+- **Live streams need k6 with an extension** (xk6-sse; `build-k6.sh`). One stream holds one k6 virtual user, about
+  250 KB (measured: 668 MB for 2,500).
 - **Write path** (`write.js`): a purchase is reserve (best available, 2 Seats), start the payment, hand back the signed
   result, read until `paid`. Shows 2 to 11, a Buyer once a run.
 - **Correctness** (`race.js`): Block 1 of Show 12, 500 pairs of Seats, 10 Buyers sending the same pair at once, 8 pairs
@@ -79,7 +93,11 @@ replaced by measured ones. The step run's highest passing step becomes the state
 | `steps.sh`, `step.js` | The step run: A3's Buyers, up to the first failing step |
 | `mixed.js` | Arrivals, reservations, search and other Shows together; `ONLY=search` for search alone |
 | `write.js`, `race.js`, `lib/book.js` | The write path alone, and the correctness run |
-| `fake-razorpay.py` | The stand-in for Razorpay; a Compose service of profile `loadtest` |
+| `fake-outside.py` | The stand-in for Razorpay and Turnstile; a Compose service of profile `loadtest` |
+| `build-k6.sh` | k6 with the server-sent events extension, into `bin/` |
+| `rush.sh`, `rush.js`, `lib/stream.js` | The queue rush and live map run |
+| `rush-prepare.sh`, `rush-watch.sh` | Opens the countdown; records the stored queue, the kept store's memory and the streams |
+| `order.py` | After a rush run: the queue's order, from the stored places and the app's log lines |
 | `reset.sh`, `reset.sql` | Frees the load test's Seats and removes its payments and Bookings, before a write run |
 | `verify.sh`, `verify.sql` | After a write run: the stored state's rules, and one capture per Booking |
 
@@ -160,9 +178,9 @@ in failing runs against 2 in passing ones. No slow-query warning in any run.
 
 ## Write runs
 
-`loadtest/reset.sh`, then `FAKE_RAZORPAY=1 RATE=1 loadtest/run.sh write.js`, then `loadtest/verify.sh`.
+`loadtest/reset.sh`, then `FAKE_OUTSIDE=1 RATE=1 loadtest/run.sh write.js`, then `loadtest/verify.sh`.
 `LOADTEST_CRITICAL_CONCURRENCY=32` runs more settle tasks at once; the correctness run is
-`FAKE_RAZORPAY=1 LOADTEST_CRITICAL_CONCURRENCY=32 loadtest/run.sh race.js`. After the last write run, `loadtest/fresh.sh`
+`FAKE_OUTSIDE=1 LOADTEST_CRITICAL_CONCURRENCY=32 loadtest/run.sh race.js`. After the last write run, `loadtest/fresh.sh`
 removes the stand-in and points the app at Razorpay again.
 
 ## Results: write path and correctness runs (30 Nov 2026)
@@ -218,6 +236,7 @@ repair; under a backlog it only adds more settle tasks.
   17-10).
 
 ## Known traps
+- xk6-sse 0.2.0 on k6 2.4 gives scripts an empty client (phymbert/xk6-sse#90): `build-k6.sh` builds the open fix.
 - PL/pgSQL has a variable `FOUND`: a column of that name in a `DO` block is an error.
 - A pipe after `verify.sh` hides its exit code.
 - k6 puts no scenario tag on `dropped_iterations`: a threshold on a tagged one passes with no data.
@@ -228,10 +247,6 @@ repair; under a backlog it only adds more settle tasks.
 - Drops in k6 mean "look at the pre-allocated virtual users first".
 - The accounts of a run are not in Clerk. Their IDs start with `loadtest_`, which the daily deletion finder skips.
 - Every request signed with the load-test key writes a warning line. That log cost is in the numbers.
-
-## Settle before the run that needs it
-
-- **Joining the queue** checks a CAPTCHA: staging needs Turnstile's always-pass test keys for the queue run.
 
 ## Sizing
 

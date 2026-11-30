@@ -34,3 +34,4 @@ email-previews/
 
 # Load-test results
 loadtest/runs/
+loadtest/bin/

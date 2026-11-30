@@ -24,7 +24,7 @@ done
 failed=0
 dc exec -T postgres psql -U concert -d concert -v ON_ERROR_STOP=1 <loadtest/verify.sql || failed=1
 
-stats=$(dc exec -T fake-razorpay python -c \
+stats=$(dc exec -T fake-outside python -c \
   "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/stats').read().decode())" </dev/null)
 bookings=$(sql "SELECT count(*) FROM booking b JOIN payment p ON p.id = b.payment_id WHERE p.$loadtest_shows")
 echo "stand-in: $stats, Bookings: $bookings"

@@ -1,5 +1,5 @@
 // The write path alone: RATE Buyers a second each buy 2 Seats side by side (best available) in Shows
-// 2 to 11. Run with FAKE_RAZORPAY=1, after reset.sh; verify.sh after it.
+// 2 to 11. Run with FAKE_OUTSIDE=1, after reset.sh; verify.sh after it.
 import http from 'k6/http'
 import exec from 'k6/execution'
 

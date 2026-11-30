@@ -1,5 +1,5 @@
 // One Buyer buying Seats: reserve, start the payment, hand back Checkout's signed result, and read the
-// payment until it is final. Razorpay is the stand-in (fake-razorpay.py), so the result is signed here
+// payment until it is final. Razorpay is the stand-in (fake-outside.py), so the result is signed here
 // as Checkout signs it: HMAC of `order|payment` with the key secret.
 import crypto from 'k6/crypto'
 import { sleep } from 'k6'

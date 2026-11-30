@@ -1,9 +1,13 @@
-"""A stand-in for Razorpay, for the write runs only: a load run sends no load to an outside service.
+"""A stand-in for Razorpay and Turnstile, for the write and rush runs only: a load run sends no load to an
+outside service.
 
 It answers the calls a start, a settle and a capture make, each after the delay the real test mode took
 (p99 of the first live run, 3.7: create 0.25 s, fetch 0.64 s; the other calls were not timed and take the
 fetch's). Every order has one authorised payment, `pay_` and the order ID's own suffix. Orders live in
 memory. `GET /stats` says what it did, for `verify.sh`.
+
+Turnstile's siteverify passes every token but `fail` (a scripted bot's). It answers as the test secret does, with
+the configured hostname and no `action`.
 """
 
 import json
@@ -17,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 SCALE = float(os.environ.get("FAKE_DELAY_SCALE", "1"))
 CREATE_SECONDS = 0.25 * SCALE
 OTHER_SECONDS = 0.64 * SCALE
+TURNSTILE_HOSTNAME = os.environ.get("TURNSTILE_HOSTNAME", "example.com")
 
 lock = threading.Lock()
 orders: dict[str, dict] = {}
@@ -87,7 +92,12 @@ class Handler(BaseHTTPRequestHandler):
         global refused_captures
         parts = urlsplit(self.path).path.strip("/").split("/")
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if parts == ["v1", "orders"]:
+        if parts == ["turnstile", "v0", "siteverify"]:
+            if parse_qs(body.decode()).get("response") == ["fail"]:
+                self.answer(200, {"success": False, "error-codes": ["invalid-input-response"]})
+            else:
+                self.answer(200, {"success": True, "hostname": TURNSTILE_HOSTNAME, "error-codes": []})
+        elif parts == ["v1", "orders"]:
             time.sleep(CREATE_SECONDS)
             sent = json.loads(body)
             order = {

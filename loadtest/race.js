@@ -1,6 +1,6 @@
 // The correctness run (standard 14, CIN4): in Block 1 of Show 12, PAIRS pairs of Seats, each asked for
 // by 10 Buyers at once, while Buyers read the sale Show. One of the 10 wins and pays, sending
-// Checkout's result twice at once. The thresholds are the exact result. Run with FAKE_RAZORPAY=1, after
+// Checkout's result twice at once. The thresholds are the exact result. Run with FAKE_OUTSIDE=1, after
 // reset.sh; verify.sh after it.
 import http from 'k6/http'
 import exec from 'k6/execution'
