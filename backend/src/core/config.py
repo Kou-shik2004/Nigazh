@@ -153,9 +153,9 @@ class CoreSettings(BaseSettings):
     start_payment_global_limit_per_second: int = Field(default=50, ge=1)
     # Joining a queue (3.9): one place per account, so a repeat is a refresh or a second tab.
     queue_join_limit_per_minute: int = Field(default=10, ge=1)
-    # About 50,000 Buyers (A3) joining near the end of the 30-minute countdown is a few hundred a
-    # second.
-    queue_join_global_limit_per_second: int = Field(default=1000, ge=1)
+    # What two app copies finish with join p95 about 300 ms (17-08, 30 Nov); above it a join waited
+    # seconds for a database connection. Raised with the copies (17-11).
+    queue_join_global_limit_per_second: int = Field(default=100, ge=1)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:

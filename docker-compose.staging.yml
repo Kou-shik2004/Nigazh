@@ -52,7 +52,7 @@ x-app-environment: &app-environment
   # The rush run points Turnstile at the stand-in too, and tries other queue numbers; the defaults are the app's own.
   CONCERT_QUEUE_TURNSTILE_URL: ${LOADTEST_TURNSTILE_URL:-https://challenges.cloudflare.com/turnstile/v0/siteverify}
   CONCERT_QUEUE_SPACE_INSIDE: ${LOADTEST_SPACE_INSIDE:-1000}
-  CONCERT_CORE_QUEUE_JOIN_GLOBAL_LIMIT_PER_SECOND: ${LOADTEST_JOIN_CAP:-1000}
+  CONCERT_CORE_QUEUE_JOIN_GLOBAL_LIMIT_PER_SECOND: ${LOADTEST_JOIN_CAP:-100}
   # Settle tasks run at once. The write runs try other numbers (loadtest/README.md); the app's own default is 2.
   CONCERT_CORE_CRITICAL_WORKER_CONCURRENCY: ${LOADTEST_CRITICAL_CONCURRENCY:-2}
   CONCERT_NOTIFICATIONS_SMTP_PASSWORD: ${CONCERT_NOTIFICATIONS_SMTP_PASSWORD:?set it in .env}

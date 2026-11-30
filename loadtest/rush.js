@@ -85,6 +85,8 @@ if (!ALONE) {
       gracefulStop: `${RUN_AFTER - AFTER_FOR}s`,
     },
   })
+  // k6 refuses a scenario with no virtual users.
+  if (WATCHERS === 0) delete scenarios.watchers
 }
 
 const isolationThresholds = {
@@ -229,8 +231,10 @@ export function countdownBuyer() {
         ? at + Math.random() * Math.max(0, burst - at)
         : burst + Math.random() * (BURST_S - 1) * 1000
   }
-  sleep(Math.max(0, at - Date.now()) / 1000)
+  // People are on the countdown page before they press join; a bot does both at once.
+  if (!bot) sleep((Math.random() * Math.max(0, Math.min(at, burst) - Date.now())) / 1000)
   const cookie = device(buyer)
+  sleep(Math.max(0, at - Date.now()) / 1000)
   if (!judge(join(buyer, cookie), 'join', [200, 201])) return
   book(buyer, cookie, { pays: bot || turn % NO_PAY_EVERY !== 0, bot: bot ? turn : -1 })
 }

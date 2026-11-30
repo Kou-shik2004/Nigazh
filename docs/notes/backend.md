@@ -618,3 +618,16 @@ commands that write into the repository (`task format`, `task email-preview`, a 
 - The live streams are signed in by the `__session` cookie, never an `Authorization` header: a check of a stream sends
   the cookie.
 - `docker compose pull` fails on an image that exists only on the machine; `--policy missing` skips what is there.
+
+## The queue rush under load (ticket 17-08, 30 Nov 2026)
+
+- **Pushing Seat changes to open maps was the first limit.** The same sale passed every latency bar with no seat map
+  open (app CPU about 37%) and missed them with 2,000 open (both copies at 100%, one core each). Numbers:
+  `loadtest/README.md`.
+- **A container's 1,024 open files cap its live streams** at about 976 a copy; the next one is a 502 from Nginx, with
+  no line in the app's log.
+- **A queue that is full of Buyers who gave up lets almost nobody in** until their 5-minute passes end. A load script
+  that gives up on a 503 makes this worse than people do.
+- **xk6-sse 0.2.0 on k6 2.4** hands the script an empty client (`client.on` is not a function; phymbert/xk6-sse#90):
+  k6 2.4's runtime dereferences one pointer level less. `loadtest/build-k6.sh` builds the open one-line fix.
+- **k6's cookie jar sends a `Secure` cookie to `http://127.0.0.1`** (Go treats it as a secure origin).

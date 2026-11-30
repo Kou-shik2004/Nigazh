@@ -5,9 +5,11 @@ against production.
 
 ## Status
 
-Step, mixed, write path and correctness runs done (30 Nov 2026, results below). Highest passing step: **10,000 Buyers
-arriving in 60 s** (167 a second, about 340 requests a second); with writes added, 5,000. Write path: **1 purchase a
-second** with the app's 2 settle tasks at once, **20 a second** with 32. Next: the queue rush and live map runs.
+Step, mixed, write path, correctness, queue rush and live map runs done (30 Nov 2026, results below). Highest passing
+step: **10,000 Buyers arriving in 60 s** (167 a second, about 340 requests a second); with writes added, 5,000. Write
+path: **1 purchase a second** with the app's 2 settle tasks at once, **20 a second** with 32. Queue: the order holds and
+bots gain nothing; **the open seat maps are what the app copies' CPU goes on** (2,000 of them push every rush bar
+over). Next: the soak run (17-09).
 
 Measured after seeding (`measure.sql`), in bytes per row, table and then indexes:
 
@@ -235,7 +237,100 @@ repair; under a backlog it only adds more settle tasks.
 - The health route can answer 503 when the database pool is full, which a health check would read as a dead copy (17-11,
   17-10).
 
+## Results: queue rush and live map runs (30 Nov 2026)
+
+Same host and app image (BMS `b83b6d9`), 32 settle tasks, open files per app copy raised to 65,536 (below), Razorpay
+and Turnstile replaced by the stand-in. `loadtest/rush.sh`, then `loadtest/verify.sh` (clean after every run).
+
+**The queue's order** (`order.py`, from the stored queue and the app's log lines), in every full run: countdown joiners
+got raffle places unrelated to their join order (rank correlation 0.065 or less either way, bound about 0.08); the 40
+bots that clicked first averaged place 0.45 to 0.57 of the line (0 is the front); every later joiner had an arrival
+place behind them; nobody was let in after someone behind. One exception, as designed: in the restart run 4 Buyers
+whose streams had dropped kept their turn while away and were let in after Buyers behind them (3.8, the away grace).
+
+**Scripted bots** gain nothing: no pass, a reserve at once after the let-in, a data-center address, a third account on
+one device, a bad CAPTCHA token, repeated joins and grab-and-release each got the designed refusal. In overloaded runs
+a few got 503 `SERVICE_BUSY` instead. Two reserves meant to be "at once" got 200: they were sent 6 s or more after the
+let-in (the `admitted` message reached the bot late), outside the 2 s window, which is counted from the let-in.
+
+**The sale, by space inside** (p95; 1,500 countdown joiners, 5 a second after, 2,000 open seat maps). Bars: join 300 ms,
+reserve and start a payment 500 ms, handed back to paid 10 s.
+
+| Run | Let-ins at peak | Countdown join | Join after opening | Reserve | Start payment | Paid | Failed requests |
+|---|---|---|---|---|---|---|---|
+| 1,000 (default), run 1 | 1,065 in the first 15 s | not split | not split (4.6 s all) | 9.9 s | 7.8 s | 8.2 s | 5.95% |
+| 1,000, run 2 | 1,062 in the first 15 s | 295 ms | 7.7 s | 10.1 s | 7.6 s | 8.9 s | 5.70% |
+| 2,500 | 1,512 in the first 15 s | 212 ms | 8.5 s | 10.7 s | 8.7 s | 9.0 s | 9.03% |
+| 250 | about 17 a second | 297 ms | 3.3 s | 3.0 s | 2.5 s | 4.7 s | 0.01% |
+| 100 | about 7 a second | 96 ms | 619 ms | 626 ms | 937 ms | 2.7 s | 0 |
+| 250, **no open seat maps** | about 17 a second | 103 ms | 30 ms | 34 ms | 322 ms | 2.0 s | 0 |
+
+With a Buyer taking 3 to 20 s to pick, a space of 1,000 lets in far faster than the real 4 minutes would (A3). What the
+runs set is the **let-in rate** the app copies take: about 17 a second with nobody watching (every bar met); with 2,000
+open maps not even 7 a second meets them, though nothing fails.
+
+**Rush isolation** (a light load on another Show, p95):
+
+| Route | Alone | 1,000 inside | 250 inside | 100 inside | 250, no open maps | Bar |
+|---|---|---|---|---|---|---|
+| Show page | 10 ms | 2.8 s | 1.2 s | 598 ms | 15 ms | 300 ms |
+| Browse | 10 ms | 2.5 s | 1.2 s | 617 ms | 21 ms | 300 ms |
+| Search | 19 ms | 5.3 s | 1.4 s | 646 ms | 35 ms | 500 ms |
+| Reserve | 16 ms | 7.0 s | 2.5 s | 662 ms | 30 ms | 500 ms |
+
+(1,000 inside: run 2.) **Rush isolation does not hold** while 2,000 maps are open: both Shows share the two copies' CPU.
+
+**Why.** With open maps both copies sat at 100 to 111% CPU (one core each); without them, about 37% at the same sale.
+Every Seat change goes to every open map: 2,000 viewers at two messages a second is 4,000 writes a second for two
+single-core processes. Postgres, both stores and k6 stayed far from their limits.
+
+**Joins** (3,000 countdown joiners, no open maps, 250 inside):
+
+| Wave | Join cap | Countdown join p95 / p99 | Joins refused 503 |
+|---|---|---|---|
+| 70% in 2 s | 1,000 | 12.1 / 13.0 s | 618 |
+| 70% in 10 s | 1,000 | 7.1 / 8.6 s | 335 |
+| 70% in 10 s | **100** | 305 / 551 ms | 1,158, at once |
+
+(A first 2 s wave, with the Show page loaded at the same instant, was worse still.) Two copies finish about 100 to 190
+joins a second; above that a join waits for a database connection and then gets 503. The cap's default is now **100 a
+second** (3.9): above it the refusal is immediate and everyone else stays fast (the 5 ms over the join bar is accepted).
+A refused Buyer presses join again (the page does not retry by itself). k6 did not retry.
+
+**Live map and Seats coming back.** Delay from the change to an open map: p95 455 to 490 ms (restart run 589 ms),
+worst 1.04 s. A Reservation that ran out was back on the map in p95 538 ms to 1.08 s. Both pass, in every run.
+
+**Open streams per app copy.** At the container's 1,024 open files a copy held about **976 streams**; the rest got 502
+from Nginx (2,500 offered, 548 refused). The runs raised the limit (`LOADTEST_NOFILE`), and a copy held about 1,700
+(1,000 map and 700 queue streams). Nginx's own ceiling was not reached; computed from its settings it is about 6,000
+streams (12 workers of 1,024 connections, two a stream). One stream costs k6 about 250 KB.
+
+**Reconnect wave** (one copy restarted 60 s after the opening, 250 inside; about 1,570 streams dropped). The copy
+answered again within about 10 s; streams came back over about 90 s. About 530 reads of the booked Seats went to the
+database in that time, about 510 of them because the saturated copy timed out on the cache store (as in the step run).
+The run then went badly: 5.2% of requests failed or timed out at 30 s, and the let-in slowed to about 1 a second. The
+queue was full (250 inside) of Buyers whose reserve had failed and who, in this script, gave up: their pass holds its
+place for 5 minutes (3.8). A person would try again, so this end is pessimistic.
+
+**Kept store memory.** Queue keys with the device sets: about **210 bytes a joiner** (428 KB for 2,056), so about 31 MB
+for 150,000, under 3.11's 50 MB for the queue and the device sets. The whole store grew from 3 to 9.4 MB in a rush of
+2,000 joiners and 2,000 watchers.
+
+**For later tickets** (the run changed no app code; the join cap's default is the one change):
+- The open-file limit of the app containers must be raised before any real sale: production uses the same images (17-11).
+- Open maps are the first limit of a rush: more app processes (17-06), and cheaper fan-out (04-decisions B8, A3, E7:
+  open connections are a limit, so hidden tabs keep closing).
+- A copy overloaded by open connections is D11's "Change it when": a concurrency limit or more processes (17-11).
+- Under saturation the 1 s booked Seats copy times out and the database takes the reads (04-decisions B15).
+- The space inside must be sized as let-in rate × time inside, and the let-in rate against the settle tasks (17-07).
+- The place batch (D41) and the one kept store (B16) showed no cost: kept store under 10% of a core.
+- 32 settle tasks took 3.7 GB in the critical worker (17-11).
+
 ## Known traps
+- k6's cookie jar keeps a `Secure` cookie for `http://127.0.0.1`: a virtual user that plays several people must empty it.
+- A queued Show on sale when the stores are emptied is paused as after a store restart (3.11): `reset.sh` turns the rush
+  Show's queue off first.
+- k6 refuses a scenario with no virtual users (`WATCHERS=0` removes it).
 - xk6-sse 0.2.0 on k6 2.4 gives scripts an empty client (phymbert/xk6-sse#90): `build-k6.sh` builds the open fix.
 - PL/pgSQL has a variable `FOUND`: a column of that name in a `DO` block is an error.
 - A pipe after `verify.sh` hides its exit code.

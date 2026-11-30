@@ -480,10 +480,10 @@ async def test_the_global_cap_on_joins_answers_503_service_busy() -> None:
     assert answers[2].headers["Retry-After"] == "1"
 
 
-def test_the_join_limits_default_to_ten_a_minute_and_a_thousand_a_second() -> None:
+def test_the_join_limits_default_to_ten_a_minute_and_a_hundred_a_second() -> None:
     core = config.CoreSettings.model_fields
     assert core["queue_join_limit_per_minute"].default == 10
-    assert core["queue_join_global_limit_per_second"].default == 1000
+    assert core["queue_join_global_limit_per_second"].default == 100
 
 
 # The store, who may ask, the log
