@@ -16,9 +16,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: `${pill} bg-primary text-primary-foreground hover:-translate-y-0.5 hover:shadow-glow hover:brightness-110`,
+        primary: `${pill} bg-primary text-primary-foreground hover:-translate-y-0.5 hover:shadow-glow hover:brightness-110 disabled:not-aria-busy:bg-surface-raised disabled:not-aria-busy:text-muted-foreground disabled:not-aria-busy:opacity-100 data-disabled:not-aria-busy:bg-surface-raised data-disabled:not-aria-busy:text-muted-foreground data-disabled:not-aria-busy:opacity-100`,
         secondary: `${pill} border border-border-input bg-surface text-foreground hover:border-foreground hover:bg-surface-raised`,
         destructive: `${pill} bg-destructive text-destructive-foreground hover:-translate-y-0.5 hover:brightness-110`,
+        // The button that opens a question before a dangerous action: quiet, so a column of them does not shout.
+        danger: `${pill} border border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground`,
         ghost: `${pill} text-muted-foreground hover:bg-surface-raised hover:text-foreground`,
         link: 'rounded-sm type-label-lg text-primary underline-offset-4 hover:underline',
       },

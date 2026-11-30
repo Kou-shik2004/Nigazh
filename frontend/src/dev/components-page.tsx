@@ -29,7 +29,7 @@ import { toSeatStates } from '@/features/seat-map/seat-state'
 // (router.tsx), so its text lives here and not in strings.ts: strings.ts would carry it into the production build.
 // Hover, focus and pressed are pinned with `data-preview` (app.css), so a screenshot of the page shows them; the
 // pinned buttons are pictures and are not tab stops.
-const variants = ['primary', 'secondary', 'destructive', 'ghost', 'link'] as const
+const variants = ['primary', 'secondary', 'destructive', 'danger', 'ghost', 'link'] as const
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

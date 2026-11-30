@@ -31,8 +31,8 @@ export function ShowsTable({ answer }: { answer: NumberedPageShowCard }) {
           {text.createAnother}
         </Link>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface px-lg py-sm">
-        <table className="w-full text-left wrap-break-word">
+      <div className="w-full overflow-x-auto rounded-lg border border-border bg-surface px-lg py-sm">
+        <table className="w-full min-w-120 text-left wrap-break-word">
           <thead className="type-label-sm text-muted-foreground">
             <tr>
               <th scope="col" className="py-xs pr-sm">

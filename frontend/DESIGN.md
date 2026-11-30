@@ -288,13 +288,14 @@ The three differ by shape and fill, never by colour alone (WCAG 1.4.1). The lege
 
 ### Interaction states
 
-| State    | Look                                                                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hover    | Only where the device can hover. A primary button brightens, lifts 2 px and glows; a secondary button takes `surface-raised` and a `foreground` edge; a card lifts and its Poster zooms 4%. |
-| Focus    | The ring: 2 px `ring`, 2 px gap, on every control.                                                                                                                                          |
-| Pressed  | The control shrinks to 97%.                                                                                                                                                                 |
-| Disabled | 50% opacity, out of the tab order; a control disabled for a reason says why beside it.                                                                                                      |
-| Loading  | Full opacity, marked busy, a spinner before the label.                                                                                                                                      |
+| State     | Look                                                                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hover     | Only where the device can hover. A primary button brightens, lifts 2 px and glows; a secondary button takes `surface-raised` and a `foreground` edge; a card lifts and its Poster zooms 4%. |
+| Focus     | The ring: 2 px `ring`, 2 px gap, on every control.                                                                                                                                          |
+| Pressed   | The control shrinks to 97%.                                                                                                                                                                 |
+| Disabled  | Out of the tab order; a primary button turns neutral (`surface-raised`, muted text), others drop to 50%. A control disabled for a reason says why beside it.                                |
+| Dangerous | The button that asks is outlined in `destructive`; solid red is only the confirming button in the dialog.                                                                                   |
+| Loading   | Full opacity, marked busy, a spinner before the label.                                                                                                                                      |
 
 Every control shows the pointer cursor.
 

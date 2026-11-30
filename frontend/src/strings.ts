@@ -217,6 +217,7 @@ export const strings = {
     periods: 'Which Shows',
     period: { upcoming: 'Upcoming', past: 'Past' },
     none: 'No tickets yet.',
+    noneText: 'Your tickets show here once you book.',
     findShow: 'Find a Show',
     loadMore: 'Load more',
     count: (count: number) => `${count} ${count === 1 ? 'Ticket' : 'Tickets'}`,

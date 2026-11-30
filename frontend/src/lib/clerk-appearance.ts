@@ -19,6 +19,13 @@ export const clerkAppearance = {
     fontFamily: 'var(--font-body-md), var(--fallback-text)',
   },
   elements: {
+    formButtonPrimary: { borderRadius: '9999px', minHeight: '2.75rem' },
+    formFieldInput: { borderRadius: '9999px', minHeight: '2.75rem' },
+    socialButtonsBlockButton: {
+      borderRadius: '9999px',
+      minHeight: '2.75rem',
+      border: '1px solid var(--color-border-input)',
+    },
     // Koushik, 30 Nov: the list of signed-in devices is not needed on the account page.
     profileSection__activeDevices: { display: 'none' },
   },

@@ -116,7 +116,7 @@ export function ShowPage({ show }: { show: ShowDetail }) {
           )}
           <Prices show={show} />
         </div>
-        <div className="sticky bottom-sm self-end lg:top-lg lg:bottom-auto lg:self-start">
+        <div className="sticky bottom-sm self-end rounded-lg shadow-lift lg:top-lg lg:bottom-auto lg:self-start lg:shadow-none">
           <Card variant="raised">
             {cheapest && (
               <p className="type-headline-sm">

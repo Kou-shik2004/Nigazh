@@ -74,7 +74,7 @@ function CityFilter({ city, onChange }: { city: string; onChange: Change }) {
   return (
     <fieldset
       aria-label={strings.showList.city}
-      className="-m-xs flex min-w-0 gap-sm overflow-x-auto p-xs"
+      className="-m-xs flex min-w-0 gap-sm overflow-x-auto p-xs lg:flex-wrap"
     >
       {['', ...[...cities].sort()].map((name) => (
         <Button

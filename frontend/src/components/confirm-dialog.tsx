@@ -41,9 +41,7 @@ export function ConfirmDialog({
       onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}
     >
       {trigger && (
-        <AlertDialog.Trigger render={<Button variant="destructive" />}>
-          {trigger}
-        </AlertDialog.Trigger>
+        <AlertDialog.Trigger render={<Button variant="danger" />}>{trigger}</AlertDialog.Trigger>
       )}
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 bg-background/80" />

@@ -24,14 +24,14 @@ export function FeaturedShow() {
     >
       <PosterBackdrop url={show.posterUrl} />
       <div className="flex gap-lg p-lg lg:gap-2xl lg:p-2xl">
-        <div className="w-28 shrink-0 self-center lg:order-last lg:w-64">
+        <div className="w-28 shrink-0 lg:order-last lg:w-72">
           <Poster key={show.posterUrl} url={show.posterUrl} alt="" eager />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-sm wrap-break-word">
           <h2 className="type-headline-lg lg:type-display">{show.name}</h2>
-          <p className="type-body-md">{show.performer}</p>
+          <p className="type-headline-sm">{show.performer}</p>
           <p className="type-label-md">{formatShowTime(show.startsAt)}</p>
-          <p className="type-body-sm text-muted-foreground">
+          <p className="type-body-md text-muted-foreground">
             {show.venue.name}, {show.venue.city}
           </p>
           <p className="type-label-md">

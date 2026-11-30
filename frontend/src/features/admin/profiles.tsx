@@ -109,7 +109,7 @@ function Tabs() {
           search={status === 'pending' ? {} : { status }}
           activeOptions={{ exact: true }}
           className={buttonVariants({ variant: 'secondary' })}
-          activeProps={{ className: 'underline' }}
+          activeProps={{ className: buttonVariants() }}
         >
           {text.statuses[status]}
         </Link>

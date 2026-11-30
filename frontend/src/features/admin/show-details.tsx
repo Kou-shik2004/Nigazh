@@ -18,10 +18,10 @@ export function ShowDetails({ show, etag }: { show: AdminShow; etag: string }) {
     [text.organizer, show.organizerDeleted ? text.organizerDeleted : text.organizerActive],
   ]
   return (
-    <div className="flex flex-col items-start gap-lg">
+    <div className="mx-auto flex w-full max-w-prose flex-col items-start gap-lg">
       <h1 className="type-headline-lg">{show.name}</h1>
       <p className="type-body-md text-muted-foreground">{show.performer}</p>
-      <dl className="grid grid-cols-2 gap-x-xl gap-y-sm">
+      <dl className="grid w-full grid-cols-2 gap-x-xl gap-y-sm rounded-lg border border-border bg-surface p-lg">
         {facts.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="type-label-sm text-muted-foreground">{label}</dt>
@@ -30,7 +30,6 @@ export function ShowDetails({ show, etag }: { show: AdminShow; etag: string }) {
         ))}
       </dl>
       <QueueSwitch show={show} etag={etag} />
-      <AdminCancel show={show} />
       <HistoryLink targetType="show" targetId={show.id} />
       {!show.organizerDeleted && (
         // Disabled with the reason, never hidden (standard 11).
@@ -43,6 +42,10 @@ export function ShowDetails({ show, etag }: { show: AdminShow; etag: string }) {
           </p>
         </div>
       )}
+      {/* The action that cannot be undone comes last, apart from the others. */}
+      <div className="flex w-full justify-end border-t border-border pt-lg">
+        <AdminCancel show={show} />
+      </div>
     </div>
   )
 }

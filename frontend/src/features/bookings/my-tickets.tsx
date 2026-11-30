@@ -1,10 +1,18 @@
+import { TicketIcon } from '@phosphor-icons/react/dist/csr/Ticket'
 import { useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import type { BookingPeriod } from '@/client/types.gen'
 import { FormError } from '@/components/form-error'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { errorText } from '@/lib/errors'
 import { formatShowTime } from '@/lib/format'
@@ -40,10 +48,14 @@ export function MyTickets({ period }: { period: BookingPeriod }) {
       {bookings.length === 0 ? (
         <Empty>
           <EmptyHeader>
+            <EmptyMedia>
+              <TicketIcon />
+            </EmptyMedia>
             <EmptyTitle level={2}>{text.none}</EmptyTitle>
+            <EmptyDescription>{text.noneText}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Link to="/shows" className={buttonVariants({ variant: 'secondary' })}>
+            <Link to="/shows" className={buttonVariants()}>
               {text.findShow}
             </Link>
           </EmptyContent>

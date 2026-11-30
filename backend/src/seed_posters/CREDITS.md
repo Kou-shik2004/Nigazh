@@ -6,7 +6,7 @@ read 30 Nov 2026). Cropped to 3:4 and re-encoded as WebP by Unsplash's image add
 | File | Source image |
 |---|---|
 | `the-paper-lanterns-stadium-night.webp` | https://images.unsplash.com/photo-1577648884063-1d3d1477b8a7 |
-| `rooftop-ragas.webp` | https://images.unsplash.com/photo-1736448469235-6dd9c5cbcab4 |
+| `rooftop-ragas.webp` | https://images.unsplash.com/photo-1622136352909-642073a6be1f |
 | `monsoon-sessions.webp` | https://images.unsplash.com/photo-1563726351554-179049599895 |
 | `harbour-lights-tour.webp` | https://images.unsplash.com/photo-1758550445758-165aeab5b26e |
 | `low-tide-unplugged.webp` | https://images.unsplash.com/photo-1522008224169-e5992bed5fae |
