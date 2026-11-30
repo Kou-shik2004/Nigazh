@@ -49,6 +49,8 @@ x-app-environment: &app-environment
   CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: ${CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET:?set it in .env}
   # The write load runs alone point this at their stand-in (loadtest/README.md); everything else is Razorpay.
   CONCERT_PAYMENTS_RAZORPAY_API_URL: ${LOADTEST_RAZORPAY_URL:-https://api.razorpay.com}
+  # Settle tasks run at once. The write runs try other numbers (loadtest/README.md); the app's own default is 2.
+  CONCERT_CORE_CRITICAL_WORKER_CONCURRENCY: ${LOADTEST_CRITICAL_CONCURRENCY:-2}
   CONCERT_NOTIFICATIONS_SMTP_PASSWORD: ${CONCERT_NOTIFICATIONS_SMTP_PASSWORD:?set it in .env}
   CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID: ${CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID:?set it in .env}
   CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY: ${CONCERT_SHOWS_POSTERS_SECRET_ACCESS_KEY:?set it in .env}

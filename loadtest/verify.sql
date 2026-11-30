@@ -8,7 +8,7 @@ CREATE TEMP VIEW run_seat AS
 SELECT ss.* FROM show_seat ss JOIN run_show s ON s.id = ss.show_id;
 
 CREATE TEMP TABLE broken AS
-SELECT 'a Seat in two paid payments' AS rule, count(*) AS found FROM (
+SELECT 'a Seat in two paid payments' AS rule, count(*) AS rows FROM (
     SELECT ps.show_seat_id FROM payment_seat ps JOIN run_payment p ON p.id = ps.payment_id
     WHERE p.status = 'paid' GROUP BY ps.show_seat_id HAVING count(*) > 1) AS twice
 UNION ALL
@@ -37,7 +37,7 @@ UNION ALL
 SELECT 'a paid payment never captured', count(*) FROM run_payment
 WHERE status = 'paid' AND captured_at IS NULL;
 
-\echo '--- Rules (found must be 0)'
+\echo '--- Rules (rows must be 0)'
 TABLE broken;
 \echo '--- Payments by status, reason, and whether reconciliation asked about them'
 SELECT status, failure_reason, reconciled_at IS NOT NULL AS reconciled, count(*)
@@ -51,7 +51,7 @@ FROM booking b JOIN run_payment p ON p.id = b.payment_id;
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT FROM broken WHERE found > 0) THEN
+    IF EXISTS (SELECT FROM broken WHERE rows > 0) THEN
         RAISE EXCEPTION 'the stored state breaks a rule';
     END IF;
 END $$;
