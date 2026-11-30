@@ -7,6 +7,7 @@ import type { ShowDetail } from '@/client/types.gen'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { serverClockOffset } from '@/lib/api'
 import { ApiError } from '@/lib/errors'
+import { formatRupees, formatShowTime } from '@/lib/format'
 import { meOptions } from '@/lib/me'
 import { layoutBlocks, rowLabel, seatCount } from '@/lib/seat-layout'
 import { toastError } from '@/lib/toast'
@@ -246,13 +247,17 @@ export function SeatMapPage({
   const { reserve, best, asked, onContinue, retryBest } = useReserves(show, selection, live.read)
   return (
     <div className="flex flex-col gap-lg">
-      <header className="flex flex-col items-start gap-xs wrap-break-word">
-        <h1 className="type-headline-md">{strings.seatMap.heading}</h1>
-        <p className="type-body-md">{show.name}</p>
+      <header className="flex flex-wrap items-end justify-between gap-sm wrap-break-word">
+        <div className="min-w-0">
+          <h1 className="type-headline-lg">{strings.seatMap.heading}</h1>
+          <p className="type-body-md">
+            {show.name} · <span className="type-label-md">{formatShowTime(show.startsAt)}</span>
+          </p>
+        </div>
         <Link
           to="/shows/$showId"
           params={{ showId: show.id }}
-          className={buttonVariants({ variant: 'link' })}
+          className={buttonVariants({ variant: 'secondary' })}
         >
           {strings.seatMap.back}
         </Link>
@@ -281,6 +286,17 @@ export function SeatMapPage({
         <div className="flex min-w-0 flex-1 flex-col gap-lg">
           <SeatMapArea show={show} selection={selection} live={live} {...camera} />
           <Legend />
+          <ul aria-label={strings.seatMap.blockPrices} className="flex flex-wrap gap-sm">
+            {show.blocks.map((block) => (
+              <li
+                key={block.id}
+                className="rounded-full border border-border bg-surface px-md py-xs"
+              >
+                <span className="type-label-lg">{block.name}</span>{' '}
+                <span className="type-label-md">{formatRupees(block.price)}</span>
+              </li>
+            ))}
+          </ul>
         </div>
         {selection && (
           <BuyerSide

@@ -51,9 +51,9 @@ export function JoinForm({
     join.mutate({ path: { showId }, headers: { 'Captcha-Token': token } }, { onSuccess: onJoined })
   }
   return (
-    <div className="flex flex-col items-start gap-md">
+    <div className="flex flex-col items-center gap-md">
       <Turnstile key={widget} action="queue_join" onToken={setToken} />
-      <Button disabled={token === null || join.isPending} onClick={send}>
+      <Button size="lg" disabled={token === null || join.isPending} onClick={send}>
         {strings.showPage.joinQueue}
       </Button>
       <FormError message={refusal(join.error)} />

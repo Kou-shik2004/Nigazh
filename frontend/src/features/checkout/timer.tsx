@@ -10,7 +10,7 @@ export function Timer({ seconds }: { seconds: number }) {
   if (seconds === 0) news = strings.checkout.timeUp
   else if (seconds <= 60) news = strings.checkout.oneMinute
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-xs rounded-md bg-surface-raised p-lg text-center">
       <p className={cn('type-headline-sm', seconds < 60 && 'text-destructive')}>
         {strings.checkout.timeLeft(clock)}
       </p>

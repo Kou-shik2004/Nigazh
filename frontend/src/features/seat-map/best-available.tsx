@@ -49,7 +49,7 @@ export function BestAvailable({
       noValidate
       aria-labelledby={headingId}
       onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-md rounded-sm border border-border bg-surface p-lg"
+      className="flex flex-col gap-md rounded-lg border border-border bg-surface p-lg"
     >
       <h2 id={headingId} className="type-headline-sm">
         {text.heading}

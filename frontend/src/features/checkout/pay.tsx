@@ -18,6 +18,10 @@ import { type Checkout, loadRazorpay, toPaise } from './razorpay'
 
 const handledCodes: ErrorCode[] = ['PAYMENTS_UNAVAILABLE', 'SHOW_CANCELLED', 'REQUEST_IN_PROGRESS']
 
+// A refusal this page says in place.
+const isRefusal = (error: unknown) =>
+  error instanceof ApiError && handledCodes.some((code) => code === error.code)
+
 // A request that got no answer is sent twice more.
 const retryUnanswered = (failures: number, error: unknown) => failures < 2 && isNetworkError(error)
 
@@ -45,7 +49,6 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
       current.checkout?.close?.()
     }
   }, [])
-
   const result = useMutation({
     ...paymentsTakeCheckoutResultMutation(),
     retry: retryUnanswered,
@@ -112,11 +115,8 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
       }
     },
   })
-
   const pending = open || start.isPending || result.isPending || result.isSuccess
-  const refused =
-    start.error instanceof ApiError &&
-    handledCodes.some((code) => code === (start.error as ApiError).code)
+  const refused = isRefusal(start.error)
   const press = () => {
     if (pending) return
     setOpen(true)
@@ -126,8 +126,14 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
   }
 
   return (
-    <div className="flex flex-col items-start gap-sm">
-      <Button disabled={pending} focusableWhenDisabled aria-busy={pending} onClick={press}>
+    <div className="flex flex-col items-stretch gap-sm">
+      <Button
+        size="lg"
+        disabled={pending}
+        focusableWhenDisabled
+        aria-busy={pending}
+        onClick={press}
+      >
         {pending && <Spinner />}
         {strings.checkout.pay}
       </Button>

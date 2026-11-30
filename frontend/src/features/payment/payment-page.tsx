@@ -31,18 +31,25 @@ export function PaymentPage({ paymentId }: { paymentId: string }) {
   const { data } = useSuspenseQuery(paymentOptions(paymentId))
   // With a Booking, also one being refunded or refunded since: its page says so.
   if (data.bookingId && data.status !== 'created' && data.status !== 'failed') {
-    return <Navigate to="/bookings/$bookingId" params={{ bookingId: data.bookingId }} replace />
+    return (
+      <Navigate
+        to="/bookings/$bookingId"
+        params={{ bookingId: data.bookingId }}
+        search={{ paid: data.status === 'paid' || undefined }}
+        replace
+      />
+    )
   }
   if (data.status === 'created') {
     return (
-      <output className="flex items-center gap-sm type-headline-sm">
+      <output className="stage-glow flex flex-col items-center gap-lg py-3xl type-headline-md">
         <Spinner />
         {text.confirming}
       </output>
     )
   }
   return (
-    <div className="flex max-w-prose flex-col items-start gap-lg">
+    <div className="mx-auto flex max-w-prose flex-col items-center gap-lg py-xl text-center">
       <h1 className="type-headline-md">{text.failed}</h1>
       <p role="alert" className="type-body-md">
         {failureText(data.failureReason)}

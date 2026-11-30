@@ -11,6 +11,7 @@ import { formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
 import { bookingsOptions } from './queries'
+import { TicketFrame } from './ticket-frame'
 
 const text = strings.bookings
 const periods: BookingPeriod[] = ['upcoming', 'past']
@@ -20,8 +21,8 @@ export function MyTickets({ period }: { period: BookingPeriod }) {
   const list = useSuspenseInfiniteQuery(bookingsOptions(period))
   const bookings = list.data.pages.flatMap((page) => page.data)
   return (
-    <div className="flex max-w-prose flex-col gap-lg">
-      <h1 className="type-headline-md">{text.myTickets}</h1>
+    <div className="mx-auto flex w-full max-w-prose flex-col gap-lg">
+      <h1 className="type-headline-lg">{text.myTickets}</h1>
       <nav aria-label={text.periods} className="flex gap-sm">
         {periods.map((each) => (
           <Link
@@ -54,16 +55,28 @@ export function MyTickets({ period }: { period: BookingPeriod }) {
               <Link
                 to="/bookings/$bookingId"
                 params={{ bookingId: booking.id }}
-                className="flex flex-col gap-xs rounded-sm border border-border bg-surface p-lg wrap-break-word hover:bg-surface-raised"
+                className="group block rounded-lg transition-all hover:-translate-y-0.5 hover:shadow-lift"
               >
-                <span className="type-headline-sm">{booking.show.name}</span>
-                <span className="type-body-md">
-                  {formatShowTime(booking.show.startsAt)} · {booking.show.venue.name}
-                </span>
-                <span className="type-body-sm text-muted-foreground">
-                  {text.summary(booking.code, booking.ticketCount)}
-                  {booking.status !== 'confirmed' && ` · ${text.status[booking.status]}`}
-                </span>
+                <TicketFrame
+                  showId={booking.show.id}
+                  stub={
+                    <>
+                      <span className="type-label-md">{booking.code}</span>
+                      <span className="type-body-sm text-muted-foreground">
+                        {text.count(booking.ticketCount)}
+                        {booking.status !== 'confirmed' && ` · ${text.status[booking.status]}`}
+                      </span>
+                    </>
+                  }
+                >
+                  <span className="type-headline-sm group-hover:text-primary">
+                    {booking.show.name}
+                  </span>
+                  <span className="type-label-md">{formatShowTime(booking.show.startsAt)}</span>
+                  <span className="type-body-sm text-muted-foreground">
+                    {booking.show.venue.name}, {booking.show.venue.city}
+                  </span>
+                </TicketFrame>
               </Link>
             </li>
           ))}

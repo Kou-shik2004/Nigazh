@@ -3,7 +3,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
 import type { ShowDetail } from '@/client/types.gen'
-import { formatRupees } from '@/lib/format'
+import { Poster } from '@/components/poster'
+import { formatRupees, formatShowTime } from '@/lib/format'
 import { useSecondsLeft } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
@@ -29,15 +30,24 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
       : navigate({ ...back, to: '/shows/$showId/seats', search: { timeUp: true } }))
   }, [seconds, sent, navigate, show.id, show.queueEnabled])
   return (
-    <div className="flex max-w-prose flex-col gap-lg">
-      <header className="flex flex-col gap-xs wrap-break-word">
-        <h1 className="type-headline-md">{strings.checkout.heading}</h1>
-        <p className="type-body-md">{show.name}</p>
-      </header>
+    <div className="mx-auto flex max-w-prose flex-col gap-lg">
+      <h1 className="type-headline-lg">{strings.checkout.heading}</h1>
+      <div className="flex items-center gap-lg wrap-break-word">
+        <div className="w-24 shrink-0">
+          <Poster key={show.poster?.small} url={show.poster?.small ?? null} alt="" eager />
+        </div>
+        <div className="min-w-0">
+          <p className="type-headline-sm">{show.name}</p>
+          <p className="type-label-md">{formatShowTime(show.startsAt)}</p>
+          <p className="type-body-sm text-muted-foreground">
+            {show.venue.name}, {show.venue.city}
+          </p>
+        </div>
+      </div>
       <Timer seconds={seconds} />
       <section
         aria-labelledby="summary-heading"
-        className="flex flex-col gap-sm rounded-sm border border-border bg-surface p-lg"
+        className="flex flex-col gap-sm rounded-lg border border-border bg-surface p-lg"
       >
         <h2 id="summary-heading" className="type-headline-sm">
           {strings.checkout.summary}
@@ -48,11 +58,11 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
               <span className="min-w-0 wrap-break-word">
                 {strings.checkout.seat(seat.blockName, seat.rowLabel, seat.seatNumber)}
               </span>
-              <span>{formatRupees(seat.price)}</span>
+              <span className="type-label-md">{formatRupees(seat.price)}</span>
             </li>
           ))}
         </ul>
-        <p className="flex justify-between gap-sm type-headline-sm">
+        <p className="flex justify-between gap-sm border-t border-dashed border-border pt-md type-headline-md">
           <span>{strings.checkout.total}</span>
           <span>{formatRupees(reservation.total)}</span>
         </p>

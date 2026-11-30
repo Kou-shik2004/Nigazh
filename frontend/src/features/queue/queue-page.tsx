@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 
 import type { ShowDetail } from '@/client/types.gen'
+import { SeatRows } from '@/components/seat-rows'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { formatShowTime, formatTimeLeft } from '@/lib/format'
 import { mainAction } from '@/lib/main-action'
@@ -20,7 +21,7 @@ type Props = { show: ShowDetail; turnEnded: boolean }
 function JoinDisabled({ label, reason }: { label: string; reason?: string }) {
   const reasonId = useId()
   return (
-    <div className="flex flex-col items-start gap-sm">
+    <div className="flex flex-col items-center gap-sm">
       <Button disabled focusableWhenDisabled aria-describedby={reason ? reasonId : undefined}>
         {label}
       </Button>
@@ -44,8 +45,11 @@ function Phase({ show, turnEnded }: Props) {
   return (
     <>
       {now < opens && (
-        <p className="type-label-md">
-          {text.opensIn} <span role="timer">{formatTimeLeft(Math.ceil((opens - now) / 1000))}</span>
+        <p className="flex flex-col type-body-md">
+          {text.opensIn}{' '}
+          <span role="timer" className="type-headline-lg">
+            {formatTimeLeft(Math.ceil((opens - now) / 1000))}
+          </span>
         </p>
       )}
       {me.role !== 'buyer' ? (
@@ -65,19 +69,22 @@ function Phase({ show, turnEnded }: Props) {
 // The queue of one Show (3.8; frontend design 6, "The queue page").
 export function QueuePage({ show, turnEnded }: Props) {
   return (
-    <div className="flex max-w-prose flex-col items-start gap-lg wrap-break-word">
-      <header className="flex flex-col items-start gap-xs">
-        <h1 className="type-headline-md">{text.heading}</h1>
-        <p className="type-body-md">{show.name}</p>
-        <Link
-          to="/shows/$showId"
-          params={{ showId: show.id }}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {strings.seatMap.back}
-        </Link>
-      </header>
-      <Phase show={show} turnEnded={turnEnded} />
+    <div className="stage-glow -mt-xl flex flex-col items-center pt-2xl">
+      <div className="flex w-full max-w-prose flex-col items-center gap-lg text-center wrap-break-word">
+        <header className="flex flex-col items-center gap-xs">
+          <h1 className="type-headline-lg">{text.heading}</h1>
+          <p className="type-body-md">{show.name}</p>
+          <Link
+            to="/shows/$showId"
+            params={{ showId: show.id }}
+            className={buttonVariants({ variant: 'link' })}
+          >
+            {strings.seatMap.back}
+          </Link>
+        </header>
+        <SeatRows />
+        <Phase show={show} turnEnded={turnEnded} />
+      </div>
     </div>
   )
 }

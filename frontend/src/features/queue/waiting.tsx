@@ -91,7 +91,7 @@ export function Waiting({ showId, beforeOpening, turnEnded }: Props) {
   return (
     <>
       {turnEnded && (
-        <output className="block rounded-sm bg-surface-raised p-lg">
+        <output className="block rounded-md bg-surface-raised p-lg">
           {entry === 'waiting' ? `${text.turnEnded} ${text.backInQueue}` : text.turnEnded}
         </output>
       )}
@@ -99,9 +99,11 @@ export function Waiting({ showId, beforeOpening, turnEnded }: Props) {
       {entry === 'admitted' && <output className="block type-headline-md">{text.yourTurn}</output>}
       {entry === 'waiting' && place !== null && (
         <>
-          <output className="block type-headline-md">{text.place(numbers.format(place))}</output>
+          <output className="block type-display-sm">{text.place(numbers.format(place))}</output>
+          {/* The place is live: the dot says the page is still listening. */}
+          <span aria-hidden="true" className="size-3 animate-pulse rounded-full bg-primary" />
           {beforeOpening && <p>{text.raffle}</p>}
-          <p className="rounded-sm bg-surface-raised p-lg">{text.keepOpen}</p>
+          <p className="rounded-md bg-surface-raised p-lg">{text.keepOpen}</p>
           {data?.paused && <output className="block">{text.paused}</output>}
         </>
       )}
