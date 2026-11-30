@@ -16,9 +16,52 @@
   --breakpoint-lg: 900px;
   --container-page: 1240px;
 
-  /* Motion: 120 ms for hover and press, one easing (Motion). */
-  --default-transition-duration: 120ms;
+  /* Motion: 150 ms for hover and press, one easing (Motion). */
+  --default-transition-duration: 150ms;
   --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+
+  /* The two shadows of DESIGN.md, Elevation & Depth. Their colours differ by theme. */
+  --shadow-lift: 0 18px 40px -18px var(--shade);
+  --shadow-glow: 0 10px 30px -10px var(--glow);
+}
+
+:root {
+  --shade: rgb(0 0 0 / 0.8);
+  --glow: color-mix(in srgb, var(--color-primary) 70%, transparent);
+  --stage: color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+/*
+ * The light theme (DESIGN.md, Colors; its table holds the same values and `design:lint` compares them). `theme.js`
+ * sets `data-theme` before the first paint; the tokens above are the dark theme.
+ */
+:root[data-theme='light'] {
+  --color-background: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-raised: #f1f1f3;
+  --color-foreground: #121212;
+  --color-muted-foreground: #55555e;
+  --color-border: #e4e4e7;
+  --color-border-input: #84848e;
+  --color-primary: #c01361;
+  --color-primary-foreground: #ffffff;
+  --color-destructive: #c0261b;
+  --color-destructive-foreground: #ffffff;
+  --color-ring: #121212;
+  --color-seat-map: #f4f4f5;
+  --color-seat-available: #6f6f79;
+  --color-seat-taken: #d9d9de;
+  --color-seat-taken-mark: #4a4a52;
+  --color-seat-selected: #c01361;
+  --color-seat-selected-mark: #ffffff;
+  --shade: rgb(24 24 40 / 0.22);
+  --glow: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  --stage: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+/* DESIGN.md, Elevation & Depth: a soft light from above the stage. */
+@utility stage-glow {
+  background-image: radial-gradient(70% 90% at 50% 0%, var(--stage), transparent 70%);
 }
 
 /*
@@ -112,9 +155,32 @@
 }
 
 @layer base {
-  /* Dark only (DESIGN.md, Overview): native controls and scrollbars are dark too. */
+  /* Native controls and scrollbars follow the theme. */
   html {
     color-scheme: dark;
+    scrollbar-color: var(--color-border-input) transparent;
+    accent-color: var(--color-primary);
+    caret-color: var(--color-primary);
+  }
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+  ::selection {
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+  /* Tailwind 4 leaves a button with the arrow; every control here shows the pointer (Interaction states). */
+  button:not(:disabled, [aria-disabled='true']),
+  [role='button'],
+  [role='menuitemradio'],
+  select,
+  summary {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
   body {
     @apply type-body-md bg-background text-foreground;

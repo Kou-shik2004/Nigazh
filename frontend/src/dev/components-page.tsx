@@ -29,7 +29,7 @@ import { toSeatStates } from '@/features/seat-map/seat-state'
 // (router.tsx), so its text lives here and not in strings.ts: strings.ts would carry it into the production build.
 // Hover, focus and pressed are pinned with `data-preview` (app.css), so a screenshot of the page shows them; the
 // pinned buttons are pictures and are not tab stops.
-const variants = ['primary', 'secondary', 'destructive', 'link'] as const
+const variants = ['primary', 'secondary', 'destructive', 'ghost', 'link'] as const
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -160,7 +160,7 @@ function CardsSection() {
 function DateTabSection() {
   return (
     <Section title="Date tab">
-      <div className="relative aspect-3/4 w-40 rounded-sm bg-surface-raised">
+      <div className="relative aspect-3/4 w-40 rounded-lg bg-surface-raised">
         <DateTab dateTime="2026-12-12" className="absolute top-0 left-0">
           12 Dec
         </DateTab>
@@ -245,7 +245,7 @@ const typeStyles = [
   ['type-body-md', '16 px', 'Doors open at 6 pm.', 'type-body-md'],
   ['type-body-sm', '14 px', 'Choose your Seats and pay securely.', 'type-body-sm'],
   ['type-label-lg', '14 px', 'A link in a line of text', 'type-label-lg'],
-  ['type-label-md', '13 px', 'Buy tickets', 'type-label-md'],
+  ['type-label-md', '13 px', '₹2,200.00', 'type-label-md'],
   ['type-label-sm', '11 px', '12 Dec 2026 · Mumbai · 2,499', 'type-label-sm'],
 ] as const
 

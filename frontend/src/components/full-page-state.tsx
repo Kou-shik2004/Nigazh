@@ -35,20 +35,7 @@ export function FullPageState({
           {failure.kind === 'suspended' && <LockIcon />}
         </EmptyMedia>
         <EmptyTitle level={1}>{text.title}</EmptyTitle>
-        <EmptyDescription>
-          {text.body}
-          {failure.kind === 'suspended' && (
-            <>
-              {' '}
-              <a
-                href={`mailto:${strings.contactEmail}`}
-                className="text-primary underline underline-offset-4"
-              >
-                {strings.contactEmail}
-              </a>
-            </>
-          )}
-        </EmptyDescription>
+        <EmptyDescription>{text.body}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   )

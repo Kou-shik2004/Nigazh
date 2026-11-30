@@ -1,26 +1,26 @@
 ---
 version: alpha
 name: Rowlight
-description: A dark ticket-booking app where the posters do the talking. Ink-black page, one hot-pink accent, heavy condensed headlines and small typewriter-style facts.
+description: Rows of seats under stage lights. A ticket-booking app in dark and light where the posters carry the colour, with one pink accent, heavy condensed headlines and small typewriter-style data.
 colors:
-  background: '#0C0D10'
-  surface: '#15161B'
-  surface-raised: '#1F2128'
-  foreground: '#F4F4F5'
-  muted-foreground: '#A4A6B1'
-  border: '#2A2C35'
-  border-input: '#7A7D8C'
+  background: '#121212'
+  surface: '#181818'
+  surface-raised: '#202020'
+  foreground: '#F5F5F5'
+  muted-foreground: '#A1A1AA'
+  border: '#252525'
+  border-input: '#71717A'
   primary: '#FF4F9A'
   primary-foreground: '#14040B'
   destructive: '#FF6A5C'
   destructive-foreground: '#1A0503'
   ring: '#FFFFFF'
-  seat-map: '#101116'
-  seat-available: '#8E91A0'
+  seat-map: '#161616'
+  seat-available: '#8B8B94'
   seat-selected: '{colors.primary}'
   seat-selected-mark: '{colors.primary-foreground}'
-  seat-taken: '#1A1C22'
-  seat-taken-mark: '#8A8D9B'
+  seat-taken: '#222222'
+  seat-taken-mark: '#8F8F98'
 typography:
   display:
     fontFamily: Sofia Sans Extra Condensed
@@ -74,8 +74,10 @@ typography:
     lineHeight: 1.5
 rounded:
   none: 0px
-  sm: 2px
-  md: 4px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 18px
   full: 9999px
 spacing:
   xs: 4px
@@ -105,21 +107,21 @@ components:
   button-primary:
     backgroundColor: '{colors.primary}'
     textColor: '{colors.primary-foreground}'
-    typography: '{typography.label-md}'
+    typography: '{typography.label-lg}'
     rounded: '{rounded.full}'
     height: 44px
     padding: 18px
   button-secondary:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
-    typography: '{typography.label-md}'
+    typography: '{typography.label-lg}'
     rounded: '{rounded.full}'
     height: 44px
     padding: 18px
   button-destructive:
     backgroundColor: '{colors.destructive}'
     textColor: '{colors.destructive-foreground}'
-    typography: '{typography.label-md}'
+    typography: '{typography.label-lg}'
     rounded: '{rounded.full}'
     height: 44px
     padding: 18px
@@ -147,13 +149,13 @@ components:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.foreground}'
     typography: '{typography.body-md}'
-    rounded: '{rounded.sm}'
+    rounded: '{rounded.lg}'
     padding: 16px
   card-raised:
     backgroundColor: '{colors.surface-raised}'
     textColor: '{colors.foreground}'
     typography: '{typography.body-md}'
-    rounded: '{rounded.sm}'
+    rounded: '{rounded.lg}'
     padding: 16px
   poster-title:
     backgroundColor: '{colors.background}'
@@ -163,190 +165,152 @@ components:
     backgroundColor: '{colors.primary}'
     textColor: '{colors.primary-foreground}'
     typography: '{typography.headline-sm}'
-    rounded: '{rounded.none}'
+    rounded: '{rounded.md}'
+  data:
+    backgroundColor: '{colors.background}'
+    textColor: '{colors.foreground}'
+    typography: '{typography.label-md}'
   seat-available:
     backgroundColor: '{colors.seat-map}'
     textColor: '{colors.seat-available}'
-    rounded: '{rounded.md}'
+    rounded: '{rounded.xs}'
     size: 18px
   seat-selected:
     backgroundColor: '{colors.seat-selected}'
     textColor: '{colors.seat-selected-mark}'
-    rounded: '{rounded.md}'
+    rounded: '{rounded.xs}'
     size: 18px
   seat-taken:
     backgroundColor: '{colors.seat-taken}'
     textColor: '{colors.seat-taken-mark}'
-    rounded: '{rounded.md}'
+    rounded: '{rounded.xs}'
     size: 18px
 ---
 
 ## Overview
 
-Rowlight is a place to pick a Show and choose Seats. The look is called **Poster wall** (picked by Koushik on 22 Nov
-2026 from three dark directions rendered for the Show list and the seat map page). The posters carry the colour and
-the personality; the chrome around them stays quiet: an ink-black page, one hot-pink accent, heavy condensed
-headlines, and small typewriter-style facts for dates, venues and prices.
+Rowlight is rows of seats under stage lights: a place to pick a Show and choose Seats. A recruiter's first look has to
+be good, so the site is lively and clean (Koushik, 30 Nov 2026; this replaces the flat, dark-only "Poster wall").
 
-- **Dark only.** There is no light theme. Koushik prefers dark, and a second theme doubles every check. A light theme
-  is a separate decision with its own tokens.
-- **One accent, hot pink.** It marks the one thing to do on a screen, a date, and a chosen Seat. Nothing else is pink.
-- **Posters are the colour.** A Poster is the Organizer's own picture and may use any colour; nothing else on the page
-  competes with it.
-- **Facts are small and exact.** A date, a venue, a price and a Seat's place are set in the mono face, so they read as
-  data and not as headlines.
+- **Posters are the colour.** The chrome stays quiet: a plain page, hairline edges, one pink accent.
+- **One memorable thing.** On the sign-in landing, rows of seat squares light up once: the same squares as the seat map.
+- **Things react.** Every control changes on hover, press and keyboard focus.
+- **Two themes.** Dark and light, with the system's choice as the default; a switch sits in the header.
+- **Data is small and exact.** Dates, prices and Seat places are set in the mono face. Labels and buttons are not.
 
 ## Colors
 
-Colours are named by what they do, never by how they look. Pink is the only accent; red (`destructive`) is a status
-colour for errors and dangerous actions and does not count as a second accent.
+Colours are named by what they do. Pink is the only accent; red (`destructive`) is for errors and dangerous actions.
+The front matter above is the dark theme; the table gives both, and `npm run design:lint` checks that
+`src/styles/app.css` carries the light values and that every pair below passes in both.
 
-| Token                    | Value                            | Job                                                                                |
-| ------------------------ | -------------------------------- | ---------------------------------------------------------------------------------- |
-| `background`             | `#0C0D10`                        | The page                                                                           |
-| `surface`                | `#15161B`                        | Panels, cards, form fields, the selection panel                                    |
-| `surface-raised`         | `#1F2128`                        | A surface that is hovered or sits above another surface                            |
-| `foreground`             | `#F4F4F5`                        | Text and icons                                                                     |
-| `muted-foreground`       | `#A4A6B1`                        | Supporting text: venues, hints, labels                                             |
-| `border`                 | `#2A2C35`                        | Dividers and card edges. Decoration only: it never carries meaning alone           |
-| `border-input`           | `#7A7D8C`                        | The edge of a form field or a control that is otherwise invisible                  |
-| `primary`                | `#FF4F9A`                        | The one main action on a screen, a date tab, links, the Stage bar, a selected Seat |
-| `primary-foreground`     | `#14040B`                        | Text and icons on `primary`                                                        |
-| `destructive`            | `#FF6A5C`                        | Errors and dangerous actions                                                       |
-| `destructive-foreground` | `#1A0503`                        | Text on `destructive`                                                              |
-| `ring`                   | `#FFFFFF`                        | The focus ring, drawn 2 px wide with a 2 px gap                                    |
-| `seat-map`               | `#101116`                        | The ground the Seat map is drawn on                                                |
-| `seat-available`         | `#8E91A0`                        | The outline of an available Seat                                                   |
-| `seat-selected`          | `#FF4F9A` (`primary`)            | The fill of a Seat the Buyer has chosen                                            |
-| `seat-selected-mark`     | `#14040B` (`primary-foreground`) | The tick on a chosen Seat                                                          |
-| `seat-taken`             | `#1A1C22`                        | The fill of a Seat that is reserved or booked                                      |
-| `seat-taken-mark`        | `#8A8D9B`                        | The cross on a taken Seat                                                          |
+| Token                    | Dark      | Light     |
+| ------------------------ | --------- | --------- |
+| `background`             | `#121212` | `#FAFAFA` |
+| `surface`                | `#181818` | `#FFFFFF` |
+| `surface-raised`         | `#202020` | `#F1F1F3` |
+| `foreground`             | `#F5F5F5` | `#121212` |
+| `muted-foreground`       | `#A1A1AA` | `#55555E` |
+| `border`                 | `#252525` | `#E4E4E7` |
+| `border-input`           | `#71717A` | `#84848E` |
+| `primary`                | `#FF4F9A` | `#C01361` |
+| `primary-foreground`     | `#14040B` | `#FFFFFF` |
+| `destructive`            | `#FF6A5C` | `#C0261B` |
+| `destructive-foreground` | `#1A0503` | `#FFFFFF` |
+| `ring`                   | `#FFFFFF` | `#121212` |
+| `seat-map`               | `#161616` | `#F4F4F5` |
+| `seat-available`         | `#8B8B94` | `#6F6F79` |
+| `seat-taken`             | `#222222` | `#D9D9DE` |
+| `seat-taken-mark`        | `#8F8F98` | `#4A4A52` |
+| `seat-selected`          | `#FF4F9A` | `#C01361` |
+| `seat-selected-mark`     | `#14040B` | `#FFFFFF` |
 
-### Contrast, worked out outside the app (WCAG 2.2 formula)
+Text pairs need 4.5:1 (WCAG 2.2, 1.4.3); control edges, the focus ring and Seat shapes need 3:1 (1.4.11). The pairs are
+listed in `scripts/design-lint.mjs`, which computes them from the table.
 
-Text needs 4.5:1 (1.4.3). Shapes that carry meaning and the edges of controls need 3:1 (1.4.11). The ratios are
-calculated from the hex values above with a scratch script; the app does not compute them.
-
-| Pair                                      | Ratio   | Needs                                              |
-| ----------------------------------------- | ------- | -------------------------------------------------- |
-| `foreground` on `background`              | 17.68:1 | 4.5:1                                              |
-| `foreground` on `surface`                 | 16.44:1 | 4.5:1                                              |
-| `foreground` on `surface-raised`          | 14.62:1 | 4.5:1                                              |
-| `muted-foreground` on `background`        | 8.02:1  | 4.5:1                                              |
-| `muted-foreground` on `surface`           | 7.46:1  | 4.5:1                                              |
-| `muted-foreground` on `surface-raised`    | 6.63:1  | 4.5:1                                              |
-| `primary` text on `background`            | 6.33:1  | 4.5:1                                              |
-| `primary` text on `surface`               | 5.88:1  | 4.5:1                                              |
-| `primary-foreground` on `primary`         | 6.50:1  | 4.5:1                                              |
-| `destructive` text on `background`        | 6.91:1  | 4.5:1                                              |
-| `destructive` text on `surface`           | 6.42:1  | 4.5:1                                              |
-| `destructive-foreground` on `destructive` | 7.00:1  | 4.5:1                                              |
-| `border-input` on `background`            | 4.76:1  | 3:1                                                |
-| `border-input` on `surface`               | 4.42:1  | 3:1                                                |
-| `ring` on `background`                    | 19.43:1 | 3:1                                                |
-| `ring` on `surface`                       | 18.06:1 | 3:1                                                |
-| `ring` on `primary`                       | 3.07:1  | 3:1                                                |
-| `seat-available` outline on `seat-map`    | 6.02:1  | 3:1                                                |
-| `seat-selected` fill on `seat-map`        | 6.14:1  | 3:1                                                |
-| `seat-selected-mark` on `seat-selected`   | 6.50:1  | 3:1                                                |
-| `seat-taken-mark` on `seat-taken`         | 5.16:1  | 3:1 (held to 4.5:1 so the lint's own check passes) |
-
-The focus ring is drawn with a 2 px gap, so on a `primary` button it sits against the page (19.43:1), not against the
-pink (3.07:1).
+`border` is decoration only and never carries meaning. The edge of a control that is otherwise invisible is
+`border-input`.
 
 ## Typography
 
-Three families, all self-hosted variable fonts from Fontsource (Latin subset, `font-display: swap`, a metric-matched
-fallback for each so nothing jumps when they arrive).
+Three families, self-hosted variable fonts from Fontsource (Latin subset, `font-display: swap`, a metric-matched
+fallback each).
 
-| Role      | Family                     | Weights  | Used for                                                      |
-| --------- | -------------------------- | -------- | ------------------------------------------------------------- |
-| Headlines | Sofia Sans Extra Condensed | 800      | Page titles, Show names, Block names, the date tab, the total |
-| Text      | Hanken Grotesk             | 400, 600 | Body text, form fields, Seat descriptions                     |
-| Facts     | JetBrains Mono             | 500      | Dates, venues, prices, Seat prices, button labels, the legend |
+| Role      | Family                     | Weights  | Used for                                      |
+| --------- | -------------------------- | -------- | --------------------------------------------- |
+| Headlines | Sofia Sans Extra Condensed | 800      | Page titles, Show names, Block names, totals  |
+| Text      | Hanken Grotesk             | 400, 600 | Body text, fields, buttons, links, navigation |
+| Data      | JetBrains Mono             | 500      | Dates, prices, Seat numbers, booking codes    |
 
-The scale (tokens above): `display` 120 px for the Show list title on desktop, `display-sm` 76 px for the same title on
-a phone and the Show page title on desktop, `headline-lg` 54 px (Show page title on a phone), `headline-md` 36 px (Show
-name on a card), `headline-sm` 26 px (panel titles, the date tab), `body-md` 16 px, `body-sm` 14 px, `label-lg` 14 px
-(links), `label-md` 13 px (buttons, price), `label-sm` 11 px (small facts and field labels). Body text lines stay under
-75 characters. Labels are written in sentence case; there are no all-capital labels.
+Body lines stay under 75 characters. Labels are in sentence case; no all-capital labels.
 
 ## Layout
 
-- A 4 px base. Steps: 4, 8, 12, 16, 24, 36, 56 px (`xs` to `3xl`). Page padding is 16 px on a phone and 24 px from 900
-  px up; the content is at most 1240 px wide.
-- The Show list is a grid of Posters: 2 across on a phone, 4 across from 900 px. A Poster is always a 3:4 box. The
-  date sits on the Poster's top-left corner as a tab; the Show name, a mono line for venue and city, and the price
-  sit under it.
-- The seat map page puts the map in the main column and the selection panel in a 340 px column on the right from 900
-  px. On a phone the panel is a bottom sheet that rests as a summary (Seat count, total, Continue) and opens to the
-  list of chosen Seats.
-- Touch targets are at least 44 px tall on a phone (WCAG 2.5.8 asks for 24 px; 44 px is the comfortable size).
+- A 4 px base; steps 4, 8, 12, 16, 24, 36, 56 px (`xs` to `3xl`). Page padding 16 px on a phone, 24 px from 900 px; the
+  content is at most 1240 px wide.
+- The Show list opens with the soonest Show across the top, then a grid of Posters: 2 across on a phone, 4 from 900 px.
+- A Poster is always a 3:4 box.
+- The seat map page puts the map in the main column and the selection panel in a 320 px column from 900 px; on a phone
+  the panel is a bottom sheet.
+- Touch targets are at least 44 px tall on a phone.
 
 ## Elevation & Depth
 
-The page is flat. Depth comes from the three surface colours, not from shadows. The one exception is the bottom sheet
-on a phone, which casts a soft shadow upward (`0 -10px 30px` at 50% black) so it reads as sitting above the map.
-There is no glass, blur or gradient.
+Surfaces are told apart by their fill and a hairline edge. Three named effects add depth, and nothing else does:
+
+| Name        | Class         | Used for                                                                   |
+| ----------- | ------------- | -------------------------------------------------------------------------- |
+| Lift        | `shadow-lift` | A hovered card, a dialog, a menu, a toast, a bottom sheet                  |
+| Glow        | `shadow-glow` | The hovered primary button                                                 |
+| Stage light | `stage-glow`  | A soft pink light from the top of the landing, the Show page and the queue |
+
+A Show's own Poster, blurred, may sit behind its heading as a backdrop. No other blur or gradient.
 
 ## Shapes
 
-Posters and cards have sharp corners (`sm`, 2 px) because a poster is a printed rectangle. Buttons and form fields are
-pills (`full`). Seats are rounded squares (`md`, 4 px). A Poster is never rounded more than `sm`.
+Posters and cards are `lg` (18 px), panels inside them `md` (12 px), small chips `sm` (8 px), buttons and fields pills
+(`full`), Seats `xs` (4 px).
 
 ## Components
 
-Components are built from shadcn/ui on Base UI and styled only through the tokens above; a treatment no variant covers
-becomes a new variant (frontend design 9).
+Components are built from shadcn/ui on Base UI and styled only through these tokens; a treatment no variant covers
+becomes a new variant in `components/ui` (frontend design 9).
 
 ### Seat states
 
-The three states differ by shape and fill, never by colour alone (WCAG 1.4.1):
+| State     | Shape                | Fill                  | Mark                                  |
+| --------- | -------------------- | --------------------- | ------------------------------------- |
+| Available | Empty rounded square | None                  | A 1.75 px outline in `seat-available` |
+| Selected  | Rounded square       | Solid `seat-selected` | A tick in `seat-selected-mark`        |
+| Taken     | Rounded square       | `seat-taken`          | A cross in `seat-taken-mark`          |
 
-| State     | Shape                | Fill                            | Mark                                  |
-| --------- | -------------------- | ------------------------------- | ------------------------------------- |
-| Available | Empty rounded square | None (`seat-map` shows through) | A 1.75 px outline in `seat-available` |
-| Selected  | Rounded square       | Solid `seat-selected`           | A tick in `seat-selected-mark`        |
-| Taken     | Rounded square       | Dark `seat-taken`               | A cross in `seat-taken-mark`          |
-
-The legend under the map shows all three. The Stage is a solid `primary` bar labelled "Stage".
+The three differ by shape and fill, never by colour alone (WCAG 1.4.1). The legend shows all three.
 
 ### Interaction states
 
-Written down in 04-03, after the first build showed the design was silent on them. No new colour: each state is a
-treatment of the colours above.
+| State    | Look                                                                                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hover    | Only where the device can hover. A primary button brightens, lifts 2 px and glows; a secondary button takes `surface-raised` and a `foreground` edge; a card lifts and its Poster zooms 4%. |
+| Focus    | The ring: 2 px `ring`, 2 px gap, on every control.                                                                                                                                          |
+| Pressed  | The control shrinks to 97%.                                                                                                                                                                 |
+| Disabled | 50% opacity, out of the tab order; a control disabled for a reason says why beside it.                                                                                                      |
+| Loading  | Full opacity, marked busy, a spinner before the label.                                                                                                                                      |
 
-| State    | Look                                                                                                                                                                                                                         |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hover    | Only on devices that can hover. A `primary` or `destructive` button is drawn at 85% of its fill (label contrast 4.95:1 and 5.31:1, measured on the page). A `secondary` button takes `surface-raised`. A link is underlined. |
-| Focus    | The ring: 2 px `ring`, 2 px gap, on every control.                                                                                                                                                                           |
-| Pressed  | The control moves down 1 px.                                                                                                                                                                                                 |
-| Disabled | 50% opacity, out of the tab order. A control disabled for a reason stays in the tab order and says the reason in text beside it.                                                                                             |
-| Loading  | Full opacity, so the label can be read; stays in the tab order, marked busy; a spinner before the label.                                                                                                                     |
-
-Three values the rules above do not cover, kept on purpose: button and field padding is 18 px, the one value off the
-spacing scale (the `components` list says so); the date tab is set in the condensed face, not the mono face, because it
-is a headline on the Poster; a tooltip fades in over 120 ms, the same as a hover.
+Every control shows the pointer cursor.
 
 ### Motion
 
-- Motion answers an action: a hover, a press, a sheet opening. Nothing animates by itself, and sections do not fade
-  in.
-- Durations: 120 ms for hover and press, 200 ms for a Poster's image zooming 4% on hover, 160 ms for the bottom sheet.
-  Easing is `cubic-bezier(0.2, 0, 0, 1)`.
-- Hover styles apply only on devices that can hover (`@media (hover: hover)`).
-- Under `prefers-reduced-motion: reduce` every transition and animation is off (duration 0).
+- Motion answers an action, with one exception: the landing's seat rows light up once.
+- 150 ms for hover and press, 250 ms for a Poster's zoom; easing `cubic-bezier(0.2, 0, 0, 1)`.
+- No fade-in on page sections.
+- Under `prefers-reduced-motion: reduce` every transition and animation is off.
 
 ## Do's and Don'ts
 
-- Do use `primary` once per screen for the main action, and for dates, links, the Stage bar and chosen Seats only.
-- Do set every date, venue, price and Seat place in the mono face; set Show names and titles in the condensed face.
-- Do tell Seat states apart by shape and fill as well as colour.
-- Do keep a Poster in a 3:4 box with `object-fit: cover`.
+- Do keep one primary action on a screen.
+- Do set dates, prices and Seat numbers in the mono face; set Show names and titles in the condensed face.
+- Do check both themes for every screen.
 - Do take every text from `strings.ts` and every icon from Phosphor.
-- Do keep a visible focus ring on every control (2 px `ring`, 2 px gap).
-- Don't add a second accent colour, or use `destructive` for decoration.
-- Don't use gradients, glass, blur, emoji as icons, three identical icon cards, all-capital labels or fade-in on every
-  section.
-- Don't round a Poster more than 2 px, or put a shadow on a card.
-- Don't use a colour value, a font size or a spacing value that is not in this file.
+- Don't add a second accent, or use `destructive` for decoration.
+- Don't use glass, emoji as icons, three identical icon cards, all-capital labels or fade-in on every section.
+- Don't use a colour, font size or spacing value that is not in this file.

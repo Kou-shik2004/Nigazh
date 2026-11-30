@@ -1,13 +1,29 @@
 import { useClerk } from '@clerk/react'
+import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
+import { ThemeMenu } from '@/components/theme-menu'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { meOptions } from '@/lib/me'
 import { strings } from '@/strings'
 
-// What the app's name is set in, a link home.
-const brandClass = 'inline-flex min-h-11 items-center type-headline-md'
+// What the app's name is set in, a link home: the name beside four small lit seats.
+const brandClass = 'inline-flex min-h-11 items-center gap-sm type-headline-md'
+
+function Brand() {
+  return (
+    <>
+      <span aria-hidden="true" className="grid grid-cols-2 gap-0.5">
+        <span className="size-2 rounded-xs bg-primary" />
+        <span className="size-2 rounded-xs bg-primary" />
+        <span className="size-2 rounded-xs border border-border-input" />
+        <span className="size-2 rounded-xs bg-primary" />
+      </span>
+      {strings.appName}
+    </>
+  )
+}
 
 // A link to one of the two public notices. The frame is given one, because a link inside the router needs the router
 // and the page outside it does not have one.
@@ -19,19 +35,21 @@ type NoticeLink = (props: {
 
 // What the notice links are set in; a pill-sized hit area (24 px at the least, WCAG 2.5.8).
 const noticeClass =
-  'inline-flex min-h-11 items-center type-label-lg text-primary underline underline-offset-4'
+  'inline-flex min-h-11 items-center type-label-lg text-muted-foreground underline-offset-4 hover:text-foreground hover:underline'
 
-// The frame of every page: skip link, header, main area, footer. The footer holds the contact email, so help is in
-// the same place on every page (WCAG 3.2.6), and the links to the privacy notice and the terms (E11). The name in the
-// header and the notice links are given, because a link needs the router.
+// The frame of every page: skip link, header, main area, footer with the links to the privacy notice and the terms
+// (E11). The name in the header and the notice links are given, because a link needs the router.
 function AppFrame({
   brand,
-  controls,
+  nav,
+  action,
   noticeLink: Notice,
   children,
 }: {
   brand: React.ReactNode
-  controls?: React.ReactNode
+  nav?: React.ReactNode
+  // Beside the theme switch, at the end of the header.
+  action?: React.ReactNode
   noticeLink: NoticeLink
   children: React.ReactNode
 }) {
@@ -39,14 +57,19 @@ function AppFrame({
     <div className="flex min-h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only rounded-full bg-primary type-label-md text-primary-foreground focus:not-sr-only focus:fixed focus:top-lg focus:left-lg focus:z-50 focus:inline-flex focus:h-11 focus:items-center focus:px-4.5"
+        className="sr-only rounded-full bg-primary type-label-lg text-primary-foreground focus:not-sr-only focus:fixed focus:top-lg focus:left-lg focus:z-50 focus:inline-flex focus:h-11 focus:items-center focus:px-4.5"
       >
         {strings.skipToMain}
       </a>
       <header className="border-b border-border">
-        <div className="mx-auto flex w-full max-w-page flex-wrap items-center justify-between gap-sm px-lg py-xs lg:px-xl">
+        {/* On a phone the links take a second row under the name and the theme switch. */}
+        <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-md px-lg py-sm lg:px-xl">
           {brand}
-          {controls}
+          <div className="ml-auto flex items-center lg:order-last lg:ml-0">
+            {action}
+            <ThemeMenu />
+          </div>
+          {nav && <div className="w-full lg:ml-auto lg:w-auto">{nav}</div>}
         </div>
       </header>
       {/* `main` takes focus when the skip link is used; it is a landmark, not a control, so it draws no ring. */}
@@ -57,17 +80,9 @@ function AppFrame({
       >
         {children}
       </main>
-      <footer className="border-t border-border">
-        <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-lg py-md lg:px-xl">
-          <p className="type-body-sm text-muted-foreground">
-            {strings.footerHelp}
-            <a
-              href={`mailto:${strings.contactEmail}`}
-              className="block py-sm type-label-lg text-primary underline underline-offset-4"
-            >
-              {strings.contactEmail}
-            </a>
-          </p>
+      <footer className="mt-3xl border-t border-border">
+        <div className="mx-auto flex w-full max-w-page flex-wrap items-center justify-between gap-x-xl gap-y-sm px-lg py-lg lg:px-xl">
+          <p className="type-body-sm text-muted-foreground">{strings.footerNote}</p>
           <nav aria-label={strings.footerNoticesLabel} className="flex flex-wrap gap-x-xl">
             <Notice to="/privacy" className={noticeClass}>
               {strings.pages.privacy}
@@ -82,34 +97,53 @@ function AppFrame({
   )
 }
 
-// A signed-in person's account and sign-out. The cache is emptied by the session listener (`lib/api.ts`).
-function SessionControls() {
-  const clerk = useClerk()
-  // Only a Buyer has Bookings (3.23).
+// The header's links: quiet pills, the page one is on filled.
+const navClass = `${buttonVariants({ variant: 'ghost', size: 'nav' })} aria-[current=page]:bg-surface-raised aria-[current=page]:text-foreground`
+
+// A signed-in person's pages, by role. After sign-out the cache is emptied by the session listener (`lib/api.ts`).
+function SessionNav() {
   const { data: me } = useQuery(meOptions())
   return (
-    <div className="flex flex-wrap gap-sm">
+    <nav aria-label={strings.header.nav} className="-mx-md flex flex-wrap items-center lg:mx-0">
+      <Link to="/shows" className={navClass}>
+        {strings.header.shows}
+      </Link>
+      {/* Only a Buyer has Bookings, and only a Buyer can become an Organizer (3.23: one role per account). */}
       {me?.role === 'buyer' && (
-        <Link to="/bookings" className={buttonVariants({ variant: 'secondary' })}>
-          {strings.header.myTickets}
+        <>
+          <Link to="/bookings" className={navClass}>
+            {strings.header.myTickets}
+          </Link>
+          <Link to="/organizer/apply" className={navClass}>
+            {strings.header.sellTickets}
+          </Link>
+        </>
+      )}
+      {me?.role === 'organizer' && (
+        <Link to="/organizer/shows" className={navClass}>
+          {strings.header.myShows}
         </Link>
       )}
       {me?.role === 'admin' && (
-        <Link to="/admin" className={buttonVariants({ variant: 'secondary' })}>
+        <Link to="/admin" className={navClass}>
           {strings.header.admin}
         </Link>
       )}
-      <Link
-        to="/account/$"
-        params={{ _splat: '' }}
-        className={buttonVariants({ variant: 'secondary' })}
-      >
+      <Link to="/account/$" params={{ _splat: '' }} className={navClass}>
         {strings.header.account}
       </Link>
-      <Button variant="secondary" onClick={() => void clerk.signOut({ redirectUrl: '/sign-in' })}>
-        {strings.header.signOut}
-      </Button>
-    </div>
+    </nav>
+  )
+}
+
+// An icon on a phone, where the header has no room for the words; the name is always there for a screen reader.
+function SignOut() {
+  const clerk = useClerk()
+  return (
+    <Button variant="ghost" onClick={() => void clerk.signOut({ redirectUrl: '/sign-in' })}>
+      <SignOutIcon className="size-5 lg:hidden" aria-hidden="true" />
+      <span className="sr-only lg:not-sr-only">{strings.header.signOut}</span>
+    </Button>
   )
 }
 
@@ -119,10 +153,21 @@ export function AppShell({ signedIn, children }: { signedIn: boolean; children: 
     <AppFrame
       brand={
         <Link to="/" className={brandClass}>
-          {strings.appName}
+          <Brand />
         </Link>
       }
-      controls={signedIn && <SessionControls />}
+      nav={
+        signedIn ? (
+          <SessionNav />
+        ) : (
+          <nav aria-label={strings.header.nav} className="-mx-md flex lg:mx-0">
+            <Link to="/organizer/sign-up/$" params={{ _splat: '' }} className={navClass}>
+              {strings.header.sellTickets}
+            </Link>
+          </nav>
+        )
+      }
+      action={signedIn && <SignOut />}
       noticeLink={({ to, className, children }) => (
         <Link to={to} className={className}>
           {children}
@@ -141,7 +186,7 @@ export function StandaloneShell({ children }: { children: React.ReactNode }) {
     <AppFrame
       brand={
         <a href="/" className={brandClass}>
-          {strings.appName}
+          <Brand />
         </a>
       }
       noticeLink={({ to, className, children }) => (

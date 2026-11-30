@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Rowlight</title>
+    <!-- Before the first paint, so the page never flashes the wrong theme. A file, not inline: the CSP allows only our
+         own scripts (frontend design 7). -->
+    <script src="/theme.js"></script>
     <meta
       name="description"
       content="Pick a Show, choose your Seats on a live seat map, pay, and get your tickets by email."

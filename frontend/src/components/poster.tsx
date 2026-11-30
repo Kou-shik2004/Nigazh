@@ -16,7 +16,7 @@ export function Poster({
 }) {
   const [failed, setFailed] = useState(false)
   return (
-    <div className="aspect-3/4 overflow-hidden rounded-sm bg-surface-raised">
+    <div className="aspect-3/4 overflow-hidden rounded-lg bg-surface-raised">
       {url && !failed ? (
         <img
           src={url}

@@ -13,7 +13,7 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 
-// A raised surface with a hairline edge: flat, no arrow, no shadow (DESIGN.md, Elevation & Depth). Base UI opens it
+// A raised surface with a hairline edge, no arrow. Base UI opens it
 // on hover and on keyboard focus, and closes it on Escape.
 function TooltipContent({
   className,
@@ -28,7 +28,7 @@ function TooltipContent({
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(
-            'rounded-sm border border-border bg-surface-raised px-md py-xs type-body-sm text-foreground duration-120 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+            'rounded-sm border border-border bg-surface-raised shadow-lift px-md py-xs type-body-sm text-foreground duration-120 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
             className,
           )}
           {...props}

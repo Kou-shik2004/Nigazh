@@ -48,7 +48,7 @@ export function ConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 bg-background/80" />
         <AlertDialog.Viewport className="fixed inset-0 flex items-center justify-center p-lg">
-          <AlertDialog.Popup className="flex max-h-full w-full max-w-prose flex-col gap-lg overflow-y-auto rounded-sm border border-border bg-surface p-xl">
+          <AlertDialog.Popup className="flex max-h-full w-full max-w-prose flex-col gap-lg overflow-y-auto rounded-lg border border-border bg-surface p-xl shadow-lift">
             <AlertDialog.Title className="type-headline-sm">{title}</AlertDialog.Title>
             <AlertDialog.Description className="type-body-md">
               {consequence}

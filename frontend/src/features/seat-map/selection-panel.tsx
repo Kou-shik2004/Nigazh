@@ -32,7 +32,7 @@ export function SelectionPanel({
   return (
     <section
       aria-labelledby="selection-heading"
-      className="sticky bottom-0 flex max-h-64 flex-col gap-sm overflow-y-auto rounded-sm border border-border bg-surface p-lg lg:static lg:max-h-none lg:w-80 lg:shrink-0"
+      className="sticky bottom-0 flex max-h-64 flex-col gap-sm overflow-y-auto rounded-lg border border-border bg-surface p-lg lg:static lg:max-h-none lg:w-80 lg:shrink-0"
     >
       <h2 id="selection-heading" className="type-headline-sm">
         {strings.seatMap.yourSeats}

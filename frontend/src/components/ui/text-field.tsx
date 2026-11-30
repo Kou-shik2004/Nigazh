@@ -5,7 +5,7 @@ import { useId } from 'react'
 // corners. The error sits under the field, is tied to it for a screen reader and marks it invalid. The focus ring is the
 // global `:focus-visible` rule.
 const fieldClass =
-  'w-full border border-border-input bg-surface px-4.5 type-body-md text-foreground disabled:opacity-50 aria-invalid:border-destructive'
+  'w-full border border-border-input bg-surface px-4.5 type-body-md text-foreground transition-colors hover:border-foreground disabled:opacity-50 disabled:hover:border-border-input aria-invalid:border-destructive'
 
 type FieldProps = { label: string; error?: string }
 

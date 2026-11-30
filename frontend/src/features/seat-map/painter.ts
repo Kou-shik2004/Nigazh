@@ -7,7 +7,7 @@ import { nextEnd } from './seat-state'
 
 // The draw loop (frontend design 5): at most one draw per animation frame, only when something asked for it.
 
-// A canvas cannot use classes, so the colours are read from the tokens once. The legend uses the same tokens as
+// A canvas cannot use classes, so the colours are read from the tokens, and again when the theme changes. The legend uses the same tokens as
 // classes, which also makes Tailwind keep them in the built CSS.
 function coloursOf(element: Element): Colours {
   const style = getComputedStyle(element)
@@ -47,7 +47,7 @@ export function createPainter(
   // After each draw, with the geometry it used: for what is laid over the canvas.
   drawn: () => void,
 ) {
-  const colours = coloursOf(canvas)
+  let colours = coloursOf(canvas)
   let frame: Frame | null = null
   let pending: number | null = null
   let expiry: ReturnType<typeof setTimeout> | undefined
@@ -82,6 +82,11 @@ export function createPainter(
 
   const observer = new ResizeObserver(redraw)
   observer.observe(canvas)
+  const theme = new MutationObserver(() => {
+    colours = coloursOf(canvas)
+    redraw()
+  })
+  theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
   // The web font may arrive after the first frame; canvas text does not redraw itself.
   void document.fonts.ready.then(redraw)
 
@@ -92,6 +97,7 @@ export function createPainter(
     destroy: () => {
       stopped = true
       observer.disconnect()
+      theme.disconnect()
       if (pending !== null) cancelAnimationFrame(pending)
       clearTimeout(expiry)
     },

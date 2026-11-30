@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 
 import { readEnv } from '@/env'
+import { currentTheme } from '@/lib/theme'
 
 // Cloudflare Turnstile, rendered explicitly (3.8; frontend design 6 and 7). Its script is added the first time a
 // widget is shown, so only the pages that ask for a check run it. To reset a widget, the caller changes its `key`.
@@ -16,7 +17,7 @@ const NO_TOKEN = 'unavailable'
 type WidgetOptions = {
   sitekey: string
   action: string
-  theme: 'dark'
+  theme: 'dark' | 'light'
   callback: (token: string) => void
   'error-callback': () => boolean
   'timeout-callback': () => void
@@ -79,7 +80,8 @@ export function Turnstile({ action, onToken }: Props) {
         widget = loaded.render(box.current, {
           sitekey: readEnv().VITE_TURNSTILE_SITE_KEY,
           action,
-          theme: 'dark',
+          // The theme the page has when the widget is made; a widget already shown keeps its own.
+          theme: currentTheme(),
           callback: give,
           // `true`: the failure is handled here. The widget still retries by itself.
           'error-callback': () => {

@@ -1,19 +1,22 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'cn'
 
-// DESIGN.md, card / card-raised: a sharp 2 px rectangle, 16 px padding, no shadow. `raised` is for a card that sits
+// DESIGN.md, card / card-raised: rounded 18 px with a hairline edge, 16 px padding. `raised` is for a card that sits
 // above another surface.
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
-const cardVariants = cva('flex flex-col gap-md rounded-sm p-lg type-body-md text-foreground', {
-  variants: {
-    variant: {
-      default: 'bg-surface',
-      raised: 'bg-surface-raised',
+const cardVariants = cva(
+  'flex flex-col gap-md rounded-lg border border-border p-lg type-body-md text-foreground',
+  {
+    variants: {
+      variant: {
+        default: 'bg-surface',
+        raised: 'bg-surface-raised',
+      },
     },
+    defaultVariants: { variant: 'default' },
   },
-  defaultVariants: { variant: 'default' },
-})
+)
 
 function Card({
   className,

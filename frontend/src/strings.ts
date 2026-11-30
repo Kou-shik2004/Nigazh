@@ -2,12 +2,11 @@
 export const strings = {
   appName: 'Rowlight',
   skipToMain: 'Skip to main content',
-  // Help is in the same place on every page (WCAG 3.2.6, frontend design 8, E10).
-  footerHelp: 'Questions or a problem? Write to',
+  // What every footer says: this is a demo, so nobody is misled about money (frontend design 8).
+  footerNote: 'A portfolio demo. Payments run in test mode, so no real money moves.',
+  theme: { label: 'Change theme', choices: { light: 'Light', dark: 'Dark', system: 'System' } },
   // The name of the footer's two links to the privacy notice and the terms, for a screen reader's list of landmarks.
   footerNoticesLabel: 'Privacy and terms',
-  // A placeholder that cannot receive mail (Koushik, 22 Nov): the launch checklist, Site basics, asks for a real address.
-  contactEmail: 'help@rowlight.invalid',
   // What the app is, in one sentence: the sign-in page shows it, and `index.html` has the same words for link previews
   // (E11; a test keeps the two equal).
   site: {
@@ -47,7 +46,16 @@ export const strings = {
     admin: 'The Admin account cannot apply. Use another email to be an Organizer.',
   },
   // The header's controls for a signed-in person.
-  header: { account: 'Account', signOut: 'Sign out', myTickets: 'My tickets', admin: 'Admin' },
+  header: {
+    nav: 'Main',
+    shows: 'Shows',
+    account: 'Account',
+    signOut: 'Sign out',
+    myTickets: 'My tickets',
+    myShows: 'Your Shows',
+    sellTickets: 'Sell tickets',
+    admin: 'Admin',
+  },
   // The ready accounts a visitor can try the app with, beside sign-in (3.27).
   demoLogins: {
     title: 'Try the demo',
@@ -504,7 +512,10 @@ export const strings = {
   // The privacy notice and the terms (frontend design 8, E11): plain words that say what this app really does. Every
   // `Name: text` item is shown as it is written here.
   legal: {
-    contact: { heading: 'Contact', text: 'Questions, or a request about your data? Write to' },
+    contact: {
+      heading: 'Contact',
+      text: 'Rowlight is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+    },
     privacy: {
       intro: 'This notice says what Rowlight keeps about you, why, and who helps us do it.',
       sections: [
@@ -636,7 +647,7 @@ export const strings = {
     signIn: { title: 'Please sign in again', body: 'Your sign-in has ended.', action: 'Sign in' },
     suspended: {
       title: 'Your account is suspended',
-      body: 'You cannot book or manage anything until it is lifted. If you think this is a mistake, write to',
+      body: 'You cannot book or manage anything until the Admin lifts it.',
     },
     forbidden: {
       title: "You don't have access to this page.",

@@ -6,7 +6,7 @@ type Section = {
   items?: { name: string; text: string }[]
 }
 
-// A page of rules or notice (privacy, terms): a title, an intro, sections, and the contact email at the end. Written
+// A page of rules or notice (privacy, terms): a title, an intro, sections, and how to reach us at the end. Written
 // once, so the two pages look and read alike. The texts are in `strings.legal`.
 export function LegalPage({
   title,
@@ -44,15 +44,7 @@ export function LegalPage({
       ))}
       <section className="flex flex-col gap-md">
         <h2 className="type-headline-md">{strings.legal.contact.heading}</h2>
-        <p className="type-body-md">
-          {strings.legal.contact.text}
-          <a
-            href={`mailto:${strings.contactEmail}`}
-            className="block py-sm type-label-lg text-primary underline underline-offset-4"
-          >
-            {strings.contactEmail}
-          </a>
-        </p>
+        <p className="type-body-md">{strings.legal.contact.text}</p>
       </section>
     </article>
   )
