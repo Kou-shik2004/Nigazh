@@ -607,7 +607,7 @@ export const strings = {
         {
           heading: 'Your other rights',
           paragraphs: [
-            'You can ask to see the data we hold about you, to correct it or to erase it. Write to the email below. If we do not solve it, you can complain to the Data Protection Board of India.',
+            'You can see and correct your data on the Account page and erase it by deleting your account. If something is not solved, you can complain to the Data Protection Board of India.',
           ],
         },
       ],

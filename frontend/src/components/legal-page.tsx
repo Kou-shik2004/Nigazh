@@ -18,9 +18,9 @@ export function LegalPage({
   sections: Section[]
 }) {
   return (
-    <article className="flex max-w-prose flex-col gap-xl">
+    <article className="mx-auto flex max-w-prose flex-col gap-xl">
       <header className="flex flex-col gap-md">
-        <h1 className="type-display-sm">{title}</h1>
+        <h1 className="type-headline-lg">{title}</h1>
         <p className="type-body-md text-muted-foreground">{intro}</p>
       </header>
       {sections.map((section) => (

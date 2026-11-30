@@ -75,7 +75,7 @@ describe('the built index.html', () => {
     expect(meta(html, 'og:image')).toBe('https://rowlight.example/og-image.png')
     expect(meta(html, 'og:image:width')).toBe('1200')
     expect(meta(html, 'og:image:height')).toBe('630')
-    expect(meta(html, 'og:image:alt')).toBe('Rowlight. Pick a Show. Choose your Seats.')
+    expect(meta(html, 'og:image:alt')).toBe('Rowlight. Pick a Seat. Hear it live.')
     expect(meta(html, 'twitter:card')).toBe('summary_large_image')
   })
 

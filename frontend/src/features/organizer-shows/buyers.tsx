@@ -57,31 +57,33 @@ export function Buyers({ showId, after }: { showId: string; after: string | unde
           </EmptyHeader>
         </Empty>
       ) : (
-        <table className="w-full table-fixed text-left wrap-break-word">
-          <thead className="type-label-sm text-muted-foreground">
-            <tr>
-              {[text.name, text.email, text.code, text.seats].map((heading) => (
-                <th key={heading} scope="col" className="py-xs pr-sm">
-                  {heading}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="type-body-sm">
-            {data.data.map((buyer) => (
-              <tr key={buyer.bookingCode} className="border-t border-border">
-                <th scope="row" className="py-sm pr-sm">
-                  {buyer.name ?? text.erased}
-                </th>
-                <td className="py-sm pr-sm">{buyer.email}</td>
-                <td className="py-sm pr-sm type-label-md">{buyer.bookingCode}</td>
-                <td className="py-sm">
-                  {buyer.seats.map((seat) => `${seat.block} ${seat.row}${seat.seat}`).join(', ')}
-                </td>
+        <div className="w-full overflow-x-auto rounded-lg border border-border bg-surface px-lg py-sm">
+          <table className="w-full min-w-160 table-fixed text-left wrap-break-word">
+            <thead className="type-label-sm text-muted-foreground">
+              <tr>
+                {[text.name, text.email, text.code, text.seats].map((heading) => (
+                  <th key={heading} scope="col" className="py-xs pr-sm">
+                    {heading}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="type-body-sm">
+              {data.data.map((buyer) => (
+                <tr key={buyer.bookingCode} className="border-t border-border">
+                  <th scope="row" className="py-sm pr-sm">
+                    {buyer.name ?? text.erased}
+                  </th>
+                  <td className="py-sm pr-sm">{buyer.email}</td>
+                  <td className="py-sm pr-sm type-label-md">{buyer.bookingCode}</td>
+                  <td className="py-sm">
+                    {buyer.seats.map((seat) => `${seat.block} ${seat.row}${seat.seat}`).join(', ')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <CursorPager after={after} nextCursor={data.nextCursor} />
     </div>
