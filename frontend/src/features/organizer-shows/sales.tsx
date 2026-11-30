@@ -22,10 +22,24 @@ function Failed({ onRetry }: { onRetry: () => void }) {
   )
 }
 
+// A headline count. Seats are counted here, never money: the browser adds no prices.
+function Tile({ name, value }: { name: string; value: number }) {
+  return (
+    <div className="rounded-md bg-surface-raised p-lg">
+      <dt className="type-body-sm text-muted-foreground">{name}</dt>
+      <dd className="type-headline-lg">{numbers.format(value)}</dd>
+    </div>
+  )
+}
+
 function Table({ blocks }: { blocks: ShowSales['blocks'] }) {
   return (
     <>
       {blocks.every((block) => block.sold === 0) && <p>{text.none}</p>}
+      <dl className="grid grid-cols-2 gap-md">
+        <Tile name={text.seatsSold} value={blocks.reduce((sum, block) => sum + block.sold, 0)} />
+        <Tile name={text.seatsLeft} value={blocks.reduce((sum, block) => sum + block.left, 0)} />
+      </dl>
       <table aria-labelledby="sales-heading" className="w-full text-left wrap-break-word">
         <thead className="type-label-sm text-muted-foreground">
           <tr>
@@ -46,8 +60,14 @@ function Table({ blocks }: { blocks: ShowSales['blocks'] }) {
         <tbody>
           {blocks.map((block) => (
             <tr key={block.blockId} className="border-t border-border">
-              <th scope="row" className="py-sm pr-sm">
+              <th scope="row" className="w-1/2 py-sm pr-sm">
                 {block.name}
+                <progress
+                  aria-label={text.soldOf(block.name)}
+                  className="sales-meter mt-xs"
+                  value={block.sold}
+                  max={block.sold + block.left}
+                />
               </th>
               <td className="py-sm pr-sm text-right type-label-md">{numbers.format(block.sold)}</td>
               <td className="py-sm pr-sm text-right type-label-md">{numbers.format(block.left)}</td>
@@ -84,7 +104,10 @@ function LiveSales({ showId }: { showId: string }) {
 // The sales per Block of one Show. It fails alone, with its own "Try again" (frontend design 7).
 export function Sales({ showId }: { showId: string }) {
   return (
-    <section aria-labelledby="sales-heading" className="flex max-w-prose flex-col gap-sm">
+    <section
+      aria-labelledby="sales-heading"
+      className="flex flex-col gap-md overflow-x-auto rounded-lg border border-border bg-surface p-lg"
+    >
       <h2 id="sales-heading" className="type-headline-sm">
         {text.heading}
       </h2>

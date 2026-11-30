@@ -3,11 +3,11 @@ import { Link } from '@tanstack/react-router'
 import { buttonVariants } from '@/components/ui/button'
 import { strings } from '@/strings'
 
-const link = buttonVariants({ variant: 'link' })
+const link = `${buttonVariants({ variant: 'secondary' })} aria-[current=page]:bg-surface-raised aria-[current=page]:border-primary`
 
 export function AdminNav() {
   return (
-    <nav aria-label={strings.admin.nav} className="flex flex-wrap gap-x-xl gap-y-md">
+    <nav aria-label={strings.admin.nav} className="flex flex-wrap gap-sm">
       <Link to="/admin/organizer-profiles" className={link}>
         {strings.admin.profiles.link}
       </Link>

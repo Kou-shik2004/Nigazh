@@ -19,11 +19,16 @@ export const Route = createFileRoute('/_authed/organizer/apply')({
 function ApplyPage() {
   const { data: me } = useSuspenseQuery(meOptions())
   return (
-    <section aria-labelledby="apply-heading" className="flex max-w-prose flex-col gap-xl">
-      <h1 id="apply-heading" className="type-display-sm">
+    <section
+      aria-labelledby="apply-heading"
+      className="mx-auto flex w-full max-w-prose flex-col gap-xl"
+    >
+      <h1 id="apply-heading" className="type-headline-lg">
         {strings.pages.organizerApply}
       </h1>
-      <ApplyState role={me.role} status={me.organizerProfileStatus} />
+      <div className="flex flex-col gap-lg rounded-lg border border-border bg-surface p-lg">
+        <ApplyState role={me.role} status={me.organizerProfileStatus} />
+      </div>
     </section>
   )
 }

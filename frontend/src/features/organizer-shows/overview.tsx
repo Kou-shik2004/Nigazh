@@ -19,7 +19,7 @@ function Detail({ name, children }: { name: string; children: React.ReactNode })
   return (
     <div>
       <dt className="type-label-sm text-muted-foreground">{name}</dt>
-      <dd className="type-label-md">{children}</dd>
+      <dd className="type-body-md">{children}</dd>
     </div>
   )
 }
@@ -45,7 +45,7 @@ function Venue({ venueId }: { venueId: string }) {
 
 function Blocks({ blocks }: { blocks: OrganizerShow['blocks'] }) {
   return (
-    <table className="w-full max-w-prose text-left wrap-break-word">
+    <table className="w-full text-left wrap-break-word">
       <caption className="pb-sm text-left type-headline-sm">{text.blocks}</caption>
       <thead className="type-label-sm text-muted-foreground">
         <tr>
@@ -107,7 +107,7 @@ export function Overview({ show }: { show: OrganizerShow }) {
         </Link>
         <CancelShow showId={show.id} cancelled={cancelled} />
       </div>
-      <dl className="grid gap-md lg:grid-cols-2">
+      <dl className="grid gap-lg rounded-lg border border-border bg-surface p-lg lg:grid-cols-4">
         <Detail name={text.venue}>
           <Venue venueId={show.venueId} />
         </Detail>
@@ -119,9 +119,15 @@ export function Overview({ show }: { show: OrganizerShow }) {
         <Detail name={text.queue}>{show.queueEnabled ? text.queueOn : text.queueOff}</Detail>
       </dl>
       {show.description && <p className="max-w-prose whitespace-pre-line">{show.description}</p>}
-      <PosterSection showId={show.id} name={show.name} cancelled={cancelled} />
-      <Blocks blocks={show.blocks} />
       <Sales showId={show.id} />
+      <div className="grid items-start gap-xl lg:grid-cols-3">
+        <div className="overflow-x-auto rounded-lg border border-border bg-surface p-lg lg:col-span-2">
+          <Blocks blocks={show.blocks} />
+        </div>
+        <div className="rounded-lg border border-border bg-surface p-lg">
+          <PosterSection showId={show.id} name={show.name} cancelled={cancelled} />
+        </div>
+      </div>
     </article>
   )
 }

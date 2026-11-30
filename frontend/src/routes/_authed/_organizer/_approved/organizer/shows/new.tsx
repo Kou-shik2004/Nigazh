@@ -15,8 +15,8 @@ export const Route = createFileRoute('/_authed/_organizer/_approved/organizer/sh
 
 function NewShow() {
   return (
-    <div className="flex flex-col gap-xl">
-      <h1 className="type-display-sm">{strings.pages.newShow}</h1>
+    <div className="mx-auto flex w-full max-w-prose flex-col gap-xl">
+      <h1 className="type-headline-lg">{strings.pages.newShow}</h1>
       <CreateShow />
     </div>
   )

@@ -27,7 +27,7 @@ function OrganizerProfiles() {
   const { status = 'pending', page } = Route.useSearch()
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="type-display-sm">{strings.pages.organizerProfiles}</h1>
+      <h1 className="type-headline-lg">{strings.pages.organizerProfiles}</h1>
       <Profiles status={status} page={page} />
     </div>
   )

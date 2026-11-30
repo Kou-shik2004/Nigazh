@@ -27,7 +27,7 @@ export const Route = createFileRoute('/_authed/_organizer/_approved/organizer/sh
 function Page({ children }: { children: React.ReactNode }) {
   return (
     <section aria-labelledby="organizer-shows-heading" className="flex flex-col gap-xl">
-      <h1 id="organizer-shows-heading" className="type-display-sm">
+      <h1 id="organizer-shows-heading" className="type-headline-lg">
         {strings.pages.organizerShows}
       </h1>
       {children}

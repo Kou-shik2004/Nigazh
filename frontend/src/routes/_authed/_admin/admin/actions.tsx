@@ -44,7 +44,7 @@ function AdminActions() {
   const params = Route.useSearch()
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="type-display-sm">{strings.pages.adminActions}</h1>
+      <h1 className="type-headline-lg">{strings.pages.adminActions}</h1>
       <Actions after={params.after} target={targetOf(params)} />
     </div>
   )

@@ -30,7 +30,7 @@ function AdminFailedRefunds() {
   const { after } = Route.useSearch()
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="type-display-sm">{strings.pages.failedRefunds}</h1>
+      <h1 className="type-headline-lg">{strings.pages.failedRefunds}</h1>
       <FailedRefunds after={after} />
     </div>
   )

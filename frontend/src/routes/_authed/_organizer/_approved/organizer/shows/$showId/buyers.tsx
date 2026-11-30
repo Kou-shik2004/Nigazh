@@ -40,7 +40,7 @@ function BuyerList() {
   const { after } = Route.useSearch()
   return (
     <div className="flex flex-col gap-xl">
-      <h1 className="type-display-sm">{strings.pages.buyers}</h1>
+      <h1 className="type-headline-lg">{strings.pages.buyers}</h1>
       <Buyers showId={showId} after={after} />
     </div>
   )

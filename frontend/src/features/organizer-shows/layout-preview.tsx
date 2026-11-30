@@ -61,7 +61,10 @@ export function LayoutPreview({ blocks }: { blocks: PreviewBlock[] }) {
                 y={box.y}
                 width={box.width}
                 height={box.height}
-                className="fill-primary"
+                rx={letter / 3}
+                strokeWidth="1.5"
+                vectorEffect="non-scaling-stroke"
+                className="fill-surface-raised stroke-primary"
               />
             </g>
           )

@@ -13,7 +13,7 @@ export const Route = createFileRoute('/_authed/account/$')({
 function AccountPage() {
   return (
     <section aria-labelledby="account-heading" className="flex flex-col items-center gap-xl">
-      <h1 id="account-heading" className="self-start type-display-sm">
+      <h1 id="account-heading" className="self-start type-headline-lg">
         {strings.pages.account}
       </h1>
       <UserProfile routing="path" path="/account" />

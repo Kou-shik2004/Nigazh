@@ -27,7 +27,8 @@ export const strings = {
     intro: 'Make your account, then tell us about your organization. The Admin decides.',
   },
   organizerApply: {
-    intro: 'Tell us about your organization. You can create Shows once the Admin approves it.',
+    intro:
+      'Tell us about your organization. You can create Shows once the Admin approves it. One account has one role: an Organizer’s account cannot buy tickets.',
     fields: {
       organizationName: 'Organization name',
       phone: 'Phone',
@@ -148,6 +149,9 @@ export const strings = {
   // The Organizer's live sales (frontend design 4).
   sales: {
     heading: 'Sales',
+    seatsSold: 'Seats sold',
+    seatsLeft: 'Seats left',
+    soldOf: (block: string) => `Share of ${block} sold`,
     block: 'Block',
     sold: 'Sold',
     left: 'Left',
@@ -278,6 +282,7 @@ export const strings = {
     statuses: { published: 'On sale', cancelled: 'Cancelled' },
     emptyTitle: 'No Shows yet',
     create: 'Create your first Show',
+    createAnother: 'New Show',
     venue: 'Venue',
     bookingOpens: 'Booking opens',
     bookingCloses: 'Booking closes',

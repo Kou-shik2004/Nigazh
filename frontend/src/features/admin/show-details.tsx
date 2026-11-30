@@ -19,7 +19,7 @@ export function ShowDetails({ show, etag }: { show: AdminShow; etag: string }) {
   ]
   return (
     <div className="flex flex-col items-start gap-lg">
-      <h1 className="type-display-sm">{show.name}</h1>
+      <h1 className="type-headline-lg">{show.name}</h1>
       <p className="type-body-md text-muted-foreground">{show.performer}</p>
       <dl className="grid grid-cols-2 gap-x-xl gap-y-sm">
         {facts.map(([label, value]) => (

@@ -31,7 +31,7 @@ export function ShowForm(props: Props) {
     <form
       noValidate
       onSubmit={(event) => void submit(event)}
-      className="flex max-w-prose flex-col gap-xl"
+      className="flex flex-col gap-xl rounded-lg border border-border bg-surface p-lg lg:p-xl"
     >
       <LeaveGuard when={form.formState.isDirty && !saved} />
       <FormError message={form.formState.errors.root?.message} />

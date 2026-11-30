@@ -22,7 +22,7 @@ function AdminShows() {
   const { page } = Route.useSearch()
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="type-display-sm">{strings.pages.adminShows}</h1>
+      <h1 className="type-headline-lg">{strings.pages.adminShows}</h1>
       <AllShows page={page} />
     </div>
   )

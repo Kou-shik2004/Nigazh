@@ -28,7 +28,7 @@ function AdminAccounts() {
   const navigate = Route.useNavigate()
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="type-display-sm">{strings.pages.adminAccounts}</h1>
+      <h1 className="type-headline-lg">{strings.pages.adminAccounts}</h1>
       {/* A new search starts at the first page. */}
       <EmailSearch
         email={email ?? ''}
