@@ -5,7 +5,7 @@ export function PosterBackdrop({ url }: { url: string | null }) {
   return (
     <div aria-hidden="true" className="absolute inset-0 -z-10">
       <img src={url} alt="" className="size-full scale-125 object-cover blur-backdrop" />
-      <div className="absolute inset-0 bg-surface/70" />
+      <div className="absolute inset-0 bg-surface/85" />
     </div>
   )
 }

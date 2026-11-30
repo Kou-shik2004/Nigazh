@@ -9,7 +9,7 @@ import { meOptions } from '@/lib/me'
 import { strings } from '@/strings'
 
 // What the app's name is set in, a link home: the name beside four small lit seats.
-const brandClass = 'inline-flex min-h-11 items-center gap-sm type-headline-md'
+const brandClass = 'inline-flex min-h-11 items-center gap-sm rounded-sm type-headline-md'
 
 function Brand() {
   return (
