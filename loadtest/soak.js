@@ -1,5 +1,6 @@
 // The soak run: for HOLD (4 h), every request the earlier runs found a maximum for, each at 75% of it, so a slow leak
 // on any of those paths has time to show. Run with soak.sh.
+import { sleep } from 'k6'
 import exec from 'k6/execution'
 
 import { blockId } from './lib/book.js'
@@ -123,8 +124,10 @@ export function reserving() {
   if (held.status === 200) request(account, 'DELETE', 'release', path, [204])
 }
 
-// A Buyer on the sale Show's seat map for 2 to 10 minutes, then gone.
+// A Buyer on the sale Show's seat map for 2 to 10 minutes, then gone. The first ones arrive over a minute: 200 opening
+// at one instant made every route slow for the first seconds of a trial.
 export function watching() {
+  if (exec.vu.iterationInScenario === 0) sleep(60 * Math.random())
   markPart()
   const watcher = oneOf(BUYERS)
   const path = `/shows/${showId(1)}/seat-map`
