@@ -1,10 +1,11 @@
 """`python -m src.seed --demo-buyer-email <email> --demo-organizer-email <email> [--execute]
 [--free-demo-buyer]`: the demo data of production, run by hand (3.27; standard 05, Seed data).
 
-It adds made-up Organizers and their Shows, makes the demo Organizer an approved one, and gives it
-two Shows. Everything goes through the services the routes call, so the demo data passes the same
-rules as anyone's. A thing that is already there, found by its natural key, is left as it is, so a
-second run changes nothing. Without `--execute` it only says what it would do.
+It adds made-up Organizers and their Shows, makes the demo Organizer an approved one, gives it two
+Shows, and gives every one of these Shows that has none a Poster (`seed_posters/`). Everything goes
+through the services the routes call, so the demo data passes the same rules as anyone's. A thing
+that is already there, found by its natural key, is left as it is, so a second run changes nothing.
+Without `--execute` it only says what it would do.
 
 The two demo logins are normal Clerk accounts that signed in once. `--free-demo-buyer` cancels the
 demo Buyer's Bookings on these Shows by the Buyer's own cancel, so the shared login has room again
@@ -13,13 +14,17 @@ under each Show's ticket limit (3.27).
 
 import argparse
 import asyncio
+import re
 import sys
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.concurrency import run_in_threadpool
 
 from src.accounts import models as accounts_models
 from src.accounts import service as accounts_service
@@ -29,7 +34,9 @@ from src.core import logging as core_logging
 from src.organizers import models as organizers_models
 from src.organizers import service as organizers_service
 from src.payments import service as payments_service
+from src.shows import client as posters_client
 from src.shows import models as shows_models
+from src.shows import posters as shows_posters
 from src.shows import service as shows_service
 
 
@@ -176,6 +183,20 @@ DEMO_SHOWS = (
 )
 
 
+# One picture per seeded Show, named after it; sources in `seed_posters/CREDITS.md`.
+POSTERS = Path(__file__).parent / "seed_posters"
+
+
+def poster_file(show_name: str) -> Path:
+    slug = re.sub(r"[^a-z0-9]+", "-", show_name.lower()).strip("-")
+    return POSTERS / f"{slug}.webp"
+
+
+async def chunks_of(path: Path) -> AsyncIterator[bytes]:
+    """The file as the upload the posters service reads. A few hundred KB, in a command."""
+    yield await run_in_threadpool(path.read_bytes)
+
+
 @dataclass(frozen=True)
 class Request:
     demo_buyer_email: str
@@ -230,8 +251,10 @@ class Seeder:
         celery: celery_app.ConcertCelery,
         settings: config.Settings,
         request: Request,
+        store: posters_client.PosterStore,
     ) -> None:
         self.engine = engine
+        self.store = store
         self.celery = celery
         self.settings = settings
         self.request = request
@@ -333,6 +356,23 @@ class Seeder:
                     show_id = created.id
             if show_id is not None:
                 self.show_ids.add(show_id)
+            await self.poster(account, show_id, show.name)
+
+    async def poster(
+        self, account: accounts_models.Account | None, show_id: UUID | None, name: str
+    ) -> None:
+        """`show_id` is `None` only in a dry run, for a Show not made yet."""
+        if (
+            account is not None
+            and show_id is not None
+            and await shows_service.own_show_has_poster(self.engine, account.id, show_id)
+        ):
+            return
+        self.change(f"Would add poster: {name}", f"Added poster: {name}")
+        if self.request.execute and account is not None and show_id is not None:
+            await shows_posters.replace(
+                self.engine, self.store, account, show_id, chunks_of(poster_file(name))
+            )
 
     async def approve(
         self,
@@ -379,7 +419,8 @@ async def run(settings: config.Settings, request: Request) -> int:
     core_logging.configure_logging(quiet, "admin")
     engine = database.build_engine(settings.core)
     celery = celery_app.build_sender(settings.core)
-    seeder = Seeder(engine, celery, settings, request)
+    store = posters_client.build_client(settings.shows)
+    seeder = Seeder(engine, celery, settings, request, store)
     try:
         await seeder.run()
     except SeedError as error:
@@ -391,6 +432,7 @@ async def run(settings: config.Settings, request: Request) -> int:
         print(f"{error.message}.{fields}", file=sys.stderr)
         return 1
     finally:
+        store.close()
         celery.close()
         await engine.dispose()
     if not seeder.changes:

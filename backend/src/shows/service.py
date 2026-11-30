@@ -65,6 +65,14 @@ async def own_show_id(engine: AsyncEngine, organizer_id: UUID, name: str) -> UUI
         return await shows_repository.find_own_by_name(conn, organizer_id=organizer_id, name=name)
 
 
+async def own_show_has_poster(engine: AsyncEngine, organizer_id: UUID, show_id: UUID) -> bool:
+    """Whether the seed command has a Poster to add (3.27)."""
+    async with engine.connect() as conn:
+        return await shows_repository.own_has_poster(
+            conn, show_id=show_id, organizer_id=organizer_id
+        )
+
+
 def check_future_start(starts_at: datetime, *, now: datetime) -> list[errors.FieldError]:
     if starts_at <= now:
         return [errors.FieldError(field="startsAt", error="must be in the future")]

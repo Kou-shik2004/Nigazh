@@ -156,6 +156,9 @@ COUNT_OWNED_BY_STATUS = text(
 # The one definition of "a Show of this Organizer": `booking_open` is read from Postgres's own
 # clock in the same read, so the edit rules and the tests (which write past times into the table)
 # agree on what "booking has opened" means.
+OWN_HAS_POSTER = text(
+    "SELECT poster_id IS NOT NULL FROM show WHERE id = :show_id AND organizer_id = :organizer_id"
+)
 GET_OWNED = text(
     f"SELECT {SHOW_COLUMNS}, booking_opens_at <= now() AS booking_open "  # noqa: S608
     "FROM show WHERE id = :show_id AND organizer_id = :organizer_id"
@@ -213,6 +216,12 @@ async def get_owned(
         await conn.execute(GET_OWNED, {"show_id": show_id, "organizer_id": organizer_id})
     ).one_or_none()
     return dict(row._mapping) if row else None
+
+
+async def own_has_poster(conn: AsyncConnection, *, show_id: UUID, organizer_id: UUID) -> bool:
+    """False too when the Show is missing or another Organizer's."""
+    params = {"show_id": show_id, "organizer_id": organizer_id}
+    return bool((await conn.execute(OWN_HAS_POSTER, params)).scalar_one_or_none())
 
 
 async def list_blocks(conn: AsyncConnection, *, show_id: UUID) -> list[shows_models.Block]:
