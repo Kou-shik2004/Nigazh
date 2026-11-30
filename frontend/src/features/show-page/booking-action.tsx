@@ -31,23 +31,32 @@ export function BookingAction({ show }: { show: ShowDetail }) {
   const reasonId = useId()
   const action = mainAction(show, now)
   if (action.kind === 'cancelled') {
-    return <p className="rounded-sm bg-surface-raised p-lg">{strings.showPage.cancelled}</p>
+    return <p>{strings.showPage.cancelled}</p>
   }
   // Disabled with the reason, never hidden (standard 11, F39): only a Buyer books (3.23).
   const buyer = me.role === 'buyer'
   const waiting = action.kind !== 'joinQueue' && action.kind !== 'pickSeats'
   return (
-    <div className="flex flex-col items-start gap-sm">
+    <div className="flex flex-col items-stretch gap-sm">
       {action.kind === 'pickSeats' && buyer ? (
-        <Link to="/shows/$showId/seats" params={{ showId: show.id }} className={buttonVariants()}>
+        <Link
+          to="/shows/$showId/seats"
+          params={{ showId: show.id }}
+          className={buttonVariants({ size: 'lg' })}
+        >
           {label(action)}
         </Link>
       ) : action.kind === 'joinQueue' && buyer ? (
-        <Link to="/shows/$showId/queue" params={{ showId: show.id }} className={buttonVariants()}>
+        <Link
+          to="/shows/$showId/queue"
+          params={{ showId: show.id }}
+          className={buttonVariants({ size: 'lg' })}
+        >
           {label(action)}
         </Link>
       ) : (
         <Button
+          size="lg"
           disabled={waiting || !buyer}
           focusableWhenDisabled={!buyer}
           aria-describedby={buyer ? undefined : reasonId}
