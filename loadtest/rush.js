@@ -98,7 +98,8 @@ const isolationThresholds = {
   dropped_iterations: ['count==0'],
 }
 const rushThresholds = {
-  'http_req_duration{route:join}': ['p(95)<300', 'p(99)<1000'],
+  'http_req_duration{route:join,when:countdown}': ['p(95)<300', 'p(99)<1000'],
+  'http_req_duration{route:join,when:open}': ['p(95)<300', 'p(99)<1000'],
   'http_req_duration{route:reserve}': ['p(95)<500', 'p(99)<1500'],
   'http_req_duration{route:start-payment}': ['p(95)<500', 'p(99)<1500'],
   map_delay: ['p(95)<1000'],
@@ -142,13 +143,14 @@ function device(buyer, show = SHOW) {
   return cookie ? `__Host-device=${cookie[0].value}` : ''
 }
 
+// Joins are tagged by when they were sent: the countdown's are judged apart from those that meet the sale's own load.
 function join(buyer, cookie, statuses = [200, 201], captcha = 'ok') {
-  return http.request(
-    ...call(buyer, 'POST', 'join', `/shows/${SHOW}/queue-entries`, statuses, null, {
-      'Captcha-Token': captcha,
-      Cookie: cookie,
-    }),
-  )
+  const request = call(buyer, 'POST', 'join', `/shows/${SHOW}/queue-entries`, statuses, null, {
+    'Captcha-Token': captcha,
+    Cookie: cookie,
+  })
+  request[3].tags.when = Date.now() < OPEN_AT ? 'countdown' : 'open'
+  return http.request(...request)
 }
 
 function reserve(buyer, cookie, pass, statuses, extra = {}) {
