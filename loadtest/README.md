@@ -72,6 +72,11 @@ replaced by measured ones. The step run's highest passing step becomes the state
 - **Live streams need k6 with an extension** (xk6-sse; `build-k6.sh`). One stream holds one k6 virtual user, about
   250 KB (measured: 668 MB for 2,500).
 - **Write path** (`write.js`): a purchase is reserve (best available, 2 Seats), start the payment, hand back the signed
+- **Soak** (`soak.js`, `soak.sh`): 4 hours, with every kind of request the earlier runs found a maximum for at 75% of
+  it: 62 arrivals, 38 reservations, 15 searches and 8 other reads a second, and 3 purchases every 4 s with the app's 2
+  settle tasks. 200 seat maps stay open on the sale Show, each closed after 2 to 10 minutes and opened again. Judged
+  as a whole and in 4 parts of an hour each. A reservation here is on Show 1 and Show 15 in turn, so one account waits
+  44 minutes before it releases on the same Show again (each release gives the unpaid count its 30 minutes again).
   result, read until `paid`. Shows 2 to 11, a Buyer once a run.
 - **Correctness** (`race.js`): Block 1 of Show 12, 500 pairs of Seats, 10 Buyers sending the same pair at once, 8 pairs
   a second (80 reserves, under the global cap of 100), with 32 settle tasks at once, beside 83 Buyers a second reading the sale Show. Each winner hands its result back twice at once.
@@ -99,6 +104,8 @@ replaced by measured ones. The step run's highest passing step becomes the state
 | `build-k6.sh` | k6 with the server-sent events extension, into `bin/` |
 | `rush.sh`, `rush.js`, `lib/stream.js` | The queue rush and live map run |
 | `rush-prepare.sh`, `rush-watch.sh` | Opens the countdown; records the stored queue, the kept store's memory and the streams |
+| `soak.sh`, `soak.js` | The soak run, then each container's restarts, `verify.sh` and `memory.py` |
+| `memory.py` | Each container's memory over a run: the median of each quarter and the highest |
 | `order.py` | After a rush run: the queue's order, from the stored places and the app's log lines |
 | `reset.sh`, `reset.sql` | Frees the load test's Seats and removes its payments and Bookings, before a write run |
 | `verify.sh`, `verify.sql` | After a write run: the stored state's rules, and one capture per Booking |
