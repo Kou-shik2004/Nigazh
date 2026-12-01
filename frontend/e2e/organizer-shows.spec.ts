@@ -28,7 +28,11 @@ test('an Organizer cancels their own Show, and every page shows it', async ({ pa
   // The last step may wait out the public Show page's copy.
   test.setTimeout(120_000)
   const search = `/shows?text=${encodeURIComponent(ownShow.name)}`
-  const publicCard = page.getByRole('heading', { level: 2, name: ownShow.name })
+  // The list's card, and every heading with the name (the featured Show names it too).
+  const anyHeading = page.getByRole('heading', { level: 2, name: ownShow.name })
+  const publicCard = page
+    .getByRole('listitem')
+    .getByRole('heading', { level: 2, name: ownShow.name })
   await page.goto(search)
   await expect(publicCard).toBeVisible()
 
@@ -58,7 +62,7 @@ test('an Organizer cancels their own Show, and every page shows it', async ({ pa
   await page.goto(search)
   await expect(page.getByRole('heading', { level: 1, name: 'Shows' })).toBeVisible()
   await expect(page.locator('[aria-busy="false"]').first()).toBeAttached()
-  await expect(publicCard).toHaveCount(0)
+  await expect(anyHeading).toHaveCount(0)
   // The public Show page is a copy kept 60 s that a cancel does not delete (3.16), and the Organizer's own page has just
   // read it for the Poster: it says the Show is cancelled within that minute.
   await expect(async () => {

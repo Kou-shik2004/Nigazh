@@ -49,7 +49,7 @@ setup('sign the Organizer in, approve them and keep the session', async ({ page 
   await clerk.signIn({ page, emailAddress: organizerEmail })
   await page.goto('/organizer/apply')
   const send = page.getByRole('button', { name: 'Send application' })
-  const done = page.getByRole('heading', { level: 1, name: 'Become an organizer' })
+  const done = page.getByRole('heading', { level: 1, name: 'Sell tickets on Rowlight' })
   await expect(done).toBeVisible()
   if (await send.isVisible()) {
     await apply(page)

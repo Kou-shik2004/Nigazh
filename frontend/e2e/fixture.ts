@@ -35,6 +35,12 @@ function psql(sql: string) {
   )
 }
 
+// Every Show has a Block (the form and the API ask for one, and the list's "from" price is read from it). One section of
+// one seat's price is enough for a Show these tests only look at.
+const blockFor = (id: string) =>
+  `INSERT INTO show_block (show_id, position, name, row_count, seats_per_row, price)
+     VALUES ('${id}', 0, 'Floor', 1, 1, 999);`
+
 // The rate limit counts of earlier tests (and of earlier runs) are removed, so no test is refused for what another one
 // sent. Only the limiter's own keys (low-level 9), in the store the API counts in.
 export function resetRateLimits() {
@@ -54,7 +60,10 @@ export const ownShow = { id: ownShowId, name: 'E2E Own Evening' }
 export const otherShowId = showId
 
 export function removeOwnShow() {
-  psql(`DELETE FROM show WHERE id = '${ownShowId}';`)
+  psql(`
+    DELETE FROM show_block WHERE show_id = '${ownShowId}';
+    DELETE FROM show WHERE id = '${ownShowId}';
+  `)
 }
 
 export function insertOwnShow(organizerEmail: string) {
@@ -65,6 +74,7 @@ export function insertOwnShow(organizerEmail: string) {
       VALUES ('${ownShowId}', (SELECT id FROM account WHERE email = '${organizerEmail}'),
               '${venueId}', '${ownShow.name}', 'E2E Performer', '2099-12-03T20:30:00Z',
               '2099-11-01T04:30:00Z', '2099-12-03T18:00:00Z', '2099-12-01T00:00:00Z');
+    ${blockFor(ownShowId)}
   `)
 }
 
@@ -72,6 +82,7 @@ export function insertOwnShow(organizerEmail: string) {
 export function removeTestShow() {
   removeOwnShow()
   psql(`
+    DELETE FROM show_block WHERE show_id = '${showId}';
     DELETE FROM show WHERE id = '${showId}';
     DELETE FROM account WHERE id = '${organizerId}';
     DELETE FROM venue WHERE id = '${venueId}';
@@ -88,6 +99,7 @@ export function insertTestShow() {
                       booking_closes_at, refund_deadline)
       VALUES ('${showId}', '${organizerId}', '${venueId}', '${testShow.name}', '${testShow.performer}',
               '2099-12-05T20:30:00Z', '2099-11-01T04:30:00Z', '2099-12-05T18:00:00Z', '2099-12-01T00:00:00Z');
+    ${blockFor(showId)}
   `)
 }
 
@@ -118,7 +130,10 @@ export const scriptShow = {
 }
 
 export function removeScriptShow() {
-  psql(`DELETE FROM show WHERE id = '${scriptShowId}';`)
+  psql(`
+    DELETE FROM show_block WHERE show_id = '${scriptShowId}';
+    DELETE FROM show WHERE id = '${scriptShowId}';
+  `)
 }
 
 export function insertScriptShow() {
@@ -129,6 +144,7 @@ export function insertScriptShow() {
       VALUES ('${scriptShowId}', '${organizerId}', '${venueId}', '${scriptShow.name}',
               '${scriptShow.performer}', '${scriptShow.description}', '2099-12-04T20:30:00Z',
               '2099-11-01T04:30:00Z', '2099-12-04T18:00:00Z', '2099-12-01T00:00:00Z');
+    ${blockFor(scriptShowId)}
   `)
 }
 

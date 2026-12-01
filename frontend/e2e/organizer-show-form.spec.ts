@@ -59,7 +59,7 @@ test('an Organizer creates a Show, and the table, the list and the Show page hol
   await page.goto('/organizer/shows')
   await expect(page.getByRole('link', { name })).toBeVisible()
   await page.goto(`/shows?text=${encodeURIComponent('E2E Form')}`)
-  await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+  await expect(page.getByRole('listitem').getByRole('heading', { level: 2, name })).toBeVisible()
   await page.goto(`/shows/${id}`)
   await expect(heading).toBeVisible()
   expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
@@ -98,7 +98,7 @@ test('a stale edit asks to reload, and the saved change is seen everywhere', asy
   await page.goto('/organizer/shows')
   await expect(page.getByRole('link', { name })).toBeVisible()
   await page.goto(`/shows?text=${encodeURIComponent('E2E Form')}`)
-  await expect(page.getByText('First Tab')).toBeVisible()
+  await expect(page.getByRole('listitem').getByText('First Tab')).toBeVisible()
 })
 
 // D34's Organizer flow (14-09): an empty form, then Blocks and a Poster, and a Buyer sees the Show with its Poster.

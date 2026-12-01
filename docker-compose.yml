@@ -345,6 +345,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+        # Nginx looks the API's address up once, at start: a recreated API has a new one (it answered 502).
+        restart: true
     healthcheck:
       test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1/"]
       interval: 5s

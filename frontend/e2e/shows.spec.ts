@@ -30,15 +30,18 @@ test('the search and the city are kept in the URL, and a reload shows the same l
   page,
 }) => {
   await page.goto('/shows')
-  await page.getByRole('combobox', { name: 'City' }).selectOption('Testville')
+  const city = page.getByRole('group', { name: 'City' }).getByRole('button', { name: 'Testville' })
+  await city.click()
   await page.getByRole('searchbox', { name: 'Search shows or performers' }).fill('Midnight')
   await expect(page).toHaveURL('/shows?city=Testville&text=Midnight')
 
   await page.reload()
 
   await expect(page.getByRole('searchbox')).toHaveValue('Midnight')
-  await expect(page.getByRole('combobox', { name: 'City' })).toHaveValue('Testville')
-  await expect(page.getByRole('heading', { level: 2, name: testShow.name })).toBeVisible()
+  await expect(city).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page.getByRole('listitem').getByRole('heading', { level: 2, name: testShow.name }),
+  ).toBeVisible()
   await expect(page.getByRole('listitem')).toHaveCount(1)
 })
 
