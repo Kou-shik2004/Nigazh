@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # One failure run (3.13, standard 14): frees the Seats, starts failures.js with the outside services as stand-ins,
 # breaks one part for DURING seconds, undoes it, then verify.sh and the report. Needs k6 with xk6-sse (build-k6.sh).
-# Usage: loadtest/failures.sh <part> <hung|dead|none>
+# Usage: loadtest/failures.sh <part> <hung|dead|crash|none>
 #   parts: app workers scheduler kept-store cache-store postgres razorpay email turnstile clerk
 #   hung: `docker pause`. dead: `docker kill` for our own processes, `stop` for the others; the Razorpay stand-in is
-#   taken off the network instead, so it keeps its orders. none: a run with nothing broken, to read the harness.
+#   taken off the network instead, so it keeps its orders. crash (app, workers, scheduler): the process is killed from
+#   the host, as a crash would end it, and nothing starts it again but Docker's restart policy (`docker kill` counts as
+#   a manual stop, which the policy leaves alone: 17-10 F4). none: a run with nothing broken, to read the harness.
 # Environment: BASELINE (60), DURING (90), AFTER (150; 210 for the kept store, whose queue waits 2 minutes for a new
 # raffle), AUTOHEAL=off (autoheal stopped for the run, so a hung worker or scheduler stays hung).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 . loadtest/lib.sh
 
-part=${1:?usage: loadtest/failures.sh <part> <hung|dead|none>}
-fault=${2:?usage: loadtest/failures.sh <part> <hung|dead|none>}
+part=${1:?usage: loadtest/failures.sh <part> <hung|dead|crash|none>}
+fault=${2:?usage: loadtest/failures.sh <part> <hung|dead|crash|none>}
 case "$part" in
   app) targets=(concert-staging-api-2) ;;
   workers) targets=(concert-staging-worker-1 concert-staging-worker-critical-1) ;;
@@ -28,11 +30,16 @@ case "$part" in
     exit 2
     ;;
 esac
-case "$fault" in hung | dead | none) ;; *)
+case "$fault" in hung | dead | crash | none) ;; *)
   echo "unknown fault $fault" >&2
   exit 2
   ;;
 esac
+if [ "$fault" = crash ]; then case "$part" in app | workers | scheduler) ;; *)
+  echo "crash is for our own processes: app, workers, scheduler" >&2
+  exit 2
+  ;;
+esac; fi
 
 network=concert-staging_default
 inject() {
@@ -40,6 +47,14 @@ inject() {
     hung:*) docker pause "${targets[@]}" ;;
     dead:app | dead:workers | dead:scheduler) docker kill "${targets[@]}" ;;
     dead:razorpay) docker network disconnect "$network" "${targets[0]}" ;;
+    crash:*)
+      # SIGKILL from the host's process namespace as the app's own user (10001): no sudo, and the process is not the
+      # namespace's first process there, so the kernel delivers it (from inside the container it would be ignored).
+      for target in "${targets[@]}"; do
+        docker run --rm --pid=host --user 10001:10001 --entrypoint sh "$(docker inspect -f '{{.Config.Image}}' "$target")" \
+          -c "kill -KILL $(docker inspect -f '{{.State.Pid}}' "$target")"
+      done
+      ;;
     dead:*) docker stop "${targets[@]}" ;;
   esac
 }
@@ -53,6 +68,8 @@ undo() {
       ;;
     dead:razorpay) docker network connect --alias fake-outside "$network" "${targets[0]}" ;;
     dead:*) docker start "${targets[@]}" ;;
+    # Nothing: the restart policy must have started it again (restarts.txt counts it).
+    crash:*) ;;
   esac
 }
 # The queued Show's places, as the kept store holds them: member and score, in order.
