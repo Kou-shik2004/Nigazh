@@ -1,0 +1,8 @@
+[Unit]
+Description=Email that the origin certificate was not renewed (low-level 10 H7)
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+EnvironmentFile=/opt/concert/compose.env
+ExecStart=/bin/sh -c 'aws sns publish --region ap-southeast-2 --topic-arn "$ALERTS_TOPIC_ARN" --subject "Origin certificate renewal failed" --message "See docs/runbooks/origin-certificate.md. Log: journalctl -u concert-certificate"'

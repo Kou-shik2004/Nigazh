@@ -192,14 +192,12 @@ jobs:
       - name: Vitest
         run: npm test
 
-      # The two builds of one commit (E14): the code is the same, only the public VITE_ settings differ. Until layer D
-      # makes the production Clerk instance and the real domains, both use the development Clerk key and placeholder
-      # addresses (repository variables). Vite writes each manifest inside its build, so it moves out at once: it names
+      # The two builds of one commit (E14): the code is the same, only the public VITE_ settings differ. Vite writes each manifest inside its build, so it moves out at once: it names
       # every source file and must not be published (scripts/check-build.sh fails if it is still there).
       - name: Build for staging
         env:
           VITE_ENVIRONMENT: staging
-          # Turnstile's always-pass test site key; layer D sets production's real one.
+          # Turnstile's always-pass test site key.
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_SITE_URL: ${{ vars.STAGING_SITE_URL }}
@@ -217,9 +215,12 @@ jobs:
       - name: Build for production (source maps to Sentry)
         env:
           VITE_ENVIRONMENT: production
-          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
-          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
+          # The production values are repository variables, set when production exists (docs/runbooks/first-deploy.md).
+          # Until then the development ones keep this build checked; deploy.yml does not run before then.
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.PRODUCTION_TURNSTILE_SITE_KEY || '1x00000000000000000000AA' }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_CLERK_PUBLISHABLE_KEY || vars.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
+          VITE_FARO_URL: ${{ vars.PRODUCTION_FARO_URL || 'https://faro.invalid/collect' }}
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_RELEASE: ${{ github.sha }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

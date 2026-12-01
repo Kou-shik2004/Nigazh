@@ -1,0 +1,2 @@
+# Empty on purpose: the shared Nginx file includes this on its page and Poster paths, which CloudFront serves from the
+# bucket in production and never sends here.

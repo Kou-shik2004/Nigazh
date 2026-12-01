@@ -1,0 +1,14 @@
+# Production's lines inside the server block of compose/staging/nginx.conf.template (low-level 10 H7, 3.25 C2).
+# The image fills `${ORIGIN_VERIFY_SECRETS}` at start: the secret CloudFront sends, or `new|old` while it rotates.
+
+# Only this port is published; port 80 stays inside the container for its health check.
+listen 8443 ssl;
+ssl_certificate /etc/nginx/tls/fullchain.pem;
+ssl_certificate_key /etc/nginx/tls/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+
+# The origin lock: a request without CloudFront's header is refused. The firewall already admits only CloudFront's
+# addresses; the header refuses other people's CloudFront distributions.
+if ($http_x_origin_verify !~ "^(?:${ORIGIN_VERIFY_SECRETS})$") {
+    return 403;
+}

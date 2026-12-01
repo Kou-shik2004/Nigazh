@@ -1,0 +1,33 @@
+# The settings the app reads that only this code knows. Secrets are never written here: `put-settings.sh` puts them.
+locals {
+  app_settings = {
+    CONCERT_CORE_DATABASE_HOST              = aws_db_instance.main.address
+    CONCERT_CORE_ALLOWED_HOSTS              = jsonencode([var.domain, "127.0.0.1"])
+    CONCERT_ACCOUNTS_AUTHORIZED_PARTIES     = jsonencode(["https://${var.domain}"])
+    CONCERT_ACCOUNTS_CLERK_ISSUER           = "https://clerk.${var.domain}"
+    CONCERT_NOTIFICATIONS_PUBLIC_BASE_URL   = "https://${var.domain}"
+    CONCERT_NOTIFICATIONS_SENDER_ADDRESS    = "tickets@${var.domain}"
+    CONCERT_SHOWS_POSTERS_PUBLIC_BASE_URL   = "https://${var.domain}"
+    CONCERT_SHOWS_POSTERS_BUCKET            = aws_s3_bucket.site.bucket
+    CONCERT_QUEUE_TURNSTILE_HOSTNAME        = var.domain
+  }
+  server_settings = {
+    DOMAIN           = var.domain
+    ALERTS_TOPIC_ARN = aws_sns_topic.alerts.arn
+    CSP_REPORT_URI   = var.csp_report_uri
+  }
+}
+
+resource "aws_ssm_parameter" "app" {
+  for_each = local.app_settings
+  name     = "/concert/production/app/${each.key}"
+  type     = "String"
+  value    = each.value
+}
+
+resource "aws_ssm_parameter" "server" {
+  for_each = local.server_settings
+  name     = "/concert/production/server/${each.key}"
+  type     = "String"
+  value    = each.value
+}

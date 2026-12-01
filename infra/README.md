@@ -1,0 +1,50 @@
+# The AWS side of production
+
+What it makes, and why, is in design 3.25 and ADR 0015. What the free plan refuses is in
+`docs/runbooks/aws-free-plan-limits.md`. The first deploy, step by step, is `docs/runbooks/first-deploy.md`.
+
+## Once, before the first run
+
+1. Sign in: `aws login --profile concert --region ap-southeast-2` (the project's sign-in, lasts 12 hours), then
+   `export AWS_PROFILE=concert` in that shell. Every command here and in the runbooks needs it.
+2. Install OpenTofu 1.11 or newer.
+3. Make the state bucket:
+
+   ```bash
+   account=$(aws sts get-caller-identity --query Account --output text)
+   bucket=concert-tofu-state-$account
+   aws s3api create-bucket --bucket "$bucket" --region ap-southeast-2 \
+     --create-bucket-configuration LocationConstraint=ap-southeast-2
+   aws s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration \
+     BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+   aws s3api put-bucket-versioning --bucket "$bucket" --versioning-configuration Status=Enabled
+   ```
+
+4. Make the origin secret, which this code reads: `compose/production/put-setting.sh edge/ORIGIN_VERIFY_SECRET --generate`.
+5. `tofu -chdir=infra init -backend-config="bucket=$bucket"`.
+
+## Each run
+
+The values of this account go in `infra/production.tfvars` (not committed): `domain`, `alert_email`,
+`csp_report_uri`, `csp_sentry_host`, `csp_faro_host`, and `mail_dns_records` once Brevo has shown them.
+
+The database master password is given each time, from the parameter store, and is never written down:
+
+```bash
+export TF_VAR_db_master_password=$(aws ssm get-parameter --region ap-southeast-2 --with-decryption \
+  --name /concert/production/server/DATABASE_MASTER_PASSWORD --query Parameter.Value --output text)
+tofu -chdir=infra plan -var-file=production.tfvars
+tofu -chdir=infra apply -var-file=production.tfvars
+```
+
+Read the plan before saying yes. A plan that replaces the server or the database is a mistake unless it was meant.
+
+The DNS zone of `nigazh.app` already exists (made 1 Dec) and the registrar (name.com) points at it; `dns.tf` imports
+it at the first apply. `domain` in `production.tfvars` is `nigazh.app`.
+
+## Shut down (3.25, when the credits end)
+
+1. Set `deletion_protection = false` in `database.tf` and apply.
+2. Empty the site bucket: `aws s3 rm s3://<bucket> --recursive`.
+3. `tofu -chdir=infra destroy -var-file=production.tfvars`. The database leaves a last snapshot, `concert-final`.
+4. Delete the parameters under `/concert/production`, the state bucket, and the snapshot when it is no longer wanted.

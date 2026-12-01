@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the origin certificate when it is due
+After=docker.service
+Requires=docker.service
+OnFailure=concert-certificate-failed.service
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+ExecStart=/opt/concert/bin/renew-certificate.sh

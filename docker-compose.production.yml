@@ -1,0 +1,250 @@
+# Production on the one server (3.25, ticket 18-04). Started only by compose/production/deploy.sh.
+#
+# A file of its own, not laid over docker-compose.yml: the base file takes passwords through Compose variables and
+# `env_file`, and Docker writes both to disk in plain text. Here every secret is a file in memory
+# (/run/concert, compose/production/render-settings.sh) that the container reads as it starts (D20, 3.24).
+#
+# Every container: read-only with a /tmp tmpfs, no capabilities, no new privileges, a non-root user and no Docker
+# socket (low-level 10 H9), memory and CPU limits and `restart: unless-stopped` (D40). The one exception is the
+# collector, which reads Docker's log files and must be the user that owns them.
+
+name: concert-production
+
+x-logging: &logging
+  driver: json-file
+  options:
+    labels: com.docker.compose.service
+    max-size: 10m
+    max-file: "3"
+
+x-hardened: &hardened
+  logging: *logging
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-app-environment: &app-environment
+  CONCERT_CORE_ENVIRONMENT: production
+  CONCERT_CORE_LOG_FORMAT: json
+  CONCERT_CORE_LOG_LEVEL: INFO
+  CONCERT_CORE_DOCS_ENABLED: "false"
+  CONCERT_CORE_USE_SENTRY: "true"
+  CONCERT_CORE_OTLP_ENDPOINT: http://collector:4318
+  CONCERT_CORE_CLIENT_IP_SOURCE: cloudfront
+  CONCERT_CORE_DATABASE_NAME: concert
+  CONCERT_CORE_DATABASE_USER: concert_app
+  CONCERT_CORE_DATABASE_SSL_MODE: verify-full
+  CONCERT_CORE_DATABASE_SSL_ROOT_CERT: /etc/concert/rds-ca.pem
+  CONCERT_CORE_STORE_URL: redis://kept-store:6379/0
+  CONCERT_CORE_BROKER_URL: redis://kept-store:6379/1
+  CONCERT_CORE_CACHE_URL: redis://cache-store:6379/0
+  CONCERT_MIGRATION_DATABASE_USER: concert_migrator
+  CONCERT_NOTIFICATIONS_SMTP_HOST: smtp-relay.brevo.com
+  CONCERT_NOTIFICATIONS_SMTP_PORT: "587"
+  CONCERT_NOTIFICATIONS_SMTP_PLAIN: "false"
+  CONCERT_SHOWS_POSTERS_REGION: ap-southeast-2
+
+# The image CI built for the commit (D31). It carries its commit as the release.
+x-app: &app
+  logging: *logging
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  image: ghcr.io/kou-shik2004/concert-api:${RELEASE:?set by deploy.sh}
+  environment: *app-environment
+  tmpfs: [/tmp]
+  volumes:
+    - /run/concert/app.env:/run/concert/env:ro
+    - /opt/concert/rds-ca.pem:/etc/concert/rds-ca.pem:ro
+  depends_on:
+    kept-store:
+      condition: service_healthy
+    cache-store:
+      condition: service_healthy
+
+x-job-healthcheck: &job-healthcheck
+  interval: 30s
+  timeout: 20s
+  retries: 3
+  start_period: 60s
+
+x-store: &store
+  logging: *logging
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Pinned (3.11: Valkey in production). A deploy never recreates a store (deploy.sh).
+  image: valkey/valkey:9.1.4-alpine@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b37893f0
+  user: "999:1000"
+  cpus: ${STORE_CPUS:?}
+  tmpfs: [/tmp, /data]
+
+services:
+  kept-store:
+    <<: *store
+    mem_limit: ${KEPT_STORE_MEMORY:?}
+    volumes:
+      - /run/concert/kept.env:/run/concert/env:ro
+    command:
+      - sh
+      - -c
+      - >-
+        . /run/concert/env; exec valkey-server --requirepass "$$CONCERT_CORE_STORE_PASSWORD"
+        --maxmemory 256mb --maxmemory-policy noeviction --save '' --appendonly no
+    healthcheck:
+      test:
+        - CMD
+        - sh
+        - -c
+        - . /run/concert/env; REDISCLI_AUTH="$$CONCERT_CORE_STORE_PASSWORD" valkey-cli ping | grep -q PONG
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cache-store:
+    <<: *store
+    mem_limit: ${CACHE_STORE_MEMORY:?}
+    volumes:
+      - /run/concert/cache.env:/run/concert/env:ro
+    command:
+      - sh
+      - -c
+      - >-
+        . /run/concert/env; exec valkey-server --requirepass "$$CONCERT_CORE_CACHE_PASSWORD"
+        --maxmemory 64mb --maxmemory-policy allkeys-lru --save '' --appendonly no
+    healthcheck:
+      test:
+        - CMD
+        - sh
+        - -c
+        - . /run/concert/env; REDISCLI_AUTH="$$CONCERT_CORE_CACHE_PASSWORD" valkey-cli ping | grep -q PONG
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Run by deploy.sh, once, before the new copies start (D31). The only container given the migration user.
+  migrate:
+    <<: *app
+    profiles: [tools]
+    restart: "no"
+    mem_limit: ${API_MEMORY:?}
+    cpus: ${API_CPUS:?}
+    volumes:
+      - /run/concert/migrate.env:/run/concert/env:ro
+      - /opt/concert/rds-ca.pem:/etc/concert/rds-ca.pem:ro
+    command: ["sh", "-c", ". /run/concert/env; exec alembic upgrade head"]
+
+  api:
+    <<: *app
+    mem_limit: ${API_MEMORY:?}
+    cpus: ${API_CPUS:?}
+    deploy:
+      replicas: 2
+    # `exec` makes Python PID 1, so Docker's SIGTERM reaches it (3.14). The same in every job process below.
+    command: ["sh", "-c", ". /run/concert/env; exec python -m src"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    # Above Uvicorn's 35 s graceful shutdown (D11).
+    stop_grace_period: 40s
+
+  worker:
+    <<: *app
+    mem_limit: ${WORKER_MEMORY:?}
+    cpus: ${JOB_CPUS:?}
+    command: ["sh", "-c", ". /run/concert/env; exec python -m src.worker general"]
+    healthcheck:
+      <<: *job-healthcheck
+      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.worker ping general"]
+    stop_grace_period: 150s
+    labels:
+      autoheal: "true"
+
+  worker-critical:
+    <<: *app
+    mem_limit: ${WORKER_CRITICAL_MEMORY:?}
+    cpus: ${JOB_CPUS:?}
+    command: ["sh", "-c", ". /run/concert/env; exec python -m src.worker critical"]
+    healthcheck:
+      <<: *job-healthcheck
+      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.worker ping critical"]
+    stop_grace_period: 150s
+    labels:
+      autoheal: "true"
+
+  scheduler:
+    <<: *app
+    mem_limit: ${SCHEDULER_MEMORY:?}
+    cpus: ${JOB_CPUS:?}
+    command: ["sh", "-c", ". /run/concert/env; exec python -m src.worker scheduler"]
+    healthcheck:
+      <<: *job-healthcheck
+      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.worker ping scheduler"]
+    stop_grace_period: 150s
+    labels:
+      autoheal: "true"
+
+  # Nginx: staging's file, with production's HTTPS and origin lock added (compose/production/edge.conf.template).
+  edge:
+    <<: *hardened
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    mem_limit: ${EDGE_MEMORY:?}
+    cpus: ${EDGE_CPUS:?}
+    tmpfs:
+      - /tmp
+      # The image writes the config here from the templates at start.
+      - /etc/nginx/conf.d:uid=101,gid=101
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      # The loose flood limit (3.9): above the app's 3,000 a minute, which stays the real limit.
+      EDGE_FLOOD_RATE: 100r/s
+      NGINX_ENVSUBST_FILTER: "EDGE_FLOOD_RATE|ORIGIN_VERIFY_SECRETS"
+    entrypoint: ["sh", "-c", ". /run/concert/env; exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
+    volumes:
+      - ./compose/staging/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./compose/production/edge.conf.template:/etc/nginx/templates/snippets/edge-production.conf.template:ro
+      - ./compose/production/headers.conf.template:/etc/nginx/templates/snippets/headers.conf.template:ro
+      - /opt/concert/tls:/etc/nginx/tls:ro
+      - /run/concert/edge.env:/run/concert/env:ro
+    ports:
+      - "443:8443"
+    healthcheck:
+      test:
+        - CMD
+        - sh
+        - -c
+        - >-
+          . /run/concert/env;
+          wget -q -O /dev/null --header "Host: $$DOMAIN" --header "X-Origin-Verify: $${ORIGIN_VERIFY_SECRETS%%|*}"
+          http://127.0.0.1/api/health
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # The same collector config as development and staging, with production's exporter (3.26). Its user is 0 because
+  # Docker's log files are readable only by their owner; it keeps no capability.
+  collector:
+    <<: *hardened
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    user: "0:0"
+    mem_limit: ${COLLECTOR_MEMORY:?}
+    cpus: ${COLLECTOR_CPUS:?}
+    tmpfs: [/tmp]
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/production.yaml"]
+    volumes:
+      - ./observability/collector/config.yaml:/etc/otelcol/config.yaml:ro
+      - ./compose/production/collector.yaml:/etc/otelcol/production.yaml:ro
+      - /run/concert/collector:/run/concert/collector:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /:/hostfs:ro

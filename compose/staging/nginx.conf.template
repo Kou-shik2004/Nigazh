@@ -58,6 +58,10 @@ server {
     root /usr/share/nginx/html;
     access_log /var/log/nginx/access.log json if=$loggable;
 
+    # Production's own lines: HTTPS and the origin lock (compose/production/edge.conf.template). Staging has no such
+    # file, and an include that matches nothing is not an error.
+    include /etc/nginx/conf.d/snippets/edge-*.conf;
+
     # Above CloudFront's 5 s keep-alive to its origin (low-level 3).
     keepalive_timeout 75s;
     client_max_body_size 64k;

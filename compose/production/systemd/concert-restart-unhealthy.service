@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart job processes that stopped answering (ADR 0009)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/concert/bin/restart-unhealthy.sh

@@ -35,3 +35,9 @@ email-previews/
 # Load-test results
 loadtest/runs/
 loadtest/bin/
+
+# OpenTofu (infra/): downloaded providers, local state and the values of one account. The lock file is committed.
+infra/.terraform/
+infra/*.tfstate*
+infra/*.tfvars
+infra/*.tfplan

@@ -1,0 +1,206 @@
+# Production's deploy (D31, frontend design 10): backend first (migrate, restart, smoke), then the frontend.
+#
+# It runs when `backend` or `frontend` finished a push on main, and only deploys when both are green for that commit.
+# Until AWS exists the repository variable AWS_DEPLOY_ROLE_ARN is empty, so every job is skipped. The variables are the
+# outputs of `infra/` (infra/README.md). No AWS key is stored: the job takes a role with GitHub's sign-in, which AWS
+# gives only to this repository's main branch (low-level 10 H6).
+#
+# A rollback is started by hand with the commits to go back to (docs/runbooks/rollback.md).
+name: deploy
+
+on:
+  # Runs the workflow file of main, with main's rights. A fork's run is refused by the conditions of `pick` (its event
+  # is `pull_request`, never `push`), and nothing of the triggering run is checked out unless it is a commit of main.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [backend, frontend]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_backend:
+        description: Backend commit to go back to (40 characters; no migration runs)
+        type: string
+        default: ""
+      rollback_frontend:
+        description: Frontend commit whose page to put back (40 characters)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# One deploy at a time, and a running one is never cut off half way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  pick:
+    name: pick what to deploy
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the other workflows' runs
+    outputs:
+      backend: ${{ steps.pick.outputs.backend }}
+      frontend: ${{ steps.pick.outputs.frontend }}
+      frontend_run: ${{ steps.pick.outputs.frontend_run }}
+      rollback: ${{ steps.pick.outputs.rollback }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ROLLBACK_BACKEND: ${{ inputs.rollback_backend }}
+          ROLLBACK_FRONTEND: ${{ inputs.rollback_frontend }}
+        run: |
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          if [ -n "$ROLLBACK_BACKEND$ROLLBACK_FRONTEND" ]; then
+            for sha in $ROLLBACK_BACKEND $ROLLBACK_FRONTEND; do
+              [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit: $sha"; exit 1; }
+            done
+            out rollback true
+            out backend "$ROLLBACK_BACKEND"
+            out frontend "$ROLLBACK_FRONTEND"
+            exit 0
+          fi
+          out rollback false
+          # A run of this commit that is still going will call this workflow again when it ends; a red one stops here.
+          if [ -n "$HEAD_SHA" ]; then
+            waiting=$(gh run list --commit "$HEAD_SHA" --json workflowName,status,conclusion --jq \
+              '[.[] | select(.workflowName == "backend" or .workflowName == "frontend")
+                    | select(.status != "completed" or .conclusion != "success")] | length')
+            if [ "$waiting" != 0 ]; then
+              echo "backend and frontend are not both green for $HEAD_SHA yet: nothing to deploy"
+              exit 0
+            fi
+          fi
+          latest() {
+            gh run list --workflow "$1" --branch main --event push --status success --limit 1 \
+              --json headSha,databaseId --jq ".[0].$2 // \"\""
+          }
+          out backend "$(latest backend.yml headSha)"
+          out frontend "$(latest frontend.yml headSha)"
+          out frontend_run "$(latest frontend.yml databaseId)"
+
+  backend:
+    name: backend (migrate, restart, smoke)
+    needs: pick
+    if: needs.pick.outputs.backend != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # to take the AWS role
+    env:
+      SHA: ${{ needs.pick.outputs.backend }}
+      ROLLBACK: ${{ needs.pick.outputs.rollback }}
+      SERVER_ID: ${{ vars.AWS_SERVER_ID }}
+      BUCKET: ${{ vars.AWS_SITE_BUCKET }}
+      SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.backend }}
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: Send the server's files of this commit
+        run: |
+          tar -czf "$RUNNER_TEMP/server.tar.gz" docker-compose.production.yml compose/production \
+            compose/staging/nginx.conf.template observability/collector
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/server.tar.gz" "s3://$BUCKET/deploy/$SHA.tar.gz"
+
+      - name: Deploy on the server
+        run: |
+          flag=""
+          if [ "$ROLLBACK" = true ]; then flag="--no-migrate"; fi
+          release=/opt/concert/releases/$SHA
+          parameters=$(jq -n --arg release "$release" --arg object "s3://$BUCKET/deploy/$SHA.tar.gz" \
+            --arg sha "$SHA" --arg flag "$flag" '{
+              commands: [
+                "set -eu",
+                "export PATH=$PATH:/snap/bin",
+                "mkdir -p \($release)",
+                "aws s3 cp --only-show-errors \($object) /tmp/server.tar.gz",
+                "tar -xzf /tmp/server.tar.gz -C \($release)",
+                "\($release)/compose/production/deploy.sh \($sha) \($flag)"
+              ],
+              executionTimeout: ["900"]
+            }')
+          id=$(aws ssm send-command --instance-ids "$SERVER_ID" --document-name AWS-RunShellScript \
+            --parameters "$parameters" --query Command.CommandId --output text)
+          deadline=$((SECONDS + 960))
+          status=Pending
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending | InProgress | Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          [ "$status" = Success ] || { echo "the deploy ended: $status"; exit 1; }
+
+      - name: Smoke
+        run: scripts/smoke.sh "$SITE_URL"
+      - run: echo "backend is now \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: frontend (upload, switch, prune)
+    needs: [pick, backend]
+    # Also when a rollback names only the page; never after a backend job that failed.
+    if: >-
+      !cancelled() && needs.pick.outputs.frontend != '' &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # the build of the frontend run
+      id-token: write # to take the AWS role
+    env:
+      SHA: ${{ needs.pick.outputs.frontend }}
+      ROLLBACK: ${{ needs.pick.outputs.rollback }}
+      BUCKET: ${{ vars.AWS_SITE_BUCKET }}
+      DISTRIBUTION: ${{ vars.AWS_DISTRIBUTION_ID }}
+      SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: Get the production build CI made
+        if: needs.pick.outputs.rollback != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-builds-${{ needs.pick.outputs.frontend }}
+          path: ${{ runner.temp }}/builds
+          run-id: ${{ needs.pick.outputs.frontend_run }}
+          github-token: ${{ github.token }}
+
+      - name: Upload the build
+        if: needs.pick.outputs.rollback != 'true'
+        run: scripts/deploy-frontend.sh upload "$RUNNER_TEMP/builds/production"
+      - name: Put an earlier page back
+        if: needs.pick.outputs.rollback == 'true'
+        run: scripts/deploy-frontend.sh rollback
+
+      - name: The page loads and the API answers
+        run: |
+          curl -fsS --retry 5 --retry-all-errors "$SITE_URL/" | grep -q 'id="root"'
+          curl -fsS "$SITE_URL/api/health" >/dev/null
+      - run: echo "frontend is now \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"

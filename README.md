@@ -151,7 +151,9 @@ machine from the same commit. It is a test bench, not a release gate.
 
 It has its own clone of the repository at `~/concert-staging`, with an ignored `.env` there that holds test-mode keys
 only, and a login to `ghcr.io` that can read packages. Besides the values of `.env.example` that `.env` needs
-`STAGING_LAN_IP`, `STAGING_GRAFANA_PASSWORD` and `STAGING_CSP_REPORT_URI`; a missing one stops the start and names it.
+`STAGING_LAN_IP`, `STAGING_GRAFANA_PASSWORD`, `STAGING_CSP_REPORT_URI` and a value for
+`CONCERT_ACCOUNTS_LOAD_TEST_KEY` (`openssl rand -hex 32`; the load test signs its own tokens with it); a missing one
+stops the start and names it.
 Its Compose project is `concert-staging`, so its volumes never touch development's, but it takes the same ports:
 
 ```sh

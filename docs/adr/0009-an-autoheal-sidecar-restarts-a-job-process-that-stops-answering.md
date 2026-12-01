@@ -17,6 +17,12 @@ The image is pinned by its version and digest (`1.2.0@sha256:...`, standard 12).
 wait before the kill, the sidecar's default. A task that was running goes back on the queue after the broker's visibility timeout
 (the broker never got its acknowledgement), the same repair as for a hard kill.
 
+## Production (18-04, 1 Dec)
+
+Production uses no sidecar: low-level 10 H9 lets no production container mount the Docker socket. A systemd timer on the
+server restarts the unhealthy containers that carry the label, every 30 s (`compose/production/restart-unhealthy.sh`).
+Development and staging keep the sidecar.
+
 ## Options not taken
 
 - **Leave it to the deploy ticket (18-07) and only mark the container unhealthy now.** The 08-01 line could not be shown to work,

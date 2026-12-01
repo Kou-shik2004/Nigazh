@@ -1,0 +1,16 @@
+[Unit]
+Description=Write the app's settings and secrets into memory (/run is empty after a reboot)
+Wants=network-online.target
+After=network-online.target snapd.service
+# Before Docker: a container restarted with a missing file would get an empty directory in its place.
+Before=docker.service
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+ExecStart=/opt/concert/bin/render-settings.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=docker.service

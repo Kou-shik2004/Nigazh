@@ -1,0 +1,38 @@
+# Production's changes to ../../observability/collector/config.yaml: the collector merges the two files, and a list
+# here replaces the list there. Telemetry goes to Grafana Cloud (3.25 C4). The secrets are files in memory
+# (render-settings.sh), never environment variables, because Docker writes those to disk.
+receivers:
+  redis/kept:
+    password: ${file:/run/concert/collector/store-password}
+  redis/cache:
+    password: ${file:/run/concert/collector/cache-password}
+
+exporters:
+  otlp_http/cloud:
+    endpoint: ${file:/run/concert/collector/grafana-endpoint}
+    headers:
+      Authorization: ${file:/run/concert/collector/grafana-authorization}
+    retry_on_failure:
+      enabled: true
+    sending_queue:
+      enabled: true
+
+# No `faro` (the browser sends to Grafana Cloud itself) and no `docker_stats`: it needs the Docker socket, which no
+# production container mounts (low-level 10 H9).
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http/cloud]
+    metrics:
+      exporters: [otlp_http/cloud]
+    metrics/kept:
+      exporters: [otlp_http/cloud]
+    metrics/cache:
+      exporters: [otlp_http/cloud]
+    metrics/host:
+      receivers: [host_metrics]
+      exporters: [otlp_http/cloud]
+    logs:
+      receivers: [otlp, file_log]
+      exporters: [otlp_http/cloud]

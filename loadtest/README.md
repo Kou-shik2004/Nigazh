@@ -9,7 +9,8 @@ Step, mixed, write path, correctness, queue rush and live map runs done (30 Nov 
 step: **10,000 Buyers arriving in 60 s** (167 a second, about 340 requests a second); with writes added, 5,000. Write
 path: **1 purchase a second** with the app's 2 settle tasks at once, **20 a second** with 32. Queue: the order holds and
 bots gain nothing; **the open seat maps are what the app copies' CPU goes on** (2,000 of them push every rush bar
-over). Next: the soak run (17-09).
+over). The soak run (1 Dec, 4 h at about 75%) passed; the collector sits just over its 150 MB line. Next: the failure runs
+(17-10).
 
 Measured after seeding (`measure.sql`), in bytes per row, table and then indexes:
 
@@ -332,6 +333,53 @@ for 150,000, under 3.11's 50 MB for the queue and the device sets. The whole sto
 - The space inside must be sized as let-in rate × time inside, and the let-in rate against the settle tasks (17-07).
 - The place batch (D41) and the one kept store (B16) showed no cost: kept store under 10% of a core.
 - 32 settle tasks took 3.7 GB in the critical worker (17-11).
+
+## Results: soak run (1 Dec 2026)
+
+Same host, image of BMS `18722c7`, Razorpay and Turnstile replaced by the stand-in, the app's own 2 settle tasks.
+`loadtest/soak.sh`: 30 s of ramp, then 4 h held. **Passed**: every threshold, on the whole hold and on each of its 4
+hours.
+
+3,299,093 held requests, none failed, none dropped, no server error. 10,801 purchases started and all paid (handed back
+to `paid` in 2.0 s at p95). 8,126 seat map streams opened, none refused. k6 at most 29% of its CPUs, host memory at most
+41%. No container restarted or ran out of memory, and the app logged no slow query, no error and no skipped limit check.
+`verify.sh` clean: no Seat booked twice, captures equal to Bookings.
+
+**No slowdown over time** (p95, ms): each route's fourth hour is within 2 ms of its first.
+
+| Route | Hour 1 | Hour 2 | Hour 3 | Hour 4 | Bar |
+|---|---|---|---|---|---|
+| Show page | 16 | 16 | 15 | 15 | 300 |
+| Seat map | 19 | 19 | 17 | 18 | 300 |
+| Search | 31 | 31 | 29 | 29 | 500 |
+| Reserve | 25 | 25 | 23 | 23 | 500 |
+| Start payment | 299 | 301 | 299 | 297 | 500 |
+
+**Memory** in MiB: the median of each hour, then the highest sample.
+
+| Container | 1st | 2nd | 3rd | 4th | Max | Reading |
+|---|---|---|---|---|---|---|
+| App copy (each of 2) | 208 | 210 | 211 | 211 | 221 | flat |
+| Worker | 718 | 711 | 710 | 710 | 865 | flat |
+| Critical worker | 349 | 358 | 358 | 358 | 503 | flat after hour 1 |
+| Scheduler | 168 | 168 | 168 | 168 | 314 | flat |
+| Edge | 24 | 24 | 24 | 24 | 29 | flat |
+| Cache store | 7 | 7 | 7 | 7 | 12 | flat |
+| Posters store | 102 | 102 | 102 | 102 | 107 | flat |
+| Postgres | 179 | 220 | 243 | 244 | 275 | rose for 2 h, then flat |
+| Kept store | 31 | 35 | 37 | 38 | 43 | **rising, slower each hour** (below) |
+| Collector | 142 | 140 | 145 | 147 | 152 | **over the line** (below) |
+| Grafana stack | 1,297 | 1,688 | 1,701 | 1,708 | 3,411 | the local monitoring backend, not in production |
+| Stand-in | 13 | 14 | 17 | 18 | 19 | the load test's own tool |
+
+- **Kept store**: every key but the store's epoch and the like has an expiry (149,370 of 149,373 keys at the end). The
+  first half hour fills the 30-minute grab-and-release counts (67,601 keys, 38 releases a second for 30 minutes). What
+  grows after that is most likely the saved payment answers, kept 24 hours (10,801 keys, one per purchase); their size
+  was not measured. 29 MB used by the store's own count at the end.
+- **Collector** against 3.26's "about 150 MB" on the server: 150 MB is 143 MiB, and the collector's last hour has a
+  median of 147 MiB (154 MB), its highest sample 152 MiB (159 MB). Half-hour medians from the second hour on: 139, 142,
+  145, 146, 147, 148 MiB, so it was still creeping up when the run ended. For 17-11.
+- **Postgres**: flat for the last 2 hours; most likely its caches filling (not measured).
 
 ## Known traps
 - k6's cookie jar keeps a `Secure` cookie for `http://127.0.0.1`: a virtual user that plays several people must empty it.

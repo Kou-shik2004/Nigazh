@@ -1,0 +1,170 @@
+# The one front door (3.25 C2, frontend design 10): /api/* to the server, everything else from the private bucket.
+locals {
+  # Frontend design 7. Report-only until 18-13; the same policy as compose/edge/headers.conf with production's hosts.
+  csp = join("; ", [
+    "default-src 'self'",
+    "script-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com https://challenges.cloudflare.com https://checkout.razorpay.com",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https://img.clerk.com",
+    "font-src 'self'",
+    "connect-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com:* ${var.csp_sentry_host} ${var.csp_faro_host}",
+    "frame-src https://challenges.cloudflare.com https://*.protect.clerk.com https://api.razorpay.com https://checkout.razorpay.com",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "upgrade-insecure-requests",
+    "report-uri ${var.csp_report_uri}",
+  ])
+}
+
+data "aws_cloudfront_cache_policy" "disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+data "aws_cloudfront_cache_policy" "optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+# Every viewer header (Authorization and Host among them), every cookie (__Host-device), and CloudFront-Viewer-Address.
+data "aws_cloudfront_origin_request_policy" "api" {
+  name = "Managed-AllViewerAndCloudFrontHeaders-2022-06"
+}
+
+# The header only CloudFront knows (3.25 C2). Made once in the parameter store; the server reads the same value.
+data "aws_ssm_parameter" "origin_verify" {
+  name = "/concert/production/edge/ORIGIN_VERIFY_SECRET"
+}
+
+resource "aws_cloudfront_origin_access_control" "site" {
+  name                              = "concert-site"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_cloudfront_function" "rewrite" {
+  name    = "concert-page-rewrite"
+  runtime = "cloudfront-js-2.0"
+  code    = file("${path.module}/rewrite.js")
+}
+
+# The headers of every page and file (3.24, D19). `/api/*` keeps the backend's own.
+resource "aws_cloudfront_response_headers_policy" "pages" {
+  name = "concert-pages"
+  security_headers_config {
+    strict_transport_security {
+      # The short first step (H7); 18-13 raises it to a year.
+      access_control_max_age_sec = 300
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+  custom_headers_config {
+    items {
+      header   = "Content-Security-Policy-Report-Only"
+      value    = local.csp
+      override = true
+    }
+    # A report-only policy does not enforce frame-ancestors, so this one directive is also sent enforced.
+    items {
+      header   = "Content-Security-Policy"
+      value    = "frame-ancestors 'none'"
+      override = true
+    }
+    items {
+      header   = "Permissions-Policy"
+      value    = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()"
+      override = true
+    }
+  }
+}
+
+resource "aws_cloudfront_distribution" "site" {
+  enabled             = true
+  aliases             = [var.domain]
+  default_root_object = "index.html"
+  http_version        = "http2"
+  is_ipv6_enabled     = true
+  # The cheapest class that has India's edges.
+  price_class = "PriceClass_200"
+
+  origin {
+    origin_id                = "bucket"
+    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
+
+  origin {
+    origin_id   = "server"
+    domain_name = "origin.${var.domain}"
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      # Low-level 3, Edge and server settings.
+      origin_read_timeout      = 30
+      origin_keepalive_timeout = 5
+    }
+    custom_header {
+      name  = "X-Origin-Verify"
+      value = data.aws_ssm_parameter.origin_verify.value
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id           = "bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.pages.id
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.rewrite.arn
+    }
+  }
+
+  ordered_cache_behavior {
+    path_pattern             = "/api/*"
+    target_origin_id         = "server"
+    viewer_protocol_policy   = "redirect-to-https"
+    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods           = ["GET", "HEAD"]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.api.id
+  }
+
+  ordered_cache_behavior {
+    path_pattern               = "/posters/*"
+    target_origin_id           = "bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.pages.id
+  }
+
+  # No custom_error_response: it would turn the API's 401, 403 and 404 into HTML (frontend design 10).
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
+  }
+}
