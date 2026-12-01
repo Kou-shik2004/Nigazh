@@ -48,15 +48,13 @@ describe('the app shell', () => {
     expect(screen.getByRole('contentinfo')).toBeTruthy()
   })
 
-  // WCAG 3.2.6: help is in the same place on every page.
-  it('shows the contact email in the footer as a mail link', async () => {
+  // Frontend design 8: every footer says no real money is charged.
+  it('says in the footer that this is a demo', async () => {
     await renderAt('/shows')
 
-    const link = within(screen.getByRole('contentinfo')).getByRole('link', {
-      name: 'help@rowlight.invalid',
-    })
-
-    expect(link.getAttribute('href')).toBe('mailto:help@rowlight.invalid')
+    expect(
+      within(screen.getByRole('contentinfo')).getByText('Demo site. No real money is charged.'),
+    ).toBeTruthy()
   })
 
   // WCAG 2.4.1: the first Tab stop skips the header and lands on the page.

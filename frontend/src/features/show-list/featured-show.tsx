@@ -1,4 +1,3 @@
-import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import { Poster } from '@/components/poster'
@@ -6,21 +5,19 @@ import { PosterBackdrop } from '@/components/poster-backdrop'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatRupees, formatShowTime } from '@/lib/format'
+import { useDelayedPending } from '@/lib/use-delayed-pending'
 import { strings } from '@/strings'
 
-import { type ShowSearch, endsBeforeStart, showListOptions } from './search'
+import type { ShowSearch } from './search'
+import { useShows } from './use-shows'
 
 // The soonest Show across the top: the first of what the filters match, so a chosen city shows its own. The last one
 // stays while the next answer is on its way. It only adds to the page: when it cannot be read, the list below says why.
 export function FeaturedShow({ search }: { search: ShowSearch }) {
-  const options = showListOptions({ ...search, page: undefined })
-  const { data, isPending } = useQuery({
-    ...options,
-    queryFn: endsBeforeStart(search) ? skipToken : options.queryFn,
-    placeholderData: keepPreviousData,
-    throwOnError: false,
-  })
-  if (isPending && !endsBeforeStart(search)) return <Skeleton className="h-80" />
+  const { data, isPending, isFetching } = useShows({ ...search, page: undefined }, { quiet: true })
+  // The same two times as the list below: no flash for a fast answer.
+  const skeleton = useDelayedPending(isPending && isFetching)
+  if (skeleton) return <Skeleton className="h-80" />
   const show = data?.data[0]
   if (!show) return null
   return (

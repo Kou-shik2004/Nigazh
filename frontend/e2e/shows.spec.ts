@@ -31,7 +31,7 @@ test('the search and the city are kept in the URL, and a reload shows the same l
 }) => {
   await page.goto('/shows')
   await page.getByRole('combobox', { name: 'City' }).selectOption('Testville')
-  await page.getByRole('searchbox', { name: 'Search Shows or performers' }).fill('Midnight')
+  await page.getByRole('searchbox', { name: 'Search shows or performers' }).fill('Midnight')
   await expect(page).toHaveURL('/shows?city=Testville&text=Midnight')
 
   await page.reload()

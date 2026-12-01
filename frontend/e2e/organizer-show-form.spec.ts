@@ -33,11 +33,11 @@ async function fill(page: Page) {
   await page.getByLabel('Show starts').fill('2099-12-07T02:00')
   await page.getByLabel('Booking opens', { exact: true }).fill('2099-11-01T10:00')
   await page.getByLabel('Refund deadline').fill('2099-12-01T10:00')
-  await page.getByLabel('Block name').fill('Gold')
-  await page.getByLabel('Price per Seat (₹)').fill('2500')
-  await page.getByRole('button', { name: 'Add a Block' }).click()
-  await page.getByLabel('Block name').nth(1).fill('Silver')
-  await page.getByLabel('Price per Seat (₹)').nth(1).fill('999.50')
+  await page.getByLabel('Section name').fill('Gold')
+  await page.getByLabel('Price per seat (₹)').fill('2500')
+  await page.getByRole('button', { name: 'Add a section' }).click()
+  await page.getByLabel('Section name').nth(1).fill('Silver')
+  await page.getByLabel('Price per seat (₹)').nth(1).fill('999.50')
 }
 
 test('an Organizer creates a Show, and the table, the list and the Show page hold it', async ({
@@ -48,7 +48,7 @@ test('an Organizer creates a Show, and the table, the list and the Show page hol
   await expect(page.getByRole('status')).toHaveText('Seats in total: 400 of at most 15,000')
   await checkPage(page)
   await page.screenshot({ path: 'test-results/show-form-1280.png', fullPage: true })
-  await page.getByRole('button', { name: 'Create the Show' }).click()
+  await page.getByRole('button', { name: 'Create the show' }).click()
 
   const heading = page.getByRole('heading', { level: 1, name })
   await expect(heading).toBeVisible()
@@ -72,7 +72,7 @@ test('a stale edit asks to reload, and the saved change is seen everywhere', asy
 }) => {
   await page.goto('/organizer/shows/new')
   await fill(page)
-  await page.getByRole('button', { name: 'Create the Show' }).click()
+  await page.getByRole('button', { name: 'Create the show' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
   const edit = `${new URL(page.url()).pathname}/edit`
 
@@ -88,7 +88,7 @@ test('a stale edit asks to reload, and the saved change is seen everywhere', asy
 
   await other.getByLabel('Performer').fill('Second Tab')
   await other.getByRole('button', { name: 'Save the changes' }).click()
-  const dialog = other.getByRole('alertdialog', { name: 'This Show changed' })
+  const dialog = other.getByRole('alertdialog', { name: 'This show changed' })
   await expect(dialog).toBeVisible()
   await expect(other.getByLabel('Performer')).toHaveValue('Second Tab')
   expect((await new AxeBuilder({ page: other }).analyze()).violations).toEqual([])
@@ -110,7 +110,7 @@ test('an Organizer creates a Show with a Poster, and a Buyer sees it', async ({
   test.setTimeout(150_000)
   await page.goto('/organizer/shows/new')
   await fill(page)
-  await page.getByRole('button', { name: 'Create the Show' }).click()
+  await page.getByRole('button', { name: 'Create the show' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
   const id = new URL(page.url()).pathname.split('/').at(-1)
 
@@ -126,12 +126,12 @@ test('an Organizer creates a Show with a Poster, and a Buyer sees it', async ({
     }
     return canvas.toDataURL('image/png').split(',')[1] ?? ''
   })
-  await page.getByLabel('New Poster (JPEG, PNG or WebP, at most 5 MB)').setInputFiles({
+  await page.getByLabel('New poster (JPEG, PNG or WebP, at most 5 MB)').setInputFiles({
     name: 'poster.png',
     mimeType: 'image/png',
     buffer: Buffer.from(png, 'base64'),
   })
-  await page.getByRole('button', { name: 'Upload this Poster' }).click()
+  await page.getByRole('button', { name: 'Upload this poster' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'saved' })).toBeVisible()
   const alt = `Poster for ${name}`
   const loaded = (target: Page) =>

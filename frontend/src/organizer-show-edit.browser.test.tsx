@@ -131,7 +131,7 @@ describe('the Show form on an existing Show', () => {
     await openForm()
 
     expect(field('Venue').matches(':disabled')).toBe(true)
-    expect(field('Price per Seat (₹)').matches(':disabled')).toBe(true)
+    expect(field('Price per seat (₹)').matches(':disabled')).toBe(true)
     expect(field('Refund deadline').matches(':disabled')).toBe(true)
     expect(field('Show name').matches(':disabled')).toBe(false)
     expect(screen.getAllByText('Fixed once booking opens').length).toBeGreaterThan(0)
@@ -139,7 +139,7 @@ describe('the Show form on an existing Show', () => {
     await user.clear(field('Show starts'))
     await user.type(field('Show starts'), '2099-12-06T01:59')
     await user.click(save())
-    expect(await screen.findByText('The Show can only move later.')).toBeTruthy()
+    expect(await screen.findByText('The show can only move later.')).toBeTruthy()
     expect(api.patches).toHaveLength(0)
 
     await user.clear(field('Show starts'))
@@ -161,7 +161,7 @@ describe('the Show form on an existing Show', () => {
     await user.type(field('Show name'), 'Dawn Ragas')
     await user.click(save())
 
-    const dialog = await screen.findByRole('alertdialog', { name: 'This Show changed' })
+    const dialog = await screen.findByRole('alertdialog', { name: 'This show changed' })
     expect(dialog.textContent).toContain('Reload it to see the latest version')
     expect(value('Show name')).toBe('Dawn Ragas')
 

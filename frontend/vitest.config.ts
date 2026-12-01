@@ -24,10 +24,12 @@ export default defineConfig({
       },
       {
         resolve: { alias },
-        // Vite scans the test files for their dependencies before the run starts. Without it Vite finds a new
-        // dependency in the middle of a run, bundles it again and reloads the page, and the page then holds two copies
-        // of React ("Invalid hook call"; Vitest's own message asks for `optimizeDeps.include`, which is a list to keep).
-        optimizeDeps: { entries: ['src/**/*.browser.test.tsx'] },
+        // Vite scans these files for their dependencies before the run starts. Without it Vite finds a new dependency in
+        // the middle of a run, bundles it again and reloads the page, and the page then holds two copies of React
+        // ("Invalid hook call"). Every source file is scanned: the scan from the test files alone did not reach the icons
+        // that only the lazily loaded route pages import (Vitest's own message asks for `optimizeDeps.include`, which
+        // is a list to keep).
+        optimizeDeps: { entries: ['src/**/*.{ts,tsx}', '!src/**/*.unit.test.ts'] },
         // `worker-only`: the dev server of the browser run serves MSW's worker file. Nothing is put in `public/`, so
         // the file can never end up in a production build (the plugin is not in vite.config.ts either).
         plugins: [

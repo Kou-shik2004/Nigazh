@@ -1,6 +1,6 @@
 import { ClerkOfflineError } from '@clerk/react/errors'
 import { createMemoryHistory } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -80,7 +80,9 @@ describe('the page that cannot be shown', () => {
 
     expect((await heading()).textContent).toBe('Your account is suspended')
 
-    expect(screen.getAllByRole('link', { name: 'help@rowlight.invalid' })).toHaveLength(2)
+    expect(
+      within(screen.getByRole('contentinfo')).getByText('Demo site. No real money is charged.'),
+    ).toBeTruthy()
     expect(signOut).not.toHaveBeenCalled()
     await waitFor(() => expect(document.title).toBe('Something went wrong · Rowlight'))
   })
@@ -177,7 +179,7 @@ describe('the page that cannot be shown', () => {
 
     expect((await heading()).textContent).toBe('Something went wrong on our side')
     expect(
-      screen.getByText('Booking is paused for a moment. You can still browse Shows.'),
+      screen.getByText('Booking is paused for a moment. You can still browse shows.'),
     ).toBeTruthy()
   })
 
@@ -231,7 +233,7 @@ describe('a failure from a change, shown in place of whatever page it was', () =
     act(() => showFullPage({ kind: 'backSoon', retryAfter: 30 }))
 
     expect((await heading()).textContent).toBe('We will be back in a few minutes')
-    expect(screen.getAllByRole('link', { name: 'help@rowlight.invalid' })).toHaveLength(1)
+    expect(screen.getByText('Demo site. No real money is charged.')).toBeTruthy()
     await act(() => router.navigate({ to: '/sign-in/$', params: { _splat: '' } }))
     expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
     expect(screen.queryByText('We will be back in a few minutes')).toBeNull()
@@ -251,7 +253,7 @@ describe('Clerk that cannot load', () => {
       'Sign-in is unavailable right now',
     )
     expect(screen.getByRole('link', { name: 'Rowlight' }).getAttribute('href')).toBe('/')
-    expect(screen.getByRole('link', { name: 'help@rowlight.invalid' })).toBeTruthy()
+    expect(screen.getByText('Demo site. No real money is charged.')).toBeTruthy()
     act(() => {
       vi.advanceTimersByTime(29_999)
     })

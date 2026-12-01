@@ -141,7 +141,7 @@ describe('the Show page', () => {
     await title()
 
     expect(
-      screen.getByText('This Show is cancelled. Ticket holders get a full refund.'),
+      screen.getByText('This show is cancelled. Ticket holders get a full refund.'),
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: /seats|queue|Booking/ })).toBeNull()
   })
@@ -154,7 +154,7 @@ describe('the Show page', () => {
     const action = button('Pick seats')
     expect(action.getAttribute('aria-disabled')).toBe('true')
     const reason = document.getElementById(action.getAttribute('aria-describedby') ?? '')
-    expect(reason?.textContent).toBe('Use a Buyer account to book')
+    expect(reason?.textContent).toBe('Sign in with a ticket-buying account to book')
   })
 
   it.each([
@@ -194,9 +194,9 @@ describe('the Show page', () => {
     renderApp(path)
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'This Show no longer exists' }),
+      await screen.findByRole('heading', { level: 1, name: 'This show no longer exists' }),
     ).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'See all Shows' }).getAttribute('href')).toBe('/shows')
+    expect(screen.getByRole('link', { name: 'See all shows' }).getAttribute('href')).toBe('/shows')
   })
 
   it('is reached from its card on the Show list', async () => {

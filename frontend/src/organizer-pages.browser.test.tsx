@@ -102,7 +102,7 @@ describe('the apply form', () => {
 
     await user.click(send())
 
-    expect(await screen.findByText('We will tell you by email.')).toBeTruthy()
+    expect(await screen.findByText('We’ll email you as soon as there is an answer.')).toBeTruthy()
     expect(bodies).toEqual([
       {
         organizationName: 'Rasa Live',
@@ -198,7 +198,7 @@ describe('the apply form', () => {
     await user.click(send())
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'This account has bought tickets, so it stays a Buyer account. Sign up with another email to be an Organizer.',
+      'This account has bought tickets, so it stays a buyer account. Sign up with another email to be an organizer.',
     )
   })
 
@@ -256,9 +256,7 @@ describe('the apply form', () => {
     renderApp('/organizer/apply')
 
     expect(
-      await screen.findByText(
-        'The Admin account cannot apply. Use another email to be an Organizer.',
-      ),
+      await screen.findByText('This is the admin account. Use another email to sell tickets.'),
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Send application' })).toBeNull()
   })
@@ -278,7 +276,7 @@ describe('the Organizer guards', () => {
     signedInAs('organizer', 'pending')
     const router = renderApp('/organizer/shows')
 
-    expect(await screen.findByText('We will tell you by email.')).toBeTruthy()
+    expect(await screen.findByText('We’ll email you as soon as there is an answer.')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/organizer/apply')
   })
 
@@ -287,7 +285,7 @@ describe('the Organizer guards', () => {
     worker.use(http.get('/api/v1/organizer/shows', () => HttpResponse.json(noShowsAnswer)))
     renderApp('/organizer/shows')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your Shows' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your shows' })).toBeTruthy()
   })
 })
 

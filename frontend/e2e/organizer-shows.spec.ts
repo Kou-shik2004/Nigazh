@@ -44,14 +44,14 @@ test('an Organizer cancels their own Show, and every page shows it', async ({ pa
   await expect(page.getByText('E2E Arena, Testville')).toBeVisible()
   await checkPage(page)
 
-  await page.getByRole('button', { name: 'Cancel this Show' }).click()
-  const dialog = page.getByRole('alertdialog', { name: 'Cancel this Show?' })
+  await page.getByRole('button', { name: 'Cancel this show' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Cancel this show?' })
   await expect(dialog).toBeVisible()
   await checkPage(page)
-  await dialog.getByRole('button', { name: 'Yes, cancel the Show' }).click()
+  await dialog.getByRole('button', { name: 'Yes, cancel the show' }).click()
 
-  await expect(page.getByText('This Show is cancelled.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Cancel this Show' })).toHaveCount(0)
+  await expect(page.getByText('This show is cancelled.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel this show' })).toHaveCount(0)
   await page.goBack()
   await expect(row).toContainText('Cancelled')
   // The public list holds published Shows only.
@@ -63,7 +63,7 @@ test('an Organizer cancels their own Show, and every page shows it', async ({ pa
   // read it for the Poster: it says the Show is cancelled within that minute.
   await expect(async () => {
     await page.goto(`/shows/${ownShow.id}`)
-    await expect(page.getByText('This Show is cancelled.', { exact: false })).toBeVisible()
+    await expect(page.getByText('This show is cancelled.', { exact: false })).toBeVisible()
   }).toPass({ intervals: [5_000], timeout: 70_000 })
 })
 
@@ -71,6 +71,6 @@ test("another Organizer's Show is said to be gone", async ({ page }) => {
   await page.goto(`/organizer/shows/${otherShowId}`)
 
   await expect(
-    page.getByRole('heading', { level: 1, name: 'This Show no longer exists' }),
+    page.getByRole('heading', { level: 1, name: 'This show no longer exists' }),
   ).toBeVisible()
 })

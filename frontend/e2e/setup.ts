@@ -49,14 +49,14 @@ setup('sign the Organizer in, approve them and keep the session', async ({ page 
   await clerk.signIn({ page, emailAddress: organizerEmail })
   await page.goto('/organizer/apply')
   const send = page.getByRole('button', { name: 'Send application' })
-  const done = page.getByRole('heading', { level: 1, name: 'Become an Organizer' })
+  const done = page.getByRole('heading', { level: 1, name: 'Become an organizer' })
   await expect(done).toBeVisible()
   if (await send.isVisible()) {
     await apply(page)
-    await expect(page.getByText('We will tell you by email.')).toBeVisible()
+    await expect(page.getByText('We’ll email you as soon as there is an answer.')).toBeVisible()
   }
   decideProfile(organizerEmail, 'approved')
   await page.goto('/organizer/shows')
-  await expect(page.getByRole('heading', { level: 1, name: 'Your Shows' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Your shows' })).toBeVisible()
   await page.context().storageState({ path: 'playwright/.clerk/organizer.json' })
 })

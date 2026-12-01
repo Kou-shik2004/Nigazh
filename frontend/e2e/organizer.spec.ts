@@ -43,7 +43,7 @@ test('a new Organizer applies, waits, and can apply again after a refusal', asyn
 
     await page.goto('/organizer/apply')
     await apply(page)
-    await expect(page.getByText('We will tell you by email.')).toBeVisible()
+    await expect(page.getByText('We’ll email you as soon as there is an answer.')).toBeVisible()
 
     // Pending: the Shows table sends them back here.
     await page.goto('/organizer/shows')
@@ -54,7 +54,7 @@ test('a new Organizer applies, waits, and can apply again after a refusal', asyn
     await page.getByRole('button', { name: 'Apply again' }).click()
     await expect(page.getByRole('textbox', { name: 'Organization name' })).toHaveValue('E2E Live')
     await page.getByRole('button', { name: 'Send application' }).click()
-    await expect(page.getByText('We will tell you by email.')).toBeVisible()
+    await expect(page.getByText('We’ll email you as soon as there is an answer.')).toBeVisible()
   } finally {
     await deleteUser(email)
     removeAccount(email)

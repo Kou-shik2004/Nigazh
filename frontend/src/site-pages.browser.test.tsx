@@ -72,11 +72,11 @@ describe('the privacy notice', () => {
     await heading()
 
     expect(itemsUnder('What we collect and why')).toEqual([
-      'Name and email: to sign you in, to send your tickets and to write to you about your Bookings.',
-      'Bookings and Tickets: to hold your Seats, give you your tickets and pay your refunds.',
-      'Payment references: the ID and the status of a payment, to match it to your Booking and to refund it. Your card details go to Razorpay. We never see or store them.',
-      'Organizer details: what you send when you apply to be an Organizer, so the Admin can decide on it.',
-      'Who booked a Show: the Organizer of a Show sees the name, email, Seats and Booking code of each person who booked it.',
+      'Name and email: to sign you in, to send your tickets and to write to you about your bookings.',
+      'Bookings and tickets: to hold your seats, give you your tickets and pay your refunds.',
+      'Payment references: the ID and the status of a payment, to match it to your booking and to refund it. Your card details go to Razorpay. We never see or store them.',
+      'Organizer details: what you send when you apply to be an organizer, so the admin can decide on it.',
+      'Who booked a show: the organizer of a show sees the name, email, seats and booking code of each person who booked it.',
       'Device ID and IP address: to stop bots and to keep the queue fair.',
       'Crash reports: the error, the address of the page and the type of browser, so we can fix bugs. We do not add your name or email.',
     ])
@@ -119,7 +119,7 @@ describe('the privacy notice', () => {
 
     expect(
       screen.getByText(
-        'To withdraw your consent, delete your account: open the Account page and choose Delete account. Within a day we erase your name, email and sign-in ID. Bookings, Tickets and payment records stay, without your name.',
+        'To withdraw your consent, delete your account: open the Account page and choose Delete account. Within a day we erase your name, email and sign-in ID. Bookings, tickets and payment records stay, without your name.',
       ),
     ).toBeTruthy()
   })
@@ -130,18 +130,22 @@ describe('the privacy notice', () => {
 
     expect(
       screen.getByText(
-        'You can ask to see the data we hold about you, to correct it or to erase it. Write to the email below. If we do not solve it, you can complain to the Data Protection Board of India.',
+        'You can see and correct your data on the Account page and erase it by deleting your account. If something is not solved, you can complain to the Data Protection Board of India.',
       ),
     ).toBeTruthy()
   })
 
-  it('ends with the contact email', async () => {
+  it('ends by saying there is no support mailbox', async () => {
     renderApp('/privacy')
     await heading()
 
     const contact = screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section')
-    const link = within(contact as HTMLElement).getByRole('link', { name: 'help@rowlight.invalid' })
-    expect(link.getAttribute('href')).toBe('mailto:help@rowlight.invalid')
+    expect(
+      within(contact as HTMLElement).getByText(
+        'Rowlight is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+      ),
+    ).toBeTruthy()
+    expect(within(contact as HTMLElement).queryByRole('link')).toBeNull()
   })
 })
 
@@ -161,7 +165,7 @@ describe('the terms of use', () => {
 
     expect(
       screen.getByText(
-        'Rowlight is a demonstration site made as a portfolio project. Its Shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
+        'Rowlight is a demonstration site made as a portfolio project. Its shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
       ),
     ).toBeTruthy()
   })
@@ -182,21 +186,22 @@ describe('the terms of use', () => {
     ])
     expect(
       screen.getByText(
-        "If a Show is cancelled, you get a full refund. If its date or time changes, you can ask for a refund for a limited time. You can cancel a whole Booking before the Organizer's refund deadline.",
+        "If a show is cancelled, you get a full refund. If its date or time changes, you can ask for a refund for a limited time. You can cancel a whole booking before the organizer's refund deadline.",
       ),
     ).toBeTruthy()
   })
 
-  it('end with the contact email', async () => {
+  it('end by saying there is no support mailbox', async () => {
     renderApp('/terms')
     await heading()
 
     const contact = screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section')
     expect(
-      within(contact as HTMLElement)
-        .getByRole('link', { name: 'help@rowlight.invalid' })
-        .getAttribute('href'),
-    ).toBe('mailto:help@rowlight.invalid')
+      within(contact as HTMLElement).getByText(
+        'Rowlight is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+      ),
+    ).toBeTruthy()
+    expect(within(contact as HTMLElement).queryByRole('link')).toBeNull()
   })
 })
 
@@ -208,7 +213,7 @@ describe('the sign-in page', () => {
     const main = within(screen.getByRole('main'))
     expect(
       main.getByText(
-        'Pick a Show, choose your Seats on a live seat map, pay, and get your tickets by email.',
+        'Concerts and gigs across India. Choose your seats and get your tickets by email.',
       ),
     ).toBeTruthy()
     expect(main.getByRole('link', { name: 'Terms of use' }).getAttribute('href')).toBe('/terms')
@@ -294,7 +299,7 @@ describe.each([
     },
   ],
 ] as const)('the footer on %s', (_name, open) => {
-  it('has the two notices and the contact email', async () => {
+  it('has the two notices and says it is a demo, with no mail link', async () => {
     open()
     const footer = within(await screen.findByRole('contentinfo'))
 
@@ -302,8 +307,7 @@ describe.each([
       '/privacy',
     )
     expect(footer.getByRole('link', { name: 'Terms of use' }).getAttribute('href')).toBe('/terms')
-    expect(footer.getByRole('link', { name: 'help@rowlight.invalid' }).getAttribute('href')).toBe(
-      'mailto:help@rowlight.invalid',
-    )
+    expect(footer.getByText('Demo site. No real money is charged.')).toBeTruthy()
+    expect(footer.getAllByRole('link')).toHaveLength(2)
   })
 })

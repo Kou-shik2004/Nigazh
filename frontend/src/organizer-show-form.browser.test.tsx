@@ -77,7 +77,7 @@ const user = userEvent.setup()
 const field = (name: string) => screen.getByLabelText(name)
 const button = (name: string) => screen.getByRole('button', { name })
 const blockNames = () =>
-  screen.getAllByLabelText('Block name').map((input) => (input as HTMLInputElement).value)
+  screen.getAllByLabelText('Section name').map((input) => (input as HTMLInputElement).value)
 
 async function openForm() {
   const app = renderApp('/organizer/shows/new')
@@ -92,8 +92,8 @@ async function fillForm() {
   await user.type(field('Show starts'), '2026-12-06T02:00')
   await user.type(field('Booking opens'), '2026-11-25T10:00')
   await user.type(field('Refund deadline'), '2026-12-01T05:30')
-  await user.type(field('Block name'), 'Gold')
-  await user.type(field('Price per Seat (₹)'), '2500')
+  await user.type(field('Section name'), 'Gold')
+  await user.type(field('Price per seat (₹)'), '2500')
 }
 
 beforeEach(() => {
@@ -113,22 +113,22 @@ beforeEach(() => {
 describe('the new Show form', () => {
   it('adds, reorders and removes Blocks by keyboard, with the Seat count following', async () => {
     await openForm()
-    await user.type(field('Block name'), 'Gold')
+    await user.type(field('Section name'), 'Gold')
 
-    button('Add a Block').focus()
+    button('Add a section').focus()
     await user.keyboard('{Enter}')
-    await user.type(screen.getAllByLabelText('Block name')[1] as HTMLElement, 'Silver')
+    await user.type(screen.getAllByLabelText('Section name')[1] as HTMLElement, 'Silver')
     expect(screen.getByRole('status').textContent).toBe('Seats in total: 400 of at most 15,000')
 
-    button('Move up Block 2').focus()
+    button('Move up section 2').focus()
     await user.keyboard('{Enter}')
     expect(blockNames()).toEqual(['Silver', 'Gold'])
 
-    button('Remove Block 1').focus()
+    button('Remove section 1').focus()
     await user.keyboard('{Enter}')
     expect(blockNames()).toEqual(['Gold'])
     expect(screen.getByRole('status').textContent).toBe('Seats in total: 200 of at most 15,000')
-    expect(screen.getByRole('img', { name: 'Preview of the Blocks' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Preview of the sections' })).toBeTruthy()
   })
 
   it('refuses more than 15,000 Seats before sending', async () => {
@@ -140,21 +140,21 @@ describe('the new Show form', () => {
     await user.clear(field('Seats per row'))
     await user.type(field('Seats per row'), '200')
     // 26 × 200 = 5,200 a Block: three of them are 15,600.
-    await user.click(button('Add a Block'))
-    await user.click(button('Add a Block'))
+    await user.click(button('Add a section'))
+    await user.click(button('Add a section'))
     for (const index of [1, 2]) {
       const nth = (name: string) => screen.getAllByLabelText(name)[index] as HTMLElement
-      await user.type(nth('Block name'), `Block ${index}`)
+      await user.type(nth('Section name'), `Block ${index}`)
       await user.clear(nth('Rows'))
       await user.type(nth('Rows'), '26')
       await user.clear(nth('Seats per row'))
       await user.type(nth('Seats per row'), '200')
-      await user.type(nth('Price per Seat (₹)'), '100')
+      await user.type(nth('Price per seat (₹)'), '100')
     }
 
-    await user.click(button('Create the Show'))
+    await user.click(button('Create the show'))
 
-    expect((await screen.findAllByText('A Show holds at most 15,000 Seats.')).length).toBe(1)
+    expect((await screen.findAllByText('A show holds at most 15,000 seats.')).length).toBe(1)
     expect(api.bodies).toHaveLength(0)
   })
 
@@ -163,9 +163,9 @@ describe('the new Show form', () => {
     const { router } = await openForm()
     await fillForm()
 
-    await user.click(button('Create the Show'))
-    await waitFor(() => expect(button('Create the Show').ariaDisabled).toBe('true'))
-    await user.click(button('Create the Show'))
+    await user.click(button('Create the show'))
+    await waitFor(() => expect(button('Create the show').ariaDisabled).toBe('true'))
+    await user.click(button('Create the show'))
     api.release()
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/organizer/shows/${newId}`))
@@ -202,7 +202,7 @@ describe('the new Show form', () => {
     )
     await openForm()
     await fillForm()
-    await user.click(button('Create the Show'))
+    await user.click(button('Create the show'))
     api.release()
 
     expect((await screen.findByRole('alert')).textContent).toBe('blocks.0.name: is taken')

@@ -131,7 +131,7 @@ describe('the Show list', () => {
     answer(noShowsAnswer)
     renderApp('/shows')
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'No Shows match' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'No shows match' })).toBeTruthy()
 
     expect(screen.queryByRole('list')).toBeNull()
     expect(screen.getByRole('button', { name: 'Clear the filters' })).toBeTruthy()

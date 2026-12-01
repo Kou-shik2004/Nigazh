@@ -54,8 +54,9 @@ function oneShow(name: string) {
   })
 }
 
-const searchBox = () => screen.findByRole('searchbox', { name: 'Search Shows or performers' })
-const showName = (name: string) => screen.findByRole('heading', { level: 2, name })
+const searchBox = () => screen.findByRole('searchbox', { name: 'Search shows or performers' })
+// The first Show of an answer is named twice: as the featured Show and on its card.
+const showName = (name: string) => screen.findAllByRole('heading', { level: 2, name })
 
 beforeEach(() => {
   configureApi()
@@ -97,8 +98,8 @@ describe('typing in the search box', () => {
     await showName('The new answer')
     await wait(1300)
 
-    expect(screen.queryByRole('heading', { name: 'The old answer' })).toBeNull()
-    expect(screen.getByRole('heading', { level: 2, name: 'The new answer' })).toBeTruthy()
+    expect(screen.queryAllByRole('heading', { name: 'The old answer' })).toEqual([])
+    expect(screen.getAllByRole('heading', { level: 2, name: 'The new answer' })).toHaveLength(2)
   })
 
   it('under 3 letters applies only the filters and says why', async () => {
@@ -137,11 +138,16 @@ describe('the filters in the URL', () => {
     renderApp('/shows?text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31&page=2')
     await screen.findAllByRole('listitem')
 
-    expect(queries).toEqual(['page=2&text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31'])
+    // The page asked for, and the first page of the same search for the featured Show.
+    expect(queries.toSorted()).toEqual([
+      'page=2&text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31',
+      'text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31',
+    ])
     expect(((await searchBox()) as HTMLInputElement).value).toBe('raga')
-    expect((screen.getByRole('combobox', { name: 'City' }) as HTMLSelectElement).value).toBe(
-      'Mumbai',
-    )
+    const chosen = within(screen.getByRole('group', { name: 'City' })).getByRole('button', {
+      name: 'Mumbai',
+    })
+    expect(chosen.getAttribute('aria-pressed')).toBe('true')
     expect((screen.getByLabelText('From') as HTMLInputElement).value).toBe('2026-12-01')
     expect((screen.getByLabelText('To') as HTMLInputElement).value).toBe('2026-12-31')
   })
@@ -164,13 +170,22 @@ describe('the filters in the URL', () => {
 
   it('offers each city once, and a new city starts at the first page', async () => {
     const queries = serve()
+    const venueQueries: string[] = []
+    worker.use(
+      http.get('/api/v1/venues', ({ request }) => {
+        venueQueries.push(new URL(request.url).searchParams.toString())
+        return HttpResponse.json(venuesAnswer)
+      }),
+    )
     const router = renderApp('/shows?page=2')
     const user = userEvent.setup()
-    await screen.findByRole('option', { name: 'Pune' })
+    await screen.findByRole('button', { name: 'Pune' })
 
-    const cities = within(screen.getByRole('combobox', { name: 'City' })).getAllByRole('option')
-    expect(cities.map((option) => option.textContent)).toEqual(['All cities', 'Mumbai', 'Pune'])
-    await user.selectOptions(screen.getByRole('combobox', { name: 'City' }), 'Pune')
+    const cities = within(screen.getByRole('group', { name: 'City' })).getAllByRole('button')
+    expect(cities.map((chip) => chip.textContent)).toEqual(['All cities', 'Mumbai', 'Pune'])
+    // Only cities where something can be booked (20-01).
+    expect(venueQueries).toEqual(['pageSize=100&withShows=true'])
+    await user.click(screen.getByRole('button', { name: 'Pune' }))
 
     await waitFor(() => expect(queries).toContain('city=Pune'))
     expect(router.state.location.search).toEqual({ city: 'Pune' })
@@ -189,7 +204,7 @@ describe('the filters in the URL', () => {
     const queries = serve(() => HttpResponse.json({ ...showsAnswer, total: 45, totalPages: 3 }))
     const router = renderApp('/shows')
     const user = userEvent.setup()
-    await screen.findByText('Page 1 of 3, 45 Shows')
+    await screen.findByText('Page 1 of 3, 45 shows')
     expect(screen.queryByRole('link', { name: 'Previous page' })).toBeNull()
 
     await user.click(screen.getByRole('link', { name: 'Next page' }))
@@ -204,7 +219,7 @@ describe('the filters in the URL', () => {
     )
     const router = renderApp('/shows?city=Pune&text=raga')
     const user = userEvent.setup()
-    await screen.findByRole('heading', { level: 2, name: 'No Shows match' })
+    await screen.findByRole('heading', { level: 2, name: 'No shows match' })
 
     await user.click(screen.getByRole('button', { name: 'Clear the filters' }))
 

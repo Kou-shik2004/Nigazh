@@ -86,8 +86,8 @@ function ownShowApi() {
   return state
 }
 
-const askButton = () => screen.findByRole('button', { name: 'Cancel this Show' })
-const confirmButton = () => screen.getByRole('button', { name: 'Yes, cancel the Show' })
+const askButton = () => screen.findByRole('button', { name: 'Cancel this show' })
+const confirmButton = () => screen.getByRole('button', { name: 'Yes, cancel the show' })
 
 beforeEach(() => {
   configureApi()
@@ -125,7 +125,7 @@ describe("the Organizer's Shows table", () => {
     )
     renderApp('/organizer/shows?page=2')
 
-    expect(await screen.findByText('Page 2 of 3, 41 Shows')).toBeTruthy()
+    expect(await screen.findByText('Page 2 of 3, 41 shows')).toBeTruthy()
     expect(asked).toContain('2')
     expect(screen.getByRole('link', { name: 'Next page' }).getAttribute('href')).toBe(
       '/organizer/shows?page=3',
@@ -136,8 +136,8 @@ describe("the Organizer's Shows table", () => {
     worker.use(http.get('/api/v1/organizer/shows', () => HttpResponse.json(numbered([]))))
     renderApp('/organizer/shows')
 
-    expect(await screen.findByText('No Shows yet')).toBeTruthy()
-    const create = screen.getByRole('link', { name: 'Create your first Show' })
+    expect(await screen.findByText('No shows yet')).toBeTruthy()
+    const create = screen.getByRole('link', { name: 'Create your first show' })
     expect(create.getAttribute('href')).toBe('/organizer/shows/new')
   })
 })
@@ -153,7 +153,7 @@ describe('the Show overview', () => {
     expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toBe(
       `/organizer/shows/${showId}/edit`,
     )
-    expect(screen.getByRole('link', { name: 'Buyer list' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Who booked' }).getAttribute('href')).toBe(
       `/organizer/shows/${showId}/buyers`,
     )
   })
@@ -164,11 +164,11 @@ describe('the Show overview', () => {
     const user = userEvent.setup()
 
     await user.click(await askButton())
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cancel this Show?' })
+    const dialog = await screen.findByRole('alertdialog', { name: 'Cancel this show?' })
     expect(dialog.textContent).toContain(
       'Booking stops, every ticket holder gets a full refund, and this cannot be undone.',
     )
-    await user.click(screen.getByRole('button', { name: 'Keep the Show' }))
+    await user.click(screen.getByRole('button', { name: 'Keep the show' }))
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(state.cancels).toBe(0)
@@ -197,7 +197,7 @@ describe('the Show overview', () => {
     await user.click(confirmButton())
     await user.keyboard('{Escape}')
 
-    expect(screen.getByRole('button', { name: 'Keep the Show' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: 'Keep the show' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('alertdialog')).toBeTruthy()
     expect(sent).toBe(1)
     release()
@@ -217,8 +217,8 @@ describe('the Show overview', () => {
 
     await user.click(confirmButton())
 
-    expect(await screen.findByText('This Show is cancelled.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Cancel this Show' })).toBeNull()
+    expect(await screen.findByText('This show is cancelled.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cancel this show' })).toBeNull()
     expect(queryClient.getQueryState(showsBrowseShowsQueryKey())?.isInvalidated).toBe(true)
     expect(
       queryClient.getQueryState(showsReadShowQueryKey({ path: { showId } }))?.isInvalidated,
@@ -246,11 +246,11 @@ describe('the Show overview', () => {
     await user.click(confirmButton())
 
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toBe('This Show is already cancelled.')
+    expect(alert.textContent).toBe('This show is already cancelled.')
     expect(screen.getByRole('alertdialog').contains(alert)).toBe(true)
-    expect(screen.getAllByText('This Show is already cancelled.')).toHaveLength(1)
-    await user.click(screen.getByRole('button', { name: 'Keep the Show' }))
-    expect(await screen.findByText('This Show is cancelled.')).toBeTruthy()
+    expect(screen.getAllByText('This show is already cancelled.')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Keep the show' }))
+    expect(await screen.findByText('This show is cancelled.')).toBeTruthy()
   })
 
   it('says another Organizer’s Show, or a removed one, no longer exists', async () => {
@@ -258,7 +258,7 @@ describe('the Show overview', () => {
     renderApp(`/organizer/shows/${showId}`)
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'This Show no longer exists' }),
+      await screen.findByRole('heading', { level: 1, name: 'This show no longer exists' }),
     ).toBeTruthy()
   })
 })

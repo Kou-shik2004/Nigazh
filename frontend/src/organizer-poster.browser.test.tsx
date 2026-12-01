@@ -64,9 +64,9 @@ function posterApi(answer: () => Response = () => HttpResponse.json(fresh)) {
 }
 
 const user = userEvent.setup({ applyAccept: false })
-const input = () => screen.findByLabelText('New Poster (JPEG, PNG or WebP, at most 5 MB)')
+const input = () => screen.findByLabelText('New poster (JPEG, PNG or WebP, at most 5 MB)')
 const current = () => screen.getByRole('img', { name: `Poster for ${ownShow.name}` })
-const upload = () => screen.findByRole('button', { name: 'Upload this Poster' })
+const upload = () => screen.findByRole('button', { name: 'Upload this poster' })
 
 beforeEach(() => {
   configureApi()
@@ -94,7 +94,7 @@ describe('the Poster upload', () => {
     await user.upload(await input(), chosen)
 
     expect((await screen.findByRole('alert')).textContent).toBe(message)
-    expect(screen.queryByRole('button', { name: 'Upload this Poster' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Upload this poster' })).toBeNull()
     expect(api.sent).toHaveLength(0)
   })
 
@@ -105,7 +105,7 @@ describe('the Poster upload', () => {
     expect(await screen.findByRole('img', { name: 'The picture you chose' })).toBeTruthy()
 
     await user.click(await upload())
-    expect(await screen.findByRole('progressbar', { name: 'Uploading the Poster' })).toBeTruthy()
+    expect(await screen.findByRole('progressbar', { name: 'Uploading the poster' })).toBeTruthy()
     await waitFor(() => expect(api.sent).toEqual([{ type: 'image/png', size: FIVE_MB }]))
     expect(current().getAttribute('src')).toBe(old.large)
 

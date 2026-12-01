@@ -54,7 +54,7 @@ describe('errorText', () => {
     ['SERVICE_BUSY', 'We are very busy right now. Please try again in a moment.'],
     ['RATE_LIMITED', 'Too many tries. Wait a moment and try again.'],
     ['ACCOUNT_SUSPENDED', 'Your account is suspended.'],
-    ['SHOW_CHANGED', 'Someone else changed this Show. Reload the page to see the latest version.'],
+    ['SHOW_CHANGED', 'Someone else changed this show. Reload the page to see the latest version.'],
   ])('says the exact text of %s', (code, text) => {
     expect(errorText(apiError(code))).toBe(text)
   })

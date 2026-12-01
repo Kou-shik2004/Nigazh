@@ -165,7 +165,7 @@ components:
     backgroundColor: '{colors.primary}'
     textColor: '{colors.primary-foreground}'
     typography: '{typography.headline-sm}'
-    rounded: '{rounded.md}'
+    rounded: '{rounded.sm}'
   data:
     backgroundColor: '{colors.background}'
     textColor: '{colors.foreground}'

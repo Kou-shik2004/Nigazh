@@ -17,17 +17,15 @@ function show(failure: Failure) {
 }
 
 describe('the suspended account page', () => {
-  it('says so, shows the contact email, and never reloads or signs anyone out', () => {
+  it('says so, and never reloads or signs anyone out', () => {
     vi.useFakeTimers()
     const { onReload } = show({ kind: 'suspended' })
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your account is suspended')
-    expect(screen.getByText(/If you think this is a mistake, write to/).textContent).toContain(
-      'help@rowlight.invalid',
-    )
-    expect(screen.getByRole('link', { name: 'help@rowlight.invalid' }).getAttribute('href')).toBe(
-      'mailto:help@rowlight.invalid',
-    )
+    expect(
+      screen.getByText('You cannot book or manage anything until the admin lifts it.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('link')).toBeNull()
     act(() => {
       vi.advanceTimersByTime(10 * 60_000)
     })

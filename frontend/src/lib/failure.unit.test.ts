@@ -52,7 +52,7 @@ describe('failureOf', () => {
     expect(failureOf(error)).toEqual({
       kind: 'other',
       offline: false,
-      message: 'Booking is paused for a moment. You can still browse Shows.',
+      message: 'Booking is paused for a moment. You can still browse shows.',
       requestId: 'req-1',
     })
   })
