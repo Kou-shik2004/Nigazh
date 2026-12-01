@@ -109,6 +109,8 @@ replaced by measured ones. The step run's highest passing step becomes the state
 | `memory.py` | Each container's memory over a run: the median of each quarter and the highest |
 | `order.py` | After a rush run: the queue's order, from the stored places and the app's log lines |
 | `reset.sh`, `reset.sql` | Frees the load test's Seats and removes its payments and Bookings, before a write run |
+| `failures.sh`, `failures.js`, `failure-prepare.sh` | One failure run: a part hung or dead under load, then undone |
+| `probe.py`, `failure-report.py` | One request of each kind every 2 s during a failure run, and what the run saw |
 | `verify.sh`, `verify.sql` | After a write run: the stored state's rules, and one capture per Booking |
 
 ## Machine setup

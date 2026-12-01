@@ -1,4 +1,4 @@
-"""A stand-in for Razorpay and Turnstile, for the write and rush runs only: a load run sends no load to an
+"""A stand-in for Razorpay, Turnstile and Clerk, for the write, rush and failure runs only: a load run sends no load to an
 outside service.
 
 It answers the calls a start, a settle and a capture make, each after the delay the real test mode took
@@ -59,6 +59,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         parts = url.path.strip("/").split("/")
+        # Clerk, for the failure runs: no such user, which the app answers with 401.
+        if parts[:2] == ["v1", "users"]:
+            error = {
+                "code": "resource_not_found",
+                "message": "not found",
+                "long_message": "not found",
+            }
+            self.answer(404, {"errors": [error]})
+            return
         if parts == ["stats"]:
             with lock:
                 stats = {
@@ -96,7 +105,9 @@ class Handler(BaseHTTPRequestHandler):
             if parse_qs(body.decode()).get("response") == ["fail"]:
                 self.answer(200, {"success": False, "error-codes": ["invalid-input-response"]})
             else:
-                self.answer(200, {"success": True, "hostname": TURNSTILE_HOSTNAME, "error-codes": []})
+                self.answer(
+                    200, {"success": True, "hostname": TURNSTILE_HOSTNAME, "error-codes": []}
+                )
         elif parts == ["v1", "orders"]:
             time.sleep(CREATE_SECONDS)
             sent = json.loads(body)
