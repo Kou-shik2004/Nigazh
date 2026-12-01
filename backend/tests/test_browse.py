@@ -15,7 +15,16 @@ from tests.support import connect_as_migrator, explain, make_settings, serving
 
 PATH = "/api/v1/shows"
 PAGE_KEYS = {"data", "page", "limit", "total", "totalPages"}
-CARD_KEYS = {"id", "name", "performer", "venue", "startsAt", "bookingOpensAt", "posterUrl"}
+CARD_KEYS = {
+    "id",
+    "name",
+    "performer",
+    "venue",
+    "startsAt",
+    "bookingOpensAt",
+    "posterUrl",
+    "fromPrice",
+}
 # Written as the same instants in `starts_at`: one literal each, not computed from the app's rule.
 DAY_START = "2030-03-09T18:30:00Z"  # 00:00 on 10 March in India (UTC+05:30)
 LATE_ON_THE_DAY = "2030-03-10T18:00:00Z"  # 23:30 on 10 March in India
@@ -70,6 +79,33 @@ async def test_the_list_answers_cards_in_the_numbered_shape_soonest_first() -> N
     assert card["startsAt"] == "2030-04-01T13:00:00Z"
     assert card["bookingOpensAt"] == "2030-03-02T13:00:00Z"
     assert card["venue"] == {"id": venue_id, "name": "Palace Grounds", "city": "Bengaluru"}
+
+
+async def test_each_card_gives_the_cheapest_price_of_its_own_show() -> None:
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    account, _ = await organizer()
+    first = await add_show(
+        account["id"], venue_id, starts_at="2030-04-01T13:00:00Z", block_price=None
+    )
+    second = await add_show(
+        account["id"], venue_id, starts_at="2030-05-01T13:00:00Z", block_price=None
+    )
+    # The cheapest Block is neither the first by position nor the first written.
+    await query(
+        "INSERT INTO show_block (show_id, position, name, row_count, seats_per_row, price) "
+        "VALUES ($1::uuid, 0, 'Gold', 1, 1, 1500), ($1::uuid, 1, 'Silver', 1, 1, 499.50), "
+        "($1::uuid, 2, 'Bronze', 1, 1, 900), ($2::uuid, 0, 'Hall', 1, 1, 120)",
+        first,
+        second,
+    )
+    async with serving(main.create_app(make_settings())) as http:
+        response = await search(http)
+
+    assert response.status_code == 200, response.text
+    assert [(item["id"], item["fromPrice"]) for item in response.json()["data"]] == [
+        (first, "499.50"),
+        (second, "120.00"),
+    ]
 
 
 @pytest.mark.parametrize("role", ["buyer", "organizer", "admin"])

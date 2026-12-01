@@ -9,7 +9,7 @@ from src import main
 from src.shows import repository as shows_repository
 from tests.assertions import assert_error
 from tests.auth import clerk_refuses_every_call, signed_in
-from tests.shows import add_venue
+from tests.shows import add_show, add_venue, organizer, query
 from tests.support import (
     connect_as_migrator,
     explain,
@@ -259,3 +259,53 @@ async def test_the_city_filter_uses_an_index() -> None:
     )
 
     assert "venue_city_name_key" in plan, plan
+
+
+# `withShows` (20-01): only the Venues where something can be booked
+
+
+async def venues_with_and_without_shows() -> None:
+    """One Venue with two Shows ahead, one with a cancelled Show, one with a past Show and one
+    with none; then one with a Show ahead in a second city."""
+    account, _ = await organizer()
+    ahead = await add_venue("Ahead Hall", "Pune")
+    cancelled = await add_venue("Cancelled Hall", "Pune")
+    past = await add_venue("Past Hall", "Pune")
+    await add_venue("Empty Hall", "Pune")
+    other = await add_venue("Other Hall", "Mumbai")
+    await add_show(account["id"], ahead)
+    await add_show(account["id"], ahead, name="Again")
+    await add_show(account["id"], cancelled, status="cancelled")
+    await add_show(account["id"], past, name="Past")
+    await add_show(account["id"], other)
+    # Postgres's clock decides "ahead", so the past is written into the table.
+    await query(
+        "UPDATE show SET starts_at = now() - interval '1 day', "
+        "booking_closes_at = now() - interval '1 day', "
+        "booking_opens_at = now() - interval '5 days', "
+        "refund_deadline = now() - interval '6 days' WHERE name = 'Past'"
+    )
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ("?withShows=true", ["Ahead Hall", "Other Hall"]),
+        ("?withShows=true&city=Pune", ["Ahead Hall"]),
+        ("?withShows=true&city=Chennai", []),
+        (
+            "?withShows=false",
+            ["Ahead Hall", "Cancelled Hall", "Empty Hall", "Other Hall", "Past Hall"],
+        ),
+    ],
+)
+async def test_with_shows_keeps_only_venues_with_a_show_ahead(
+    params: str, expected: list[str]
+) -> None:
+    await venues_with_and_without_shows()
+    async with serving(main.create_app(make_settings())) as http:
+        response = await get(http, f"/venues{params}")
+
+    assert response.status_code == 200, response.text
+    assert names(response) == expected
+    assert response.json()["total"] == len(expected)

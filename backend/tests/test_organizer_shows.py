@@ -286,7 +286,7 @@ async def test_the_etag_is_the_stored_version() -> None:
 async def test_the_read_lists_the_blocks_in_the_organizers_order() -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     account, headers = await organizer()
-    show_id = await add_show(account["id"], venue_id)
+    show_id = await add_show(account["id"], venue_id, block_price=None)
     # Written in the opposite order of their positions.
     await query(
         "INSERT INTO show_block (show_id, position, name, row_count, seats_per_row, price) "

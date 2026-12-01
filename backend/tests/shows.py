@@ -3,6 +3,7 @@ and the readers that see what the app wrote (03-05 on)."""
 
 import json
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from tests.auth import signed_in
@@ -81,9 +82,11 @@ async def add_show(
     starts_at: str = STARTS_AT,
     status: str = "published",
     show_id: str | None = None,
+    block_price: str | None = "999.00",
 ) -> str:
-    """A `show` row with no Blocks or Seats, as the app user writes it (the list, read and browse
-    tests need only the row). Booking opens 30 days before the start; it closes at the start."""
+    """A `show` row with one Block and no Seats, as the app user writes it (the list, read and
+    browse tests need no more). A Show the app makes always has a Block; a test that writes its own
+    passes `block_price=None`. Booking opens 30 days before the start; it closes at the start."""
     (row,) = await query(
         "INSERT INTO show (id, organizer_id, venue_id, name, performer, description, starts_at, "
         "booking_opens_at, booking_closes_at, refund_deadline, status, cancelled_at) "
@@ -100,6 +103,13 @@ async def add_show(
         datetime.fromisoformat(starts_at),
         status,
     )
+    if block_price is not None:
+        await query(
+            "INSERT INTO show_block (show_id, position, name, row_count, seats_per_row, price) "
+            "VALUES ($1::uuid, 0, 'Floor', 1, 1, $2::numeric)",
+            row["id"],
+            Decimal(block_price),
+        )
     return str(row["id"])
 
 

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
+import jwt
 import pytest
 import time_machine
 from cryptography.hazmat.primitives import serialization
@@ -468,3 +469,89 @@ def test_the_key_works_on_one_line_as_the_env_file_holds_it() -> None:
     one_line = tokens.PUBLIC_PEM.replace("\n", "")
 
     assert accounts_settings(clerk_jwt_key=one_line).clerk_jwt_key == one_line
+
+
+# The load test's signer (17-04; 3.22): staging only, held to what Clerk's tokens are held to
+
+LOAD_KEY = "a-load-test-key-of-32-characters"
+OTHER_LOAD_KEY = "another-load-key-of-32-character"
+LOAD_USER = "loadtest_1"
+
+
+def load_token(*, key: str = LOAD_KEY, algorithm: str = "HS256", **changes: Any) -> str:
+    """A claim set to None is left out."""
+    payload = tokens.claims(LOAD_USER) | changes
+    return jwt.encode(
+        {name: value for name, value in payload.items() if value is not None},
+        key,
+        algorithm=algorithm,
+    )
+
+
+async def test_a_load_test_token_signs_in_and_is_logged_without_the_subject(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    await add_account(LOAD_USER, email="load@example.org")
+    async with serving(build(load_test_key=LOAD_KEY)) as http:
+        capsys.readouterr()
+        with clerk_refuses_every_call():
+            response = await http.get(ME, headers=tokens.bearer(load_token()))
+        lines = log_lines(capsys)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["email"] == "load@example.org"
+    [used] = [line for line in lines if line["event"] == "load_test_key_used"]
+    assert used["level"] == "warning"
+    assert LOAD_USER not in json.dumps(used)
+
+
+async def test_with_the_load_test_key_set_clerks_tokens_still_sign_in() -> None:
+    await add_account()
+    async with serving(build(load_test_key=LOAD_KEY)) as http:
+        with clerk_refuses_every_call():
+            response = await http.get(ME, headers=tokens.bearer(tokens.sign_token()))
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"key": OTHER_LOAD_KEY},
+        {"algorithm": "HS384"},
+        {"exp": 1_000_000_000},
+        {"exp": None},
+        {"iss": "https://other.clerk.accounts.dev"},
+        {"iss": None},
+        {"sub": None},
+        {"azp": "https://other.example"},
+        {"azp": None},
+    ],
+)
+@pytest.mark.filterwarnings("ignore::jwt.warnings.InsecureKeyLengthWarning")
+async def test_a_wrong_load_test_token_is_401(changes: dict[str, Any]) -> None:
+    await add_account(LOAD_USER)
+    async with serving(build(load_test_key=LOAD_KEY)) as http:
+        with clerk_refuses_every_call():
+            response = await http.get(ME, headers=tokens.bearer(load_token(**changes)))
+
+    assert_error(response, 401, "UNAUTHORIZED")
+
+
+async def test_with_no_load_test_key_its_token_is_401() -> None:
+    await add_account(LOAD_USER)
+    async with serving(build()) as http:
+        with clerk_refuses_every_call():
+            response = await http.get(ME, headers=tokens.bearer(load_token()))
+
+    assert_error(response, 401, "UNAUTHORIZED")
+
+
+def test_a_load_test_key_of_31_characters_is_refused_and_32_is_accepted() -> None:
+    assert len(LOAD_KEY) == 32
+    settings = accounts_settings(load_test_key=LOAD_KEY)
+    assert settings.load_test_key is not None
+    assert settings.load_test_key.get_secret_value() == LOAD_KEY
+    with pytest.raises(ValidationError) as caught:
+        accounts_settings(load_test_key=LOAD_KEY[:31])
+    assert [error["loc"] for error in caught.value.errors()] == [("load_test_key",)]

@@ -19,9 +19,9 @@ from tests.support import BACKEND, make_settings, settings_env
 BUYER = "demo.buyer@example.org"
 ORGANIZER = "demo.organizer@example.org"
 ACCOUNTS = ["--demo-buyer-email", BUYER, "--demo-organizer-email", ORGANIZER]
-# 4 made-up Organizers with 10 Shows, and the demo Organizer's 2.
+# 4 made-up Organizers with 11 Shows, and the demo Organizer's 2.
 ORGANIZERS = 5
-SHOWS = 12
+SHOWS = 13
 
 
 def command(*args: str) -> subprocess.CompletedProcess[str]:
@@ -84,6 +84,9 @@ async def test_execute_writes_approved_organizers_and_their_shows() -> None:
     ]
     [shows] = await query("SELECT count(*) FROM show WHERE status = 'published'")
     assert shows["count"] == SHOWS
+    # Every seeded Show gets a Poster (20-01), each its own.
+    [posters] = await query("SELECT count(DISTINCT poster_id) AS n FROM show")
+    assert posters["n"] == SHOWS
     # The largest Show of the load test: 15,000 Seats, numbered 0 to 14,999.
     [largest] = await query(
         "SELECT count(*), min(seat_index), max(seat_index) FROM show_seat "

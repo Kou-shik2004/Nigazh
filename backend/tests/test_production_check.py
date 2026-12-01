@@ -262,3 +262,14 @@ def test_production_refuses_telemetry_without_an_endpoint() -> None:
     assert lines == [
         "CONCERT_CORE_OTLP_ENDPOINT: telemetry must be on in production (the collector's address)"
     ]
+
+
+def test_production_refuses_the_load_tests_signing_key() -> None:
+    settings = make_settings(**PRODUCTION)
+    settings = dataclasses.replace(
+        settings, accounts=accounts_settings(load_test_key="a-load-test-key-of-32-characters")
+    )
+
+    assert refusal(settings) == [
+        "CONCERT_ACCOUNTS_LOAD_TEST_KEY: the load test's signing key is refused in production"
+    ]

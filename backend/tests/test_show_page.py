@@ -110,7 +110,7 @@ async def test_a_show_without_a_description_has_the_key_with_null() -> None:
 async def test_the_blocks_come_in_the_organizers_order_not_the_order_they_were_written() -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     account, _ = await organizer()
-    show_id = await add_show(account["id"], venue_id)
+    show_id = await add_show(account["id"], venue_id, block_price=None)
     # Written in the opposite order of their positions, and named so that name order is a third.
     await query(
         "INSERT INTO show_block (show_id, position, name, row_count, seats_per_row, price) "
@@ -313,7 +313,10 @@ async def test_the_seat_map_is_read_from_the_partial_index_of_booked_seats() -> 
     # an empty table proves little).
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     account, _ = await organizer()
-    shows = [await add_show(account["id"], venue_id, name=f"Show {n}") for n in range(20)]
+    shows = [
+        await add_show(account["id"], venue_id, name=f"Show {n}", block_price=None)
+        for n in range(20)
+    ]
     await query(
         "INSERT INTO show_block (show_id, position, name, row_count, seats_per_row, price) "
         "SELECT id, 0, 'Hall', 10, 100, 100 FROM show"
