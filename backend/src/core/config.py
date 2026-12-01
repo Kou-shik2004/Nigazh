@@ -80,6 +80,15 @@ class CoreSettings(BaseSettings):
     database_statement_timeout_ms: int = Field(default=5000, ge=1)
     # A transaction never waits on an outside call (standard 05), so 10 s idle inside one is a bug.
     database_idle_in_transaction_timeout_ms: int = Field(default=10000, ge=1)
+    # The client's own limit on a query (asyncpg's `command_timeout`), for a hung server that never
+    # sends its statement timeout (F1 of the failure runs). The soak's p99.9 was 27 ms and nothing
+    # passed 512 ms in 8.4 million calls (standard 07: from the p99.9); 1 s is twice the worst. It
+    # is below the statement timeout, so for the API a query slower than 1 s is "back soon".
+    database_command_timeout_seconds: float = Field(default=1, gt=0)
+    # The breaker on new connections (standard 07, a dependency that keeps failing): 3 failed
+    # connects in a row means down, not a blip; one trial every 5 s finds it back in seconds.
+    database_breaker_fail_max: int = Field(default=3, ge=1)
+    database_breaker_reset_seconds: float = Field(default=5, gt=0)
     # Ten times a normal query (low-level 7); the load test sets the real value.
     database_slow_query_ms: int = Field(default=500, ge=1)
 

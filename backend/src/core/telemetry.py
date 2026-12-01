@@ -363,9 +363,9 @@ def count_seats_booked(seats: int) -> None:
     _SEATS_BOOKED.add(seats)
 
 
-def count_breaker_change(state: str) -> None:
-    """The Razorpay breaker went to `state` (closed, open, half-open), as this process saw it."""
-    _BREAKER_CHANGES.add(1, {"client": "razorpay", "state": state})
+def count_breaker_change(client: Literal["database", "razorpay"], state: str) -> None:
+    """A breaker went to `state` (closed, open, half-open), as this process saw it."""
+    _BREAKER_CHANGES.add(1, {"client": client, "state": state})
 
 
 def record_outside_call(

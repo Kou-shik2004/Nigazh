@@ -1,6 +1,7 @@
 """Every error leaves in the one shape of low-level 5 (ticket 01-06)."""
 
 import json
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -511,6 +512,32 @@ async def test_a_hung_database_answers_back_soon(hung_port: int) -> None:
 
     assert_error(response, 503, "SERVICE_UNAVAILABLE")
     assert response.headers["retry-after"] == "30"
+
+
+async def test_an_open_breaker_answers_back_soon_at_once(hung_port: int) -> None:
+    # F1 of the failure runs: once the database is known to be hung, a request does not wait for
+    # it again.
+    app = build(with_sql("SELECT 1"))
+    with capture_logs() as logs:
+        async with (
+            serving(app) as http,
+            database_at(
+                app,
+                hung_port,
+                database_connect_timeout_seconds=0.3,
+                database_breaker_fail_max=1,
+            ),
+        ):
+            await http.post("/api/v1/sql")
+            started = time.monotonic()
+            response = await http.post("/api/v1/sql")
+            elapsed = time.monotonic() - started
+
+    assert_error(response, 503, "SERVICE_UNAVAILABLE")
+    assert response.headers["retry-after"] == "30"
+    assert elapsed < 0.1
+    reasons = [line["reason"] for line in logs if line["event"] == "database_unavailable"]
+    assert reasons == ["TimeoutError", "DatabaseUnreachableError"]
 
 
 @pytest.mark.parametrize("sqlstate", ["08006", "57P01", "57P03"])

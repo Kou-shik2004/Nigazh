@@ -159,6 +159,96 @@ async def test_a_hung_database_times_out_within_the_connect_timeout(hung_port: i
     assert time.monotonic() - started < 2
 
 
+async def test_a_query_past_the_client_timeout_is_ended_by_the_client() -> None:
+    # A hung server never sends its own statement timeout (F1 of the failure runs); the server's
+    # limit is set far above, so only the client's can end this one.
+    engine = database.build_engine(
+        make_settings(
+            database_command_timeout_seconds=0.2, database_statement_timeout_ms=60000
+        ).core
+    )
+    started = time.monotonic()
+    try:
+        async with engine.connect() as conn:
+            with pytest.raises(TimeoutError):
+                await conn.execute(text("SELECT pg_sleep(3)"))
+    finally:
+        await engine.dispose()
+
+    assert time.monotonic() - started < 2
+
+
+def hung_engine(port: int, **settings: Any) -> Any:
+    return database.build_engine(
+        make_settings(
+            database_host="127.0.0.1",
+            database_port=port,
+            database_connect_timeout_seconds=0.2,
+            **settings,
+        ).core
+    )
+
+
+async def connect_once(engine: Any) -> tuple[type[BaseException], float]:
+    started = time.monotonic()
+    try:
+        async with engine.connect():
+            pass
+    except Exception as error:  # noqa: BLE001 - the test reads the type
+        return type(error), time.monotonic() - started
+    raise AssertionError("the connection was made")
+
+
+async def test_failed_connects_open_the_breaker_and_later_ones_fail_at_once(
+    hung_port: int,
+) -> None:
+    engine = hung_engine(hung_port, database_breaker_fail_max=3, database_breaker_reset_seconds=30)
+    try:
+        with capture_logs() as logs:
+            first = [await connect_once(engine) for _ in range(3)]
+            kind, elapsed = await connect_once(engine)
+    finally:
+        await engine.dispose()
+
+    assert [kind for kind, _ in first] == [TimeoutError] * 3
+    assert issubclass(kind, OSError)
+    assert kind is database.DatabaseUnreachableError
+    assert elapsed < 0.05
+    opened = [line for line in logs if line["event"] == "database_breaker_opened"]
+    assert opened == [
+        {"event": "database_breaker_opened", "log_level": "warning", "reset_seconds": 30}
+    ]
+
+
+async def test_the_breaker_lets_a_trial_connect_through_after_its_reset(hung_port: int) -> None:
+    engine = hung_engine(hung_port, database_breaker_fail_max=1, database_breaker_reset_seconds=0.3)
+    try:
+        opening, _ = await connect_once(engine)
+        refused, _ = await connect_once(engine)
+        await asyncio.sleep(0.4)
+        trial, elapsed = await connect_once(engine)
+    finally:
+        await engine.dispose()
+
+    assert (opening, refused) == (TimeoutError, database.DatabaseUnreachableError)
+    # The trial reached the hung server and waited for its connect timeout.
+    assert trial is TimeoutError
+    assert elapsed >= 0.2
+
+
+async def test_a_refused_login_does_not_open_the_breaker() -> None:
+    # The server answered, so it is up: a wrong password is our mistake, not an outage.
+    engine = database.build_engine(
+        make_settings(database_password="wrong", database_breaker_fail_max=1).core  # noqa: S106
+    )
+    try:
+        kinds = [(await connect_once(engine))[0] for _ in range(2)]
+    finally:
+        await engine.dispose()
+
+    assert kinds == [DBAPIError, DBAPIError]
+
+
 def test_tls_disabled_sends_no_context() -> None:
     assert database.ssl_context(make_settings(database_ssl_mode="disable").core) is False
 

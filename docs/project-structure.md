@@ -120,6 +120,8 @@ code reads the environment itself, so tests build the app with their own setting
 | `CONCERT_CORE_DATABASE_POOL_RECYCLE_SECONDS`, `_POOL_PRE_PING` | `3600`, `true` | Replace old connections; check each before use |
 | `CONCERT_CORE_DATABASE_CONNECT_TIMEOUT_SECONDS` | `5` | A database that has not answered by then is "unavailable" |
 | `CONCERT_CORE_DATABASE_STATEMENT_TIMEOUT_MS`, `_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `5000`, `10000` | Sent to the server on every connection |
+| `CONCERT_CORE_DATABASE_COMMAND_TIMEOUT_SECONDS` | `1` | The API stops waiting for a query after this (a hung server); from the soak's p99.9 of 27 ms |
+| `CONCERT_CORE_DATABASE_BREAKER_FAIL_MAX`, `_BREAKER_RESET_SECONDS` | `3`, `5` | After this many failed connects in a row the API stops trying and answers "back soon" at once; one trial connect every 5 s |
 | `CONCERT_CORE_DATABASE_SLOW_QUERY_MS` | `500` | A slower query is logged as a `slow_query` warning |
 | `CONCERT_CORE_STORE_URL`, `_BROKER_URL`, `_CACHE_URL` | required | The kept store (database 0), Celery's broker (the kept store's database 1) and the cache store, as `redis://host:port/db` |
 | `CONCERT_CORE_STORE_PASSWORD`, `_CACHE_PASSWORD` | required | Each store's password (the broker uses the kept store's); never inside a URL |

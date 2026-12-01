@@ -208,7 +208,7 @@ class Listener(pybreaker.CircuitBreakerListener):
         new_state: pybreaker.CircuitBreakerState,
     ) -> None:
         # Every process that sees the change calls this once, so a count is per process.
-        telemetry.count_breaker_change(new_state.name)
+        telemetry.count_breaker_change("razorpay", new_state.name)
         if new_state.name == pybreaker.STATE_OPEN:
             log.warning("breaker_opened", breaker=cb.name, reset_seconds=cb.reset_timeout)
         else:

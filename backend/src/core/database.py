@@ -7,8 +7,11 @@ module only makes the engine, hands it out and logs the SQL it runs.
 import math
 import ssl
 import time
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, cast
 
+import asyncpg
+import pybreaker
 import sqlalchemy
 import structlog
 from fastapi import Depends, Request
@@ -66,13 +69,85 @@ def connect_args(core: config.CoreSettings) -> dict[str, Any]:
     }
 
 
+class DatabaseUnreachableError(ConnectionRefusedError):
+    """The breaker is open: the last connects failed, so this one is refused here without trying.
+
+    A `ConnectionRefusedError`, so it takes the path of every other unreachable database: the
+    "back soon" answer (`core/errors.py`) and the health check's `refused`.
+    """
+
+
+class _BreakerListener(pybreaker.CircuitBreakerListener):
+    def state_change(
+        self,
+        cb: pybreaker.CircuitBreaker,
+        old_state: pybreaker.CircuitBreakerState | None,
+        new_state: pybreaker.CircuitBreakerState,
+    ) -> None:
+        # Each process has its own breaker, so a count is per process.
+        telemetry.count_breaker_change("database", new_state.name)
+        if new_state.name == pybreaker.STATE_OPEN:
+            log.warning("database_breaker_opened", reset_seconds=cb.reset_timeout)
+        else:
+            log.info(f"database_breaker_{new_state.name.replace('-', '_')}")
+
+
+def _is_not_unreachable(error: BaseException) -> bool:
+    """`exclude` of pybreaker: only "cannot reach the server" counts (refused, silent past the
+    connect timeout). A refused login means the server answered."""
+    return not isinstance(error, OSError)
+
+
+def _connector(core: config.CoreSettings) -> Callable[[], Awaitable[Any]]:
+    """New connections for the API's engine, behind a breaker (F1 of the failure runs).
+
+    Without it, every request on a hung database waits its own connect timeout (5 s) before the
+    "back soon" answer, and requests behind them wait for the pool and get "busy". The state is in
+    this process's memory, not the kept store, which may be down too; each copy finds out in its
+    first few connects. Only new connections pass here: one already in the pool ends at the
+    command timeout, and SQLAlchemy then replaces it through here.
+    """
+    breaker = pybreaker.CircuitBreaker(
+        fail_max=core.database_breaker_fail_max,
+        reset_timeout=core.database_breaker_reset_seconds,
+        exclude=[_is_not_unreachable],
+        listeners=[_BreakerListener()],
+        name="database",
+        # The connect that opens the breaker keeps its own error (a timeout or a refusal).
+        throw_new_error_on_trip=False,
+    )
+    arguments = {
+        **connect_args(core),
+        # The API's own limit, not the migrations': building an index takes longer than 1 s.
+        "command_timeout": core.database_command_timeout_seconds,
+    }
+
+    async def connect() -> Any:
+        try:
+            # `calling()`, not `call()`: no lock held across the await (pybreaker #55).
+            with breaker.calling():
+                return await asyncpg.connect(
+                    host=core.database_host,
+                    port=core.database_port,
+                    user=core.database_user,
+                    password=core.database_password.get_secret_value(),
+                    database=core.database_name,
+                    **arguments,
+                )
+        except pybreaker.CircuitBreakerError as error:
+            raise DatabaseUnreachableError("the database breaker is open") from error
+
+    return connect
+
+
 def build_engine(core: config.CoreSettings) -> AsyncEngine:
     # Through the module: the instrumentation (`telemetry.instrument`, run at start) replaces the
     # module's own `create_async_engine`, and a name imported earlier keeps the original, which
     # makes an engine with no query spans (tried: only the connect span).
     engine = sa_asyncio.create_async_engine(
+        # The URL names the dialect and what the logs show; `async_creator` makes the connections.
         url(core, core.database_user, core.database_password),
-        connect_args=connect_args(core),
+        async_creator=_connector(core),
         pool_size=core.database_pool_size,
         max_overflow=core.database_max_overflow,
         pool_timeout=core.database_pool_timeout_seconds,
