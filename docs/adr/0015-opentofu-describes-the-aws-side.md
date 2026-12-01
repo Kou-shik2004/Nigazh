@@ -6,7 +6,7 @@ and header policies, DNS, two certificates, the deploy role and a few alarms (de
 
 ## Decision
 
-- **OpenTofu** (MPL-2.0), not Terraform (BUSL). `tofu plan` shows every change before it is made, and one
+- **OpenTofu** (MPL-2.0), open source under the Linux Foundation. `tofu plan` shows every change before it is made, and one
   `tofu destroy` takes it all down when the credits end, which is the shutdown 3.25 asks for.
 - **State in S3** with OpenTofu's own lock file (`use_lockfile`), so no DynamoDB table. The bucket is private,
   versioned and encrypted.
@@ -27,8 +27,10 @@ and header policies, DNS, two certificates, the deploy role and a few alarms (de
   DevOps postings on 17 Nov 2026; levstack.io puts it at about three times Pulumi).
 - **AWS CDK** (Apache-2.0). TypeScript or Python that turns into CloudFormation, so it has the same second stack in
   us-east-1 for CloudFront's certificate, AWS only, and slower deploys.
-- **Terraform** itself. The same language and providers, but the licence is BUSL (not open source) since August 2023,
-  and HashiCorp archived CDK for Terraform in December 2025. OpenTofu is a CNCF Sandbox project (over 10 million
+- **Terraform** itself. The same language and providers, and the Community Edition CLI is free for this project: its
+  BUSL licence (since August 2023) forbids only offering a product that competes with HashiCorp. So the licence is a
+  preference for an open-source tool with neutral governance, not a blocker; HashiCorp also archived CDK for Terraform
+  in December 2025. OpenTofu is a CNCF Sandbox project (over 10 million
   downloads by October 2026) and has features Terraform's free version lacks, such as state encryption.
 
 Writing HCL for OpenTofu is the same skill as writing it for Terraform, so the work counts as Terraform experience.
