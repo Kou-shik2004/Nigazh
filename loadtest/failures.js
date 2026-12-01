@@ -1,5 +1,5 @@
-// The load under a failure run (standard 14, 3.13): the soak's mix at about 75% of the maximum, and a queued Show
-// (Show 13, small space inside) whose Buyers wait, are let in, and pay. It has no pass criteria: a part is broken on
+// The load under a failure run (standard 14, 3.13): the soak's mix at SCALE (0.5) of its rates, so about 37% of the
+// maximum, and a queued Show (Show 13, small space inside) whose Buyers wait, are let in, and pay. It has no pass criteria: a part is broken on
 // purpose, and probe.py records what each route answers. Run with failures.sh.
 import { sleep } from 'k6'
 import exec from 'k6/execution'
@@ -20,19 +20,26 @@ const RUN_FOR = Number(__ENV.RUN_FOR)
 const OPEN_AT = Number(__ENV.OPEN_AT_MS)
 const END_AT = OPEN_AT + Number(__ENV.AFTER_OPEN) * 1000
 // Buyers who join the queued Show before it opens, and the arrivals a second after.
-const QUEUED = 800
+// The soak's own mix with 800 queued Buyers held both app copies at 103% CPU with nothing broken (1 Dec): a failure
+// run must start from a state that passes, or it measures the overload and not the failure.
+const SCALE = Number(__ENV.SCALE || 0.5)
+const QUEUED = 300
 const LATER = 2
 // The queued Buyers' accounts start here: above the ones probe.py uses, below the purchases' warm half.
 const FIRST_QUEUED = 10000
 
 const events = new Counter('queue_events')
 
-const steady = (exec, rate, timeUnit = '1s', vus = 4 * rate + 50) => ({
-  executor: 'constant-arrival-rate',
+// Ramped over 20 s from 1: fresh app copies with an empty cache take a full rate badly.
+const steady = (exec, full, timeUnit = '1s', vus = 4 * full + 50) => ({
+  executor: 'ramping-arrival-rate',
   exec,
-  rate,
+  startRate: 1,
   timeUnit,
-  duration: `${RUN_FOR}s`,
+  stages: [
+    { target: Math.max(1, Math.round(SCALE * full)), duration: '20s' },
+    { target: Math.max(1, Math.round(SCALE * full)), duration: `${RUN_FOR - 20}s` },
+  ],
   // A hung part holds a request for 30 s: enough virtual users to keep arriving, up to a limit.
   preAllocatedVUs: vus,
   maxVUs: Math.max(vus, 1500),
@@ -49,7 +56,7 @@ export const options = {
     others: steady('other', 8),
     // Named `write` as in write.js, which gives each iteration its own account.
     write: steady('purchase', 3, '4s', 100),
-    watchers: { executor: 'constant-vus', exec: 'watching', vus: 200, duration: `${RUN_FOR}s` },
+    watchers: { executor: 'constant-vus', exec: 'watching', vus: 100, duration: `${RUN_FOR}s` },
     countdown: {
       executor: 'per-vu-iterations',
       exec: 'countdownBuyer',
