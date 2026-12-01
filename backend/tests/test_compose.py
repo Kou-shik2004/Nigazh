@@ -4,15 +4,20 @@ A store's reachability is a property of `docker-compose.yml`, so the file is rea
 running servers do (nothing on disk, a password) is tested in `test_stores.py`.
 """
 
+import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+from pytest_httpserver import HTTPServer
 
 from src.core import celery_app
 
 COMPOSE = Path(__file__).resolve().parent.parent.parent / "docker-compose.yml"
+PRODUCTION = COMPOSE.with_name("docker-compose.production.yml")
 STORES = ["kept-store", "cache-store"]
 
 
@@ -88,15 +93,59 @@ def test_a_job_process_does_not_remap_sigterm(name: str) -> None:
     assert "REMAP_SIGTERM" not in (service(name).get("environment") or {})
 
 
-def test_only_the_job_processes_are_restarted_when_they_turn_unhealthy() -> None:
-    services: dict[str, dict[str, Any]] = yaml.safe_load(COMPOSE.read_text())["services"]
+@pytest.mark.parametrize("compose", [COMPOSE, PRODUCTION])
+def test_the_job_processes_and_the_api_are_restarted_when_they_turn_unhealthy(
+    compose: Path,
+) -> None:
+    services: dict[str, dict[str, Any]] = yaml.safe_load(compose.read_text())["services"]
 
     labelled = {
         name for name, item in services.items() if item.get("labels", {}).get("autoheal") == "true"
     }
 
-    # Never the API: it answers 503 "draining" on purpose during a deploy.
-    assert labelled == set(JOB_PROCESSES)
+    # The API since 17-14 (F2 of the failure runs): its check fails only when it stops answering.
+    assert labelled == {*JOB_PROCESSES, "api"}
+
+
+def api_check(compose: Path) -> dict[str, Any]:
+    services: dict[str, dict[str, Any]] = yaml.safe_load(compose.read_text())["services"]
+    check: dict[str, Any] = services["api"]["healthcheck"]
+    return check
+
+
+def run_api_check(compose: Path, base_url: str) -> int:
+    """The check's own command, pointed at a stand-in for the copy."""
+    test = api_check(compose)["test"]
+    assert test[:3] == ["CMD", "python", "-c"]
+    code = test[3].replace("http://127.0.0.1:8000", base_url)
+    return subprocess.run([sys.executable, "-c", code], timeout=10, check=False).returncode
+
+
+@pytest.mark.parametrize("compose", [COMPOSE, PRODUCTION])
+@pytest.mark.parametrize("status", [200, 503])
+def test_an_api_copy_that_answers_is_alive(
+    compose: Path, status: int, httpserver: HTTPServer
+) -> None:
+    # A 503 is the database down or a deploy's drain: restarting the copy would help neither.
+    httpserver.expect_request("/api/health").respond_with_data("{}", status=status)
+
+    assert run_api_check(compose, httpserver.url_for("").rstrip("/")) == 0
+
+
+@pytest.mark.parametrize("compose", [COMPOSE, PRODUCTION])
+def test_an_api_copy_that_stays_silent_is_unhealthy(compose: Path, hung_port: int) -> None:
+    started = time.monotonic()
+
+    assert run_api_check(compose, f"http://127.0.0.1:{hung_port}") != 0
+    # Its own 3 s limit, under Docker's timeout for the check.
+    assert 2.5 < time.monotonic() - started < 6
+
+
+@pytest.mark.parametrize("compose", [COMPOSE, PRODUCTION])
+def test_a_silent_api_copy_turns_unhealthy_within_about_15_s(compose: Path) -> None:
+    check = api_check(compose)
+
+    assert (check["interval"], check["timeout"], check["retries"]) == ("5s", "4s", 3)
 
 
 def test_autoheal_is_pinned_by_version_and_digest_and_is_the_only_job_helper_with_the_socket() -> (

@@ -10,6 +10,7 @@ on:
       - compose/**
       - docker-compose.yml
       - docker-compose.ci.yml
+      - docker-compose.production.yml
       - .env.example
       - Taskfile.yml
       - .github/workflows/backend.yml
@@ -19,6 +20,7 @@ on:
       - compose/**
       - docker-compose.yml
       - docker-compose.ci.yml
+      - docker-compose.production.yml
       - .env.example
       - Taskfile.yml
       - .github/workflows/backend.yml

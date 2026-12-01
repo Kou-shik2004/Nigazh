@@ -233,21 +233,29 @@ services:
       collector:
         condition: service_started
         required: false
-    # The health route through an allowed host (01-08): a 503 (the database down, or draining) is
-    # unhealthy; a 200 `degraded` (a store down) is not, so a copy that can serve is never pulled (3.14).
-    # 3 s is above the route's own 2 s limit per check (core/health.py).
+    # Alive is any answer from the health route through an allowed host (01-08): a 503 (the database
+    # down, or draining) is still an answer, and restarting the copy would help neither. Only silence
+    # past 3 s (above the route's own 2 s limit per check, core/health.py) counts, three times in a
+    # row, so a hung copy is restarted about 15 s after it stops answering (17-14, F2; ADR 0009).
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
-      interval: 10s
-      timeout: 3s
+        - |
+          import urllib.error, urllib.request
+          try:
+              urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)
+          except urllib.error.HTTPError:
+              pass
+      interval: 5s
+      timeout: 4s
       retries: 3
       start_period: 30s
     # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11).
     stop_grace_period: 40s
+    labels:
+      autoheal: "true"
 
   # The job runner (3.14, ticket 08-01). `general` reads the refunds, email and default queues; `critical` is its own
   # process so nothing on another queue can delay a settle; the scheduler is one process, never scaled. The health
@@ -286,7 +294,7 @@ services:
 
   # Docker restarts a container only when it exits; an unhealthy one is only marked (the restart policy acts "on
   # container termination"). This sidecar restarts the ones labelled `autoheal: "true"` that turn unhealthy: the
-  # workers and the scheduler, never the API (it answers 503 "draining" on purpose during a deploy). It needs the Docker
+  # workers, the scheduler and the API (whose check counts a 503 "draining" as an answer, 17-14). It needs the Docker
   # socket, so it can restart any container of the host: ADR 0009 says why that is accepted. The image is pinned by
   # its version and digest (standard 12); its check runs every 5 s and it restarts with a 10 s wait before the kill.
   autoheal:
@@ -487,6 +495,8 @@ services:
       - ./.env.example:/app/.env.example:ro
       # Read by tests/test_compose.py: the stores' privacy is a property of this file (3.11).
       - ./docker-compose.yml:/app/docker-compose.yml:ro
+      # The API's health check and restart label, read by the same tests (17-14).
+      - ./docker-compose.production.yml:/app/docker-compose.production.yml:ro
       # Read by tests/test_compose.py too: `task up` runs the bucket step.
       - ./Taskfile.yml:/app/Taskfile.yml:ro
       # Read by tests/test_observability_files.py: the collector's config is data, like the Compose file.

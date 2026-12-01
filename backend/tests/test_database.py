@@ -181,10 +181,12 @@ async def test_a_query_past_the_client_timeout_is_ended_by_the_client() -> None:
 def hung_engine(port: int, **settings: Any) -> Any:
     return database.build_engine(
         make_settings(
-            database_host="127.0.0.1",
-            database_port=port,
-            database_connect_timeout_seconds=0.2,
-            **settings,
+            **{
+                "database_host": "127.0.0.1",
+                "database_port": port,
+                "database_connect_timeout_seconds": 0.2,
+                **settings,
+            }
         ).core
     )
 
@@ -234,6 +236,53 @@ async def test_the_breaker_lets_a_trial_connect_through_after_its_reset(hung_por
     # The trial reached the hung server and waited for its connect timeout.
     assert trial is TimeoutError
     assert elapsed >= 0.2
+
+
+async def test_only_one_trial_connect_at_a_time(hung_port: int) -> None:
+    # pybreaker's half-open state lets every call through (#44); in the failure run each trial
+    # then held every new request of the process for the connect timeout.
+    engine = hung_engine(
+        hung_port,
+        database_connect_timeout_seconds=1,
+        database_breaker_fail_max=1,
+        database_breaker_reset_seconds=0.2,
+    )
+    try:
+        await connect_once(engine)
+        await asyncio.sleep(0.3)
+        trial = asyncio.create_task(connect_once(engine))
+        await asyncio.sleep(0.1)
+        other, elapsed = await connect_once(engine)
+        trial_kind, _ = await trial
+    finally:
+        await engine.dispose()
+
+    assert trial_kind is TimeoutError
+    assert other is database.DatabaseUnreachableError
+    assert elapsed < 0.05
+
+
+async def test_a_connect_given_up_by_its_caller_counts_as_a_failure(hung_port: int) -> None:
+    # The health check cancels its database check at its own limit. pybreaker counts an error it
+    # is told to ignore as a success, which closed the breaker on every health check.
+    engine = hung_engine(
+        hung_port,
+        database_connect_timeout_seconds=5,
+        database_breaker_fail_max=1,
+        database_breaker_reset_seconds=30,
+    )
+    try:
+        given_up = asyncio.create_task(connect_once(engine))
+        await asyncio.sleep(0.2)
+        given_up.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await given_up
+        kind, elapsed = await connect_once(engine)
+    finally:
+        await engine.dispose()
+
+    assert kind is database.DatabaseUnreachableError
+    assert elapsed < 0.05
 
 
 async def test_a_refused_login_does_not_open_the_breaker() -> None:

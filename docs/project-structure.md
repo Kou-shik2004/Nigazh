@@ -230,7 +230,8 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
 - The app waits for every service to be healthy, reloads on code changes (`backend/src/` is mounted), and has 40 s to
   stop: more than Uvicorn's 35 s graceful shutdown.
 - The `api` container's health check calls `/api/health` on `127.0.0.1` with Python's `urllib` (the slim image has no
-  curl): a 503 is unhealthy, a 200 `degraded` is not.
+  curl) every 5 s: any answer, a 503 included, is alive; only silence past 3 s counts, and after three in a row the
+  `autoheal` sidecar restarts the copy (ADR 0009, 17-14).
 - The `test` profile's `tests` service runs the four quality gates in the dev image, with `backend/` mounted and the
   services running; `task check` starts it.
 - Postgres has three users besides the master, made by `compose/postgres/init/01-roles.sh` when the volume is new:

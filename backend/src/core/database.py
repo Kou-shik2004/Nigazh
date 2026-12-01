@@ -4,6 +4,7 @@ Low-level 1, 6 and 7. Every query is hand-written SQL in a repository (`fastapi/
 module only makes the engine, hands it out and logs the SQL it runs.
 """
 
+import asyncio
 import math
 import ssl
 import time
@@ -78,12 +79,36 @@ class DatabaseUnreachableError(ConnectionRefusedError):
 
 
 class _BreakerListener(pybreaker.CircuitBreakerListener):
+    """One trial connect at a time, and a log line and a count for each change of state.
+
+    pybreaker's half-open state lets every call through (pybreaker #44): in the failure run each
+    trial held every new connect of the process for the connect timeout. Only the event loop's
+    thread calls these, so a deadline needs no lock. It is held at most for the connect timeout
+    and a second, in case the trial's caller is gone before the state changes.
+    """
+
+    def __init__(self, trial_seconds: float) -> None:
+        self._trial_seconds = trial_seconds
+        self._trial_until = 0.0
+
+    def before_call(
+        self, cb: pybreaker.CircuitBreaker, func: Callable[..., Any], *args: Any, **kwargs: Any
+    ) -> None:
+        if cb.current_state != pybreaker.STATE_HALF_OPEN:
+            return
+        now = time.monotonic()
+        if now < self._trial_until:
+            raise pybreaker.CircuitBreakerError("another connect is the trial")
+        self._trial_until = now + self._trial_seconds
+
     def state_change(
         self,
         cb: pybreaker.CircuitBreaker,
         old_state: pybreaker.CircuitBreakerState | None,
         new_state: pybreaker.CircuitBreakerState,
     ) -> None:
+        if new_state.name != pybreaker.STATE_HALF_OPEN:
+            self._trial_until = 0.0
         # Each process has its own breaker, so a count is per process.
         telemetry.count_breaker_change("database", new_state.name)
         if new_state.name == pybreaker.STATE_OPEN:
@@ -94,8 +119,12 @@ class _BreakerListener(pybreaker.CircuitBreakerListener):
 
 def _is_not_unreachable(error: BaseException) -> bool:
     """`exclude` of pybreaker: only "cannot reach the server" counts (refused, silent past the
-    connect timeout). A refused login means the server answered."""
-    return not isinstance(error, OSError)
+    connect timeout, or given up by its caller first). A refused login means the server answered.
+
+    pybreaker counts an excluded error as a success, which resets the breaker; so a connect
+    cancelled by its caller (the health check gives up at its own limit) counts as a failure.
+    """
+    return not isinstance(error, OSError | asyncio.CancelledError)
 
 
 def _connector(core: config.CoreSettings) -> Callable[[], Awaitable[Any]]:
@@ -111,7 +140,7 @@ def _connector(core: config.CoreSettings) -> Callable[[], Awaitable[Any]]:
         fail_max=core.database_breaker_fail_max,
         reset_timeout=core.database_breaker_reset_seconds,
         exclude=[_is_not_unreachable],
-        listeners=[_BreakerListener()],
+        listeners=[_BreakerListener(core.database_connect_timeout_seconds + 1)],
         name="database",
         # The connect that opens the breaker keeps its own error (a timeout or a refusal).
         throw_new_error_on_trip=False,

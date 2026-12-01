@@ -17,6 +17,16 @@ The image is pinned by its version and digest (`1.2.0@sha256:...`, standard 12).
 wait before the kill, the sidecar's default. A task that was running goes back on the queue after the broker's visibility timeout
 (the broker never got its acknowledgement), the same repair as for a hard kill.
 
+## The API too (17-14, 1 Dec)
+
+The failure runs (`docs/runbooks/failure-runs.md`, F2) showed a hung API copy keeps getting requests: open-source Nginx
+has only passive checks, so every request sent to it waits the 30 s read timeout, for as long as it hangs. The API is
+now labelled too. The reason it was left out (a restart would cut the 503 "draining" of a deploy, and a database outage
+answers 503 as well) is met by its check instead: any HTTP answer, a 503 included, is alive, and only silence past 3 s
+counts. The check runs every 5 s, three misses in a row, so a hung copy is restarted about 15 s after it stops answering;
+while it restarts, Nginx's connects are refused and go to the other copy at once. The cost: a copy too busy to answer
+the health route within 3 s for 15 s is restarted.
+
 ## Production (18-04, 1 Dec)
 
 Production uses no sidecar: low-level 10 H9 lets no production container mount the Docker socket. A systemd timer on the
@@ -31,7 +41,6 @@ Development and staging keep the sidecar.
   own container is ignored unless the process handles it, so a stuck process stays stuck.
 - **A process manager inside the container** (supervisord, s6): it would be PID 1 and pass signals on, but it is one more thing
   in the image, and it hides a crash loop from Docker's own restart and health view.
-- **Label the API too:** the API answers 503 "draining" on purpose during a deploy (3.14); a restart then would cut that drain.
 
 ## Cost
 
