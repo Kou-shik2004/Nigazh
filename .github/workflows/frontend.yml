@@ -120,10 +120,23 @@ jobs:
       - name: npm ci
         run: npm ci
 
+      # One advisory is let through until 6 Dec 2026 (Koushik, 1 Dec, for the first deploy): cross-spawn's
+      # GHSA-ghv9-86vm-4v8m touches Windows only and only dev tools (shadcn, eslint); `npm audit --omit=dev` is clean.
+      # Its fix, cross-spawn 7.1.2, is younger than the 7-day rule allows until then. Any other advisory still fails.
+      # From 6 Dec the plain audit runs again, so CI stays red until the override lands: delete this exception then.
       - name: npm audit
-        run: npm audit
-      - name: npm audit (the client generator)
-        run: npm audit --prefix codegen
+        run: |
+          audit() {
+            if [[ "$(date -u +%F)" > 2026-12-05 ]]; then npm audit "$@"; return; fi
+            report=$(npm audit --json "$@" || true)
+            echo "$report" | jq -e 'has("vulnerabilities")' >/dev/null || { echo "$report"; return 1; }
+            others=$(echo "$report" | jq -r '[.vulnerabilities[].via[] | objects | .url] | unique
+              | map(select(. != "https://github.com/advisories/GHSA-ghv9-86vm-4v8m")) | .[]')
+            [ -z "$others" ] || { npm audit "$@"; return 1; }
+            echo "only GHSA-ghv9-86vm-4v8m, let through until 2026-12-06"
+          }
+          audit
+          audit --prefix codegen
 
       # The API contract (frontend design 10, E14): the document comes from the backend image, because the docs routes
       # are hidden in production. The image is built from the backend job's cache (read only).

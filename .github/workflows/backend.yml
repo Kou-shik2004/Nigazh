@@ -39,7 +39,9 @@ jobs:
   checks:
     name: lint, types, migrations, tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Measured 1 Dec: the same code took 17 min (pytest 15.5) on one run and passed 20 min at pytest's 97% on the
+    # next; the 2-core runner's speed varies by about 1.5x. 30 leaves room for the slow case.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
