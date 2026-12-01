@@ -138,11 +138,14 @@ describe('the filters in the URL', () => {
     renderApp('/shows?text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31&page=2')
     await screen.findAllByRole('listitem')
 
-    // The page asked for, and the first page of the same search for the featured Show.
-    expect(queries.toSorted()).toEqual([
-      'page=2&text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31',
-      'text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31',
-    ])
+    // The page asked for, and the first page of the same search for the featured Show, which may be sent after the list is
+    // drawn.
+    await waitFor(() =>
+      expect(queries.toSorted()).toEqual([
+        'page=2&text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31',
+        'text=raga&city=Mumbai&dateFrom=2026-12-01&dateTo=2026-12-31',
+      ]),
+    )
     expect(((await searchBox()) as HTMLInputElement).value).toBe('raga')
     const chosen = within(screen.getByRole('group', { name: 'City' })).getByRole('button', {
       name: 'Mumbai',
@@ -265,6 +268,8 @@ describe('the loading skeleton', () => {
     await waitFor(() => expect(busy()).toBeTruthy())
     expect(screen.getByRole('searchbox')).toBeTruthy()
     await screen.findAllByRole('listitem', {}, { timeout: 3000 })
+    // The header's links are list items too, so wait for the skeleton itself to go.
+    await waitFor(() => expect(seen.goneAt).toBeGreaterThan(0), { timeout: 3000 })
 
     // The answer came 100 ms after the skeleton; it stayed for its 500 ms all the same.
     expect(seen.goneAt - seen.shownAt).toBeGreaterThanOrEqual(480)

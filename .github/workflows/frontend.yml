@@ -350,8 +350,8 @@ jobs:
             npx playwright test --project=chromium
           fi
 
-      # The Playwright image, so fonts render the same every time (E16). `--network host` lets it reach the dev server on
-      # the runner's localhost. Started by hand with the input set, it makes the baselines instead of checking them.
+      # The Playwright image, so fonts render the same every time (E16); the script says how it runs. It uses the sign-ins
+      # the step above saved. Started by hand with the input set, it makes the baselines instead of checking them.
       - name: Visual tests (the component page on Linux)
         working-directory: .
         env:
@@ -359,9 +359,7 @@ jobs:
         run: |
           update=""
           if [ "$UPDATE_BASELINES" = true ]; then update="--update-snapshots"; fi
-          docker run --rm --network host --ipc=host -v "$PWD/frontend:/work" -w /work \
-            mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 \
-            npx playwright test --project=visual $update
+          frontend/scripts/visual.sh $update
 
       - name: Keep the new visual baselines
         if: ${{ inputs.update_visual_baselines }}

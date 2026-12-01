@@ -27,6 +27,8 @@ const buttonVariants = cva(
       size: {
         default: 'h-11 px-4.5',
         lg: 'h-12 px-2xl',
+        // `lg` for a label that is a sentence (a date in it): it wraps instead of widening a phone's page.
+        sentence: 'h-auto min-h-12 px-lg py-sm text-center whitespace-normal',
         // The header's links: tighter on a phone, so they share one row.
         nav: 'h-11 px-md lg:px-4.5',
         icon: 'size-11',

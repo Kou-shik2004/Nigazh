@@ -56,7 +56,7 @@ export function BookingAction({ show }: { show: ShowDetail }) {
         </Link>
       ) : (
         <Button
-          size="lg"
+          size="sentence"
           disabled={waiting || !buyer}
           focusableWhenDisabled={!buyer}
           aria-describedby={buyer ? undefined : reasonId}

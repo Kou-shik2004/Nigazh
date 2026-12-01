@@ -145,7 +145,7 @@ tasks:
       - docker compose --profile test run --rm --build tests mypy .
 
   e2e:
-    desc: "Run the browser tests (Chromium) on the built frontend behind Nginx and the real stack; Playwright arguments after -- (--project=visual only matches on Linux, in CI)"
+    desc: "Run the browser tests (Chromium) on the built frontend behind Nginx and the real stack; Playwright arguments after -- (the visual tests run after it, with frontend/scripts/visual.sh)"
     preconditions:
       - sh: test -f .env
         msg: "No .env file: run `cp .env.example .env` first"

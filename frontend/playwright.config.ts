@@ -58,7 +58,7 @@ export default defineConfig({
         ]
       : []),
     // `/dev/components` is in a development build only, so this project looks at the Vite dev server (the `web` service),
-    // not at the built frontend; the pages that are in the build say so with `test.use`. Its baselines are made on Linux in CI (`.github/workflows/frontend.yml`).
+    // not at the built frontend; the pages that are in the build say so with `test.use`. It runs in the Playwright image (`scripts/visual.sh`).
     {
       name: 'visual',
       use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:5173' },

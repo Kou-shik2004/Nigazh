@@ -40,6 +40,9 @@ export default defineConfig(({ mode }) => {
   const outDir = `dist/${env.VITE_ENVIRONMENT}`
 
   return {
+    // Sentry's own flags (its tree-shaking docs): its debug logging and its tracing are left out of the bundle. The
+    // browser's tracing is Faro's (E8). They keep the first page inside its budget (`.size-limit.mjs`).
+    define: { __SENTRY_DEBUG__: false, __SENTRY_TRACING__: false },
     build: {
       outDir,
       // `hidden` writes the maps without a `sourceMappingURL` comment in the code. They are deleted after the upload

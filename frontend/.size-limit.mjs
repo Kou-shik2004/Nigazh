@@ -34,6 +34,8 @@ export default [
     path: paths(keys),
     // Frontend design 9: at most 250 KB. The redesigned first page measured 248.5 kB (1 Dec, 20-01), so the limit is
     // the design's maximum (Koushik, 1 Dec): the next addition to the first page must load later or replace something.
+    // Only CI's production build has Sentry's debug IDs (it holds the token): a build without them reads about 1.6 kB
+    // low. With them the first page measured 248.9 kB (1 Dec), after Sentry's tree-shaking flags (`vite.config.ts`).
     limit: '250 kB',
   },
   {
