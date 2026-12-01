@@ -1,4 +1,5 @@
-// Runs before the first paint (index.html): the saved choice, else the system's. `src/lib/theme.ts` keeps it up to date.
+// Runs before the first paint (index.html): the saved choice, else the system's. The app's theme module keeps it up to date.
+// (This file ships as written: a source path in it fails the build check.)
 ;(function () {
   var saved = null
   try {
