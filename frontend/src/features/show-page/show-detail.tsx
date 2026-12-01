@@ -7,7 +7,6 @@ import type { ShowDetail } from '@/client/types.gen'
 import { Poster } from '@/components/poster'
 import { PosterBackdrop } from '@/components/poster-backdrop'
 import { Card } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
 import { formatRupees, formatShowTime } from '@/lib/format'
 import { strings } from '@/strings'
 
@@ -128,23 +127,5 @@ export function ShowPage({ show }: { show: ShowDetail }) {
         </div>
       </div>
     </article>
-  )
-}
-
-// The page's own shape: the header with a Poster box, then lines.
-export function ShowPageSkeleton() {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-2xl">
-      <div className="flex flex-col items-center gap-xl lg:flex-row lg:items-end">
-        <div className="w-48 lg:w-64">
-          <Skeleton className="aspect-3/4" />
-        </div>
-        <Skeleton className="h-14 w-2/3" />
-      </div>
-      <div className="flex flex-col gap-md">
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="h-11 w-1/2" />
-      </div>
-    </div>
   )
 }
