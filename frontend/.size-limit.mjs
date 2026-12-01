@@ -32,10 +32,9 @@ export default [
   {
     name: 'first page JavaScript (production, brotli)',
     path: paths(keys),
-    // Frontend design 9: at most 250 KB, and a lower first build sets the limit to its size plus 10%. The first build of
-    // the real first page (22 Nov, 04-11: the entry and the Show list's chunk, Sentry's SDK included) was 199.7 kB:
-    // 199.7 x 1.1 = 219.7, so 220 kB. 04-10's 216 kB was measured on a placeholder page that 04-11 replaced.
-    limit: '220 kB',
+    // Frontend design 9: at most 250 KB. The redesigned first page measured 248.5 kB (1 Dec, 20-01), so the limit is
+    // the design's maximum (Koushik, 1 Dec): the next addition to the first page must load later or replace something.
+    limit: '250 kB',
   },
   {
     name: 'Faro JavaScript (production, brotli)',
