@@ -2,14 +2,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
-import { queueJoinQueueMutation } from '@/client/@tanstack/react-query.gen'
+import { queueJoinQueueMutation, showsReadShowQueryKey } from '@/client/@tanstack/react-query.gen'
 import type { QueueEntry } from '@/client/types.gen'
+import { FormError } from '@/components/form-error'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ApiError } from '@/lib/errors'
+import { ApiError, type ErrorCode } from '@/lib/errors'
 import { savePass } from '@/lib/queue-pass'
 import { strings } from '@/strings'
 
-import { handledCodes, JoinForm } from './join-form'
+import { handledCodes, JoinForm, refusal } from './join-form'
 import { queueStateOptions } from './queries'
 import { useQueueStream } from './use-queue-stream'
 
@@ -18,7 +19,16 @@ const numbers = new Intl.NumberFormat('en-IN')
 
 // `unknown` until the stream answers; `lost` is a place that was there and is gone (the store came back empty), where
 // the Buyer joins again while the stream keeps trying.
-type Entry = 'unknown' | 'waiting' | 'none' | 'lost' | 'admitted'
+type Entry = 'unknown' | 'waiting' | 'none' | 'lost' | 'admitted' | 'refused'
+
+// Answers of the join that no later try changes for this account and Show.
+const FINAL: ErrorCode[] = [
+  'SHOW_CANCELLED',
+  'BOOKING_CLOSED',
+  'QUEUE_NOT_ENABLED',
+  'DEVICE_LIMIT_REACHED',
+  'TICKET_LIMIT_EXCEEDED',
+]
 
 // After a turn ends, the server's once-a-second run puts an unpaid Reservation's Buyer back in the queue; the stream
 // is opened after it has.
@@ -29,16 +39,19 @@ type StreamProps = {
   entry: Entry
   setEntry: (next: (entry: Entry) => Entry) => void
   onJoined: (entry: QueueEntry) => void
+  onRefused: (error: unknown) => void
 }
 
-function PlaceStream({ showId, entry, setEntry, onJoined }: StreamProps) {
+function PlaceStream({ showId, entry, setEntry, onJoined, onRefused }: StreamProps) {
   // A stream that stops after it was open asks the join, without a token, whether the place is still there: an account
   // in the queue gets its place back before any check (low-level 2), one that is not is asked for the check.
   const probe = useMutation({
     ...queueJoinQueueMutation(),
     meta: { handledCodes: [...handledCodes, 'RATE_LIMITED', 'SERVICE_BUSY'] },
     onError: (error) => {
-      if (error instanceof ApiError && error.code === 'CAPTCHA_FAILED') setEntry(() => 'lost')
+      if (!(error instanceof ApiError)) return
+      if (error.code === 'CAPTCHA_FAILED') setEntry(() => 'lost')
+      else if (FINAL.some((code) => code === error.code)) onRefused(error)
     },
   })
   const navigate = useNavigate()
@@ -87,6 +100,14 @@ export function Waiting({ showId, beforeOpening, turnEnded }: Props) {
     keep(answer)
     setStream((n) => n + 1)
   }
+  // Why there is no place any more, when no later join could give one.
+  const [why, setWhy] = useState<string>()
+  const refused = (error: unknown) => {
+    setWhy(refusal(error))
+    setEntry('refused')
+    // The Show may have been cancelled or closed since the page read it.
+    void queryClient.invalidateQueries({ queryKey: showsReadShowQueryKey({ path: { showId } }) })
+  }
   const place = data?.place ?? null
   return (
     <>
@@ -107,13 +128,15 @@ export function Waiting({ showId, beforeOpening, turnEnded }: Props) {
           {data?.paused && <output className="block">{text.paused}</output>}
         </>
       )}
-      {ready && entry !== 'none' && (
+      {entry === 'refused' && <FormError message={why} />}
+      {ready && entry !== 'none' && entry !== 'refused' && (
         <PlaceStream
           key={stream}
           showId={showId}
           entry={entry}
           setEntry={setEntry}
           onJoined={keep}
+          onRefused={refused}
         />
       )}
       {(entry === 'none' || entry === 'lost') && <JoinForm showId={showId} onJoined={joined} />}

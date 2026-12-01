@@ -313,7 +313,7 @@ describe('the page', () => {
     const link = within(screen.getByRole('contentinfo')).getByRole('link', {
       name: 'Privacy notice',
     })
-    const wordmark = within(screen.getByRole('banner')).getByRole('link', { name: 'Rowlight' })
+    const wordmark = within(screen.getByRole('banner')).getByRole('link', { name: 'Nigazh' })
 
     expect(style(link, 'font-family', 'font-size')).toEqual({
       'font-family': HANKEN,

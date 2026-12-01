@@ -21,7 +21,7 @@ export const handledCodes: ErrorCode[] = [
   'BOOKING_PAUSED',
 ]
 
-function refusal(error: unknown): string | undefined {
+export function refusal(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined
   // The join's own meaning of this code: the account already has all it may buy.
   if (error.code === 'TICKET_LIMIT_EXCEEDED') return strings.queue.ticketLimit

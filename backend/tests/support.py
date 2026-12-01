@@ -184,7 +184,7 @@ def notifications_values(**notifications: Any) -> dict[str, Any]:
         "smtp_user": "concert-tests",
         "smtp_password": "example-not-a-real-smtp-password",
         "smtp_plain": True,
-        "sender_name": "Concert Tickets",
+        "sender_name": "Nigazh",
         "sender_address": "tickets@concert.example",
         "public_base_url": "http://concert.example",
     } | notifications

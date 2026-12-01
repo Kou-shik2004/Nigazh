@@ -87,6 +87,23 @@ async def test_a_best_available_reservation_reads_back_with_its_picked_seats() -
     assert [seat["index"] for seat in response.json()["seats"]] == [1, 2, 3]
 
 
+async def test_a_paid_reservation_is_not_read_again() -> None:
+    """Settle marks the Seats sold and leaves the Reservation's keys to end by themselves; the read
+    answers as for none."""
+    venue_id = await add_venue("Palace Grounds", "Bengaluru")
+    async with serving(main.create_app(make_settings())) as http:
+        show_id = await open_show(http, venue_id)
+        _, headers = await signed_in("buyer")
+        assert (await reserve(http, headers, show_id, [0, 1])).status_code == 200
+        # What settle's `mark_sold` writes after the Booking committed (09-03).
+        async with store_client("kept") as store:
+            await store.sadd(f"reservations:show:{show_id}:sold", 0, 1)
+        response = await read(http, headers, show_id)
+
+    error = assert_error(response, 404, "RESERVATION_NOT_FOUND")
+    assert error["message"] == "You have no reservation for this show"
+
+
 async def test_only_the_callers_own_reservation_is_read() -> None:
     """Another Buyer, another Show with the same Seat numbers, and a Show nobody reserved in: each
     gets the same 404 (the Reservation is found by the caller's account and the Show)."""

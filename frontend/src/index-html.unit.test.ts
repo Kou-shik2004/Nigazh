@@ -6,7 +6,7 @@ import { build } from 'vite'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const indexPath = new URL('../index.html', import.meta.url)
-const siteUrl = 'https://rowlight.example'
+const siteUrl = 'https://nigazh.example'
 const description =
   'Concerts and gigs across India. Choose your seats and get your tickets by email.'
 
@@ -55,7 +55,7 @@ describe('the built index.html', () => {
   it('has the app name as its title, for the moment before the first page', () => {
     // While the guard reads /me the router paints nothing (a pending `beforeLoad` has no screen), so the tab shows the
     // title of index.html until the first page sets its own: it must be the app's name, never empty or a leftover.
-    expect(html).toContain('<title>Rowlight</title>')
+    expect(html).toContain('<title>Nigazh</title>')
   })
 
   it('has the language of its readers', () => {
@@ -69,13 +69,13 @@ describe('the built index.html', () => {
 
   it('has the Open Graph tags of the page meant to be shared, with full addresses', () => {
     expect(meta(html, 'og:type')).toBe('website')
-    expect(meta(html, 'og:site_name')).toBe('Rowlight')
-    expect(meta(html, 'og:title')).toBe('Rowlight')
-    expect(meta(html, 'og:url')).toBe('https://rowlight.example/sign-in')
-    expect(meta(html, 'og:image')).toBe('https://rowlight.example/og-image.png')
+    expect(meta(html, 'og:site_name')).toBe('Nigazh')
+    expect(meta(html, 'og:title')).toBe('Nigazh')
+    expect(meta(html, 'og:url')).toBe('https://nigazh.example/sign-in')
+    expect(meta(html, 'og:image')).toBe('https://nigazh.example/og-image.png')
     expect(meta(html, 'og:image:width')).toBe('1200')
     expect(meta(html, 'og:image:height')).toBe('630')
-    expect(meta(html, 'og:image:alt')).toBe('Rowlight. Your next night out starts here.')
+    expect(meta(html, 'og:image:alt')).toBe('Nigazh. Your next night out starts here.')
     expect(meta(html, 'twitter:card')).toBe('summary_large_image')
   })
 

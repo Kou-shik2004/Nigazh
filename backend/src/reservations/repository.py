@@ -226,6 +226,14 @@ async def read(store: Redis, *, show_id: UUID, account_id: UUID) -> Live | None:
     return _live(clock, fields)
 
 
+async def any_sold(store: Redis, *, show_id: UUID, seat_indexes: list[int]) -> bool:
+    """Is one of the Seats booked since it was reserved (settle's `mark_sold`)? For the Seats of a
+    live Reservation: it has been paid."""
+    # redis-py types the async client's set commands as either sync or async.
+    found = await cast(Awaitable[list[int]], store.smismember(sold_key(show_id), seat_indexes))
+    return any(found)
+
+
 # The worker's read (settle, 09-03): the Seat locks through the sync client of a pool child.
 
 

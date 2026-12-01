@@ -381,6 +381,12 @@ async def _reserve_best_available(
     return await _answer_from_store(engine, show_id, held)
 
 
+def _no_reservation() -> errors.NotFoundError:
+    return errors.NotFoundError(
+        ErrorCode.RESERVATION_NOT_FOUND, "You have no reservation for this show"
+    )
+
+
 async def live_reservation(
     store: Redis, buyer: accounts_models.Account, show_id: UUID
 ) -> reservations_repository.Live:
@@ -391,17 +397,20 @@ async def live_reservation(
         reservations_repository.read(store, show_id=show_id, account_id=buyer.id)
     )
     if live is None:
-        raise errors.NotFoundError(
-            ErrorCode.RESERVATION_NOT_FOUND, "You have no reservation for this show"
-        )
+        raise _no_reservation()
     return live
 
 
 async def read_reservation(
     engine: AsyncEngine, store: Redis, buyer: accounts_models.Account, show_id: UUID
 ) -> reservations_models.Reservation:
-    """The Buyer's own live Reservation for the Show, in the answer of the `PUT`."""
+    """The Buyer's own live Reservation for the Show, in the answer of the `PUT`. A paid one is
+    not found: its keys stay until their end (09-03), and checkout must not show it again."""
     live = await live_reservation(store, buyer, show_id)
+    if await stores.booking_step(
+        reservations_repository.any_sold(store, show_id=show_id, seat_indexes=live.seats)
+    ):
+        raise _no_reservation()
     return await _answer_from_store(engine, show_id, live)
 
 

@@ -39,12 +39,15 @@ function refusal(error: unknown, codes: ErrorCode[]): string | undefined {
   return undefined
 }
 
-// The changed Show shows at once, then it is read again for its new `ETag`; every other copy of it is old.
+// The changed Show shows at once, then it is read again; every other copy of it is old. A change that answers with the
+// new `ETag` writes both together: a form that opens between the two never holds a new Show with an old `ETag`.
 function useShowChanged(showId: string) {
   const queryClient = useQueryClient()
   const { queryKey } = adminShowOptions(showId)
-  return (show?: AdminShow) => {
-    if (show) queryClient.setQueryData(queryKey, (old) => old && { ...old, show })
+  return (show?: AdminShow, etag?: string) => {
+    if (show) {
+      queryClient.setQueryData(queryKey, (old) => old && { show, etag: etag ?? old.etag })
+    }
     void queryClient.invalidateQueries({ queryKey })
     afterAction(queryClient, adminShowsListAnyShowsQueryKey())
     void queryClient.invalidateQueries({ queryKey: showsBrowseShowsQueryKey() })
@@ -98,16 +101,16 @@ export function QueueSwitch({ show, etag }: { show: AdminShow; etag: string }) {
   })
   const turnOn = useMutation({
     mutationFn: async () => {
-      const { data } = await adminShowsUpdateAnyShow({
+      const { data, response } = await adminShowsUpdateAnyShow({
         path: { showId: show.id },
         body: { queueEnabled: true },
         headers: { 'if-match': etag },
         throwOnError: true,
       })
-      return data
+      return { data, etag: response.headers.get('ETag') ?? undefined }
     },
     meta: { handledCodes: queueRefusals },
-    onSuccess: changed,
+    onSuccess: (updated) => changed(updated.data, updated.etag),
     onError: () => changed(),
   })
 

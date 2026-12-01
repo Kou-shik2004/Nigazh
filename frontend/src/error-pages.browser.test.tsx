@@ -84,7 +84,7 @@ describe('the page that cannot be shown', () => {
       within(screen.getByRole('contentinfo')).getByText('Demo site. No real money is charged.'),
     ).toBeTruthy()
     expect(signOut).not.toHaveBeenCalled()
-    await waitFor(() => expect(document.title).toBe('Something went wrong · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Something went wrong · Nigazh'))
   })
 
   it('says the page is not for this account on any other 403', async () => {
@@ -217,7 +217,7 @@ describe('an address that is no page', () => {
     expect((await heading()).textContent).toBe('We could not find this page')
 
     expect(screen.getByRole('link', { name: 'Go to the home page' }).getAttribute('href')).toBe('/')
-    await waitFor(() => expect(document.title).toBe('Page not found · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Page not found · Nigazh'))
   })
 })
 
@@ -252,7 +252,7 @@ describe('Clerk that cannot load', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'Sign-in is unavailable right now',
     )
-    expect(screen.getByRole('link', { name: 'Rowlight' }).getAttribute('href')).toBe('/')
+    expect(screen.getByRole('link', { name: 'Nigazh' }).getAttribute('href')).toBe('/')
     expect(screen.getByText('Demo site. No real money is charged.')).toBeTruthy()
     act(() => {
       vi.advanceTimersByTime(29_999)

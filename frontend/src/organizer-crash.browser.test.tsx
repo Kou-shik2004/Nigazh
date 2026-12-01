@@ -33,6 +33,6 @@ it('shows the error page inside the frame when an Organizer page crashes', async
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Something went wrong on our side' }),
   ).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Rowlight' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Nigazh' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
 })

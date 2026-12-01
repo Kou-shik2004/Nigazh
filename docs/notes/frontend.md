@@ -147,7 +147,7 @@ prefix the name with `-`.
 
 **A page title set in a route's `head` is not there while the guard reads `/me`.** The router has no screen for a pending
 `beforeLoad`, so the tab shows the title of `index.html` until the first page sets its own; and while Clerk loads the app
-shows its loading screen with that same title. Both are `Rowlight`, so the tab never shows a leftover. A failed load goes to an
+shows its loading screen with that same title. Both are `Nigazh`, so the tab never shows a leftover. A failed load goes to an
 error screen whose title comes from the root's `head`, which sees every match and its status.
 
 **An error in a guard's `beforeLoad` is shown by the nearest error component, inside the layout.** With a
@@ -237,7 +237,7 @@ image (a Stack Overflow answer: an `og:image` in a folder disallowed by `robots.
 image"). So `robots.txt` allows `/og-image.png` next to `/sign-in` (04-09 Decisions).
 
 **Clerk's sign-in card says "Sign in to BMS".** The development instance's application name is still the old working name;
-it is set in Clerk's dashboard (Configure, Application name), not in code. Change it to Rowlight before anyone sees the card.
+it is set in Clerk's dashboard (Configure, Application name), not in code. Change it to Nigazh before anyone sees the card.
 
 ## Production builds and Sentry (Vite 8, `@sentry/bundler-plugins`)
 

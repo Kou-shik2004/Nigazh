@@ -99,7 +99,15 @@ function Choose({ showId, area }: { showId: string; area: Area }) {
     mutation.reset()
     setChosen(null)
     setProblem(file ? problemWith(file) : null)
-    if (file && !problemWith(file)) setChosen({ file, preview: await readPreview(file) })
+    if (!file || problemWith(file)) return
+    // A slow read of an earlier file must not replace a later choice.
+    const stillChosen = () => input.current?.files?.[0] === file
+    try {
+      const preview = await readPreview(file)
+      if (stillChosen()) setChosen({ file, preview })
+    } catch {
+      if (stillChosen()) setProblem(text.unreadable)
+    }
   }
   const failure = problem ?? (mutation.error ? refusal(mutation.error) : undefined)
   return (

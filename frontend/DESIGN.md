@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Rowlight
+name: Nigazh
 description: Rows of seats under stage lights. A ticket-booking app in dark and light where the posters carry the colour, with one pink accent, heavy condensed headlines and small typewriter-style data.
 colors:
   background: '#121212'
@@ -189,7 +189,7 @@ components:
 
 ## Overview
 
-Rowlight is rows of seats under stage lights: a place to pick a Show and choose Seats. A recruiter's first look has to
+Nigazh (from the Tamil நிகழ்வு, an event) is a place to pick a Show and choose Seats. A recruiter's first look has to
 be good, so the site is lively and clean (Koushik, 30 Nov 2026; this replaces the flat, dark-only "Poster wall").
 
 - **Posters are the colour.** The chrome stays quiet: a plain page, hairline edges, one pink accent.

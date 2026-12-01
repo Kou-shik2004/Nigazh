@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 
 import { buttonVariants } from '@/components/ui/button'
 import { formatShowTime } from '@/lib/format'
+import { useServerNow } from '@/lib/use-countdown'
 import { strings } from '@/strings'
 
 import { BookingActions } from './booking-actions'
@@ -18,6 +19,7 @@ const text = strings.bookings
 export function BookingPage({ bookingId, paid }: { bookingId: string; paid: boolean }) {
   const { data: booking } = useSuspenseQuery(bookingOptions(bookingId))
   const { show } = booking
+  const now = useServerNow()
   const invalid = booking.status === 'refunded' ? text.status.refunded : text.status.cancelled
   return (
     <div className="mx-auto flex max-w-prose flex-col gap-lg wrap-break-word">
@@ -58,7 +60,9 @@ export function BookingPage({ bookingId, paid }: { bookingId: string; paid: bool
       )}
       {booking.refundRequestEndsAt &&
         booking.status === 'confirmed' &&
-        show.status !== 'cancelled' && (
+        booking.refundStatus === 'none' &&
+        show.status !== 'cancelled' &&
+        Date.parse(booking.refundRequestEndsAt) > now && (
           <p className="type-body-md">
             {text.lastRefundDay(formatShowTime(booking.refundRequestEndsAt))}
           </p>

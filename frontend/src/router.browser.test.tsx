@@ -40,7 +40,7 @@ describe('the app shell', () => {
     await renderAt('/shows')
 
     const header = screen.getByRole('banner')
-    expect(within(header).getByRole('link', { name: 'Rowlight' }).getAttribute('href')).toBe('/')
+    expect(within(header).getByRole('link', { name: 'Nigazh' }).getAttribute('href')).toBe('/')
     expect(
       within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Shows' })
         .textContent,

@@ -13,6 +13,9 @@ export type Selection = Kept & {
   // `'limit'` when the Show allows no more; nothing is selected then.
   toggle: (index: number) => 'added' | 'removed' | 'limit'
   remove: (indexes: number[]) => void
+  // The Seats of a reserve on its way: the stream may show them reserved, by this Buyer, before its answer.
+  sending: number[]
+  setSending: (indexes: number[]) => void
 }
 
 export type SelectionStore = ReturnType<typeof createSelectionStore>
@@ -34,6 +37,8 @@ export function createSelectionStore(showId: string, limit: number, seatCount: n
       (set, get) => ({
         seats: [],
         savedAt: 0,
+        sending: [],
+        setSending: (sending) => set({ sending }),
         toggle: (index) => {
           const { seats, remove } = get()
           if (seats.includes(index)) {

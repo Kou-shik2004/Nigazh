@@ -1,7 +1,7 @@
 {% extends "layout.txt" %}{% block body %}Hi {{ organizer_name }},
 
-{% if approved %}Your Organizer application is approved. You can now create and publish Shows.
+{% if approved %}Your organizer application is approved. You can now create and publish shows.
 
-Your Shows: {{ link(next_path) }}{% else %}Your Organizer application was not approved. You can change your profile and apply again.
+Your shows: {{ link(next_path) }}{% else %}Your organizer application was not approved. You can change your profile and apply again.
 
 Apply again: {{ link(next_path) }}{% endif %}{% endblock %}

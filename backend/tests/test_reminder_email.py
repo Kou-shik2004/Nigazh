@@ -358,7 +358,7 @@ async def test_the_reminder_shows_the_shows_time_as_it_is_when_sent(
     [venue] = await query("SELECT name FROM venue WHERE id = $1::uuid", show.venue_id)
     for line in (
         "Hi Asha Rao,",
-        "Your Show is coming up.",
+        "Your show is coming up.",
         "Raag Rang",
         "Shreya Ghoshal",
         "Tue 15 Jan 2030, 6:30 pm IST",

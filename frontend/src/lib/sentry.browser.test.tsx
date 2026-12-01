@@ -22,7 +22,7 @@ const production: Env = {
   VITE_ENVIRONMENT: 'production',
   VITE_CLERK_PUBLISHABLE_KEY: 'pk_test_example-not-a-real-key',
   VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
-  VITE_SITE_URL: 'https://rowlight.example',
+  VITE_SITE_URL: 'https://nigazh.example',
   VITE_SENTRY_DSN: 'https://publicexample@sentry.invalid/1',
   VITE_RELEASE: release,
 }

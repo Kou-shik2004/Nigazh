@@ -16,7 +16,7 @@ const siteLine =
 const testKey = 'pk_test_example-not-a-real-key'
 const liveKey = 'pk_live_example-not-a-real-key'
 // The address the site is reached at: Open Graph needs full addresses, and a crawler runs no JavaScript (E11).
-const siteUrl = 'https://rowlight.example'
+const siteUrl = 'https://nigazh.example'
 const valid = {
   VITE_ENVIRONMENT: 'staging',
   VITE_CLERK_PUBLISHABLE_KEY: testKey,
@@ -120,8 +120,8 @@ describe('parseEnv', () => {
 
 describe('parseEnv, the site address', () => {
   it.each([
-    ['https', 'https://rowlight.example', 'staging'],
-    ['https with a port', 'https://rowlight.example:8443', 'production'],
+    ['https', 'https://nigazh.example', 'staging'],
+    ['https with a port', 'https://nigazh.example:8443', 'production'],
     ['http on a development machine', 'http://localhost:5173', 'development'],
   ])('accepts %s', (_name, value, environment) => {
     const env = { ...valid, VITE_ENVIRONMENT: environment, VITE_SITE_URL: value, ...forProduction }
@@ -132,12 +132,12 @@ describe('parseEnv, the site address', () => {
   it.each([
     ['is missing', undefined],
     ['is empty', ''],
-    ['is not an address', 'rowlight.example'],
+    ['is not an address', 'nigazh.example'],
     ['is not a string', 5],
-    ['ends with a slash', 'https://rowlight.example/'],
-    ['has a path', 'https://rowlight.example/app'],
-    ['has a query', 'https://rowlight.example?a=1'],
-    ['is not http or https', 'ftp://rowlight.example'],
+    ['ends with a slash', 'https://nigazh.example/'],
+    ['has a path', 'https://nigazh.example/app'],
+    ['has a query', 'https://nigazh.example?a=1'],
+    ['is not http or https', 'ftp://nigazh.example'],
   ])('refuses an address that %s, and names it', (_name, value) => {
     expect(() => parseEnv({ ...valid, VITE_SITE_URL: value })).toThrow(header + siteLine)
   })
@@ -149,7 +149,7 @@ describe('parseEnv, the site address', () => {
       parseEnv({
         ...valid,
         VITE_ENVIRONMENT: environment,
-        VITE_SITE_URL: 'http://rowlight.example',
+        VITE_SITE_URL: 'http://nigazh.example',
         ...forProduction,
       }),
     ).toThrow(header + '  VITE_SITE_URL: must start with https:// in staging and production')
@@ -261,7 +261,7 @@ describe('readEnv', () => {
 describe('parseEnv, the Faro address', () => {
   const faroLine = '  VITE_FARO_URL: must be the address Faro sends to (an http or https address)'
 
-  it.each(['http://localhost:12347/collect', 'https://faro.rowlight.example/collect/app-key'])(
+  it.each(['http://localhost:12347/collect', 'https://faro.nigazh.example/collect/app-key'])(
     'accepts %s',
     (value) => {
       expect(parseEnv({ ...valid, VITE_FARO_URL: value }).VITE_FARO_URL).toBe(value)

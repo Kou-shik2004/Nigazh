@@ -291,7 +291,7 @@ async def test_the_email_carries_one_pdf_with_a_page_per_ticket_and_the_booking(
         venue,
         "Booking code: BK-TEMA2345",
         "Seats: Gold · Row A · Seat 1, Gold · Row B · Seat 1, Silver · Row A · Seat 1",
-        f"Your Booking: http://concert.example/bookings/{made.booking_id}",
+        f"Your booking: http://concert.example/bookings/{made.booking_id}",
         "All your tickets: http://concert.example/bookings",
     ):
         assert line in message["Text"], (line, message["Text"])

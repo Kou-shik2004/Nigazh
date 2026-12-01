@@ -213,7 +213,7 @@ describe('the tab title', () => {
     renderApp('/sign-in')
     await screen.findByText('The Clerk sign-in form')
 
-    await waitFor(() => expect(document.title).toBe('Sign in · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Sign in · Nigazh'))
   })
 
   it('is the page name and the app name on a guarded page', async () => {
@@ -222,7 +222,7 @@ describe('the tab title', () => {
     renderApp('/shows')
     await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
-    await waitFor(() => expect(document.title).toBe('Shows · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Shows · Nigazh'))
   })
 })
 
@@ -252,7 +252,7 @@ describe('the screen of a failed guard', () => {
   it('has the title of the error and the app name', async () => {
     await renderFailedGuard()
 
-    await waitFor(() => expect(document.title).toBe('Something went wrong · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Something went wrong · Nigazh'))
   }, 15_000)
 
   it('says what went wrong in our words and keeps the header and the footer', async () => {

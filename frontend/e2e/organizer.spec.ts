@@ -65,5 +65,5 @@ test('the Organizer sign-up page is open to a signed-out visitor', async ({ page
   await page.goto('/organizer/sign-up')
 
   await expect(page.getByRole('textbox', { name: 'Email address' })).toBeVisible()
-  await expect(page).toHaveTitle('Organizer sign-up · Rowlight')
+  await expect(page).toHaveTitle('Organizer sign-up · Nigazh')
 })

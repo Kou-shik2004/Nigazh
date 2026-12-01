@@ -62,7 +62,7 @@ describe('the privacy notice', () => {
     renderApp('/privacy')
 
     expect((await heading()).textContent).toBe('Privacy notice')
-    await waitFor(() => expect(document.title).toBe('Privacy notice · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Privacy notice · Nigazh'))
     expect(screen.queryByText('The Clerk sign-in form')).toBeNull()
   })
 
@@ -142,7 +142,7 @@ describe('the privacy notice', () => {
     const contact = screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section')
     expect(
       within(contact as HTMLElement).getByText(
-        'Rowlight is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+        'Nigazh is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
       ),
     ).toBeTruthy()
     expect(within(contact as HTMLElement).queryByRole('link')).toBeNull()
@@ -154,7 +154,7 @@ describe('the terms of use', () => {
     renderApp('/terms')
 
     expect((await heading()).textContent).toBe('Terms of use')
-    await waitFor(() => expect(document.title).toBe('Terms of use · Rowlight'))
+    await waitFor(() => expect(document.title).toBe('Terms of use · Nigazh'))
     expect(screen.queryByText('The Clerk sign-in form')).toBeNull()
   })
 
@@ -165,7 +165,7 @@ describe('the terms of use', () => {
 
     expect(
       screen.getByText(
-        'Rowlight is a demonstration site made as a portfolio project. Its shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
+        'Nigazh is a demonstration site made as a portfolio project. Its shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
       ),
     ).toBeTruthy()
   })
@@ -176,7 +176,7 @@ describe('the terms of use', () => {
 
     const headings = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)
     expect(headings).toEqual([
-      'What Rowlight is',
+      'What Nigazh is',
       'Your account',
       'Booking and paying',
       'Cancelling and refunds',
@@ -198,7 +198,7 @@ describe('the terms of use', () => {
     const contact = screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section')
     expect(
       within(contact as HTMLElement).getByText(
-        'Rowlight is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+        'Nigazh is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
       ),
     ).toBeTruthy()
     expect(within(contact as HTMLElement).queryByRole('link')).toBeNull()

@@ -330,7 +330,7 @@ async def test_a_claimed_row_is_sent_and_marked_sent(engine: Engine, celery: Cel
 
     assert who.address is not None
     [message] = CATCHER.wait_for(who.address)
-    assert message["Subject"] == "You can now publish Shows"
+    assert message["Subject"] == "You can now publish shows"
     assert message["To"] == [{"Name": "Asha Rao", "Address": who.address}]
     row = await email_row(email_id)
     assert row["status"] == "sent"
@@ -359,7 +359,7 @@ async def test_a_rejected_profile_gets_the_rejection(engine: Engine, celery: Cel
 
     assert who.address is not None
     [message] = CATCHER.wait_for(who.address)
-    assert message["Subject"] == "Your Organizer application was not approved"
+    assert message["Subject"] == "Your organizer application was not approved"
 
 
 async def test_two_people_each_get_only_their_own_email(engine: Engine, celery: Celery) -> None:
@@ -462,7 +462,7 @@ async def test_a_decision_with_a_newer_one_is_cancelled_and_only_the_newest_is_s
     assert (newer["status"], newer["failure_reason"]) == ("sent", None)
     assert who.address is not None
     [message] = CATCHER.wait_for(who.address)
-    assert message["Subject"] == "You can now publish Shows"
+    assert message["Subject"] == "You can now publish shows"
     await asyncio.sleep(0.5)
     assert len(CATCHER.messages_to(who.address)) == 1
 

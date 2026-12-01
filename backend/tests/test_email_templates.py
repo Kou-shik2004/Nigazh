@@ -87,15 +87,15 @@ def test_a_base_url_with_a_trailing_slash_makes_no_double_slash() -> None:
     [
         (
             True,
-            "You can now publish Shows",
-            "Your Organizer application is approved.",
+            "You can now publish shows",
+            "Your organizer application is approved.",
             f"{BASE}/organizer/shows",
-            "Your Shows",
+            "Your shows",
         ),
         (
             False,
-            "Your Organizer application was not approved",
-            "Your Organizer application was not approved. You can change your profile and apply"
+            "Your organizer application was not approved",
+            "Your organizer application was not approved. You can change your profile and apply"
             " again.",
             f"{BASE}/organizer/apply",
             "Apply again",

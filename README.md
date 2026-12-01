@@ -1,6 +1,6 @@
-# Concert booking
+# Nigazh
 
-A production-grade ticket booking system: Seat Reservations, a virtual queue, a live seat map, Razorpay payments and
+Nigazh (from the Tamil நிகழ்வு, an event) is a production-grade ticket booking system: Seat Reservations, a virtual queue, a live seat map, Razorpay payments and
 emailed QR tickets. The backend is FastAPI with Celery jobs, Postgres and two Redis stores; the frontend is React with
 Vite. How the repository is laid out: `docs/project-structure.md`.
 
@@ -14,8 +14,8 @@ demo data ([runbook](docs/runbooks/demo-data.md)) and sign in with:
 
 | Role | Email | Password |
 |---|---|---|
-| Buyer | `e2e-demo-buyer+clerk_test@example.com` | `rowlight-demo-buyer` |
-| Organizer | `e2e-demo-organizer+clerk_test@example.com` | `rowlight-demo-organizer` |
+| Buyer | `e2e-demo-buyer+clerk_test@example.com` | `nigazh-demo-buyer` |
+| Organizer | `e2e-demo-organizer+clerk_test@example.com` | `nigazh-demo-organizer` |
 
 These are test users of a Clerk development instance. If Clerk asks for an emailed code, it is `424242`.
 

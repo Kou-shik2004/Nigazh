@@ -1,6 +1,6 @@
 {% extends "layout.txt" %}{% block body %}Hi{% if buyer_name %} {{ buyer_name }}{% endif %},
 
-You are booked. Your tickets are in the PDF attached to this email, one page per Seat.
+You are booked. Your tickets are in the PDF attached to this email, one page per seat.
 Show each ticket's QR code at the gate.
 
 {{ show_name }}
@@ -11,5 +11,5 @@ Show each ticket's QR code at the gate.
 Booking code: {{ booking_code }}
 Seats: {{ seats | join(", ") }}
 
-Your Booking: {{ link(booking_path) }}
+Your booking: {{ link(booking_path) }}
 All your tickets: {{ link('/bookings') }}{% endblock %}

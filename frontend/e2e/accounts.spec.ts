@@ -20,7 +20,7 @@ test.describe('signed out', () => {
       await page.getByRole('link', { name: 'Sign up' }).click()
       await expect(page).toHaveURL(/\/sign-up/)
       await page.getByLabel('Email address').fill(email)
-      await page.getByLabel('Password', { exact: true }).fill(`Rowlight-${Date.now()}-pass`)
+      await page.getByLabel('Password', { exact: true }).fill(`Nigazh-${Date.now()}-pass`)
       // The code box shows before Clerk has sent the code, and a code typed before that is refused.
       const sent = page.waitForResponse(/prepare_verification/)
       await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -41,7 +41,7 @@ test('the account page shows Clerk’s profile with Delete account', async ({ pa
   await page.goto('/shows')
   await page.getByRole('link', { name: 'Account' }).click()
   await expect(page).toHaveURL('/account')
-  await expect(page).toHaveTitle('Account · Rowlight')
+  await expect(page).toHaveTitle('Account · Nigazh')
 
   await page.goto('/account/security')
 

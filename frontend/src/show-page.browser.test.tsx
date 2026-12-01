@@ -59,7 +59,7 @@ describe('the Show page', () => {
     expect(screen.getByText('An evening of ragas.')).toBeTruthy()
     const rows = screen.getAllByRole('row').map((row) => row.textContent)
     expect(rows.slice(1)).toEqual(['Gold₹2,500.00', 'Silver₹999.50'])
-    expect(document.title).toBe('Midnight Ragas · Rowlight')
+    expect(document.title).toBe('Midnight Ragas · Nigazh')
   })
 
   it('names its Poster', async () => {

@@ -4,6 +4,7 @@ import { useStore } from 'zustand'
 import type { Block } from '@/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatRupees } from '@/lib/format'
 import { layoutBlocks, rowLabel } from '@/lib/seat-layout'
 import { strings } from '@/strings'
@@ -28,6 +29,14 @@ function byRow(seats: number[], blocks: Block[]): [string, Row][] {
     rows.set(key, row)
   }
   return [...rows]
+}
+
+// "Remove Gold · Row A · Seat 1 · ₹500": the button's name and its tooltip.
+function removeName(row: Row, number: number) {
+  const price = formatRupees(row.block.price)
+  return strings.seatMap.remove(
+    strings.seatMap.seat(row.block.name, rowLabel(row.row), number, price),
+  )
 }
 
 // The chosen Seats (frontend design 5): beside the map on wide screens, at the bottom of the screen on phones. A plain
@@ -72,21 +81,21 @@ export function SelectionPanel({
             <div className="flex flex-wrap gap-xs">
               {row.seats.map(({ index, number }) => (
                 <span key={index} className="animate-in zoom-in-90 fade-in-0">
-                  <Button
-                    variant="secondary"
-                    aria-label={strings.seatMap.remove(
-                      strings.seatMap.seat(
-                        row.block.name,
-                        rowLabel(row.row),
-                        number,
-                        formatRupees(row.block.price),
-                      ),
-                    )}
-                    onClick={() => selection.getState().remove([index])}
-                  >
-                    {strings.seatMap.seatNumber(number)}
-                    <XIcon aria-hidden />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="secondary"
+                          aria-label={removeName(row, number)}
+                          onClick={() => selection.getState().remove([index])}
+                        />
+                      }
+                    >
+                      {strings.seatMap.seatNumber(number)}
+                      <XIcon aria-hidden />
+                    </TooltipTrigger>
+                    <TooltipContent>{removeName(row, number)}</TooltipContent>
+                  </Tooltip>
                 </span>
               ))}
             </div>

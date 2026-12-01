@@ -96,7 +96,7 @@ async def test_a_claim_sent_by_name_ends_in_the_inbox(engine: Engine, worker: Jo
         notifications_models.FIND_UNSENT,
     ):
         assert name in registered[worker.node]
-    assert message["Subject"] == "You can now publish Shows"
+    assert message["Subject"] == "You can now publish shows"
     assert (sent["email_id"], sent["kind"], sent["task_name"]) == (
         str(email_id),
         "organizer_decision",
@@ -111,13 +111,13 @@ async def test_a_claim_sent_by_name_ends_in_the_inbox(engine: Engine, worker: Jo
     [
         (
             "approval",
-            "You can now publish Shows",
-            "Your Organizer application is approved.",
-            "Your Shows: http://concert.example/organizer/shows",
+            "You can now publish shows",
+            "Your organizer application is approved.",
+            "Your shows: http://concert.example/organizer/shows",
         ),
         (
             "rejection",
-            "Your Organizer application was not approved",
+            "Your organizer application was not approved",
             "You can change your profile and apply again.",
             "Apply again: http://concert.example/organizer/apply",
         ),
@@ -161,7 +161,7 @@ async def test_a_temporary_refusal_is_retried_and_then_sent(
     assert who.address is not None
     [message] = FAULTS.wait_for(who.address, seconds=45)
     events(faults_worker, "email_sent", seconds=10)
-    assert message["Subject"] == "You can now publish Shows"
+    assert message["Subject"] == "You can now publish shows"
     row = await email_row(email_id)
     assert (row["status"], row["tries"]) == ("sent", 1)
     assert who.address not in faults_worker.text()

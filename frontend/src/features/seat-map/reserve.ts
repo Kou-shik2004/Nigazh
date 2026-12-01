@@ -26,6 +26,9 @@ export function useReserve(selection?: SelectionStore) {
   return useMutation({
     ...reservationsReserveSeatsMutation(),
     meta: { handledCodes },
+    onMutate: ({ body }) => selection?.getState().setSending(body.seats ?? []),
+    // Before the page's own callbacks, so a refused reserve's next read drops what someone else took.
+    onSettled: () => selection?.getState().setSending([]),
     onSuccess: (_reservation, { body, path }) => {
       // The pass allows one Reservation (3.8).
       removePass(path.showId)

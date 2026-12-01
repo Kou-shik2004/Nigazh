@@ -1,6 +1,6 @@
 // Every text the person sees (frontend design 9, Copy).
 export const strings = {
-  appName: 'Rowlight',
+  appName: 'Nigazh',
   skipToMain: 'Skip to main content',
   // What every footer says: this is a demo, so nobody is misled about money (frontend design 8).
   footerNote: 'Demo site. No real money is charged.',
@@ -31,7 +31,7 @@ export const strings = {
   },
   organizerApply: {
     intro: 'Tell us about your organization. We review every application and email you our answer.',
-    heading: 'Sell tickets on Rowlight',
+    heading: 'Sell tickets on Nigazh',
     can: 'What you can do',
     benefits: {
       list: 'List your show with its date, venue and poster.',
@@ -399,6 +399,7 @@ export const strings = {
     progress: 'Uploading the poster',
     done: 'The new poster is saved. It shows on the site within a minute.',
     wrongType: 'Choose a JPEG, PNG or WebP picture.',
+    unreadable: 'This file could not be read. Choose it again.',
     tooLarge: 'This file is too large. The limit is 5 MB.',
     unavailable: 'Posters cannot be uploaded right now. Try again later.',
     crashed: 'The poster part could not be shown.',
@@ -550,10 +551,10 @@ export const strings = {
   legal: {
     contact: {
       heading: 'Contact',
-      text: 'Rowlight is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+      text: 'Nigazh is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
     },
     privacy: {
-      intro: 'This notice says what Rowlight keeps about you, why, and who helps us do it.',
+      intro: 'This notice says what Nigazh keeps about you, why, and who helps us do it.',
       sections: [
         {
           heading: 'What we collect and why',
@@ -635,12 +636,12 @@ export const strings = {
       ],
     },
     terms: {
-      intro: 'These are the rules for using Rowlight.',
+      intro: 'These are the rules for using Nigazh.',
       sections: [
         {
-          heading: 'What Rowlight is',
+          heading: 'What Nigazh is',
           paragraphs: [
-            'Rowlight is a demonstration site made as a portfolio project. Its shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
+            'Nigazh is a demonstration site made as a portfolio project. Its shows are examples, and payments run in test mode: no real money is taken and no ticket is for a real event.',
             'The site is provided as it is, with no promise that it is always available.',
           ],
         },

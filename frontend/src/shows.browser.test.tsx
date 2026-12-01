@@ -94,7 +94,7 @@ describe('the Show list', () => {
 
     await screen.findAllByRole('listitem')
 
-    expect(document.title).toBe('Shows · Rowlight')
+    expect(document.title).toBe('Shows · Nigazh')
   })
 
   // Design 3: the list is kept a minute. Only `Date` is moved, so the router and the mock server keep running. The

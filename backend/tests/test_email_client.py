@@ -62,7 +62,7 @@ def test_an_email_reaches_the_catcher_as_sent() -> None:
 
     [message] = CATCHER.wait_for(to)
     assert message["Subject"] == "Your tickets for Monsoon Nights (K7M2QX)"
-    assert message["From"] == {"Name": "Concert Tickets", "Address": "tickets@concert.example"}
+    assert message["From"] == {"Name": "Nigazh", "Address": "tickets@concert.example"}
     assert message["To"] == [{"Name": "Asha Rao", "Address": to}]
     assert "Sun 13 Dec 2026, 7:30 pm IST" in message["Text"]
     assert "Seats: Gold A-12, Gold A-13" in message["Text"]
@@ -84,7 +84,7 @@ def test_the_links_are_absolute_from_the_base_url() -> None:
     booking = "https://tickets.example.in/bookings/0b0c0d0e-0000-4000-8000-000000000001"
     assert f'href="{booking}"' in message["HTML"]
     assert 'href="https://tickets.example.in/bookings"' in message["HTML"]
-    assert f"Your Booking: {booking}" in message["Text"]
+    assert f"Your booking: {booking}" in message["Text"]
 
 
 def test_hostile_show_and_buyer_text_is_plain_text_in_the_html() -> None:

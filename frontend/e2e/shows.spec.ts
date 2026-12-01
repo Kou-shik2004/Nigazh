@@ -23,7 +23,7 @@ test('a signed-in Buyer sees the Show stored in Postgres, with its date in India
   await expect(card).toContainText(testShow.where)
   // 20:30 UTC on 5 Dec 2099 is 2:00 am on 6 Dec in India.
   await expect(card).toContainText(testShow.when)
-  await expect(page).toHaveTitle('Shows · Rowlight')
+  await expect(page).toHaveTitle('Shows · Nigazh')
 })
 
 test('the search and the city are kept in the URL, and a reload shows the same list', async ({

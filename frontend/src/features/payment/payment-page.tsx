@@ -1,6 +1,8 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, Navigate } from '@tanstack/react-router'
+import { useEffect } from 'react'
 
+import { bookingsListBookingsInfiniteQueryKey } from '@/client/@tanstack/react-query.gen'
 import type { FailureReason } from '@/client/types.gen'
 import { buttonVariants } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -29,6 +31,12 @@ function failureText(reason: FailureReason | null): string {
 // "Confirming your payment…" until the server has settled it (frontend design 4).
 export function PaymentPage({ paymentId }: { paymentId: string }) {
   const { data } = useSuspenseQuery(paymentOptions(paymentId))
+  const queryClient = useQueryClient()
+  // A new Booking: a list of them read in the last 30 s does not hold it.
+  useEffect(() => {
+    if (!data.bookingId) return
+    void queryClient.invalidateQueries({ queryKey: bookingsListBookingsInfiniteQueryKey() })
+  }, [data.bookingId, queryClient])
   // With a Booking, also one being refunded or refunded since: its page says so.
   if (data.bookingId && data.status !== 'created' && data.status !== 'failed') {
     return (

@@ -14,7 +14,7 @@ if [ -z "$publishable_key" ]; then
   exit 1
 fi
 rm -f dist/staging.manifest.json
-VITE_ENVIRONMENT=staging VITE_CLERK_PUBLISHABLE_KEY="$publishable_key" VITE_SITE_URL=https://staging.rowlight.invalid \
+VITE_ENVIRONMENT=staging VITE_CLERK_PUBLISHABLE_KEY="$publishable_key" VITE_SITE_URL=https://staging.nigazh.invalid \
   VITE_FARO_URL=http://localhost:12347/collect VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA npx vite build
 mv dist/staging/.vite/manifest.json dist/staging.manifest.json
 rmdir dist/staging/.vite

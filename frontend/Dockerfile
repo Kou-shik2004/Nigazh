@@ -32,7 +32,7 @@ ARG VITE_CLERK_PUBLISHABLE_KEY
 # The site address is a placeholder: a staging build needs an https one and only link previews read it. Faro sends to
 # the collector through the SSH tunnel; the Turnstile key is Cloudflare's always-pass test key.
 ENV VITE_ENVIRONMENT=staging \
-    VITE_SITE_URL=https://staging.rowlight.invalid \
+    VITE_SITE_URL=https://staging.nigazh.invalid \
     VITE_FARO_URL=http://localhost:12347/collect \
     VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA
 RUN npx vite build && rm -r dist/staging/.vite

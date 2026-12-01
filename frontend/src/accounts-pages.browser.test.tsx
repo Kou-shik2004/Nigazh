@@ -44,7 +44,7 @@ describe('the sign-up page', () => {
       signInUrl: '/sign-in',
       forceRedirectUrl: '/shows',
     })
-    expect(document.title).toBe('Sign up · Rowlight')
+    expect(document.title).toBe('Sign up · Nigazh')
   })
 
   it('is linked from sign-in', async () => {
@@ -65,7 +65,7 @@ describe('the account page', () => {
 
     expect(fakeClerk.userProfileProps).toMatchObject({ routing: 'path', path: '/account' })
     expect(screen.getByRole('heading', { level: 1, name: 'Account' })).toBeTruthy()
-    expect(document.title).toBe('Account · Rowlight')
+    expect(document.title).toBe('Account · Nigazh')
   })
 
   it('sends a signed-out visitor to sign-in', async () => {

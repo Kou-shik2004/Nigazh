@@ -61,7 +61,8 @@ type AreaProps = CameraProps & {
 // The selected Seats that are no longer free leave the selection; returns their names, such as "C12".
 function dropTaken(selection: SelectionStore, show: ShowDetail, states: SeatStates): string[] {
   const now = Date.now() + serverClockOffset()
-  const taken = selection.getState().seats.filter((index) => !isFree(states, index, now))
+  const { seats, sending } = selection.getState()
+  const taken = seats.filter((index) => !sending.includes(index) && !isFree(states, index, now))
   if (taken.length === 0) return []
   selection.getState().remove(taken)
   const layout = layoutBlocks(show.blocks, 0)
