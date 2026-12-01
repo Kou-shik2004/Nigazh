@@ -49,6 +49,11 @@ def test_an_order_is_made_with_manual_capture_and_our_receipt() -> None:
     )
 
 
+# Razorpay's side, not ours (Koushik, 1 Dec: an expected failure so the deploy is not held): since
+# 1 Dec ~05:00 UTC test mode's `GET /orders?receipt=` answers 500 or an empty list, and a plain list
+# times out, while fetching the order by its id works; no incident on their status page. Not
+# strict, so it passes again by itself; remove this mark once it passes on main.
+@pytest.mark.xfail(reason="Razorpay test mode's order list broken since 1 Dec 2026", strict=False)
 def test_the_order_is_listed_by_its_receipt_after_a_short_lag() -> None:
     client = real()
     payment_id = uuid.uuid4()
