@@ -21,6 +21,21 @@ and header policies, DNS, two certificates, the deploy role and a few alarms (de
 - **CloudFormation.** Free and with no state file, but CloudFront's certificate would need a second stack in us-east-1,
   and it is longer to write for the same resources.
 
+- **Pulumi** (Apache-2.0). The same resources in Python or TypeScript, with real loops, functions and unit tests, and
+  it can now also read HCL. Not taken: for about thirty fixed resources, a declarative file is easier to review than a
+  program, and job postings name the Terraform language far more often (prepare.sh counted Terraform in 58% of 60,150
+  DevOps postings on 17 Nov 2026; levstack.io puts it at about three times Pulumi).
+- **AWS CDK** (Apache-2.0). TypeScript or Python that turns into CloudFormation, so it has the same second stack in
+  us-east-1 for CloudFront's certificate, AWS only, and slower deploys.
+- **Terraform** itself. The same language and providers, but the licence is BUSL (not open source) since August 2023,
+  and HashiCorp archived CDK for Terraform in December 2025. OpenTofu is a CNCF Sandbox project (over 10 million
+  downloads by October 2026) and has features Terraform's free version lacks, such as state encryption.
+
+Writing HCL for OpenTofu is the same skill as writing it for Terraform, so the work counts as Terraform experience.
+
+Sources (1 Dec 2026): pulumi.com/blog/best-terraform-alternatives, cncf.io OpenTofu Day post (2 Oct 2026),
+techlusion.io Terraform vs CDK vs Pulumi 2026, prepare.sh DevOps job market 2026, levstack.io IaC resume guide.
+
 ## Cost
 
 One more tool to install, and a state bucket that must exist before the first run. A change made by hand in the console
