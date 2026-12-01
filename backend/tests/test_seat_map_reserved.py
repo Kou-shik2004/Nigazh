@@ -227,6 +227,9 @@ async def test_another_shows_reserved_seats_and_version_are_not_on_this_map() ->
         second_show = await open_show(http, venue_id, blocks=HALL)
         _, headers = await signed_in("buyer")
         assert (await reserve(http, headers, second_show, [1, 2])).status_code == 200
+        # The app's flush raises this Show's version once for the Reservation; let it run first, or
+        # it may land after the value set below (seen in CI: 42 for 41).
+        await _flushed(second_show)
         await store.set(f"reservations:show:{second_show}:version", 41)
         await store.set(f"reservations:show:{first_show}:version", 7)
         first = await seat_map(http, headers, first_show)
