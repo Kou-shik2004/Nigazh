@@ -87,6 +87,9 @@ folder=$(cat loadtest/runs/latest)
 docker inspect --format '{{.Name}} started {{.State.StartedAt}}, restarts {{.RestartCount}}, out of memory {{.State.OOMKilled}}' \
   $(dc ps --all --quiet) >"$folder/restarts.txt"
 docker logs --since "$started" concert-staging-autoheal-1 >"$folder/autoheal.txt" 2>&1
+# Nginx keeps only 30 MB of lines: read before they rotate out (a 502 burst went unexplained once, 17-10 F3).
+docker logs --since "$started" concert-staging-edge-1 2>&1 | grep -v '"event":"request"' >"$folder/edge-errors.txt"
+docker logs --since "$started" concert-staging-edge-1 2>/dev/null | grep -E '"status":5[0-9][0-9]' >"$folder/edge-5xx.jsonl"
 loadtest/verify.sh >"$folder/verify.txt" 2>&1
 verify_status=$?
 python3 loadtest/failure-report.py "$folder" | tee "$folder/report.txt"

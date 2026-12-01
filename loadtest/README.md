@@ -9,8 +9,8 @@ Step, mixed, write path, correctness, queue rush and live map runs done (30 Nov 
 step: **10,000 Buyers arriving in 60 s** (167 a second, about 340 requests a second); with writes added, 5,000. Write
 path: **1 purchase a second** with the app's 2 settle tasks at once, **20 a second** with 32. Queue: the order holds and
 bots gain nothing; **the open seat maps are what the app copies' CPU goes on** (2,000 of them push every rush bar
-over). The soak run (1 Dec, 4 h at about 75%) passed; the collector sits just over its 150 MB line. Next: the failure runs
-(17-10).
+over). The soak run (1 Dec, 4 h at about 75%) passed; the collector sits just over its 150 MB line. Failure runs (1 Dec,
+21 runs): 17 rows as 3.13 says; findings F1 to F6 in `docs/runbooks/failure-runs.md`, fixed in 17-14. Next: 17-11.
 
 Measured after seeding (`measure.sql`), in bytes per row, table and then indexes:
 
