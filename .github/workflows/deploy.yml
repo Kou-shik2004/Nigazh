@@ -56,7 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ROLLBACK_BACKEND: ${{ inputs.rollback_backend }}
           ROLLBACK_FRONTEND: ${{ inputs.rollback_frontend }}
         run: |
@@ -71,23 +70,25 @@ jobs:
             exit 0
           fi
           out rollback false
-          # A run of this commit that is still going will call this workflow again when it ends; a red one stops here.
-          if [ -n "$HEAD_SHA" ]; then
-            waiting=$(gh run list --commit "$HEAD_SHA" --json workflowName,status,conclusion --jq \
-              '[.[] | select(.workflowName == "backend" or .workflowName == "frontend")
-                    | select(.status != "completed" or .conclusion != "success")] | length')
-            if [ "$waiting" != 0 ]; then
-              echo "backend and frontend are not both green for $HEAD_SHA yet: nothing to deploy"
+          # The newest push run of each on main decides, whatever commit called this run: a commit that changes one
+          # side only runs that side's CI, so the other side's newest run may be of an earlier commit. A run that is
+          # still going calls this workflow again when it ends; a red or cancelled one stops the deploy.
+          newest() {
+            gh run list --workflow "$1" --branch main --event push --limit 1 \
+              --json status,conclusion,headSha,databaseId --jq '.[0] // {}'
+          }
+          backend=$(newest backend.yml)
+          frontend=$(newest frontend.yml)
+          for run in "$backend" "$frontend"; do
+            if [ "$(jq -r '"\(.status) \(.conclusion)"' <<<"$run")" != "completed success" ]; then
+              echo "the newest backend and frontend runs on main are not both green: nothing to deploy"
+              jq -c . <<<"$backend"; jq -c . <<<"$frontend"
               exit 0
             fi
-          fi
-          latest() {
-            gh run list --workflow "$1" --branch main --event push --status success --limit 1 \
-              --json headSha,databaseId --jq ".[0].$2 // \"\""
-          }
-          out backend "$(latest backend.yml headSha)"
-          out frontend "$(latest frontend.yml headSha)"
-          out frontend_run "$(latest frontend.yml databaseId)"
+          done
+          out backend "$(jq -r .headSha <<<"$backend")"
+          out frontend "$(jq -r .headSha <<<"$frontend")"
+          out frontend_run "$(jq -r .databaseId <<<"$frontend")"
 
   backend:
     name: backend (migrate, restart, smoke)
