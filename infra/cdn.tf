@@ -66,17 +66,22 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = true
     }
+    # A report-only policy does not enforce frame-ancestors, so this one directive is also sent enforced. CloudFront
+    # takes Content-Security-Policy only here: as a custom header it is refused ("is a security header").
+    content_security_policy {
+      content_security_policy = "frame-ancestors 'none'"
+      override                = true
+    }
+    # For browsers that ignore frame-ancestors (the cloudfront skill's secure default).
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
   }
   custom_headers_config {
     items {
       header   = "Content-Security-Policy-Report-Only"
       value    = local.csp
-      override = true
-    }
-    # A report-only policy does not enforce frame-ancestors, so this one directive is also sent enforced.
-    items {
-      header   = "Content-Security-Policy"
-      value    = "frame-ancestors 'none'"
       override = true
     }
     items {
@@ -167,4 +172,29 @@ resource "aws_cloudfront_distribution" "site" {
     ssl_support_method       = "sni-only"
     minimum_protocol_version = "TLSv1.2_2021"
   }
+}
+
+# Access logs (standard logging v2) to the logs bucket. CloudFront's logging API lives in us-east-1 only; the bucket
+# stays in Sydney (cross-Region delivery to S3 is supported). No charge for delivery to S3, only its storage.
+resource "aws_cloudwatch_log_delivery_source" "site" {
+  region       = "us-east-1"
+  name         = "concert-site"
+  log_type     = "ACCESS_LOGS"
+  resource_arn = aws_cloudfront_distribution.site.arn
+}
+
+resource "aws_cloudwatch_log_delivery_destination" "logs_bucket" {
+  region        = "us-east-1"
+  name          = "concert-logs-bucket"
+  output_format = "w3c"
+  delivery_destination_configuration {
+    destination_resource_arn = aws_s3_bucket.logs.arn
+  }
+}
+
+resource "aws_cloudwatch_log_delivery" "site" {
+  region                   = "us-east-1"
+  delivery_source_name     = aws_cloudwatch_log_delivery_source.site.name
+  delivery_destination_arn = aws_cloudwatch_log_delivery_destination.logs_bucket.arn
+  depends_on               = [aws_s3_bucket_policy.logs]
 }

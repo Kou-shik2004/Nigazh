@@ -92,6 +92,8 @@ resource "aws_instance" "server" {
   vpc_security_group_ids = [aws_security_group.server.id]
   iam_instance_profile   = aws_iam_instance_profile.server.name
   user_data              = file("${path.module}/user-data.sh")
+  # A stray terminate cannot remove the server (the EC2 launch skill, production). Shut down: README.
+  disable_api_termination = true
 
   # t4g's default is "unlimited", which bills for CPU past its share. "standard" slows down instead.
   credit_specification {

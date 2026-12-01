@@ -34,6 +34,11 @@ data "aws_iam_policy_document" "site_bucket" {
       variable = "AWS:SourceArn"
       values   = [aws_cloudfront_distribution.site.arn]
     }
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceAccount"
+      values   = [data.aws_caller_identity.me.account_id]
+    }
   }
   # With it a missing file answers 404 and not 403 (C8). No viewer can list: no query string reaches S3, and "/" is
   # index.html.
@@ -49,6 +54,11 @@ data "aws_iam_policy_document" "site_bucket" {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
       values   = [aws_cloudfront_distribution.site.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceAccount"
+      values   = [data.aws_caller_identity.me.account_id]
     }
   }
   statement {

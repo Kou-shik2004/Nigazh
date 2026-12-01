@@ -18,6 +18,12 @@ data "aws_iam_policy_document" "alerts_topic" {
       type        = "Service"
       identifiers = ["events.amazonaws.com", "cloudwatch.amazonaws.com"]
     }
+    # Only this account's rules and alarms may publish (confused deputy, the aws-iam skill).
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.me.account_id]
+    }
   }
 }
 
@@ -57,8 +63,10 @@ resource "aws_cloudwatch_metric_alarm" "database_cpu" {
   threshold           = 80
   period              = 300
   evaluation_periods  = 3
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-  ok_actions          = [aws_sns_topic.alerts.arn]
+  # No CPU figure does not mean a busy database; a database that stops reporting trips the storage alarm.
+  treat_missing_data = "notBreaching"
+  alarm_actions      = [aws_sns_topic.alerts.arn]
+  ok_actions         = [aws_sns_topic.alerts.arn]
 }
 
 resource "aws_cloudwatch_metric_alarm" "database_storage" {
@@ -72,6 +80,44 @@ resource "aws_cloudwatch_metric_alarm" "database_storage" {
   threshold           = 5 * 1024 * 1024 * 1024
   period              = 300
   evaluation_periods  = 1
+  # RDS reports this every period while it runs: no figure means the database is down.
+  treat_missing_data = "breaching"
+  alarm_actions      = [aws_sns_topic.alerts.arn]
+  ok_actions         = [aws_sns_topic.alerts.arn]
+}
+
+# db.t4g.micro has 1 GiB; under 10% of it free, Postgres starts to swap (the rds-oss skill names this metric).
+resource "aws_cloudwatch_metric_alarm" "database_memory" {
+  alarm_name          = "concert-database-memory"
+  alarm_description   = "RDS freeable memory under 100 MiB for 15 minutes. See docs/runbooks/database-busy-or-full.md"
+  namespace           = "AWS/RDS"
+  metric_name         = "FreeableMemory"
+  dimensions          = { DBInstanceIdentifier = aws_db_instance.main.identifier }
+  statistic           = "Minimum"
+  comparison_operator = "LessThanThreshold"
+  threshold           = 100 * 1024 * 1024
+  period              = 300
+  evaluation_periods  = 3
+  treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
+# A failed EC2 status check: the host or the server's own system is broken (the EC2 launch skill). 2 of 2 minutes,
+# so one late figure does not page.
+resource "aws_cloudwatch_metric_alarm" "server_status" {
+  alarm_name          = "concert-server-status-check"
+  alarm_description   = "The server failed an EC2 status check for 2 minutes."
+  namespace           = "AWS/EC2"
+  metric_name         = "StatusCheckFailed"
+  dimensions          = { InstanceId = aws_instance.server.id }
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 60
+  evaluation_periods  = 2
+  # A running server reports every minute: no figure means it is stopped or gone.
+  treat_missing_data = "breaching"
+  alarm_actions      = [aws_sns_topic.alerts.arn]
+  ok_actions         = [aws_sns_topic.alerts.arn]
 }

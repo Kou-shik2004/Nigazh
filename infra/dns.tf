@@ -98,3 +98,22 @@ resource "aws_route53_record" "brevo_code" {
   records         = ["brevo-code:693bc3d8004a4e8d9a2158ac18008b5f"]
   allow_overwrite = true
 }
+
+# Only these CAs may issue for the domain and its names (the route53 skill): Amazon for CloudFront's certificate (ACM
+# names these four), Let's Encrypt for the origin's (certbot), and Let's Encrypt or Google Trust Services for Clerk's
+# clerk. and accounts. names (seen in one report only; both allowed so Clerk's renewals cannot fail).
+resource "aws_route53_record" "caa" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = var.domain
+  type    = "CAA"
+  ttl     = 300
+  records = [
+    "0 issue \"amazon.com\"",
+    "0 issue \"amazontrust.com\"",
+    "0 issue \"awstrust.com\"",
+    "0 issue \"amazonaws.com\"",
+    "0 issue \"letsencrypt.org\"",
+    "0 issue \"pki.goog\"",
+    "0 issuewild \";\"",
+  ]
+}

@@ -44,7 +44,7 @@ it at the first apply. `domain` in `production.tfvars` is `nigazh.app`.
 
 ## Shut down (3.25, when the credits end)
 
-1. Set `deletion_protection = false` in `database.tf` and apply.
-2. Empty the site bucket: `aws s3 rm s3://<bucket> --recursive`.
+1. Set `deletion_protection = false` in `database.tf` and `disable_api_termination = false` in `server.tf`, and apply.
+2. Empty the site and logs buckets: `aws s3 rm s3://<bucket> --recursive` for each.
 3. `tofu -chdir=infra destroy -var-file=production.tfvars`. The database leaves a last snapshot, `concert-final`.
 4. Delete the parameters under `/concert/production`, the state bucket, and the snapshot when it is no longer wanted.
