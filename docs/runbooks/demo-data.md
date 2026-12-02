@@ -37,8 +37,9 @@ made again under its old name: read the dry run first.
 
 ## When the demo Buyer is full
 
-The demo Buyer is one shared login, and each Show lets one Buyer book at most 4 Seats. To give it room again, cancel its Bookings on the demo
-Shows by the Buyer's own cancel (a refund starts for each one before its refund deadline, and the refund email goes to the demo address, which has no inbox):
+The demo Buyer is one shared login, and each Show lets one Buyer book at most 4 Seats. Every night at 02:00 IST job 16 cancels all its
+Bookings (the parameter `/concert/production/app/CONCERT_BOOKINGS_DEMO_BUYER_EMAIL` names it; its log line is `demo_buyer_freed`). To give it
+room during the day, cancel its Bookings on the demo Shows by the Buyer's own cancel (a refund starts for each one before its refund deadline, and the refund email goes to the demo address, which has no inbox):
 
 ```sh
 task seed -- --demo-buyer-email <buyer> --demo-organizer-email <organizer> --free-demo-buyer

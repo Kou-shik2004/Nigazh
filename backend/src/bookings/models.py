@@ -53,8 +53,18 @@ class BookingCodeExhaustedError(RuntimeError):
     reconciliation sends it again."""
 
 
+# Job 16 (3.14, 3.27): the nightly cancel of the shared demo Buyer's Bookings.
+FREE_DEMO_BUYER = "bookings.free_demo_buyer"
+FREE_DEMO_BUYER_EVERY_SECONDS = 24 * 60 * 60
+
+
 class BookingsSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CONCERT_BOOKINGS_", env_ignore_empty=True)
+
+    # 3.27 (Koushik, 2 Dec): the email of the shared demo Buyer, set only where the demo logins
+    # exist (production). Job 16 cancels its Bookings each night, so every visitor finds the Seats
+    # a Show allows one account. Unset: the job does nothing.
+    demo_buyer_email: str | None = Field(default=None, max_length=320)
 
     # 3.7 (Koushik): after a date or time change a Buyer may ask for a refund for 7 days, while
     # the Show is still in the future. A setting, so a hand run can use seconds (low-level 6).

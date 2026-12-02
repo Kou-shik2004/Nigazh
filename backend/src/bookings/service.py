@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.concurrency import run_in_threadpool
 
 from src.accounts import models as accounts_models
+from src.accounts import repository as accounts_repository
 from src.bookings import models as bookings_models
 from src.bookings import pdf as bookings_pdf
 from src.bookings import repository as bookings_repository
@@ -524,3 +525,28 @@ def upcoming_show(engine: Engine, booking_id: UUID) -> bookings_repository.Booki
     if not _valid(found) or found.started:
         return None
     return found
+
+
+async def free_demo_buyer(
+    engine: AsyncEngine, celery: Celery, settings: bookings_models.BookingsSettings, email: str
+) -> None:
+    """Job 16 (3.27): cancel each `confirmed` Booking of the shared demo Buyer by the Buyer's own
+    cancel, so its limit per Show is free again. The money goes back by job 7 in Razorpay test mode;
+    the Seats stay `booked` (D1). A Booking that cannot be cancelled yet (a payment of a few minutes
+    ago) is left for the next night, and the rest are still cancelled."""
+    async with engine.connect() as conn:
+        found = await accounts_repository.list_by_email(conn, email=email)
+    # Only one plain Buyer: a wrong setting must never cancel another kind of account's Bookings.
+    if len(found) != 1 or found[0].role is not accounts_models.Role.BUYER:
+        log.warning("demo_buyer_not_found", accounts=len(found))
+        return
+    buyer = found[0]
+    cancelled = left = 0
+    for booking_id, code, _ in await list_confirmed(engine, buyer.id):
+        try:
+            await cancel_booking(engine, celery, settings, buyer, booking_id)
+            cancelled += 1
+        except errors.AppError as error:
+            left += 1
+            log.info("demo_booking_left", code=code, reason=error.code)
+    log.info("demo_buyer_freed", cancelled=cancelled, left=left)

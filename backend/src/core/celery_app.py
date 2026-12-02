@@ -16,6 +16,7 @@ from kombu import Queue
 from sqlalchemy import Engine
 
 from src.accounts import models as accounts_models
+from src.bookings import models as bookings_models
 from src.bookings import service as bookings_service
 from src.core import config, telemetry
 from src.notifications import client as notifications_client
@@ -125,6 +126,10 @@ class ConcertCelery(Celery):
     payments_settings: payments_models.PaymentsSettings
     # The cap, the batch and the rounds of jobs 5 and 6 (10-02); set the same way.
     notifications_settings: notifications_models.NotificationsSettings
+    # Job 16's demo Buyer email and the core settings its async engine is built from (3.27); set
+    # the same way.
+    bookings_settings: bookings_models.BookingsSettings
+    core_settings: config.CoreSettings
 
 
 def build_celery(core: config.CoreSettings) -> ConcertCelery:
@@ -202,6 +207,13 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "task": payments_models.CHECK_MONEY,
                 "schedule": crontab(minute=30, hour=21),
                 "options": {"expires": payments_models.CHECK_MONEY_EVERY_SECONDS},
+            },
+            # Job 16, daily at 20:30 UTC, 02:00 in India: frees the shared demo Buyer (3.27). An
+            # hour before job 13, so the refunds it starts (job 7, every 10 minutes) are done.
+            "free-demo-buyer": {
+                "task": bookings_models.FREE_DEMO_BUYER,
+                "schedule": crontab(minute=30, hour=20),
+                "options": {"expires": bookings_models.FREE_DEMO_BUYER_EVERY_SECONDS},
             },
             # Job 12, weekly: Sunday 21:30 UTC, Monday 03:00 in India, the quietest hour. A
             # crontab, not a period: a restarted scheduler would begin a week's wait again.

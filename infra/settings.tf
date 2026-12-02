@@ -10,6 +10,8 @@ locals {
     CONCERT_SHOWS_POSTERS_PUBLIC_BASE_URL = "https://${var.domain}"
     CONCERT_SHOWS_POSTERS_BUCKET          = aws_s3_bucket.site.bucket
     CONCERT_QUEUE_TURNSTILE_HOSTNAME      = var.domain
+    # The shared demo Buyer (3.27), whose Bookings job 16 cancels each night.
+    CONCERT_BOOKINGS_DEMO_BUYER_EMAIL = "demo-buyer@${var.domain}"
   }
   server_settings = {
     DOMAIN           = var.domain

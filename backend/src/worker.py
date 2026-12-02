@@ -38,6 +38,7 @@ PING_TIMEOUT_SECONDS = 5
 # imports its code (`core/jobs.py`). Each area adds its `tasks.py` here when it gets its first task.
 TASK_MODULES = (
     "src.accounts.tasks",
+    "src.bookings.tasks",
     "src.payments.tasks",
     # Job 7, apart for its 2-minute time limit (`cancel_tasks.py`).
     "src.payments.cancel_tasks",
@@ -126,6 +127,8 @@ def _wire(
     clerk_http: httpx.Client | None = None
     # Plain data, no connection: set here, before the fork, so every child has it.
     app.payments_settings = settings.payments
+    app.bookings_settings = settings.bookings
+    app.core_settings = core
     app.notifications_settings = settings.notifications
     app.queue_passes = queue_passes.QueuePasses(settings.queue)
     app.queue_settings = settings.queue
