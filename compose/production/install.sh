@@ -10,6 +10,17 @@ if [ ! -s /opt/concert/rds-ca.pem ]; then
   chmod 0644 /opt/concert/rds-ca.pem
 fi
 
+# Two GB of swap on the disk. The 1.8 GB server has none, and every Python container needs about 190 MB for a few
+# seconds at start-up: with all nine starting together the kernel killed them (2 Dec). Swap takes the peak; it is not
+# for steady use, so the kernel is told to swap little. A free-plan account cannot resize the server.
+if ! swapon --show=NAME --noheadings | grep -q '^/swapfile$'; then
+  [ -f /swapfile ] || { fallocate -l 2G /swapfile && chmod 0600 /swapfile && mkswap /swapfile >/dev/null; }
+  swapon /swapfile
+fi
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+printf 'vm.swappiness=10\n' >/etc/sysctl.d/99-concert-swap.conf
+sysctl -q -p /etc/sysctl.d/99-concert-swap.conf
+
 install -m 0755 "$here/render-settings.sh" "$here/renew-certificate.sh" "$here/restart-unhealthy.sh" /opt/concert/bin/
 install -m 0644 "$here"/systemd/* /etc/systemd/system/
 systemctl daemon-reload

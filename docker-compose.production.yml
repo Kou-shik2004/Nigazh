@@ -39,6 +39,11 @@ x-app-environment: &app-environment
   CONCERT_CORE_STORE_URL: redis://kept-store:6379/0
   CONCERT_CORE_BROKER_URL: redis://kept-store:6379/1
   CONCERT_CORE_CACHE_URL: redis://cache-store:6379/0
+  # Celery child processes of the two workers (defaults 4 and 2). Each child is a full Python process of 80 to 190 MB,
+  # and with 4 and 2 the nine containers ran the 1.8 GB server out of memory (2 Dec: kernel kills, API 504s). The
+  # general count is also the refunds' cap (3.7 step 5). Ticket 18-12 measures and sets the final numbers.
+  CONCERT_CORE_WORKER_CONCURRENCY: "2"
+  CONCERT_CORE_CRITICAL_WORKER_CONCURRENCY: "1"
   CONCERT_MIGRATION_DATABASE_USER: concert_migrator
   CONCERT_NOTIFICATIONS_SMTP_HOST: smtp-relay.brevo.com
   CONCERT_NOTIFICATIONS_SMTP_PORT: "587"
