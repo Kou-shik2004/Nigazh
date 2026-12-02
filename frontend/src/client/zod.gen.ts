@@ -456,8 +456,9 @@ export const zReservedSeat = z.object({
 /**
  * Reservation
  *
- * The Buyer's Reservation (low-level 2): the Seats in index order, their ticket prices added
- * up, and the moment it ends.
+ * The Buyer's Reservation (low-level 2): the Seats in index order with their ticket prices,
+ * the total the Buyer pays (ticket prices, booking fee and its GST, 3.7), and the moment it
+ * ends.
  */
 export const zReservation = z.object({
     id: z.uuid(),

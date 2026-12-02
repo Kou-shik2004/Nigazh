@@ -7341,7 +7341,7 @@
           "endsAt"
         ],
         "title": "Reservation",
-        "description": "The Buyer's Reservation (low-level 2): the Seats in index order, their ticket prices added\nup, and the moment it ends."
+        "description": "The Buyer's Reservation (low-level 2): the Seats in index order with their ticket prices,\nthe total the Buyer pays (ticket prices, booking fee and its GST, 3.7), and the moment it\nends."
       },
       "ReserveRequest": {
         "properties": {
