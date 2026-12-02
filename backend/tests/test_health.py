@@ -181,7 +181,9 @@ async def test_a_hung_database_is_503_with_a_timeout(app: FastAPI, hung_port: in
 
     assert response.status_code == 503
     assert report(response.json())["checks"]["database"] == {"status": "down", "error": "timeout"}
-    assert 1.9 < took < 2.5
+    # The probe gives up after 2 s; the wrong behaviour is waiting out the 30 s connect timeout. The
+    # upper bound leaves room for a loaded runner (2 Dec: 2.95 s on GitHub's free runner).
+    assert 1.9 < took < 10
 
 
 async def test_a_full_pool_is_a_database_timeout() -> None:
