@@ -72,7 +72,7 @@ async def test_a_buyer_reads_their_own_reservation_as_the_put_answered_it() -> N
     assert response.json() == held.json()
     assert set(response.json()) == {"id", "seats", "total", "endsAt"}
     assert [seat["index"] for seat in response.json()["seats"]] == [0, 1]
-    assert response.json()["total"] == "3000.00"
+    assert response.json()["total"] == "3070.80"  # with the fee and its GST (3.7)
 
 
 async def test_a_best_available_reservation_reads_back_with_its_picked_seats() -> None:

@@ -19,6 +19,17 @@ type CheckoutOptions = {
   timeout: number
   handler: (response: CheckoutResponse) => void
   modal: { ondismiss: () => void }
+  // Fills Checkout's mobile number screen, which comes before any payment method.
+  prefill?: { contact: string }
+}
+
+// Test mode only (a `rzp_test_` key: the demo, where no money moves). The app collects no phone number, and Checkout
+// asks for one first; Razorpay's own example number skips that screen, so a visitor never types personal details
+// (Razorpay Standard Checkout, prefill.contact, format +<country code><number>; tried 2 Dec 2026).
+const TEST_CONTACT = '+919000090000'
+
+export function testModePrefill(keyId: string): Pick<CheckoutOptions, 'prefill'> {
+  return keyId.startsWith('rzp_test_') ? { prefill: { contact: TEST_CONTACT } } : {}
 }
 
 export type Checkout = {

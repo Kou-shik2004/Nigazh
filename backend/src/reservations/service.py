@@ -21,6 +21,7 @@ from src.accounts import models as accounts_models
 from src.bookings import repository as bookings_repository
 from src.core import copies as copies_module
 from src.core import errors, stores, telemetry
+from src.payments import pricing
 from src.queue import client as turnstile_client
 from src.queue import models as queue_models
 from src.queue import passes as queue_passes
@@ -100,6 +101,7 @@ async def reserve_seats(
     queue_settings: queue_models.QueueSettings,
     device_id: UUID | None,
     odd: OddCheck,
+    fee_percent: Decimal,
 ) -> reservations_models.Reservation:
     """Hold Seats for the Buyer: the ones named, or the best available in a Block (3.1).
 
@@ -154,7 +156,7 @@ async def reserve_seats(
                     ends_ms=round(held.ends_at.timestamp() * 1000),
                 )
             )
-        return held
+        return _priced(held, fee_percent)
     except errors.ConflictError as error:
         if (result := REFUSAL_RESULTS.get(error.code)) is not None:
             telemetry.count_reservation(result)
@@ -246,6 +248,15 @@ def _seat_taken() -> errors.ConflictError:
     return errors.ConflictError(
         ErrorCode.SEAT_TAKEN, "A Seat you chose was just taken. Pick again."
     )
+
+
+def _priced(
+    reservation: reservations_models.Reservation, fee_percent: Decimal
+) -> reservations_models.Reservation:
+    """The total the Buyer pays (3.7): ticket prices, the booking fee and its GST, worked out as
+    the payment will be (`pricing`), so checkout shows the amount Razorpay is asked for."""
+    seats = pricing.price_seats([seat.price for seat in reservation.seats], fee_percent)
+    return reservation.model_copy(update={"total": pricing.total(seats)})
 
 
 def _answer(
@@ -402,7 +413,11 @@ async def live_reservation(
 
 
 async def read_reservation(
-    engine: AsyncEngine, store: Redis, buyer: accounts_models.Account, show_id: UUID
+    engine: AsyncEngine,
+    store: Redis,
+    buyer: accounts_models.Account,
+    show_id: UUID,
+    fee_percent: Decimal,
 ) -> reservations_models.Reservation:
     """The Buyer's own live Reservation for the Show, in the answer of the `PUT`. A paid one is
     not found: its keys stay until their end (09-03), and checkout must not show it again."""
@@ -411,7 +426,7 @@ async def read_reservation(
         reservations_repository.any_sold(store, show_id=show_id, seat_indexes=live.seats)
     ):
         raise _no_reservation()
-    return await _answer_from_store(engine, show_id, live)
+    return _priced(await _answer_from_store(engine, show_id, live), fee_percent)
 
 
 async def release_reservation(

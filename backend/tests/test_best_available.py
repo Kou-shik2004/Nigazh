@@ -50,13 +50,14 @@ async def lock_holders(store: Any, show_id: str) -> dict[int, bytes]:
 
 
 # (count, the Seats picked, the total): the empty Hall, so the pick is row A and the row's centre.
+# The total has the 2% fee and its 18% GST: Rs 1,023.60 a Seat (3.7).
 # Seat 2 is the centre of the row. A pair either side of it is as near as the other: the left one.
 CENTRE_PICKS = [
-    pytest.param(1, [2], "1000.00", id="one seat is the centre seat"),
-    pytest.param(2, [1, 2], "2000.00", id="two seats: 1-2 and 2-3 tie, the left pair"),
-    pytest.param(3, [1, 2, 3], "3000.00", id="three seats are centred"),
-    pytest.param(4, [0, 1, 2, 3], "4000.00", id="four seats: 0-3 and 1-4 tie, the left run"),
-    pytest.param(5, [0, 1, 2, 3, 4], "5000.00", id="the whole row"),
+    pytest.param(1, [2], "1023.60", id="one seat is the centre seat"),
+    pytest.param(2, [1, 2], "2047.20", id="two seats: 1-2 and 2-3 tie, the left pair"),
+    pytest.param(3, [1, 2, 3], "3070.80", id="three seats are centred"),
+    pytest.param(4, [0, 1, 2, 3], "4094.40", id="four seats: 0-3 and 1-4 tie, the left run"),
+    pytest.param(5, [0, 1, 2, 3, 4], "5118.00", id="the whole row"),
 ]
 
 
@@ -643,7 +644,7 @@ async def test_a_block_after_the_first_is_numbered_after_the_blocks_before_it() 
         (6, "Silver", "A"),
         (7, "Silver", "A"),
     ]
-    assert silver.json()["total"] == "1600.00"
+    assert silver.json()["total"] == "1637.76"
     assert gold.status_code == 200, gold.text
     assert [seat["index"] for seat in gold.json()["seats"]] == [3, 4]
 

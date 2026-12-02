@@ -38,7 +38,7 @@ made again under its old name: read the dry run first.
 ## When the demo Buyer is full
 
 The demo Buyer is one shared login, and each Show lets one Buyer book at most 4 Seats. To give it room again, cancel its Bookings on the demo
-Shows by the Buyer's own cancel (a refund starts for each one before its refund deadline, and the refund email goes to the demo Gmail):
+Shows by the Buyer's own cancel (a refund starts for each one before its refund deadline, and the refund email goes to the demo address, which has no inbox):
 
 ```sh
 task seed -- --demo-buyer-email <buyer> --demo-organizer-email <organizer> --free-demo-buyer

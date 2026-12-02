@@ -14,7 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ApiError, type ErrorCode, errorText } from '@/lib/errors'
 import { strings } from '@/strings'
 
-import { type Checkout, loadRazorpay, toPaise } from './razorpay'
+import { type Checkout, loadRazorpay, testModePrefill, toPaise } from './razorpay'
 
 const handledCodes: ErrorCode[] = ['PAYMENTS_UNAVAILABLE', 'SHOW_CANCELLED', 'REQUEST_IN_PROGRESS']
 
@@ -88,6 +88,7 @@ export function Pay({ showId, onSent }: { showId: string; onSent: () => void }) 
           })
         },
         modal: { ondismiss: () => setOpen(false) },
+        ...testModePrefill(keyId),
       })
       checkout.on('payment.failed', ({ error }) => setFailure(error.description))
       page.current.checkout = checkout

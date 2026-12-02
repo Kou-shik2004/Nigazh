@@ -60,7 +60,7 @@ async def test_a_buyer_reserves_two_seats_and_the_store_holds_them() -> None:
             "price": "1500.00",
         },
     ]
-    assert body["total"] == "3000.00"
+    assert body["total"] == "3070.80"  # Rs 3,000 of tickets + 2% fee + 18% GST on it (3.7)
     ends_ms = int(datetime.fromisoformat(body["endsAt"]).timestamp() * 1000)
     assert before + 7000 <= ends_ms <= after + 7000
 
@@ -170,7 +170,7 @@ async def test_a_new_set_of_seats_replaces_the_old_one_and_frees_what_it_dropped
         new_id = replaced.json()["id"]
         assert new_id != first.json()["id"]
         assert [seat["index"] for seat in replaced.json()["seats"]] == [1, 2]
-        assert replaced.json()["total"] == "3000.00"
+        assert replaced.json()["total"] == "3070.80"
         # Seat 1 was in both sets: it is held for the new Reservation, never given up in between.
         assert await text_at(store, f"reservations:lock:{show_id}:1") == new_id
         assert await text_at(store, f"reservations:lock:{show_id}:2") == new_id
@@ -372,7 +372,7 @@ async def test_exactly_the_ticket_limit_is_allowed_and_the_last_seat_index_exist
 
     assert response.status_code == 200, response.text
     assert [seat["blockName"] for seat in response.json()["seats"]] == ["Silver", "Silver"]
-    assert response.json()["total"] == "1600.00"
+    assert response.json()["total"] == "1637.76"
 
 
 async def test_booking_is_open_from_its_opening_moment_and_closed_from_its_closing_moment() -> None:
@@ -655,5 +655,5 @@ async def test_seat_indexes_are_read_in_the_requested_show_only() -> None:
     assert found.json()["seats"] == [
         {"index": 2, "blockName": "Floor", "rowLabel": "A", "seatNumber": 3, "price": "500.00"}
     ]
-    assert found.json()["total"] == "500.00"
+    assert found.json()["total"] == "511.80"
     assert_error(missing, 400, "SEAT_NOT_FOUND")

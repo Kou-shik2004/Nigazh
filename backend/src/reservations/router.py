@@ -112,6 +112,7 @@ async def reserve_seats(
             client_ip=request.state.client_ip,
             token=captcha_token,
         ),
+        request.app.state.payments_settings.booking_fee_percent,
     )
 
 
@@ -129,8 +130,11 @@ async def read_reservation(
     show_id: Annotated[UUID, Path(alias="showId")],
     engine: database.Engine,
     store: stores.KeptStore,
+    request: Request,
 ) -> reservations_models.Reservation:
-    return await reservations_service.read_reservation(engine, store, buyer, show_id)
+    return await reservations_service.read_reservation(
+        engine, store, buyer, show_id, request.app.state.payments_settings.booking_fee_percent
+    )
 
 
 @router.delete(
