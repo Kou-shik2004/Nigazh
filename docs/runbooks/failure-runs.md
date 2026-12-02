@@ -59,6 +59,15 @@ with `verify.sh` clean (no Seat booked twice, captures equal to Bookings). **Dif
 - **F2 A hung app copy keeps getting requests.** The paused copy still accepts connections, so Nginx (open source,
   passive checks only) keeps sending it requests until its 30 s read timeout. Docker marks it unhealthy and nothing
   acts (autoheal leaves the API alone on purpose, 3.14).
+  **Rerun, 2 Dec** (image `ef86b14`, `20261202T124251Z-failures-app-hung`): the API now carries the autoheal label and
+  its check counts any answer as alive. During the pause and the restart all 2,320 probes answered as expected
+  (slowest 0.387 s, none over 1 s), Nginx logged no 5xx, 0.00% of 42,244 requests failed. Autoheal restarted `api-2`
+  in the same second as the pause. That is Docker's own doing, not three failed checks: it stops a paused
+  container's health monitor and sets the status to `unhealthy` (moby `daemon/container/health.go`
+  `CloseMonitorChannel`; moby #46203), so this fault never tests the 3 x 5 s timing. **Not yet proven:** a frozen but
+  running process (SIGSTOP from the host, as `crash` kills), which should be restarted about 15 to 20 s after it
+  stops answering. The run with nothing broken (`...-app-none`, same day) had 160 checks, all passed, slowest
+  260 ms against the 3 s limit: a busy copy does not trip it.
 - **F3 Not explained: 14 s of 502s** in the hung database run, from both copies at once, answered in 2 ms. Nginx's
   lines had rotated out before they were read. Run that row again with Nginx's error log kept.
 - **F4 Not proven: the host restarting a crashed process.** `docker kill` counts as a manual stop, so Docker's restart

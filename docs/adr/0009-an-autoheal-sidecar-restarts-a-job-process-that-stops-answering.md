@@ -27,6 +27,11 @@ counts. The check runs every 5 s, three misses in a row, so a hung copy is resta
 while it restarts, Nginx's connects are refused and go to the other copy at once. The cost: a copy too busy to answer
 the health route within 3 s for 15 s is restarted.
 
+Measured (2 Dec, staging, `docs/runbooks/failure-runs.md` F2): with the load of the failure runs every check of both copies
+passed (160 checks, slowest 260 ms), so a busy copy is not restarted. `docker pause` is restarted in the same second,
+because Docker marks a paused container `unhealthy` by itself (moby #46203); the 15 s timing for a frozen process is
+not yet shown by a run.
+
 ## Production (18-04, 1 Dec)
 
 Production uses no sidecar: low-level 10 H9 lets no production container mount the Docker socket. A systemd timer on the
