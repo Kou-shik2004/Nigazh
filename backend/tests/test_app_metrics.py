@@ -23,8 +23,9 @@ from redis.exceptions import OutOfMemoryError
 from src import main
 from src.accounts import client as clerk_client
 from src.accounts import models as accounts_models
-from src.core import copies, ratelimit, stores, telemetry
+from src.core import copies, ratelimit, sse, stores, telemetry
 from src.queue import service as queue_service
+from src.reservations import service as reservations_service
 from tests.assertions import assert_error
 from tests.auth import signed_in
 from tests.reservations import best_available, block_id, open_show, reserve
@@ -370,8 +371,15 @@ async def test_the_seat_map_counts_a_store_that_fails_under_it() -> None:
 async def test_a_dead_kept_store_counts_the_limiter_and_the_reserve_step_each_once(
     closed_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The once-a-second queue run would count its own failure if the test takes over a second.
+    # Each loop of the app (the seat flush every 0.5 s, the sweep and the queue's let-in every 1 s,
+    # the places push every 10 s) and the stream subscriber (a new connection every 1 s) counts its
+    # own failure on a dead store, so a slow machine would add errors to the two this test counts.
+    # An hour keeps them all out of the run.
+    monkeypatch.setattr(reservations_service, "FLUSH_SECONDS", 3600)
+    monkeypatch.setattr(reservations_service, "SWEEP_SECONDS", 3600)
     monkeypatch.setattr(queue_service, "LET_IN_SECONDS", 3600)
+    monkeypatch.setattr(queue_service, "PLACES_SECONDS", 3600)
+    monkeypatch.setattr(sse, "RECONNECT_SECONDS", 3600)
     app = main.create_app(make_settings(store_url=f"redis://127.0.0.1:{closed_port}/0"))
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     async with serving(app) as http:
