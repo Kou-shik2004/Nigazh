@@ -32,9 +32,11 @@ with `verify.sh` clean (no Seat booked twice, captures equal to Bookings). **Dif
 |---|---|---|---|---|
 | One app copy | hung | The other copy serves everything | Nginx kept sending about 1 request in 5 to the paused copy: each waited 30 s, then 504 `SERVICE_UNAVAILABLE` (the "back soon" answer). The rest answered as normal; all normal within 5 s of the undo | **Differs** (F2) |
 | One app copy | dead | The other copy serves everything | Every probe answered as normal, slowest 0.56 s | Matches |
+| One app copy | crash (process killed, restart policy on), 2 Dec | The other copy serves everything; the host starts the killed one | Restarted once by Docker's policy; 0 Nginx 5xx, 0.00% of 41,416 requests failed; 497 orders = 497 captures = 497 Bookings | Matches (F4) |
 | Workers | hung, autoheal off | Booking works; "Confirming your payment" lasts longer | Browse, queue, reserve, start payment as normal; no payment became `paid` for 90 s; on the undo, settles past their 30 s limit were killed and logged as errors, and all were booked after | Matches (F5 for the error lines) |
 | Workers | hung, autoheal on | As above | autoheal restarted both workers 3 s after the fault; payments went on | Matches |
 | Workers | dead | As hung | As hung; every payment `paid` after the start | Matches (F4: the restart was the script's) |
+| Workers | crash (process killed, restart policy on), 2 Dec | Booking works; the host starts them again | Both workers restarted once by Docker's policy; 0 Nginx 5xx, 0.00% of 42,339 requests failed; 709 orders = 709 captures = 709 Bookings | Matches (F4) |
 | Scheduler | hung (autoheal off), dead | Nothing a Buyer clicks changes; the let-in goes on | Nothing changed; the queue let in as normal | Matches |
 | Kept store | hung | Queue paused, places kept; reserve, join 503 `BOOKING_PAUSED`; browse and search work | Join and reserve 503 `BOOKING_PAUSED`, `Retry-After: 5`, up to 2.2 s (the store's timeouts); browse, search, seat map 200; health 200 `degraded`; rate limits let requests through; all 275 waiting kept their place | Matches |
 | Kept store | dead | As hung; back empty: a new raffle | As hung while down. Back empty: 0 of 248 kept their old score, all rejoined and were drawn again; 4 Buyers lost their Reservation mid-payment and their money was not captured | Matches |
@@ -70,7 +72,7 @@ with `verify.sh` clean (no Seat booked twice, captures equal to Bookings). **Dif
   260 ms against the 3 s limit: a busy copy does not trip it.
 - **F3 Not explained: 14 s of 502s** in the hung database run, from both copies at once, answered in 2 ms. Nginx's
   lines had rotated out before they were read. Run that row again with Nginx's error log kept.
-- **F4 Not proven: the host restarting a crashed process.** `docker kill` counts as a manual stop, so Docker's restart
+- **F4 Proven on 2 Dec (`20261202T125056Z-failures-app-crash`, `20261202T125737Z-failures-workers-crash`): the host restarts a crashed process.** Earlier text, kept for the story: `docker kill` counts as a manual stop, so Docker's restart
   policy does not act; the script started the container. A crash (the process exiting) needs its own run.
 - **F5 A task cut off by its time limit after a pause is logged as an error** (it goes to Sentry), though nothing was
   lost: reconciliation booked every payment.
