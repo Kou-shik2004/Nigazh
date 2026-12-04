@@ -23,19 +23,29 @@ The failure runs (`docs/runbooks/failure-runs.md`, F2) showed a hung API copy ke
 has only passive checks, so every request sent to it waits the 30 s read timeout, for as long as it hangs. The API is
 now labelled too. The reason it was left out (a restart would cut the 503 "draining" of a deploy, and a database outage
 answers 503 as well) is met by its check instead: any HTTP answer, a 503 included, is alive, and only silence past 3 s
-counts. The check runs every 5 s, three misses in a row, so a hung copy is restarted about 15 s after it stops answering;
-while it restarts, Nginx's connects are refused and go to the other copy at once. The cost: a copy too busy to answer
-the health route within 3 s for 15 s is restarted.
+counts. The check runs every 5 s and turns unhealthy after two misses in a row; while the copy restarts, Nginx's
+connects are refused and go to the other copy at once. The cost: a copy too busy to answer the health route within 3 s,
+twice in a row, is restarted.
 
 Measured (2 Dec, staging, `docs/runbooks/failure-runs.md` F2): with the load of the failure runs every check of both copies
 passed (160 checks, slowest 260 ms), so a busy copy is not restarted. `docker pause` is restarted in the same second,
 because Docker marks a paused container `unhealthy` by itself (moby #46203); the 15 s timing for a frozen process is
 not yet shown by a run.
 
+**The frozen-process run (4 Dec, `20261204T115332Z-failures-app-freeze`).** The copy's process was stopped with SIGSTOP
+from the host, so only its check could find it. With three misses it was marked unhealthy 23 s after the freeze, and
+the restart then waited Docker's 10 s stop time, which a stopped process can never use: 34 s in all, while Nginx kept
+sending it about half the requests (each ended in a 504 or a 502). So the API's check now turns unhealthy after **two**
+misses, and the restart of an unhealthy API copy kills it after **1 s** (the label `autoheal.stop.timeout: "1"`, which
+the sidecar reads; the workers keep 10 s). A deploy's stop is not changed: it uses `stop_grace_period` (40 s), so a
+draining copy still finishes its requests. Production's timer looks every **5 s**, not 30 (Koushik, 4 Dec).
+
 ## Production (18-04, 1 Dec)
 
 Production uses no sidecar: low-level 10 H9 lets no production container mount the Docker socket. A systemd timer on the
-server restarts the unhealthy containers that carry the label, every 30 s (`compose/production/restart-unhealthy.sh`).
+server restarts the unhealthy containers that carry the label, every 5 s (every 30 s until 4 Dec), each with the wait of
+its `autoheal.stop.timeout` label or Docker's 10 s (`compose/production/restart-unhealthy.sh`). The unit logs at
+`notice`, so the timer's own start and finish lines stay out of the journal and the restart lines stay in.
 Development and staging keep the sidecar.
 
 ## Options not taken

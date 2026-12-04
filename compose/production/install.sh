@@ -26,6 +26,8 @@ install -m 0644 "$here"/systemd/* /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable concert-settings.service >/dev/null 2>&1
 systemctl enable --now concert-certificate.timer concert-restart-unhealthy.timer >/dev/null 2>&1
+# Restarted, so a changed interval is in force from this deploy on (30 s became 5 s on 4 Dec, 17-14 F2).
+systemctl restart concert-restart-unhealthy.timer
 
 # The first deploy gets the certificate; later ones leave it to the timer.
 [ -s /opt/concert/tls/fullchain.pem ] || /opt/concert/bin/renew-certificate.sh

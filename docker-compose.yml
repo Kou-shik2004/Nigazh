@@ -235,8 +235,9 @@ services:
         required: false
     # Alive is any answer from the health route through an allowed host (01-08): a 503 (the database
     # down, or draining) is still an answer, and restarting the copy would help neither. Only silence
-    # past 3 s (above the route's own 2 s limit per check, core/health.py) counts, three times in a
-    # row, so a hung copy is restarted about 15 s after it stops answering (17-14, F2; ADR 0009).
+    # past 3 s (above the route's own 2 s limit per check, core/health.py) counts, twice in a row
+    # (no-fault run: slowest check 260 ms). A frozen copy cannot use a graceful stop, so its restart
+    # kills it after 1 s, not Docker's 10 (17-14, F2; ADR 0009).
     healthcheck:
       test:
         - CMD
@@ -250,12 +251,14 @@ services:
               pass
       interval: 5s
       timeout: 4s
-      retries: 3
+      retries: 2
       start_period: 30s
-    # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11).
+    # Above Uvicorn's 35 s graceful shutdown, so Docker never kills a draining copy (D11). A deploy's
+    # stop uses this; only the restart of an unhealthy copy uses the label's 1 s.
     stop_grace_period: 40s
     labels:
       autoheal: "true"
+      autoheal.stop.timeout: "1"
 
   # The job runner (3.14, ticket 08-01). `general` reads the refunds, email and default queues; `critical` is its own
   # process so nothing on another queue can delay a settle; the scheduler is one process, never scaled. The health
@@ -296,7 +299,8 @@ services:
   # container termination"). This sidecar restarts the ones labelled `autoheal: "true"` that turn unhealthy: the
   # workers, the scheduler and the API (whose check counts a 503 "draining" as an answer, 17-14). It needs the Docker
   # socket, so it can restart any container of the host: ADR 0009 says why that is accepted. The image is pinned by
-  # its version and digest (standard 12); its check runs every 5 s and it restarts with a 10 s wait before the kill.
+  # its version and digest (standard 12); its check runs every 5 s and it restarts with a 10 s wait before the kill, or
+  # the container's `autoheal.stop.timeout` label (the API's 1 s).
   autoheal:
     image: willfarrell/autoheal:1.2.0@sha256:31f580ef0279eaced5b38d631b08c474d70d8403c1c2fdd6ddcf2e879d5f3f7c
     logging: *logging

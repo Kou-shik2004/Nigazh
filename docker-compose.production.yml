@@ -163,13 +163,15 @@ services:
               pass
       interval: 5s
       timeout: 4s
-      retries: 3
+      retries: 2
       start_period: 30s
     # Above Uvicorn's 35 s graceful shutdown (D11).
     stop_grace_period: 40s
-    # Restarted by the host's timer when it stops answering (ADR 0009; 17-14, F2).
+    # Restarted by the host's timer when it stops answering, killed after 1 s: a frozen copy cannot
+    # stop gracefully (ADR 0009; 17-14, F2).
     labels:
       autoheal: "true"
+      autoheal.stop.timeout: "1"
 
   worker:
     <<: *app

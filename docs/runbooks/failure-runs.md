@@ -75,7 +75,9 @@ with `verify.sh` clean (no Seat booked twice, captures equal to Bookings). **Dif
 - **F4 Proven on 2 Dec (`20261202T125056Z-failures-app-crash`, `20261202T125737Z-failures-workers-crash`): the host restarts a crashed process.** Earlier text, kept for the story: `docker kill` counts as a manual stop, so Docker's restart
   policy does not act; the script started the container. A crash (the process exiting) needs its own run.
 - **F5 A task cut off by its time limit after a pause is logged as an error** (it goes to Sentry), though nothing was
-  lost: reconciliation booked every payment.
+  lost: reconciliation booked every payment. **Kept as an error, on purpose** (decided 1 Dec): every outside call has
+  its own timeout below the task's limit, so the limit is reached only by a call with no timeout (a bug) or a frozen
+  process. Both deserve an alert, and the code cannot tell them apart.
 - **F6 An email provider down for longer than the retries** fails the email tasks as errors (97 in 90 s), where
   standard `07` counts an outside outage as operational (a warning). The re-send after it is back needs a run under
   the daily cap.

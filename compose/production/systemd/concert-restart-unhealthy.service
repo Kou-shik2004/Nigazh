@@ -1,7 +1,11 @@
 [Unit]
-Description=Restart job processes that stopped answering (ADR 0009)
+Description=Restart processes that stopped answering their check (ADR 0009)
 After=docker.service
 
 [Service]
 Type=oneshot
 ExecStart=/opt/concert/bin/restart-unhealthy.sh
+# The timer runs this every 5 s: systemd's own start and finish lines (info) are dropped, and the script's restart
+# lines are written at notice so they stay (systemd.exec: LogLevelMax also filters the manager's lines on the unit).
+SyslogLevel=notice
+LogLevelMax=notice
