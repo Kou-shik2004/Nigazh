@@ -39,6 +39,9 @@ sending it about half the requests (each ended in a 504 or a 502). So the API's 
 misses, and the restart of an unhealthy API copy kills it after **1 s** (the label `autoheal.stop.timeout: "1"`, which
 the sidecar reads; the workers keep 10 s). A deploy's stop is not changed: it uses `stop_grace_period` (40 s), so a
 draining copy still finishes its requests. Production's timer looks every **5 s**, not 30 (Koushik, 4 Dec).
+The rerun (image `7eff918`, `20261204T122106Z-failures-app-freeze`): unhealthy 15 s after the freeze, restarted at 16 s,
+no 504, failed requests 3.28% -> 0.82%. The rest were the other copy's: it carried the whole load alone while the new
+copy started (a sizing question, ticket 17-11).
 
 ## Production (18-04, 1 Dec)
 
