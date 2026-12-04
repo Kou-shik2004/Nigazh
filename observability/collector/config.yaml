@@ -171,13 +171,16 @@ receivers:
         enabled: false
 
 processors:
-  # First in every pipeline, so it can refuse data before another step holds it. The container has a 512 MiB cap
-  # (Compose `mem_limit`): the limiter starts refusing at `limit_mib - spike_limit_mib` (300 MiB) and the Go runtime
-  # is held to `limit_mib` (400 MiB), leaving the rest for the runtime itself. Measured idle: 54 MiB alone, 61 to 71 MiB with the app sending (07-01).
+  # First in every pipeline, so it can refuse data before another step holds it. The limits are shares of the
+  # container's own memory cap (cgroup), so they follow Compose's `mem_limit` (17-11): production's 192 MiB gives a
+  # heap limit of 124 MiB and refusals from 96 MiB (tried on 0.165.0, 4 Dec). The process sits about 50 MiB above
+  # its heap (the processor's README), so about 174 MiB at most: under the cap, which a fixed 400 MiB never was.
+  # With no cap (development, staging) it is a share of the host's memory. Measured: 89 MiB on production at rest
+  # (4 Dec); 147 MiB at the soak's load on staging (1 Dec).
   memory_limiter:
     check_interval: 1s
-    limit_mib: 400
-    spike_limit_mib: 100
+    limit_percentage: 65
+    spike_limit_percentage: 15
 
   # The backstop for personal data (low-level 7, Personal data): the app records IDs, codes and counts at the
   # source; this removes what a library could still add. `url.path` is the raw path, which the design forbids

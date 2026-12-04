@@ -124,11 +124,11 @@ services:
     ports: !reset []
     deploy:
       replicas: 2
-    # Open files, and so open live streams, one copy may hold. 1,024 is the container's own soft limit; the rush run
-    # raises it to measure past it (loadtest/README.md).
+    # Open files, and so open live streams, one copy may hold: 65,536 as production (17-11). The container's own 1,024
+    # capped a copy at about 976 streams; raised, a copy held about 1,700 and its CPU was the limit (loadtest/README.md).
     ulimits:
       nofile:
-        soft: ${LOADTEST_NOFILE:-1024}
+        soft: ${LOADTEST_NOFILE:-65536}
         hard: 524288
 
   worker:

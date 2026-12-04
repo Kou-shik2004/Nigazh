@@ -402,6 +402,57 @@ to `paid` in 2.0 s at p95). 8,126 seat map streams opened, none refused. k6 at m
 
 ## Sizing
 
-From the measured limits: cores from throughput per app core, database lookups from the miss share against the measured
-database maximum, store instances from operations per request, pool sizes from the process count, storage from bytes per
-row. Mark every assumption.
+Ticket 17-11, 4 Dec 2026. From the runs above; **(A)** marks an assumption, everything else is measured.
+
+**App cores.** What runs out first is the CPU of the app copies: one Python process per copy, one core each.
+- 10,000 Buyers in 60 s is 167 a second, about 340 requests a second: **about 170 requests a second per copy**,
+  83 arriving Buyers a second per core. One copy offered more than it takes answered about 153 a second, two about
+  316: the second copy doubles it, so cores scale linearly **(A: measured for 1 to 2 copies only)**.
+- With writes mixed in (reserve, release, search, other Shows) the passing rate halves: 83 Buyers a second.
+- Open seat maps: every Seat change goes to every open map. 2,000 maps at about two changes a second is 4,000 writes
+  a second, and it took both copies past 100%; so **about 2,000 stream messages a second per core** is the ceiling
+  for fan-out, before any other work.
+- Cores needed for a sale = Buyers a second ÷ 83, plus open maps × Seat changes a second ÷ 2,000.
+
+**One copy down.** Half of the above **(A: linear, as measured)**: 5,000 Buyers in 60 s. The freeze run (4 Dec,
+`20261204T122106Z-failures-app-freeze`) agrees: at 75% of two copies' load the copy left alone sat at 103% CPU and
+answered `SERVICE_BUSY` until the other came back (about 18 s).
+
+**Database.** In every failing run Postgres used 30% of one core or less while both copies were saturated, and no
+slow query was logged: at least 3 times the headroom of the app copies on this host. With the cache store stopped
+(every booked-Seats read a miss) 83 Buyers a second still passed and 167 failed on the copies' CPU, not on Postgres.
+So the database is not the next limit; the copies are.
+
+**Stores.** The kept and cache stores stayed under 10% of a core in every run, the rush's join wave included. The
+queue costs about 210 bytes a joiner: about 31 MB for 150,000 (3.11 allows 50 MB).
+
+**Connection pools** (D29). Per API copy, `concert_db_pool_checked_out` in staging's Prometheus: 4-hour soak peak 12,
+p95 2; only runs that saturated the copy's CPU reached the full 15, and then the connections sat "idle in transaction"
+while the busy process got back to them (Postgres was not working them). A larger pool would not help: the limit is
+the process (HikariCP's "About Pool Sizing": a small pool, near the database's cores × 2 active). So **5 + 10 per copy
+stays**, `pool_timeout` 5 s (the `SERVICE_BUSY` answer), `pool_pre_ping` on (one round trip a checkout, inside the
+measured p95; it covers RDS restarts and maintenance) and `pool_recycle` 3,600 s.
+- Production: 2 copies × 15 + worker 2 + critical worker 1 + scheduler 1 + migrate 1 (during a deploy) = **35** of the
+  74 that `db.t4g.micro` leaves the app (`max_connections` 79, measured, minus 3 superuser and 2 reserved). 47%: under
+  the 50% where the AWS `rds-oss` advice starts to consider RDS Proxy. At rest: 9.
+- Staging: 2 × 15 + 4 + 2 + 1 = 37 of 100 (67 with the write runs' 32 settle tasks).
+- The API's thread pool (40, AnyIO's default) peaked at 26 busy in the failing runs and 5 in the soak.
+
+**Open files.** At the container's own 1,024 a copy held about 976 streams; raised, about 1,700 (CPU then the limit).
+The API runs with 65,536 open files in production and staging since 17-11.
+
+**Storage.** `show_seat` costs 223 bytes a Seat (109 table, 114 indexes): 1,066 MB for 5 million. The free-plan
+database's 20 GB holds about 90 million Seats before any Booking **(A: Bookings, tickets and emails not counted)**.
+
+**Production (not load tested, C6).** A `t4g.small`: 2 Graviton2 vCPUs, burstable, standard credits.
+- **(A)** One Graviton2 core does about 0.48 of a Ryzen 7 250 core: Geekbench 6 single-core about 979 against 2,058
+  (search excerpts, pages not read).
+- **(A)** In a rush the two API copies get about 1.6 of the 2 vCPUs; the workers, stores, edge and collector the rest.
+- While CPU credits last: 167 × (1.6 ÷ 2) × 0.48 = **about 64 Buyers a second, about 3,800 in 60 s**. A full credit
+  bank (576) at full use of both vCPUs (120 an hour spent, 24 earned) lasts about 6 hours, so a rush runs at full speed.
+- Credits gone (20% a vCPU, 0.4 vCPU in all): 167 × (0.4 ÷ 2) × 0.48 = **about 16 a second, about 960 in 60 s**.
+- The database (`db.t4g.micro`, 2 Graviton2 vCPUs, also burstable): the staging peak of 30% of a Ryzen core is about
+  0.6 of a Graviton2 vCPU at three to four times the load production's copies can send. Not the first limit there either.
+
+**Collector.** Its `memory_limiter` is a share of the container's cap since 17-11 (65%, spike 15%): 124 MiB of heap on
+production's 192 MiB, about 174 MiB for the process. The fixed 400 MiB before could never act first.

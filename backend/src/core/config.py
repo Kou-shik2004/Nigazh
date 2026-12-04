@@ -62,7 +62,9 @@ class CoreSettings(BaseSettings):
     # TLS.
     database_ssl_mode: Literal["disable", "verify-full"] = "verify-full"
     database_ssl_root_cert: FilePath | None = None
-    # Starting values until the load test sets them (D29): SQLAlchemy's own pool size and overflow.
+    # SQLAlchemy's pool size and overflow, kept by the load test (D29, 17-11): a copy's soak peak
+    # was 12; only a copy with no CPU left filled all 15, and more would not help
+    # (loadtest/README.md, Sizing).
     database_pool_size: int = Field(default=5, ge=1)
     database_max_overflow: int = Field(default=10, ge=0)
     # SQLAlchemy waits 30 s for a free connection by default; a request should get SERVICE_BUSY long
