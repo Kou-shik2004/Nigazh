@@ -119,7 +119,7 @@ describe('the privacy notice', () => {
 
     expect(
       screen.getByText(
-        'To withdraw your consent, delete your account: open the Account page and choose Delete account. Within a day we erase your name, email and sign-in ID. Bookings, tickets and payment records stay, without your name.',
+        'To withdraw your consent, delete your account: open the Account page and choose Delete account. We start at once and, within 6 hours, erase your name, email and sign-in ID. Bookings, tickets and payment records stay, without your name.',
       ),
     ).toBeTruthy()
   })

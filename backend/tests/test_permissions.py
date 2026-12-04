@@ -83,6 +83,7 @@ def test_each_role_has_exactly_its_permissions() -> None:
         # cancels, the Organizer's own and the Admin's any; 13-04 the Admin's failed-refunds list
         # and retry; 13-06 the Buyer's cancel and refund request of their own Booking.
         "buyer": [
+            "account:delete_own",
             "account:read_own",
             "booking:cancel_own",
             "booking:create",
@@ -95,6 +96,7 @@ def test_each_role_has_exactly_its_permissions() -> None:
             "venue:read",
         ],
         "organizer": [
+            "account:delete_own",
             "account:read_own",
             "organizer_profile:apply",
             "organizer_profile:read_own",

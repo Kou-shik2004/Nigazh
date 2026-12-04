@@ -414,6 +414,8 @@ def test_each_route_counts_in_the_group_the_design_names() -> None:
     # `GET /shows` by its text; reserving Seats (05-04) in its own group.
     assert route_limit_groups(real_app()) == {
         "GET /api/v1/me": "browse",
+        # V1.1 03: asking for one's own deletion has its own group (3.9).
+        "POST /api/v1/me/deletion": "account_deletion",
         "GET /api/v1/organizer/profile": "browse",
         "PUT /api/v1/organizer/profile": "browse",
         "GET /api/v1/admin/organizer-profiles": "browse",

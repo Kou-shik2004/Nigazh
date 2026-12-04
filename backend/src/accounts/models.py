@@ -33,6 +33,18 @@ FIND_DELETED_EVERY_SECONDS = 24 * 60 * 60
 # Clerk's user list takes at most 500 a page (its Backend API, `limit` below 501); one page of IDs
 # was tried on the development instance with 600 `user_id`s in the URL (29 Nov).
 FIND_DELETED_BATCH = 500
+# A person's own deletion (V1.1 03, 3.12): the erase job runs at once, our rows first and the
+# Clerk user last; the hourly finder queues it again for a deletion that has not finished.
+ERASE_REQUESTED_ACCOUNT = "accounts.erase_requested_account"
+FIND_REQUESTED_DELETIONS = "accounts.find_requested_deletions"
+FIND_REQUESTED_EVERY_SECONDS = 60 * 60
+# What the page promises (Koushik, 4 Dec: "say 5 or 10 hours"). The job takes seconds; a failed
+# step retries for about two minutes, then each hourly finder run queues it again, so 6 hours
+# covers a Clerk outage of about 5 hours. The frontend's text says the same number.
+DELETION_DONE_WITHIN_HOURS = 6
+# One finder run queues at most this many; a run more an hour later takes the rest. A portfolio
+# app has a few deletions in progress at a time.
+FIND_REQUESTED_BATCH = 500
 # The events the endpoint is subscribed to (3.22), and the task each one queues.
 CLERK_EVENT_TASKS = {
     "user.created": APPLY_CLERK_USER_EVENT,
@@ -79,6 +91,9 @@ class AccountsSettings(BaseSettings):
     # 3.9: a device id changes at most once a month, too rarely for a bot to use it as a fresh
     # budget, and a rotated-out key is needed for verifying for this long only.
     device_cookie_life_seconds: int = Field(default=30 * 24 * 60 * 60, ge=1)
+    # The shared demo logins (3.27), which a visitor must not delete (V1.1 03). Compared with the
+    # account's email copy without case. Empty refuses nobody: only places with demo logins set it.
+    demo_emails: list[str] = Field(default_factory=list)
 
     @field_validator("device_cookie_keys")
     @classmethod
@@ -148,6 +163,9 @@ class Permission(StrEnum):
     ACCOUNT_READ_ANY = "account:read_any"
     # The Admin suspends a Buyer or an Organizer and lifts it (3.23, 13-08).
     ACCOUNT_SUSPEND = "account:suspend"
+    # A Buyer or an Organizer deletes their own account (V1.1 03). Never the Admin: the site has
+    # one, and refunds and Organizer approvals need it (Koushik, 4 Dec).
+    ACCOUNT_DELETE_OWN = "account:delete_own"
     # The Venues, for every role (3.23).
     VENUE_READ = "venue:read"
     # A Buyer (with no payment) or an Organizer applies (3.22); an Organizer reads their own.
@@ -197,6 +215,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.BUYER: frozenset(
         {
             Permission.ACCOUNT_READ_OWN,
+            Permission.ACCOUNT_DELETE_OWN,
             Permission.VENUE_READ,
             Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_APPLY,
@@ -211,6 +230,7 @@ PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.ORGANIZER: frozenset(
         {
             Permission.ACCOUNT_READ_OWN,
+            Permission.ACCOUNT_DELETE_OWN,
             Permission.VENUE_READ,
             Permission.SHOW_READ,
             Permission.ORGANIZER_PROFILE_APPLY,
@@ -251,6 +271,8 @@ class Account(BaseModel):
     name: str | None
     role: Role
     status: Status
+    # Set when the person asked for deletion; the auth step refuses the account from then on.
+    deletion_requested_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -271,7 +293,7 @@ class MeResponse(ResponseModel):
     @classmethod
     def of(cls, account: Account, organizer_profile_status: ProfileStatus | None) -> Self:
         return cls.model_validate(
-            account.model_dump(exclude={"clerk_user_id"})
+            account.model_dump(exclude={"clerk_user_id", "deletion_requested_at"})
             | {"organizer_profile_status": organizer_profile_status}
         )
 
@@ -324,6 +346,10 @@ class SessionClaims(BaseModel):
 class ErrorCode(StrEnum):
     UNAUTHORIZED = "UNAUTHORIZED"
     ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED"
+    # The person asked for deletion and the erase is running (V1.1 03): every route refuses.
+    ACCOUNT_BEING_DELETED = "ACCOUNT_BEING_DELETED"
+    # One of the shared demo logins asked for deletion (V1.1 03).
+    DEMO_ACCOUNT_LOCKED = "DEMO_ACCOUNT_LOCKED"
     FORBIDDEN = "FORBIDDEN"
     SIGN_IN_UNAVAILABLE = "SIGN_IN_UNAVAILABLE"
     # The webhook (3.22): the signature did not match, or a signed body has no user to act on.

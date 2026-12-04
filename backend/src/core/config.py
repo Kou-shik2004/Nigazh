@@ -168,6 +168,9 @@ class CoreSettings(BaseSettings):
     # What two app copies finish with join p95 about 300 ms (17-08, 30 Nov); above it a join waited
     # seconds for a database connection. Raised with the copies (17-11).
     queue_join_global_limit_per_second: int = Field(default=100, ge=1)
+    # Asking for one's own deletion (V1.1 03): a person does it once; 5 leaves room for a double
+    # click and a retry after an error. No global cap: bots gain nothing from it.
+    account_deletion_limit_per_minute: int = Field(default=5, ge=1)
 
     @model_validator(mode="after")
     def _sentry_needs_its_dsn(self) -> Self:

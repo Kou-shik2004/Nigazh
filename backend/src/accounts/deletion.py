@@ -1,11 +1,14 @@
-"""Job 11: account deletion, and its daily finder (low-level 1, "The account deletion job"; 3.12).
+"""Account deletion (low-level 1, "The account deletion job"; 3.12): job 11 and its daily finder,
+and the erase a person asks for on the Account page, with its hourly finder (V1.1 03).
 
-Started by Clerk's `user.deleted` (3.22). The person is erased and every row stays: Bookings,
-Tickets, payments and Shows (D5). A worker loads this module through `tasks.py`; the API never
-imports it.
+Job 11 is started by Clerk's `user.deleted` (3.22): a user deleted in Clerk's dashboard. The erase
+a person asks for runs the same steps the other way round: our rows first, then the Clerk user, so
+the person stays signed in, refused by the auth step, until everything is gone (Koushik, 4 Dec).
+Either way the person is erased and every row stays: Bookings, Tickets, payments and Shows (D5).
+A worker loads this module through `tasks.py`; the API never imports it.
 
 Every step can run twice, and the Clerk ID is erased last: until then a retry after a crash finds
-the row by it and does every step again; after it, nothing is left to do.
+the row and does every step again; after it, nothing is left to do.
 """
 
 from uuid import UUID
@@ -33,6 +36,7 @@ log = structlog.get_logger(__name__)
 DELETED_GRAB_MS = 1
 # The finder's `job` label on its last-run gauge (low-level 7), as the other finders.
 FINDER_LABEL = "find_deleted_accounts"
+REQUESTED_FINDER_LABEL = "find_requested_deletions"
 
 
 def delete_account(engine: Engine, clerk: Clerk, store: SyncRedis, clerk_user_id: str) -> None:
@@ -51,6 +55,14 @@ def delete_account(engine: Engine, clerk: Clerk, store: SyncRedis, clerk_user_id
     else:
         log.info("clerk_user_present", account_id=str(account_id))
         return
+    _erase(engine, store, account_id)
+    with engine.begin() as conn:
+        accounts_repository.erase_clerk_id(conn, account_id=account_id)
+    log.info("account_deleted", account_id=str(account_id))
+
+
+def _erase(engine: Engine, store: SyncRedis, account_id: UUID) -> None:
+    """Every step but the Clerk ID: the person's data, holds, queue places and streams."""
     with engine.begin() as conn:
         # The auth step refuses the account from this commit on (3.22).
         accounts_repository.erase_person(conn, account_id=account_id)
@@ -64,9 +76,50 @@ def delete_account(engine: Engine, clerk: Clerk, store: SyncRedis, clerk_user_id
         queue_repository.forget_sync(store, show_id=show_id, account_id=account_id)
     # A lost message is covered by the stream hub's check (13-08): the account is not `active`.
     store.publish(accounts_models.STREAMS_CLOSE_CHANNEL, str(account_id))
+
+
+def erase_requested_account(
+    engine: Engine, clerk: Clerk, store: SyncRedis, account_id: str
+) -> None:
+    """The deletion a person asked for (V1.1 03): our rows first, the Clerk user last, then the
+    Clerk ID. The request is the person's own, so Clerk is not asked first as job 11 asks.
+
+    A Clerk user already gone counts as done. `ClerkUnavailableError` goes to the task's retries,
+    then to the hourly finder. Clerk's `user.deleted` then starts job 11, which finds the row by
+    the Clerk ID only if this run has not erased it yet, and repeats the same steps harmlessly.
+    """
+    found = UUID(account_id)
+    with engine.connect() as conn:
+        clerk_user_id = accounts_repository.clerk_id_if_requested(conn, account_id=found)
+    if clerk_user_id is None:
+        # Finished by an earlier run.
+        return
+    _erase(engine, store, found)
+    try:
+        clerk_client.delete_user_sync(clerk, clerk_user_id)
+    except accounts_models.ClerkUserMissingError:
+        log.info("clerk_user_missing", account_id=account_id)
     with engine.begin() as conn:
-        accounts_repository.erase_clerk_id(conn, account_id=account_id)
-    log.info("account_deleted", account_id=str(account_id))
+        accounts_repository.erase_clerk_id(conn, account_id=found)
+    log.info("account_deleted", account_id=account_id, asked_by="person")
+
+
+def find_requested_deletions(engine: Engine, celery: Celery) -> int:
+    """Queue the erase again for every deletion asked for that has not finished: a task that gave
+    up, or a send that failed when the person asked. Returns how many were queued."""
+    with engine.connect() as conn:
+        unfinished = accounts_repository.unfinished_deletions(
+            conn, limit=accounts_models.FIND_REQUESTED_BATCH
+        )
+    queued = sum(
+        jobs.send_sync(celery, accounts_models.ERASE_REQUESTED_ACCOUNT, str(account_id))
+        for account_id in unfinished
+    )
+    telemetry.record_finder_run(
+        REQUESTED_FINDER_LABEL, accounts_models.FIND_REQUESTED_EVERY_SECONDS
+    )
+    log.info("requested_deletions_found", queued=queued)
+    return queued
 
 
 def find_deleted_accounts(engine: Engine, clerk: Clerk, celery: Celery) -> int:

@@ -20,9 +20,12 @@ function SignInPage() {
   const { redirect } = Route.useSearch()
   return (
     <Landing title={strings.landing.title} intro={strings.site.description}>
-      {/* `routing="path"`: in React Clerk's default is hash routing, which would keep its steps in the URL's `#`. */}
+      {/* `routing="path"`: in React Clerk's default is hash routing, which would keep its steps in the URL's `#`.
+          `transferable={false}`: sign-in only signs in to an account that exists. Clerk otherwise makes a new account for
+          a Google email it does not know (an "opaque sign-up"); making an account is sign-up's job (Koushik, 4 Dec). */}
       <SignIn
         routing="path"
+        transferable={false}
         path="/sign-in"
         signUpUrl="/sign-up"
         forceRedirectUrl={safeReturnPath(redirect)}

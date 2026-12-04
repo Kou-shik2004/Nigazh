@@ -37,13 +37,13 @@ test.describe('signed out', () => {
   })
 })
 
-test('the account page shows Clerk’s profile with Delete account', async ({ page }) => {
+// V1.1 03: Clerk's own Delete button is switched off at Clerk; deleting is our own section under Clerk's profile.
+test('the account page shows Clerk’s profile and our Delete account section', async ({ page }) => {
   await page.goto('/shows')
   await page.getByRole('link', { name: 'Account' }).click()
   await expect(page).toHaveURL('/account')
   await expect(page).toHaveTitle('Account · Nigazh')
 
-  await page.goto('/account/security')
-
-  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Delete account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(1)
 })

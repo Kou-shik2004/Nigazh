@@ -209,6 +209,13 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "schedule": crontab(minute=0, hour=21),
                 "options": {"expires": accounts_models.FIND_DELETED_EVERY_SECONDS},
             },
+            # The deletions people asked for that have not finished (V1.1 03): hourly, so a Clerk
+            # outage of a few hours still ends inside the 6 hours the page promises.
+            "find-requested-deletions": {
+                "task": accounts_models.FIND_REQUESTED_DELETIONS,
+                "schedule": float(accounts_models.FIND_REQUESTED_EVERY_SECONDS),
+                "options": {"expires": accounts_models.FIND_REQUESTED_EVERY_SECONDS},
+            },
             # Job 13, daily at 21:30 UTC, 03:00 in India (3.14): three read-only queries.
             "check-money": {
                 "task": payments_models.CHECK_MONEY,

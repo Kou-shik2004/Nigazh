@@ -12,6 +12,8 @@ locals {
     CONCERT_QUEUE_TURNSTILE_HOSTNAME      = var.domain
     # The shared demo Buyer (3.27), whose Bookings job 16 cancels each night.
     CONCERT_BOOKINGS_DEMO_BUYER_EMAIL = "demo-buyer@${var.domain}"
+    # The two demo logins, which a visitor must not delete (V1.1 03).
+    CONCERT_ACCOUNTS_DEMO_EMAILS = jsonencode(["demo-buyer@${var.domain}", "demo-organizer@${var.domain}"])
   }
   server_settings = {
     DOMAIN           = var.domain

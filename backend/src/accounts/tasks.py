@@ -1,5 +1,6 @@
 """Job 14: apply a Clerk user event (3.12, 3.14, 3.22), the first job of the app; the ban after a
-suspension (13-08); job 11, account deletion, and its daily finder (13-10).
+suspension (13-08); job 11, account deletion, and its daily finder (13-10); the deletion a person
+asks for, and its hourly finder (V1.1 03).
 
 A worker loads this module; the API never imports it and sends the tasks by name
 (`accounts_models.APPLY_CLERK_USER_EVENT` and the others).
@@ -94,3 +95,42 @@ def delete_account(self: Task[Any, Any], clerk_user_id: str) -> None:
 def find_deleted_accounts(self: Task[Any, Any]) -> None:
     app = cast(ConcertCelery, self.app)
     accounts_deletion.find_deleted_accounts(app.sync_engine, app.sync_clerk, app)
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.ERASE_REQUESTED_ACCOUNT,
+    bind=True,
+    # Job 11's numbers: a failed step retries for about two minutes, then the hourly finder
+    # queues the task again (V1.1 03).
+    autoretry_for=(
+        accounts_models.ClerkUnavailableError,
+        *stores.STORE_UNAVAILABLE,
+        OperationalError,
+    ),
+    max_retries=4,
+    retry_backoff=10,
+    retry_backoff_max=30,
+    retry_jitter=True,
+    # Job 11's steps and one Clerk call (5 s).
+    time_limit=30,
+)
+def erase_requested_account(self: Task[Any, Any], account_id: str) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_deletion.erase_requested_account(
+        app.sync_engine, app.sync_clerk, app.kept_store, account_id
+    )
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.FIND_REQUESTED_DELETIONS,
+    bind=True,
+    # None (3.14): the next hour's run repairs whatever this one did not.
+    max_retries=0,
+    # One indexed read and one send per unfinished deletion.
+    time_limit=60,
+)
+def find_requested_deletions(self: Task[Any, Any]) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_deletion.find_requested_deletions(app.sync_engine, app)

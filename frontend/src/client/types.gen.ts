@@ -1679,6 +1679,45 @@ export type AccountsReadMeResponses = {
 
 export type AccountsReadMeResponse = AccountsReadMeResponses[keyof AccountsReadMeResponses];
 
+export type AccountsRequestDeletionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/deletion';
+};
+
+export type AccountsRequestDeletionErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * No valid session
+     */
+    401: ErrorBody;
+    /**
+     * DEMO_ACCOUNT_LOCKED
+     */
+    403: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Sign-in is unavailable
+     */
+    503: ErrorBody;
+};
+
+export type AccountsRequestDeletionError = AccountsRequestDeletionErrors[keyof AccountsRequestDeletionErrors];
+
+export type AccountsRequestDeletionResponses = {
+    /**
+     * Successful Response
+     */
+    202: unknown;
+};
+
 export type OrganizersReadProfileData = {
     body?: never;
     path?: never;

@@ -296,6 +296,8 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         app.state.token_check = accounts_router.build_token_check(settings.accounts)
         app.state.clerk_webhook = Webhook(settings.accounts.clerk_webhook_secret.get_secret_value())
         accounts_router.log_token_check_ready(app.state.token_check)
+        # The demo logins a deletion request refuses (V1.1 03), in lower case for the compare.
+        app.state.demo_emails = frozenset(e.lower() for e in settings.accounts.demo_emails)
         app.state.environment = core.environment.value
         uvicorn_handler, on_sigterm = _drain_on_sigterm(app, loop)
 
@@ -348,6 +350,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
 # Every area's routers, mounted under `/api/v1` (low-level 2, standard 03 Versioning).
 API_ROUTERS: tuple[APIRouter, ...] = (
     accounts_router.router,
+    accounts_router.deletion_router,
     organizers_router.organizer_router,
     organizers_router.admin_router,
     accounts_router.admin_router,

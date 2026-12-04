@@ -8,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.accounts import models as accounts_models
 
-COLUMNS = "id, clerk_user_id, email, name, role, status, created_at, updated_at"
+COLUMNS = (
+    "id, clerk_user_id, email, name, role, status, deletion_requested_at, created_at, updated_at"
+)
 
 # The auth step's one indexed read per request (3.22): the token carries Clerk's ID, not ours.
 GET_BY_CLERK_ID = text(f"SELECT {COLUMNS} FROM account WHERE clerk_user_id = :clerk_user_id")  # noqa: S608
@@ -279,3 +281,35 @@ def erase_clerk_id(conn: Connection, *, account_id: UUID) -> None:
 def linked_to_clerk(conn: Connection, *, after: UUID | None, limit: int) -> list[tuple[UUID, str]]:
     rows = conn.execute(LINKED_TO_CLERK, {"after": after, "limit": limit})
     return [(row.id, row.clerk_user_id) for row in rows]
+
+
+# A person's own deletion (V1.1 03). The first request's time stays: a second one changes no row.
+REQUEST_DELETION = text(
+    "UPDATE account SET deletion_requested_at = now() "
+    "WHERE id = :id AND deletion_requested_at IS NULL"
+)
+# The erase job reads the row by our ID: the Clerk ID is what it erases last.
+CLERK_ID_IF_REQUESTED = text(
+    "SELECT clerk_user_id FROM account WHERE id = :id AND deletion_requested_at IS NOT NULL"
+)
+# The hourly finder: every deletion asked for whose Clerk ID is not erased yet, oldest first
+# (`account_deletion_requested_at_idx`, which holds only these rows).
+UNFINISHED_DELETIONS = text(
+    "SELECT id FROM account WHERE deletion_requested_at IS NOT NULL "
+    "AND clerk_user_id IS NOT NULL ORDER BY deletion_requested_at LIMIT :limit"
+)
+
+
+async def request_deletion(conn: AsyncConnection, *, account_id: UUID) -> None:
+    await conn.execute(REQUEST_DELETION, {"id": account_id})
+
+
+def clerk_id_if_requested(conn: Connection, *, account_id: UUID) -> str | None:
+    """The Clerk ID of an account whose deletion was asked for; None when it is erased already
+    (or the account never asked, which only a stray task could bring here)."""
+    row = conn.execute(CLERK_ID_IF_REQUESTED, {"id": account_id}).one_or_none()
+    return row.clerk_user_id if row else None
+
+
+def unfinished_deletions(conn: Connection, *, limit: int) -> list[UUID]:
+    return [row.id for row in conn.execute(UNFINISHED_DELETIONS, {"limit": limit})]

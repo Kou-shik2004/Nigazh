@@ -276,6 +276,32 @@ async def _sync_ban(celery: Celery, account_id: UUID) -> None:
     await jobs.send(celery, accounts_models.SYNC_CLERK_BAN, str(account_id))
 
 
+async def request_deletion(
+    engine: AsyncEngine,
+    celery: Celery,
+    store: Redis,
+    demo_emails: frozenset[str],
+    account: accounts_models.Account,
+) -> None:
+    """The person's own deletion (V1.1 03): the time is stored, then the erase is queued.
+
+    The auth step refuses the account from the commit on, so this route is reached once; a second
+    request already in flight stores nothing and queues the same idempotent erase again. A failed
+    send is logged by `jobs.send`, and the hourly finder queues it. The streams close at once, so
+    the person can do nothing more while the erase runs.
+    """
+    if account.email is not None and account.email.lower() in demo_emails:
+        raise errors.ForbiddenError(
+            accounts_models.ErrorCode.DEMO_ACCOUNT_LOCKED,
+            "The demo accounts cannot be deleted. Sign up with your own email to try it.",
+        )
+    async with engine.begin() as conn:
+        await accounts_repository.request_deletion(conn, account_id=account.id)
+    log.info("account_deletion_requested", account_id=str(account.id))
+    await _close_streams(store, account.id)
+    await jobs.send(celery, accounts_models.ERASE_REQUESTED_ACCOUNT, str(account.id))
+
+
 async def not_active(engine: AsyncEngine, account_ids: set[UUID]) -> set[UUID]:
     """The stream hub's check after its subscriber was down (13-08): one indexed read."""
     async with engine.connect() as conn:

@@ -165,6 +165,12 @@ def unban_sync(client: Clerk, clerk_user_id: str) -> None:
         client.users.unban(user_id=clerk_user_id, retries=None)
 
 
+def delete_user_sync(client: Clerk, clerk_user_id: str) -> None:
+    """Clerk deletes the user and ends every session; it then sends `user.deleted` (3.22)."""
+    with _recorded(), _mapped_errors(clerk_user_id):
+        client.users.delete(user_id=clerk_user_id, retries=None)
+
+
 def present_sync(client: Clerk, clerk_user_ids: list[str]) -> set[str]:
     """Which of these users Clerk still has: its user list filtered by ID leaves out the ones it
     does not have (tried on the development instance, 29 Nov). At most `FIND_DELETED_BATCH` IDs,

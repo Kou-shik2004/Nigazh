@@ -40,6 +40,7 @@ class Group(StrEnum):
     RESERVE = "reserve"
     START_PAYMENT = "start_payment"
     QUEUE_JOIN = "queue_join"
+    ACCOUNT_DELETION = "account_deletion"
 
 
 class Window(StrEnum):
@@ -160,6 +161,7 @@ def group_limits(core: config.CoreSettings) -> dict[Group, int]:
         Group.RESERVE: core.reserve_limit_per_minute,
         Group.START_PAYMENT: core.start_payment_limit_per_minute,
         Group.QUEUE_JOIN: core.queue_join_limit_per_minute,
+        Group.ACCOUNT_DELETION: core.account_deletion_limit_per_minute,
     }
 
 

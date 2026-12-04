@@ -541,6 +541,20 @@ export const strings = {
     confirm: 'Leave',
     stay: 'Stay here',
   },
+  // The Account page's own section (V1.1 03): a Buyer or an Organizer deletes their account.
+  deleteAccount: {
+    heading: 'Delete account',
+    erased: 'We erase your name, email and sign-in.',
+    kept: 'Your bookings, tickets and payment records stay, without your name.',
+    takesTime:
+      'Erasing everything can take up to 6 hours. You stay signed in until then, but cannot use the site.',
+    action: 'Delete account',
+    title: 'Delete your account?',
+    consequence:
+      'Your name, email and sign-in will be erased within 6 hours, and this cannot be undone. Your tickets stay valid, but you will not be able to open them here.',
+    confirm: 'Delete my account',
+    keep: 'Keep my account',
+  },
   showGone: { title: 'This show no longer exists', action: 'See all shows' },
   pagination: {
     label: 'Pages',
@@ -626,7 +640,7 @@ export const strings = {
         {
           heading: 'Withdrawing your consent',
           paragraphs: [
-            'To withdraw your consent, delete your account: open the Account page and choose Delete account. Within a day we erase your name, email and sign-in ID. Bookings, tickets and payment records stay, without your name.',
+            'To withdraw your consent, delete your account: open the Account page and choose Delete account. We start at once and, within 6 hours, erase your name, email and sign-in ID. Bookings, tickets and payment records stay, without your name.',
           ],
         },
         {
@@ -688,6 +702,10 @@ export const strings = {
       title: 'Your account is suspended',
       body: 'You cannot book or manage anything until the admin lifts it.',
     },
+    beingDeleted: {
+      title: 'Your account is being deleted',
+      body: 'We are erasing your details. This can take up to 6 hours, and you will be signed out when it is done. To use Nigazh again after that, sign up as new.',
+    },
     forbidden: {
       title: "You don't have access to this page.",
       body: 'Your account is not allowed to open it.',
@@ -731,6 +749,9 @@ export const strings = {
     HOST_NOT_ALLOWED: 'This address is not allowed. Open the site from its usual address.',
     UNAUTHORIZED: 'Please sign in again.',
     ACCOUNT_SUSPENDED: 'Your account is suspended.',
+    ACCOUNT_BEING_DELETED: 'Your account is being deleted.',
+    DEMO_ACCOUNT_LOCKED:
+      'The demo accounts cannot be deleted. Sign up with your own email to try it.',
     FORBIDDEN: 'You may not do this.',
     NOT_FOUND: 'We could not find that.',
     METHOD_NOT_ALLOWED: 'This action is not available here.',

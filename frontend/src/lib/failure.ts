@@ -7,7 +7,7 @@ import { ApiError, type ErrorCode, errorText } from '@/lib/errors'
 // the full-page states and the global mutation handler all ask here, so the mapping is written once.
 export type Failure =
   | { kind: 'signIn' | 'forbidden' | 'notFound' }
-  | { kind: 'suspended' }
+  | { kind: 'suspended' | 'beingDeleted' }
   | { kind: 'backSoon' | 'signInUnavailable'; retryAfter: number }
   | { kind: 'other'; offline: boolean; message: string; requestId: string | null }
 
@@ -24,9 +24,12 @@ export function failureOf(error: unknown): Failure {
   if (error instanceof ApiError) {
     const retryAfter = error.retryAfter ?? DEFAULT_RETRY_AFTER_SECONDS
     if (error.status === 401) return { kind: 'signIn' }
-    // A 403 never signs anyone out (E3): the account is suspended, or this page is not theirs.
+    // A 403 never signs anyone out (E3): the account is suspended or being deleted (Clerk signs it out when the erase
+    // ends, V1.1 03), or this page is not theirs.
     if (error.status === 403) {
-      return { kind: error.code === 'ACCOUNT_SUSPENDED' ? 'suspended' : 'forbidden' }
+      if (error.code === 'ACCOUNT_SUSPENDED') return { kind: 'suspended' }
+      if (error.code === 'ACCOUNT_BEING_DELETED') return { kind: 'beingDeleted' }
+      return { kind: 'forbidden' }
     }
     if (error.status === 404) return { kind: 'notFound' }
     if (error.status === 503 && error.code === 'SERVICE_UNAVAILABLE') {
@@ -47,7 +50,7 @@ export function failureOf(error: unknown): Failure {
 
 export type FullPageFailure = Extract<
   Failure,
-  { kind: 'suspended' | 'backSoon' | 'signInUnavailable' }
+  { kind: 'suspended' | 'beingDeleted' | 'backSoon' | 'signInUnavailable' }
 >
 
 // The failures that replace the whole page wherever they happen, a mutation's included (a page shows every other error
@@ -55,6 +58,7 @@ export type FullPageFailure = Extract<
 export function fullPageFailureOf(error: unknown): FullPageFailure | null {
   const failure = failureOf(error)
   return failure.kind === 'suspended' ||
+    failure.kind === 'beingDeleted' ||
     failure.kind === 'backSoon' ||
     failure.kind === 'signInUnavailable'
     ? failure

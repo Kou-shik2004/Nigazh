@@ -32,6 +32,7 @@ export function FailureScreen({
 }) {
   if (
     failure.kind === 'suspended' ||
+    failure.kind === 'beingDeleted' ||
     failure.kind === 'backSoon' ||
     failure.kind === 'signInUnavailable'
   ) {

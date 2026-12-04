@@ -267,6 +267,12 @@ async def _active_account(
     # span the account.
     structlog.contextvars.bind_contextvars(account_id=str(account.id), role=account.role.value)
     request.state.span.set_attribute("account_id", str(account.id))
+    if account.deletion_requested_at is not None:
+        # Asked first: the erase sets the status to `deleted`, and the person must keep seeing
+        # this answer, not "suspended", until Clerk ends the session (V1.1 03).
+        raise errors.ForbiddenError(
+            accounts_models.ErrorCode.ACCOUNT_BEING_DELETED, "This account is being deleted"
+        )
     if account.status is not accounts_models.Status.ACTIVE:
         # A suspension works at once: the row is read on every request (3.22, ADR 0003).
         raise errors.ForbiddenError(
@@ -338,6 +344,36 @@ async def read_me(
     if account.role is accounts_models.Role.ORGANIZER:
         profile_status = await organizers_service.profile_status(engine, account.id)
     return accounts_models.MeResponse.of(account, profile_status)
+
+
+# A person's own deletion (V1.1 03): its own router, because `router` counts every route in
+# Browse, and this one has its own limit group (3.9).
+deletion_router = APIRouter(
+    tags=["accounts"],
+    responses=AUTH_RESPONSES,
+    dependencies=[Depends(check_limit(ratelimit.Group.ACCOUNT_DELETION))],
+)
+
+
+@deletion_router.post(
+    "/me/deletion",
+    status_code=202,
+    summary="Delete the caller's own account: the erase starts now and ends within 6 hours",
+    responses={403: {"model": errors.ErrorBody, "description": "DEMO_ACCOUNT_LOCKED"}},
+)
+async def request_deletion(
+    request: Request,
+    account: Annotated[
+        accounts_models.Account,
+        Depends(require_permission(accounts_models.Permission.ACCOUNT_DELETE_OWN)),
+    ],
+    engine: database.Engine,
+    celery: jobs.Sender,
+    store: stores.KeptStore,
+) -> None:
+    await accounts_service.request_deletion(
+        engine, celery, store, request.app.state.demo_emails, account
+    )
 
 
 AccountReader = Annotated[
