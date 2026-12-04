@@ -3,7 +3,7 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppRouter } from '@/components/app-router'
 import { configureApi } from '@/lib/api'
@@ -34,8 +34,28 @@ function serve(answer: Answer = () => HttpResponse.json(showsAnswer)) {
   return queries
 }
 
+// The app of the running test. A request its page still has in flight when the test ends would reach the next test's
+// handlers: the city list of one test landed in the next one's count of city-list requests (V1.1 08, found with mount
+// and request logs). So each test ends only when its own reads and changes have finished.
+let running: ReturnType<typeof createQueryClient> | undefined
+
+afterEach(async () => {
+  const client = running
+  running = undefined
+  if (client) {
+    await waitFor(
+      () => {
+        const open = client.isFetching() + client.isMutating()
+        if (open > 0) throw new Error(`${open} requests still in flight at the end of the test`)
+      },
+      { timeout: 2000 },
+    )
+  }
+})
+
 function renderApp(path: string) {
   const queryClient = createQueryClient()
+  running = queryClient
   queryClient.setDefaultOptions({ queries: { retry: false } })
   const router = createAppRouter({
     queryClient,
@@ -317,10 +337,14 @@ describe('a Poster', () => {
     HttpResponse.json({ ...showsAnswer, data: [{ ...must(showsAnswer.data[0]), posterUrl }] })
 
   it('has its box size before the picture arrives', async () => {
+    // The picture is held back until the checks are done, then let through: a request still open at the end of the file
+    // makes MSW's worker.stop() wait for it forever (its worker answers CLIENT_CLOSE only after every open request; V1.1 08).
+    let letThrough = () => {}
+    const held = new Promise<void>((resolve) => (letThrough = resolve))
     worker.use(
       http.get('/posters/one.webp', async () => {
-        await delay('infinite')
-        return new HttpResponse()
+        await held
+        return new HttpResponse(null, { status: 404 })
       }),
     )
     serve(() => withPoster('/posters/one.webp'))
@@ -333,6 +357,7 @@ describe('a Poster', () => {
     expect([poster.getAttribute('width'), poster.getAttribute('height')]).toEqual(['400', '533'])
     const box = must(poster.parentElement).getBoundingClientRect()
     expect(box.height / box.width).toBeCloseTo(4 / 3, 1)
+    letThrough()
   })
 
   it('shows the placeholder when the picture cannot be read', async () => {
