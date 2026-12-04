@@ -45,6 +45,8 @@ async def test_the_columns_are_the_designed_ones() -> None:
         ("status", "account_status", "NO", "'active'::account_status"),
         ("created_at", "timestamptz", "NO", "now()"),
         ("updated_at", "timestamptz", "NO", "now()"),
+        # Set when the person asks for deletion (V1.1 03, migration 0027).
+        ("deletion_requested_at", "timestamptz", "YES", None),
     ]
 
 

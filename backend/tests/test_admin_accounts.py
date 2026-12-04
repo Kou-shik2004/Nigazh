@@ -22,7 +22,7 @@ from tests.support import make_settings, serving, store_client
 from tests.worker_processes import args_of, queued
 
 LIST = "/api/v1/admin/accounts"
-KEYS = {"id", "email", "name", "role", "status", "createdAt", "updatedAt"}
+KEYS = {"id", "email", "name", "role", "status", "deletionRequestedAt", "createdAt", "updatedAt"}
 SYNC_BAN = "accounts.sync_clerk_ban"
 
 

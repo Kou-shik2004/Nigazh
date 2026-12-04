@@ -551,6 +551,7 @@ def test_operation_ids_are_the_tag_and_the_function_name() -> None:
     # The API's own routes first (02-02), then the routers passed in, then the system routes.
     assert [operation["operationId"] for _, _, operation in operations(app)] == [
         "accounts-read_me",
+        "accounts-request_deletion",
         "organizers-read_profile",
         "organizers-apply",
         "admin-organizers-list_profiles",
