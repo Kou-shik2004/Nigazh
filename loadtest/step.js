@@ -8,7 +8,7 @@ export const options = {
   discardResponseBodies: true,
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max'],
   scenarios: warmedUp('step', RATE, 'buyer'),
-  thresholds: thresholds({ show: [300, 1000], 'seat-map': [300, 1000], unknown: [300, 1000] }),
+  thresholds: thresholds({ show: 'pages', 'seat-map': 'pages', unknown: 'pages' }),
 }
 
 export function buyer() {

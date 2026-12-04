@@ -17,15 +17,15 @@ const blocks = [0, 1, 2, 3, 4].map((position) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 })
 
-const search = { search: [500, 1000] }
+const search = { search: 'pages' }
 const rest = {
-  show: [300, 1000],
-  'seat-map': [300, 1000],
-  unknown: [300, 1000],
-  reserve: [500, 1500],
-  release: [500, 1500],
-  browse: [300, 1000],
-  'other-show': [300, 1000],
+  show: 'pages',
+  'seat-map': 'pages',
+  unknown: 'pages',
+  reserve: 'holding',
+  release: 'holding',
+  browse: 'pages',
+  'other-show': 'pages',
 }
 
 export const options = {

@@ -54,7 +54,16 @@ export function warmedUp(name, rate, exec) {
   }
 }
 
-// README's pass criteria, on the held phase only. `routes` maps a route to its p95 and p99.
+// The latency targets of low-level 7 (Targets, 17-12), the same numbers as the alerts: the share of requests under
+// the limit is the percentile. k6 times the request through Nginx, so its numbers are a few ms above the app's own.
+export const TARGETS = {
+  pages: ['p(99.9)<250'],
+  holding: ['p(99.9)<500'],
+  joining: ['p(99)<1000'],
+  paying: ['p(99)<1000'],
+}
+
+// README's pass criteria, on the held phase only. `routes` maps a route to its target in TARGETS.
 export function thresholds(routes) {
   const all = {
     // Untagged: k6 puts no scenario tag on a drop, so a tagged threshold would pass with no data.
@@ -63,8 +72,8 @@ export function thresholds(routes) {
     'checks{phase:hold}': ['rate>0.999'],
     'http_reqs{phase:hold}': ['count>0'],
   }
-  for (const [route, [p95, p99]] of Object.entries(routes)) {
-    all[`http_req_duration{phase:hold,route:${route}}`] = [`p(95)<${p95}`, `p(99)<${p99}`]
+  for (const [route, target] of Object.entries(routes)) {
+    all[`http_req_duration{phase:hold,route:${route}}`] = TARGETS[target]
   }
   return all
 }

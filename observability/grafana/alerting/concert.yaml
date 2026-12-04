@@ -1011,3 +1011,529 @@ groups:
             A refund Razorpay refused after its three retries, or one still pending at Razorpay 14 days after it was
             made. The Buyer has not been paid back; the Admin retries it or asks Razorpay.
           runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/refunds-need-the-admin.md
+  # The latency targets (low-level 7, Targets; ticket 17-12): the multi-window, multi-burn-rate alerts of Google's SRE
+  # workbook ("Alerting on SLOs", table 5-8). A window counts only above a floor of 10 / allowance requests an hour, else
+  # it reads 0 (never NaN): one slow request at low traffic never pages, and a quiet site never fires these.
+  - orgId: 1
+    name: targets
+    folder: Concert
+    interval: 1m
+    rules:
+      - uid: concert-slo-pages-fast
+        title: Pages slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '((((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation",le="0.25",http_response_status_code!~"5.."}[1h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[1h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[1h])) * 3600 >= 10000) > 0.0144 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation",le="0.25",http_response_status_code!~"5.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[5m]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[5m])) * 3600 >= 10000) > 0.0144) or (((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation",le="0.25",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[6h])) * 3600 >= 10000) > 0.006 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation",le="0.25",http_response_status_code!~"5.."}[30m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[30m]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[30m])) * 3600 >= 10000) > 0.006)) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: critical
+          slo: pages
+        annotations:
+          summary: "Pages: the latency target is burning fast"
+          description: >-
+            Buyers wait for pages and the seat map. The share of browse, Show page, seat map and own Reservation reads slower than 250 ms or failed is at least 14.4 times the 99.9% target's allowance over 1 hour and 5 minutes, or 6 times over 6 hours and 30 minutes. Counted only above 10,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#pages
+      - uid: concert-slo-holding-fast
+        title: Holding a Seat slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '((((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation",le="0.5",http_response_status_code!~"5.."}[1h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[1h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[1h])) * 3600 >= 10000) > 0.0144 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation",le="0.5",http_response_status_code!~"5.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[5m]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[5m])) * 3600 >= 10000) > 0.0144) or (((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation",le="0.5",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[6h])) * 3600 >= 10000) > 0.006 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation",le="0.5",http_response_status_code!~"5.."}[30m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[30m]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[30m])) * 3600 >= 10000) > 0.006)) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: critical
+          slo: holding
+        annotations:
+          summary: "Holding a Seat: the latency target is burning fast"
+          description: >-
+            Buyers wait after picking or giving back Seats. The share of reserve and release slower than 500 ms or failed is at least 14.4 times the 99.9% target's allowance over 1 hour and 5 minutes, or 6 times over 6 hours and 30 minutes. Counted only above 10,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#holding
+      - uid: concert-slo-joining-fast
+        title: Joining the queue slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '((((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries",le="1",http_response_status_code!~"5.."}[1h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[1h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[1h])) * 3600 >= 1000) > 0.144 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries",le="1",http_response_status_code!~"5.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[5m]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[5m])) * 3600 >= 1000) > 0.144) or (((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries",le="1",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[6h])) * 3600 >= 1000) > 0.06 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries",le="1",http_response_status_code!~"5.."}[30m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[30m]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[30m])) * 3600 >= 1000) > 0.06)) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: critical
+          slo: joining
+        annotations:
+          summary: "Joining the queue: the latency target is burning fast"
+          description: >-
+            Buyers wait to get a place in the queue. The share of joins to the virtual queue slower than 1 s or failed is at least 14.4 times the 99% target's allowance over 1 hour and 5 minutes, or 6 times over 6 hours and 30 minutes. Counted only above 1,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#joining
+      - uid: concert-slo-paying-fast
+        title: Paying slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '((((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result",le="1",http_response_status_code!~"5.."}[1h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[1h]))) and sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[1h])) * 3600 >= 1000) > 0.144 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result",le="1",http_response_status_code!~"5.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[5m]))) and sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[5m])) * 3600 >= 1000) > 0.144) or (((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result",le="1",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[6h])) * 3600 >= 1000) > 0.06 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result",le="1",http_response_status_code!~"5.."}[30m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[30m]))) and sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[30m])) * 3600 >= 1000) > 0.06)) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: critical
+          slo: paying
+        annotations:
+          summary: "Paying: the latency target is burning fast"
+          description: >-
+            Buyers wait to pay or to see their payment. The share of payment starts, Checkout results and payment reads slower than 1 s or failed is at least 14.4 times the 99% target's allowance over 1 hour and 5 minutes, or 6 times over 6 hours and 30 minutes. Counted only above 1,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#paying
+  # The slow burn over 3 days: every 5 minutes, as the windows are long.
+  - orgId: 1
+    name: targets-slow
+    folder: Concert
+    interval: 5m
+    rules:
+      - uid: concert-slo-pages-slow
+        title: Pages slowly over target
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '(((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation",le="0.25",http_response_status_code!~"5.."}[3d])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[3d]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[3d])) * 3600 >= 10000) > 0.001 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation",le="0.25",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\{showId\\}|/api/v1/shows/\\{showId\\}/seat-map|/api/v1/shows/\\{showId\\}/reservation"}[6h])) * 3600 >= 10000) > 0.001) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+          slo: pages
+        annotations:
+          summary: "Pages: the latency target is burning slowly"
+          description: >-
+            The share of browse, Show page, seat map and own Reservation reads slower than 250 ms or failed has been above the 99.9% target's allowance over 3 days and the last 6 hours. Counted only above 10,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#pages
+      - uid: concert-slo-holding-slow
+        title: Holding a Seat slowly over target
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '(((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation",le="0.5",http_response_status_code!~"5.."}[3d])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[3d]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[3d])) * 3600 >= 10000) > 0.001 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation",le="0.5",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"}[6h])) * 3600 >= 10000) > 0.001) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+          slo: holding
+        annotations:
+          summary: "Holding a Seat: the latency target is burning slowly"
+          description: >-
+            The share of reserve and release slower than 500 ms or failed has been above the 99.9% target's allowance over 3 days and the last 6 hours. Counted only above 10,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#holding
+      - uid: concert-slo-joining-slow
+        title: Joining the queue slowly over target
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '(((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries",le="1",http_response_status_code!~"5.."}[3d])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[3d]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[3d])) * 3600 >= 1000) > 0.01 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries",le="1",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"}[6h])) * 3600 >= 1000) > 0.01) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+          slo: joining
+        annotations:
+          summary: "Joining the queue: the latency target is burning slowly"
+          description: >-
+            The share of joins to the virtual queue slower than 1 s or failed has been above the 99% target's allowance over 3 days and the last 6 hours. Counted only above 1,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#joining
+      - uid: concert-slo-paying-slow
+        title: Paying slowly over target
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: ${CONCERT_PROMETHEUS_UID}
+            model:
+              refId: A
+              expr: '(((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result",le="1",http_response_status_code!~"5.."}[3d])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[3d]))) and sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[3d])) * 3600 >= 1000) > 0.01 and ((1 - (sum(rate(http_server_request_duration_seconds_bucket{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result",le="1",http_response_status_code!~"5.."}[6h])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[6h]))) and sum(rate(http_server_request_duration_seconds_count{http_route=~"/api/v1/payments|/api/v1/payments/\\{paymentId\\}|/api/v1/payments/\\{paymentId\\}/checkout-result"}[6h])) * 3600 >= 1000) > 0.01) or vector(0)'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: ${CONCERT_PROMETHEUS_UID}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+          slo: paying
+        annotations:
+          summary: "Paying: the latency target is burning slowly"
+          description: >-
+            The share of payment starts, Checkout results and payment reads slower than 1 s or failed has been above the 99% target's allowance over 3 days and the last 6 hours. Counted only above 1,000 requests an hour.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/slow-requests.md#paying

@@ -5,7 +5,7 @@ import exec from 'k6/execution'
 
 import { blockId, call, judge, pay } from './lib/book.js'
 import { BUYERS, oneOf, showId } from './lib/client.js'
-import { HOLD, warmedUp } from './lib/journey.js'
+import { HOLD, TARGETS, warmedUp } from './lib/journey.js'
 
 const RATE = Number(__ENV.RATE || 1)
 
@@ -25,9 +25,9 @@ export const options = {
     server_errors: ['count==0'],
     not_paid: ['count==0'],
     'paid{phase:hold}': ['count>0'],
-    'http_req_duration{phase:hold,route:reserve}': ['p(95)<500', 'p(99)<1500'],
-    'http_req_duration{phase:hold,route:start-payment}': ['p(95)<500', 'p(99)<1500'],
-    'http_req_duration{phase:hold,route:checkout-result}': ['p(95)<500', 'p(99)<1500'],
+    'http_req_duration{phase:hold,route:reserve}': TARGETS.holding,
+    'http_req_duration{phase:hold,route:start-payment}': TARGETS.paying,
+    'http_req_duration{phase:hold,route:checkout-result}': TARGETS.paying,
     'time_to_paid{phase:hold}': ['p(95)<5000', 'p(99)<10000'],
   },
 }

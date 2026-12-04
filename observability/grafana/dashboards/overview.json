@@ -605,6 +605,313 @@
         "dedupStrategy": "none",
         "prettifyLogMessage": false
       }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Target: Pages, last 30 days",
+      "description": "Low-level 7, Targets: 99.9% under 250 ms, no 5xx. Red below the target. Runbook: slow-requests.md.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\",le=\"0.25\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\"}[30d]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Target: Holding a Seat, last 30 days",
+      "description": "Low-level 7, Targets: 99.9% under 500 ms, no 5xx. Red below the target. Runbook: slow-requests.md.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 46,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_request_method=~\"PUT|DELETE\",http_route=\"/api/v1/shows/{showId}/reservation\",le=\"0.5\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=~\"PUT|DELETE\",http_route=\"/api/v1/shows/{showId}/reservation\"}[30d]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Target: Joining the queue, last 30 days",
+      "description": "Low-level 7, Targets: 99% under 1 s, no 5xx. Red below the target. Runbook: slow-requests.md.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 46,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"POST\",http_route=\"/api/v1/shows/{showId}/queue-entries\",le=\"1\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"POST\",http_route=\"/api/v1/shows/{showId}/queue-entries\"}[30d]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Target: Paying, last 30 days",
+      "description": "Low-level 7, Targets: 99% under 1 s, no 5xx. Red below the target. Runbook: slow-requests.md.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 46,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\",le=\"1\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\"}[30d]))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Targets: burn rate over the last hour",
+      "description": "How fast each target's allowance is spent: 1 spends it in exactly 30 days. The critical alert needs 14.4 over 1 hour and 5 minutes (or 6 over 6 hours and 30 minutes), above its traffic floor.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prom}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\",le=\"0.25\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\"}[1h]))) / 0.001",
+          "legendFormat": "Pages"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_request_method=~\"PUT|DELETE\",http_route=\"/api/v1/shows/{showId}/reservation\",le=\"0.5\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=~\"PUT|DELETE\",http_route=\"/api/v1/shows/{showId}/reservation\"}[1h]))) / 0.001",
+          "legendFormat": "Holding a Seat"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"POST\",http_route=\"/api/v1/shows/{showId}/queue-entries\",le=\"1\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"POST\",http_route=\"/api/v1/shows/{showId}/queue-entries\"}[1h]))) / 0.01",
+          "legendFormat": "Joining the queue"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prom}"
+          },
+          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\",le=\"1\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\"}[1h]))) / 0.01",
+          "legendFormat": "Paying"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
     }
   ]
 }

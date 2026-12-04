@@ -13,7 +13,7 @@ import { Counter, Trend } from 'k6/metrics'
 
 import { blockId, call, judge, pay } from './lib/book.js'
 import { BASE, BUYERS, WORDS, oneOf, showId } from './lib/client.js'
-import { request } from './lib/journey.js'
+import { TARGETS, request } from './lib/journey.js'
 import { follow } from './lib/stream.js'
 
 const ALONE = __ENV.ONLY === 'isolation'
@@ -90,20 +90,20 @@ if (!ALONE) {
 }
 
 const isolationThresholds = {
-  'http_req_duration{route:iso-show}': ['p(95)<300', 'p(99)<1000'],
-  'http_req_duration{route:iso-browse}': ['p(95)<300', 'p(99)<1000'],
-  'http_req_duration{route:iso-search}': ['p(95)<500', 'p(99)<1000'],
-  'http_req_duration{route:iso-reserve}': ['p(95)<500', 'p(99)<1500'],
-  'http_req_duration{route:iso-release}': ['p(95)<500', 'p(99)<1500'],
+  'http_req_duration{route:iso-show}': TARGETS.pages,
+  'http_req_duration{route:iso-browse}': TARGETS.pages,
+  'http_req_duration{route:iso-search}': TARGETS.pages,
+  'http_req_duration{route:iso-reserve}': TARGETS.holding,
+  'http_req_duration{route:iso-release}': TARGETS.holding,
   'http_req_failed{phase:hold}': ['rate<0.001'],
   'checks{phase:hold}': ['rate>0.999'],
   dropped_iterations: ['count==0'],
 }
 const rushThresholds = {
-  'http_req_duration{route:join,when:countdown}': ['p(95)<300', 'p(99)<1000'],
-  'http_req_duration{route:join,when:open}': ['p(95)<300', 'p(99)<1000'],
-  'http_req_duration{route:reserve}': ['p(95)<500', 'p(99)<1500'],
-  'http_req_duration{route:start-payment}': ['p(95)<500', 'p(99)<1500'],
+  'http_req_duration{route:join,when:countdown}': TARGETS.joining,
+  'http_req_duration{route:join,when:open}': TARGETS.joining,
+  'http_req_duration{route:reserve}': TARGETS.holding,
+  'http_req_duration{route:start-payment}': TARGETS.paying,
   map_delay: ['p(95)<1000'],
   seat_return: ['p(95)<5000'],
   time_to_paid: ['p(95)<10000'],

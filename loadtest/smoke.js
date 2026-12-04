@@ -4,6 +4,7 @@ import { check } from 'k6'
 import http from 'k6/http'
 
 import { BASE, BUYERS, SHOWS, WORDS, oneOf, params, showId, unknownId } from './lib/client.js'
+import { TARGETS } from './lib/journey.js'
 
 export const options = {
   scenarios: {
@@ -21,10 +22,10 @@ export const options = {
     dropped_iterations: ['count==0'],
     http_req_failed: ['rate<0.001'],
     checks: ['rate>0.999'],
-    'http_req_duration{route:browse}': ['p(95)<300', 'p(99)<1000'],
-    'http_req_duration{route:search}': ['p(95)<500', 'p(99)<1000'],
-    'http_req_duration{route:show}': ['p(95)<300', 'p(99)<1000'],
-    'http_req_duration{route:seat-map}': ['p(95)<300', 'p(99)<1000'],
+    'http_req_duration{route:browse}': TARGETS.pages,
+    'http_req_duration{route:search}': TARGETS.pages,
+    'http_req_duration{route:show}': TARGETS.pages,
+    'http_req_duration{route:seat-map}': TARGETS.pages,
   },
 }
 

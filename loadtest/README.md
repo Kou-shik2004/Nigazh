@@ -25,17 +25,18 @@ Measured after seeding (`measure.sql`), in bytes per row, table and then indexes
 
 ## Pass criteria (written before any run)
 
-There is no real traffic to take targets from, so the latency numbers are a starting bar for the first run, to be
-replaced by measured ones. The step run's highest passing step becomes the stated limit.
+There was no real traffic to take targets from, so the runs of 29 Nov to 1 Dec were judged by a starting bar (p95 300
+to 500 ms, p99 1 to 1.5 s). Since 17-12 (4 Dec) the bars are the latency targets of low-level 7 (Targets), set from
+those runs' own numbers and shared with the alerts (`TARGETS` in `lib/journey.js`). The step run's highest passing step
+becomes the stated limit.
 
-| Request | p95 | p99 |
-|---|---|---|
-| Browse, Show page, seat map | 300 ms | 1 s |
-| Search (measured alone and during a rush) | 500 ms | 1 s |
-| Reserve | 500 ms | 1.5 s |
-| Join the virtual queue | 300 ms | 1 s |
-| Start a payment, hand back Checkout's result | 500 ms | 1.5 s |
-| Handed back to `paid` (an assumption: no source gives one; the app reads every 2 s) | 5 s | 10 s |
+| Request | Bar (the target) |
+|---|---|
+| Browse, search, Show page, seat map | 99.9% under 250 ms (`p(99.9)<250`) |
+| Reserve, release | 99.9% under 500 ms |
+| Join the virtual queue | 99% under 1 s |
+| Start a payment, hand back Checkout's result | 99% under 1 s |
+| Handed back to `paid` (an assumption: no source gives one; the app reads every 2 s) | p95 5 s, p99 10 s |
 
 - Failed requests under 0.1%. An expected refusal (a Seat already taken, an unknown ID) is not a failure.
 - Zero dropped iterations.

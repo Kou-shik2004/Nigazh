@@ -5,7 +5,7 @@ import exec from 'k6/execution'
 
 import { blockId } from './lib/book.js'
 import { BUYERS, oneOf, showId } from './lib/client.js'
-import { request, thresholds, warmedUp } from './lib/journey.js'
+import { TARGETS, request, thresholds, warmedUp } from './lib/journey.js'
 import { follow } from './lib/stream.js'
 import { buyer, other, searcher } from './mixed.js'
 import { buyer as purchase } from './write.js'
@@ -27,16 +27,16 @@ const STREAMS = Number(__ENV.STREAMS || 200)
 const PARTS = [1, 2, 3, 4]
 
 const routes = {
-  show: [300, 1000],
-  'seat-map': [300, 1000],
-  unknown: [300, 1000],
-  browse: [300, 1000],
-  'other-show': [300, 1000],
-  search: [500, 1000],
-  reserve: [500, 1500],
-  release: [500, 1500],
-  'start-payment': [500, 1500],
-  'checkout-result': [500, 1500],
+  show: 'pages',
+  'seat-map': 'pages',
+  unknown: 'pages',
+  browse: 'pages',
+  'other-show': 'pages',
+  search: 'pages',
+  reserve: 'holding',
+  release: 'holding',
+  'start-payment': 'paying',
+  'checkout-result': 'paying',
 }
 
 const judged = Object.assign(thresholds(routes), {
@@ -48,8 +48,8 @@ const judged = Object.assign(thresholds(routes), {
 })
 for (const part of PARTS) {
   judged[`http_req_failed{phase:hold,part:${part}}`] = ['rate<0.001']
-  for (const [route, [p95, p99]] of Object.entries(routes)) {
-    judged[`http_req_duration{phase:hold,route:${route},part:${part}}`] = [`p(95)<${p95}`, `p(99)<${p99}`]
+  for (const [route, target] of Object.entries(routes)) {
+    judged[`http_req_duration{phase:hold,route:${route},part:${part}}`] = TARGETS[target]
   }
 }
 
