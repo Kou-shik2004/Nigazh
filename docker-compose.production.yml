@@ -257,7 +257,7 @@ services:
   # Docker's log files are readable only by their owner; it keeps no capability.
   collector:
     <<: *hardened
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     user: "0:0"
     mem_limit: ${COLLECTOR_MEMORY:?}
     cpus: ${COLLECTOR_CPUS:?}

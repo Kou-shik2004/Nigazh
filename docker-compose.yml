@@ -400,7 +400,7 @@ services:
   # holds the matching memory limiter. The image has no shell, so it has no health check.
   collector:
     profiles: [observability]
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     user: "0"
     mem_limit: 512m
     logging: *logging
