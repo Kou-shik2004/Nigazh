@@ -20,7 +20,8 @@ case "${1:-}" in
   build)
     checkout "${2:-}"
     # The build and the scan of CI's image job (.github/workflows/backend.yml). The local name never hides CI's image.
-    docker build --target runtime --build-arg COMMIT_SHA="$STAGING_SHA" --tag "concert-api:$STAGING_SHA" backend
+    # No layer cache, as in CI: a cached `apt-get upgrade` keeps Debian fixes out (4 Dec: OpenSSL 3.5.9 failed the scan).
+    docker build --pull --no-cache --target runtime --build-arg COMMIT_SHA="$STAGING_SHA" --tag "concert-api:$STAGING_SHA" backend
     scan=$(mktemp -d)
     trap 'rm -rf "$scan"' EXIT
     docker save "concert-api:$STAGING_SHA" -o "$scan/image.tar"

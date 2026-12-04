@@ -16,7 +16,7 @@ the app, so the time in Nginx and CloudFront is not in it).
 - **"… slowly over target" (warning)** burns it at the allowed pace or faster over 3 days and the last 6 hours: at this
   pace the target is missed by the end of the month.
 - A window counts only with at least 10 / allowance requests an hour (10,000 an hour for 99.9%, 1,000 for 99%); below
-  that it reads 0. So normal quiet traffic never fires these: they speak during a sale. "Site down" covers an outage at
+  that it reads 0. The warning's windows count only with that many requests in them (10,000 or 1,000 in 3 days). So normal quiet traffic never fires these: they speak during a sale. "Site down" covers an outage at
   any traffic.
 
 At the bottom of the Overview, "Target: …, last 30 days" shows each target's share, and "Targets: burn rate over the
@@ -70,5 +70,6 @@ Handing back Checkout's result and reading a payment do not call Razorpay: slow 
 - **A part that is down or full:** follow its runbook ("Store down", "Cache store down", "Database busy or full",
   "Server full", "Payments paused").
 - **A bad release:** deploy the previous release again from CI (`rollback.md`).
-- The critical alert stops 5 minutes after the slowdown ends (its short window); the warning can stay on for hours, as
-  it reads 6 hours. Write down what happened and fix this page if a step here was wrong.
+- The critical alert stops 5 minutes after a short slowdown ends (the 1-hour pair's short window), and up to 30
+  minutes after a long one (the 6-hour pair's 30-minute window: 4 Dec on staging, still firing 5 minutes after 15
+  slow minutes). The warning can stay on for hours, as it reads 6 hours. Write down what happened and fix this page if a step here was wrong.
