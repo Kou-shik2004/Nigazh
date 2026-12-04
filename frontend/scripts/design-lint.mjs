@@ -79,7 +79,7 @@ const pairs = [
   ],
   [4.5, ['primary-foreground'], ['primary']],
   [4.5, ['destructive-foreground'], ['destructive']],
-  [4.5, ['seat-available'], ['seat-map']],
+  [4.5, ['foreground', 'muted-foreground', 'seat-available'], ['seat-map']],
   [4.5, ['seat-selected-number'], ['seat-selected']],
   [4.5, ['seat-taken-number'], ['seat-taken']],
   [3, ['border-input', 'ring'], ['background', 'surface']],

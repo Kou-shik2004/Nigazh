@@ -1,19 +1,25 @@
 import type { Block } from '@/client/types.gen'
 import { formatRupees } from '@/lib/format'
+import { rowLabel } from '@/lib/seat-layout'
 
-import { type Camera, type Frame, originOf, SEAT_SHARE } from './camera'
+import { type Camera, type Frame, GUTTER, originOf, SEAT_SHARE } from './camera'
 import { type Layout, seatAt } from './hit-test'
 import { freeCount, isFree, type SeatStates } from './seat-state'
 
 // The seat map's drawing (frontend design 5, "How it is drawn"): plain canvas calls, no React.
 
-// CSS pixels of pitch: under the first a Block is one shaded rectangle; from the second a Seat shows its number.
+// CSS pixels of pitch: under the first a Block is one shaded rectangle; from the second a Seat shows its number and
+// each Block its row letters.
 const DETAIL_FROM = 4
-const NUMBERS_FROM = 18
+export const NUMBERS_FROM = 18
 
 export type Colours = {
   stage: string
   name: string
+  // The map's own background, under the row letters when they are pinned over the Seats, and the strip's edge.
+  map: string
+  edge: string
+  letter: string
   available: string
   taken: string
   takenNumber: string
@@ -101,6 +107,35 @@ function drawSeats(
   for (const [numbers, colour] of passes) {
     context.fillStyle = colour
     for (const [text, x, y] of numbers) context.fillText(text, x, y)
+  }
+  drawRowLetters(context, box, camera, view, colours)
+}
+
+// The row letters (A, B, C...) in the gutter left of a Block, level with their rows. When the Block is panned past the
+// canvas's left edge the column stays pinned there, on a strip of the map's colour over the Seats that pass under it,
+// as a data grid's frozen column does (Glide Data Grid's `freezeColumns`). One text call per visible row.
+function drawRowLetters(
+  context: CanvasRenderingContext2D,
+  box: Box,
+  camera: Placing,
+  view: Size,
+  colours: Colours,
+) {
+  const { zoom } = camera
+  const beside = camera.x + (box.x - GUTTER) * zoom
+  const left = Math.max(beside, 0)
+  const top = camera.y + box.y * zoom
+  if (beside < 0) {
+    context.fillStyle = colours.map
+    context.fillRect(0, top, GUTTER * zoom, box.height * zoom)
+    context.fillStyle = colours.edge
+    context.fillRect(GUTTER * zoom - 1, top, 1, box.height * zoom)
+  }
+  context.fillStyle = colours.letter
+  for (let row = 0; row < box.height; row++) {
+    const middle = top + (row + 0.5) * zoom
+    if (middle + zoom < 0 || middle - zoom > view.height) continue
+    context.fillText(rowLabel(row), left + (GUTTER * zoom) / 2, middle)
   }
 }
 

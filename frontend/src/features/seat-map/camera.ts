@@ -11,6 +11,9 @@ const BAND = 24
 const LARGEST_FIT = 32
 // The closest zoom: past the 30 px pitch where a drawn Seat reaches 24 px, with room for two more zoom steps.
 const CLOSEST = 48
+// The gutter for the row letters, on each side of the map so the Blocks stay centred under the Stage: one pitch, as a
+// letter is the size of a Seat's number (frontend design 5, row letters).
+export const GUTTER = 1
 // A drawn Seat is this share of its pitch.
 export const SEAT_SHARE = 0.8
 // A drawn Seat under 24 px is too small to tap (WCAG 2.5.8), so the pitch a tap selects at.
@@ -37,7 +40,7 @@ export type Point = { x: number; y: number }
 
 // The whole map in `width` by at most `maxHeight`: the fitting zoom, how tall the canvas has to be, and the layout.
 export function frameFor(blocks: Block[], width: number, maxHeight: number): Frame {
-  const across = Math.max(1, ...blocks.map((block) => block.seatsPerRow))
+  const across = Math.max(1, ...blocks.map((block) => block.seatsPerRow)) + GUTTER * 2
   const down = Math.max(
     1,
     blocks.reduce((total, block) => total + block.rowCount, 0),
@@ -45,12 +48,17 @@ export function frameFor(blocks: Block[], width: number, maxHeight: number): Fra
   const bands = BAND * (blocks.length + 2)
   const fitZoom = Math.min(width / across, Math.max(1, (maxHeight - bands) / down), LARGEST_FIT)
   const margin = BAND / fitZoom
+  const stacked = layoutBlocks(blocks, margin)
   return {
     width,
     height: Math.ceil(down * fitZoom + bands),
     fitZoom,
     margin,
-    layout: layoutBlocks(blocks, margin),
+    layout: {
+      ...stacked,
+      width: stacked.width + GUTTER * 2,
+      blocks: stacked.blocks.map((box) => ({ ...box, x: box.x + GUTTER })),
+    },
   }
 }
 
@@ -140,14 +148,15 @@ export function blockCamera(frame: Frame, place: SeatPlace): Camera {
   )
 }
 
-// Pans just enough for the focused Seat and one pitch around it to be in view.
+// Pans just enough for the focused Seat and one pitch around it to be in view, and on the left clear of the row letters
+// pinned there (as a data grid keeps a cell clear of its frozen column).
 export function reveal(camera: Camera, frame: Frame, place: SeatPlace): Camera {
-  const keep = (centre: number, at: number, half: number) =>
-    half <= 1 ? at : Math.min(Math.max(centre, at + 1 - half), at - 1 + half)
+  const keep = (centre: number, at: number, half: number, before = 1) =>
+    half <= before ? at : Math.min(Math.max(centre, at + before - half), at - 1 + half)
   return clamp(
     {
       zoom: camera.zoom,
-      cx: keep(camera.cx, place.x, frame.width / camera.zoom / 2),
+      cx: keep(camera.cx, place.x, frame.width / camera.zoom / 2, 1 + GUTTER),
       cy: keep(camera.cy, place.y, frame.height / camera.zoom / 2),
     },
     frame,

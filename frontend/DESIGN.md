@@ -289,6 +289,8 @@ becomes a new variant in `components/ui` (frontend design 9).
 No tick and no cross. The three differ by outline against fill and by light against dark, never by hue alone (WCAG
 1.4.1). Every number keeps 4.5:1 on its box, the faded one too: faded means grey beside green and white, not
 unreadable. Numbers are data, in the mono face. The legend shows the same three boxes: Available, Sold, Selected.
+Row letters run down the left of each Block in `muted-foreground`, in the mono face; pinned at the map's left edge,
+they sit on a strip of `seat-map` with a `border-input` edge.
 
 ### Interaction states
 

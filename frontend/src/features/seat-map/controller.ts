@@ -3,6 +3,7 @@ import {
   type Camera,
   FITTED,
   type Frame,
+  GUTTER,
   originOf,
   type Point,
   type SavedView,
@@ -12,7 +13,7 @@ import {
   toView,
   zoomAt,
 } from './camera'
-import type { Scene } from './draw'
+import { NUMBERS_FROM, type Scene } from './draw'
 import { listenToGestures } from './gestures'
 import { glide } from './glide'
 import { hitTest, type SeatPlace } from './hit-test'
@@ -52,7 +53,10 @@ type Elements = { canvas: HTMLCanvasElement; label: HTMLElement; button: () => H
 
 type Now = { frame: Frame; camera: Camera }
 
+// A point on the row letters pinned at the left edge hits nothing: the Seat under them cannot be seen. Unpinned, no
+// Seat is that close to the edge either, so the rule needs no check of where each Block is.
 function placeAt(now: Now, point: Point): SeatPlace | null {
+  if (now.camera.zoom >= NUMBERS_FROM && point.x < now.camera.zoom * GUTTER) return null
   const at = toLayout(now.camera, now.frame, point)
   return hitTest(now.frame.layout, at.x, at.y)
 }

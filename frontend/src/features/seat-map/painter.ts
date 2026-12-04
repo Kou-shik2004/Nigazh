@@ -17,6 +17,9 @@ function coloursOf(element: Element): Colours {
   return {
     stage: token('muted-foreground'),
     name: token('foreground'),
+    map: token('seat-map'),
+    edge: token('border-input'),
+    letter: token('muted-foreground'),
     available: token('seat-available'),
     taken: token('seat-taken'),
     takenNumber: token('seat-taken-number'),
