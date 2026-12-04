@@ -188,7 +188,9 @@ export const strings = {
     stage: 'Stage',
     legend: 'Legend',
     available: 'Available',
+    // The hover card's word for a Seat that cannot be picked; the legend says "Sold".
     taken: 'Taken',
+    sold: 'Sold',
     selected: 'Selected',
     soldOut: 'No seats left',
     failed: 'The seat map could not be shown.',

@@ -52,11 +52,11 @@
   --color-destructive-foreground: #ffffff;
   --color-ring: #121212;
   --color-seat-map: #f4f4f5;
-  --color-seat-available: #6f6f79;
-  --color-seat-taken: #d9d9de;
-  --color-seat-taken-mark: #4a4a52;
-  --color-seat-selected: #c01361;
-  --color-seat-selected-mark: #ffffff;
+  --color-seat-available: #15803d;
+  --color-seat-taken: #e4e4e7;
+  --color-seat-taken-number: #62626a;
+  --color-seat-selected: #15803d;
+  --color-seat-selected-number: #ffffff;
   --shade: rgb(24 24 40 / 0.22);
   --glow: color-mix(in srgb, var(--color-primary) 45%, transparent);
   --stage: color-mix(in srgb, var(--color-primary) 12%, transparent);

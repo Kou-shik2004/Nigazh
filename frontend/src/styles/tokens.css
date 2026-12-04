@@ -12,11 +12,11 @@
   --color-destructive-foreground: #1a0503;
   --color-ring: #ffffff;
   --color-seat-map: #161616;
-  --color-seat-available: #8b8b94;
-  --color-seat-taken: #222222;
-  --color-seat-taken-mark: #8f8f98;
-  --color-seat-selected: #ff4f9a;
-  --color-seat-selected-mark: #14040b;
+  --color-seat-available: #34c25e;
+  --color-seat-selected: #1a7f37;
+  --color-seat-selected-number: #ffffff;
+  --color-seat-taken: #26262a;
+  --color-seat-taken-number: #8f8f98;
   --font-display: "Sofia Sans Extra Condensed";
   --font-display-sm: "Sofia Sans Extra Condensed";
   --font-headline-lg: "Sofia Sans Extra Condensed";

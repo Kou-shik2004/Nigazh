@@ -7,21 +7,25 @@ import { nextEnd } from './seat-state'
 
 // The draw loop (frontend design 5): at most one draw per animation frame, only when something asked for it.
 
-// A canvas cannot use classes, so the colours are read from the tokens, and again when the theme changes. The legend uses the same tokens as
-// classes, which also makes Tailwind keep them in the built CSS.
+// A canvas cannot use classes, so the colours are read from the tokens, and again when the theme changes. Tailwind keeps
+// a token's variable in the built CSS only when a class uses it: the legend uses the box colours, and the components
+// page's swatches (`src/dev`) use the two number colours.
 function coloursOf(element: Element): Colours {
   const style = getComputedStyle(element)
-  const token = (name: string) => style.getPropertyValue(`--color-${name}`).trim()
+  const property = (name: string) => style.getPropertyValue(`--${name}`).trim()
+  const token = (name: string) => property(`color-${name}`)
   return {
     stage: token('muted-foreground'),
     name: token('foreground'),
     available: token('seat-available'),
     taken: token('seat-taken'),
-    takenMark: token('seat-taken-mark'),
+    takenNumber: token('seat-taken-number'),
     selected: token('seat-selected'),
-    selectedMark: token('seat-selected-mark'),
+    selectedNumber: token('seat-selected-number'),
     ring: token('ring'),
     font: style.fontFamily,
+    mono: `${property('font-label-sm')}, ${property('fallback-mono')}`,
+    monoWeight: property('font-weight-label-sm'),
   }
 }
 

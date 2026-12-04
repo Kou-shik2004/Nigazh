@@ -16,11 +16,11 @@ colors:
   destructive-foreground: '#1A0503'
   ring: '#FFFFFF'
   seat-map: '#161616'
-  seat-available: '#8B8B94'
-  seat-selected: '{colors.primary}'
-  seat-selected-mark: '{colors.primary-foreground}'
-  seat-taken: '#222222'
-  seat-taken-mark: '#8F8F98'
+  seat-available: '#34C25E'
+  seat-selected: '#1A7F37'
+  seat-selected-number: '#FFFFFF'
+  seat-taken: '#26262A'
+  seat-taken-number: '#8F8F98'
 typography:
   display:
     fontFamily: Sofia Sans Extra Condensed
@@ -177,12 +177,12 @@ components:
     size: 18px
   seat-selected:
     backgroundColor: '{colors.seat-selected}'
-    textColor: '{colors.seat-selected-mark}'
+    textColor: '{colors.seat-selected-number}'
     rounded: '{rounded.xs}'
     size: 18px
   seat-taken:
     backgroundColor: '{colors.seat-taken}'
-    textColor: '{colors.seat-taken-mark}'
+    textColor: '{colors.seat-taken-number}'
     rounded: '{rounded.xs}'
     size: 18px
 ---
@@ -200,7 +200,9 @@ be good, so the site is lively and clean (Koushik, 30 Nov 2026; this replaces th
 
 ## Colors
 
-Colours are named by what they do. Pink is the only accent; red (`destructive`) is for errors and dangerous actions.
+Colours are named by what they do. Pink is the only accent outside the seat map, whose Seats use one green family
+(available and selected, as on BookMyShow; Koushik, 4 Dec 2026); red (`destructive`) is for errors and dangerous
+actions.
 The front matter above is the dark theme; the table gives both, and `npm run design:lint` checks that
 `src/styles/app.css` carries the light values and that every pair below passes in both.
 
@@ -219,11 +221,11 @@ The front matter above is the dark theme; the table gives both, and `npm run des
 | `destructive-foreground` | `#1A0503` | `#FFFFFF` |
 | `ring`                   | `#FFFFFF` | `#121212` |
 | `seat-map`               | `#161616` | `#F4F4F5` |
-| `seat-available`         | `#8B8B94` | `#6F6F79` |
-| `seat-taken`             | `#222222` | `#D9D9DE` |
-| `seat-taken-mark`        | `#8F8F98` | `#4A4A52` |
-| `seat-selected`          | `#FF4F9A` | `#C01361` |
-| `seat-selected-mark`     | `#14040B` | `#FFFFFF` |
+| `seat-available`         | `#34C25E` | `#15803D` |
+| `seat-taken`             | `#26262A` | `#E4E4E7` |
+| `seat-taken-number`      | `#8F8F98` | `#62626A` |
+| `seat-selected`          | `#1A7F37` | `#15803D` |
+| `seat-selected-number`   | `#FFFFFF` | `#FFFFFF` |
 
 Text pairs need 4.5:1 (WCAG 2.2, 1.4.3); control edges, the focus ring and Seat shapes need 3:1 (1.4.11). The pairs are
 listed in `scripts/design-lint.mjs`, which computes them from the table.
@@ -278,13 +280,15 @@ becomes a new variant in `components/ui` (frontend design 9).
 
 ### Seat states
 
-| State     | Shape                | Fill                  | Mark                                  |
-| --------- | -------------------- | --------------------- | ------------------------------------- |
-| Available | Empty rounded square | None                  | A 1.75 px outline in `seat-available` |
-| Selected  | Rounded square       | Solid `seat-selected` | A tick in `seat-selected-mark`        |
-| Taken     | Rounded square       | `seat-taken`          | A cross in `seat-taken-mark`          |
+| State     | Box         | Fill                  | Number (two digits)              |
+| --------- | ----------- | --------------------- | -------------------------------- |
+| Available | An outline  | None                  | In `seat-available`              |
+| Selected  | A solid box | Solid `seat-selected` | Light, in `seat-selected-number` |
+| Taken     | A pale box  | `seat-taken`          | Faded, in `seat-taken-number`    |
 
-The three differ by shape and fill, never by colour alone (WCAG 1.4.1). The legend shows all three.
+No tick and no cross. The three differ by outline against fill and by light against dark, never by hue alone (WCAG
+1.4.1). Every number keeps 4.5:1 on its box, the faded one too: faded means grey beside green and white, not
+unreadable. Numbers are data, in the mono face. The legend shows the same three boxes: Available, Sold, Selected.
 
 ### Interaction states
 
@@ -312,6 +316,6 @@ Every control shows the pointer cursor.
 - Do set dates, prices and Seat numbers in the mono face; set Show names and titles in the condensed face.
 - Do check both themes for every screen.
 - Do take every text from `strings.ts` and every icon from Phosphor.
-- Don't add a second accent, or use `destructive` for decoration.
+- Don't add a second accent (the seat map's green family is the one exception), or use `destructive` for decoration.
 - Don't use glass, emoji as icons, three identical icon cards, all-capital labels or fade-in on every section.
 - Don't use a colour, font size or spacing value that is not in this file.

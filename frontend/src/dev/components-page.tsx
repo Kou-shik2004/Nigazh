@@ -23,6 +23,7 @@ import { FITTED } from '@/features/seat-map/camera'
 import { Legend } from '@/features/seat-map/legend'
 import { SeatCanvas } from '@/features/seat-map/seat-canvas'
 import { toSeatStates } from '@/features/seat-map/seat-state'
+import { createSelectionStore } from '@/features/seat-map/selection'
 
 // The component index page (frontend design 9, Component index page): every component in every state, built from
 // the same files the screens use. It is for the developer, in English, and exists in development builds only
@@ -282,9 +283,9 @@ const colours = [
   ['seat-map', 'bg-seat-map'],
   ['seat-available', 'bg-seat-available'],
   ['seat-selected', 'bg-seat-selected'],
-  ['seat-selected-mark', 'bg-seat-selected-mark'],
+  ['seat-selected-number', 'bg-seat-selected-number'],
   ['seat-taken', 'bg-seat-taken'],
-  ['seat-taken-mark', 'bg-seat-taken-mark'],
+  ['seat-taken-number', 'bg-seat-taken-number'],
 ] as const
 
 function ColourSection() {
@@ -373,8 +374,10 @@ function seededStates() {
   return toSeatStates({ version: 1, bookedSeats, reservedSeats }, 15_000)
 }
 
+// A tap selects a free Seat, so the map shows all three states (available, sold, selected).
 function SeatMapSection() {
   const [states] = useState(seededStates)
+  const [selection] = useState(() => createSelectionStore('components-page', 10, 15_000))
   return (
     <Section title="Seat map">
       <SeatCanvas
@@ -383,6 +386,8 @@ function SeatMapSection() {
         states={states}
         initialView={FITTED}
         onViewChange={() => undefined}
+        selection={selection}
+        onSeatTap={({ index }) => selection.getState().toggle(index)}
       />
       <Legend />
     </Section>

@@ -1,7 +1,7 @@
 import { strings } from '@/strings'
 
-// The same shapes as on the canvas (frontend design 5): available outlined, taken dimmed with a cross, selected filled
-// with a check mark. Never colour alone (WCAG 1.4.1).
+// The same three boxes as on the canvas (frontend design 5, DESIGN.md Seat states): available outlined, sold a pale
+// fill, selected a solid fill. Outline against fill and light against dark, never hue alone (WCAG 1.4.1).
 const swatches = [
   {
     name: strings.seatMap.available,
@@ -10,22 +10,12 @@ const swatches = [
     ),
   },
   {
-    name: strings.seatMap.taken,
-    shape: (
-      <>
-        <rect width="16" height="16" className="fill-seat-taken" />
-        <path d="M4 4l8 8M12 4l-8 8" className="stroke-seat-taken-mark" />
-      </>
-    ),
+    name: strings.seatMap.sold,
+    shape: <rect width="16" height="16" className="fill-seat-taken" />,
   },
   {
     name: strings.seatMap.selected,
-    shape: (
-      <>
-        <rect width="16" height="16" className="fill-seat-selected" />
-        <path d="M4 8l3 3 5-6" className="fill-none stroke-seat-selected-mark" />
-      </>
-    ),
+    shape: <rect width="16" height="16" className="fill-seat-selected" />,
   },
 ]
 

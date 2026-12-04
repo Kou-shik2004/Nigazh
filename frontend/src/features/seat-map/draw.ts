@@ -16,11 +16,14 @@ export type Colours = {
   name: string
   available: string
   taken: string
-  takenMark: string
+  takenNumber: string
   selected: string
-  selectedMark: string
+  selectedNumber: string
   ring: string
   font: string
+  // Seat numbers are data, in the mono face and its weight (DESIGN.md, Typography).
+  mono: string
+  monoWeight: string
 }
 
 export type Scene = { blocks: Block[]; states: SeatStates | undefined }
@@ -38,8 +41,11 @@ type Placing = { zoom: number; x: number; y: number }
 type Box = Layout['blocks'][number]
 type Size = { width: number; height: number }
 
-// One Block's Seats: three paths (available outlines, taken fills, taken crosses), so 15,000 Seats are a few draw
-// calls. A state is told by shape and fill, never by colour alone (WCAG 1.4.1). Rows outside the canvas are skipped.
+type Label = [text: string, x: number, y: number]
+
+// One Block's Seats, drawn as numbered boxes (DESIGN.md, Seat states): available outlined, taken a pale fill, selected
+// a solid fill. Three paths and one text pass, so 15,000 Seats are a few draw calls. The states differ by outline
+// against fill and by light against dark, never by hue alone (WCAG 1.4.1). Rows outside the canvas are skipped.
 function drawSeats(
   context: CanvasRenderingContext2D,
   box: Box,
@@ -51,12 +57,13 @@ function drawSeats(
 ) {
   const { zoom } = camera
   const size = zoom * SEAT_SHARE
+  const numbered = zoom >= NUMBERS_FROM
   const available = new Path2D()
   const taken = new Path2D()
-  const crosses = new Path2D()
   const chosen = new Path2D()
-  const checks = new Path2D()
-  const numbers: [string, number, number][] = []
+  const availableNumbers: Label[] = []
+  const takenNumbers: Label[] = []
+  const chosenNumbers: Label[] = []
   for (let row = 0; row < box.height; row++) {
     const top = camera.y + (box.y + row) * zoom + zoom * 0.1
     if (top + size < 0 || top > view.height) continue
@@ -65,22 +72,15 @@ function drawSeats(
       if (left + size < 0 || left > view.width) continue
       const index = box.firstIndex + row * box.width + place
       const free = !states || isFree(states, index, now)
-      if (free && selected.has(index)) {
-        chosen.rect(left, top, size, size)
-        checks.moveTo(left + size * 0.25, top + size * 0.5)
-        checks.lineTo(left + size * 0.45, top + size * 0.7)
-        checks.lineTo(left + size * 0.75, top + size * 0.3)
-      } else if (free) {
-        available.rect(left, top, size, size)
-        if (zoom >= NUMBERS_FROM) {
-          numbers.push([String(place + 1), left + size / 2, top + size / 2])
-        }
-      } else {
-        taken.rect(left, top, size, size)
-        crosses.moveTo(left + size * 0.25, top + size * 0.25)
-        crosses.lineTo(left + size * 0.75, top + size * 0.75)
-        crosses.moveTo(left + size * 0.75, top + size * 0.25)
-        crosses.lineTo(left + size * 0.25, top + size * 0.75)
+      const [path, numbers] =
+        free && selected.has(index)
+          ? [chosen, chosenNumbers]
+          : free
+            ? [available, availableNumbers]
+            : [taken, takenNumbers]
+      path.rect(left, top, size, size)
+      if (numbered) {
+        numbers.push([String(place + 1).padStart(2, '0'), left + size / 2, top + size / 2])
       }
     }
   }
@@ -89,15 +89,19 @@ function drawSeats(
   context.stroke(available)
   context.fillStyle = colours.taken
   context.fill(taken)
-  context.strokeStyle = colours.takenMark
-  context.stroke(crosses)
   context.fillStyle = colours.selected
   context.fill(chosen)
-  context.strokeStyle = colours.selectedMark
-  context.stroke(checks)
-  context.fillStyle = colours.name
-  context.font = `${Math.round(zoom * 0.4)}px ${colours.font}`
-  for (const [text, x, y] of numbers) context.fillText(text, x, y)
+  if (!numbered) return
+  context.font = `${colours.monoWeight} ${Math.round(zoom * 0.4)}px ${colours.mono}`
+  const passes = [
+    [availableNumbers, colours.available],
+    [takenNumbers, colours.takenNumber],
+    [chosenNumbers, colours.selectedNumber],
+  ] as const
+  for (const [numbers, colour] of passes) {
+    context.fillStyle = colour
+    for (const [text, x, y] of numbers) context.fillText(text, x, y)
+  }
 }
 
 // Zoomed far out, a Block is one rectangle, shaded by its share of free Seats.

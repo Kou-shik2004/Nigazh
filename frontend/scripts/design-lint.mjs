@@ -79,10 +79,11 @@ const pairs = [
   ],
   [4.5, ['primary-foreground'], ['primary']],
   [4.5, ['destructive-foreground'], ['destructive']],
-  [4.5, ['seat-taken-mark'], ['seat-taken']],
+  [4.5, ['seat-available'], ['seat-map']],
+  [4.5, ['seat-selected-number'], ['seat-selected']],
+  [4.5, ['seat-taken-number'], ['seat-taken']],
   [3, ['border-input', 'ring'], ['background', 'surface']],
-  [3, ['seat-available', 'seat-selected'], ['seat-map']],
-  [3, ['seat-selected-mark'], ['seat-selected']],
+  [3, ['seat-selected'], ['seat-map']],
 ]
 const luminance = (hex) => {
   const [r, g, b] = [1, 3, 5].map((at) => {
