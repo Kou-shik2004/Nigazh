@@ -6,10 +6,10 @@ the app, so the time in Nginx and CloudFront is not in it).
 
 | Target | Routes | Good | Target over 30 days |
 |---|---|---|---|
-| Pages | `GET` shows, a Show, its seat map, the Buyer's own Reservation | under 250 ms, no 5xx | 99.9% |
+| Pages | `GET` shows, a Show, its seat map, the Buyer's own Reservation, a payment | under 250 ms, no 5xx | 99.9% |
 | Holding a Seat | `PUT` and `DELETE` a Reservation | under 500 ms, no 5xx | 99.9% |
 | Joining the queue | `POST` a queue entry | under 1 s, no 5xx | 99% |
-| Paying | start a payment, hand back Checkout's result, read a payment | under 1 s, no 5xx | 99% |
+| Paying | start a payment, hand back Checkout's result | under 1 s, no 5xx | 99% |
 
 - **"… slow" (critical)** burns the allowance fast: at least 14.4 times the allowed share of bad requests over the last
   hour and the last 5 minutes (2% of 30 days' allowance spent in one hour), or 6 times over 6 hours and 30 minutes.
@@ -61,7 +61,8 @@ p99 0.55 s with the join cap at 100). A slow join right at a countdown is load; 
 
 Starting a payment calls Razorpay to make its order, so Razorpay's own speed is part of this target. "Server and
 stores", "Razorpay call duration": calls near 4 s are Razorpay's side (see "Payments paused" when its breaker opens).
-Handing back Checkout's result and reading a payment do not call Razorpay: slow ones point at the database.
+Handing back Checkout's result does not call Razorpay: a slow one points at the database. The payment page's poll
+(reading a payment) is in Pages: it is many fast reads per payment, and in Paying it hid a slow Razorpay (17-12).
 
 ## Recover
 

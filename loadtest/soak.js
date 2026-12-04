@@ -37,6 +37,7 @@ const routes = {
   release: 'holding',
   'start-payment': 'paying',
   'checkout-result': 'paying',
+  'read-payment': 'pages',
 }
 
 const judged = Object.assign(thresholds(routes), {

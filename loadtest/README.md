@@ -32,7 +32,7 @@ becomes the stated limit.
 
 | Request | Bar (the target) |
 |---|---|
-| Browse, search, Show page, seat map | 99.9% under 250 ms (`p(99.9)<250`) |
+| Browse, search, Show page, seat map, read a payment | 99.9% under 250 ms (`p(99.9)<250`) |
 | Reserve, release | 99.9% under 500 ms |
 | Join the virtual queue | 99% under 1 s |
 | Start a payment, hand back Checkout's result | 99% under 1 s |

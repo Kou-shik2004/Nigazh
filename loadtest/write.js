@@ -28,6 +28,7 @@ export const options = {
     'http_req_duration{phase:hold,route:reserve}': TARGETS.holding,
     'http_req_duration{phase:hold,route:start-payment}': TARGETS.paying,
     'http_req_duration{phase:hold,route:checkout-result}': TARGETS.paying,
+    'http_req_duration{phase:hold,route:read-payment}': TARGETS.pages,
     'time_to_paid{phase:hold}': ['p(95)<5000', 'p(99)<10000'],
   },
 }

@@ -628,7 +628,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\",le=\"0.25\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\"}[30d]))",
+          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation|/api/v1/payments/\\\\{paymentId\\\\}\",le=\"0.25\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation|/api/v1/payments/\\\\{paymentId\\\\}\"}[30d]))",
           "legendFormat": ""
         }
       ],
@@ -796,7 +796,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\",le=\"1\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\"}[30d]))",
+          "expr": "(sum(increase(http_server_request_duration_seconds_bucket{http_request_method=~\"POST|PUT\",http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\",le=\"1\",http_response_status_code!~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=~\"POST|PUT\",http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\"}[30d]))",
           "legendFormat": ""
         }
       ],
@@ -852,7 +852,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\",le=\"0.25\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation\"}[1h]))) / 0.001",
+          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation|/api/v1/payments/\\\\{paymentId\\\\}\",le=\"0.25\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route=~\"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation|/api/v1/payments/\\\\{paymentId\\\\}\"}[1h]))) / 0.001",
           "legendFormat": "Pages"
         },
         {
@@ -879,7 +879,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\",le=\"1\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\"}[1h]))) / 0.01",
+          "expr": "(1 - (sum(increase(http_server_request_duration_seconds_bucket{http_request_method=~\"POST|PUT\",http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\",le=\"1\",http_response_status_code!~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{http_request_method=~\"POST|PUT\",http_route=~\"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result\"}[1h]))) / 0.01",
           "legendFormat": "Paying"
         }
       ],
