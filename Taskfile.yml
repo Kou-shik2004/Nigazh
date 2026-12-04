@@ -113,9 +113,9 @@ tasks:
         sh: git rev-parse --short HEAD
 
   check:
-    desc: Run every quality gate (lint, format, types, tests) inside the dev image, as CI does
+    desc: "Run every heavy gate (testing stage, then before each publish): backend tests, SIGTERM, Razorpay live, ZAP, browser and visual tests (ADR 0016)"
     cmds:
-      - docker compose --profile test run --rm --build tests
+      - scripts/check.sh
 
   test:
     desc: Run the tests inside the dev image (extra pytest arguments after --)

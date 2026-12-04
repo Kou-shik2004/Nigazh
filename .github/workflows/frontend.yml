@@ -1,6 +1,7 @@
-# The frontend's quality gates (standard 12, CI quality gates and Supply chain; frontend design 10, E14).
+# The frontend's light gates (standard 12, CI quality gates and Supply chain; frontend design 10, E14; ADR 0016).
 # One step per gate, so a red run names the gate. The last steps make the two builds of the commit, check them and keep
-# them as the artifact the deploy (layer D) will publish.
+# them as the artifact the deploy publishes. The browser and visual tests run on the Lenovo with `task check` before
+# every publish (scripts/check.sh).
 name: frontend
 
 on:
@@ -10,8 +11,6 @@ on:
       # The generated client follows the backend's API (the OpenAPI export runs in the backend image).
       - backend/**
       - docker-compose.yml
-      - docker-compose.ci.yml
-      - compose/edge/**
       - .env.example
       - lefthook.yml
       - .github/workflows/frontend.yml
@@ -21,23 +20,10 @@ on:
       # The generated client follows the backend's API (the OpenAPI export runs in the backend image).
       - backend/**
       - docker-compose.yml
-      - docker-compose.ci.yml
-      - compose/edge/**
       - .env.example
       - lefthook.yml
       - .github/workflows/frontend.yml
-  # Started by hand to make the visual baselines (frontend design 10, E16): the screenshots of the component page are made
-  # on Linux, in the same image that checks them, because fonts and anti-aliasing differ per system. The run uploads them
-  # as an artifact; they are downloaded and committed.
-  workflow_dispatch:
-    inputs:
-      update_visual_baselines:
-        description: Make the visual baselines again and keep them as an artifact
-        type: boolean
-        default: false
-  # Every day, for two reasons: a new advisory against an unchanged lock file still shows up (like security.yml), and a
-  # push that touches only the backend skips the browser tests (`changes` below), so this run is what finds a backend
-  # change that broke them, within a day.
+  # Every day: a new advisory against an unchanged lock file still shows up (like security.yml).
   schedule:
     - cron: "47 4 * * *"
 
@@ -51,42 +37,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Do the browser tests need to run for this push? They take about six minutes, and a push that changed only backend/
-  # cannot change what the browser sees except through the generated client, which lives in frontend/ and is part of the
-  # same commit. So a push whose changed files are all under backend/ skips them (`checks` still runs: it holds the API
-  # contract gate). Everything else runs them: a pull request, the schedule, a manual run, and a push with nothing to
-  # compare (a new branch, a base that is not in the clone). The list below is the trigger list above without backend/**
-  # (ADR 0008).
-  changes:
-    name: do the browser tests need to run
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      browser: ${{ steps.diff.outputs.browser }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          browser=true
-          # `git cat-file` fails for every base there is nothing to compare with: the all-zero id of a new branch, an
-          # empty value, a commit that is not in the clone.
-          if [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            if git diff --name-only "$BEFORE" "$GITHUB_SHA" \
-              | grep -qE '^(frontend/|compose/edge/|docker-compose|\.env\.example$|lefthook\.yml$|\.github/workflows/frontend\.yml$)'; then
-              browser=true
-            else
-              browser=false
-            fi
-          fi
-          echo "browser=$browser" >> "$GITHUB_OUTPUT"
-          echo "The browser tests run: $browser"
-
   checks:
     name: install, audit, API contract, lint, format, types, dead code, tests
     runs-on: ubuntu-24.04
@@ -273,126 +223,3 @@ jobs:
           name: frontend-builds-${{ github.sha }}
           path: frontend/dist
           if-no-files-found: error
-
-  # The browser tests (frontend design 10, E16): the staging build that `checks` made, served by Nginx the way CloudFront
-  # will serve it, in front of the real stack, with a real Buyer signed in through Clerk's development instance.
-  e2e:
-    name: browser tests (Playwright, the Nginx edge and the real stack)
-    # After `checks`, not beside it: these tests serve the staging build that `checks` made and keeps for the deploy, so
-    # the build that is tested is the build that is published.
-    needs: [checks, changes]
-    # Dependabot's pull requests get no secrets, and these tests sign in to Clerk with one. A push that changed only
-    # backend/ skips them (`changes`).
-    if: needs.changes.outputs.browser == 'true' && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      # Chromium on every push; Firefox and WebKit on main (E16). The config reads it too.
-      E2E_ALL_BROWSERS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Get the builds of this commit
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: frontend-builds-${{ github.sha }}
-          path: frontend/dist
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: frontend/.node-version
-          package-manager-cache: false
-      - name: Install the pinned npm
-        run: npm install --global "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")" # zizmor: ignore[adhoc-packages]
-      - name: npm ci
-        run: npm ci
-
-      - name: Install the browsers
-        run: |
-          if [ "$E2E_ALL_BROWSERS" = true ]; then
-            npx playwright install --with-deps chromium firefox webkit
-          else
-            npx playwright install --with-deps chromium
-          fi
-
-      # The stack's own settings are the example file; Clerk's development keys are the only real values. The JWT key and
-      # the issuer are public (the key that checks a token, and the instance's address), so they are variables.
-      - name: The stack's settings
-        working-directory: .
-        env:
-          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-          CLERK_JWT_KEY: ${{ vars.CLERK_JWT_KEY }}
-          CLERK_ISSUER: ${{ vars.CLERK_ISSUER }}
-          CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
-        run: |
-          cp .env.example .env
-          set_env() { grep -v "^$1=" .env > .env.next; printf '%s=%s\n' "$1" "$2" >> .env.next; mv .env.next .env; }
-          set_env CONCERT_ACCOUNTS_CLERK_SECRET_KEY "$CLERK_SECRET_KEY"
-          set_env CONCERT_ACCOUNTS_CLERK_JWT_KEY "$CLERK_JWT_KEY"
-          set_env CONCERT_ACCOUNTS_CLERK_ISSUER "$CLERK_ISSUER"
-          set_env CLERK_PUBLISHABLE_KEY "$CLERK_PUBLISHABLE_KEY"
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build the backend dev image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: backend
-          target: dev
-          load: true
-          tags: concert-backend-dev
-          cache-from: type=gha,scope=backend-dev
-
-      # The whole stack, `web` (the dev server the visual tests look at) and `edge` (Nginx, serving dist/staging), with the
-      # CI override that keeps Postgres in memory. The tables are made before the first sign-in.
-      - name: Start the stack and the edge
-        working-directory: .
-        run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile e2e up --detach --wait
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm --no-deps api alembic upgrade head
-
-      - name: Browser tests
-        env:
-          CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
-          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-        run: |
-          if [ "$E2E_ALL_BROWSERS" = true ]; then
-            npx playwright test --project=chromium --project=firefox --project=webkit
-          else
-            npx playwright test --project=chromium
-          fi
-
-      # The Playwright image, so fonts render the same every time (E16); the script says how it runs. It uses the sign-ins
-      # the step above saved. Started by hand with the input set, it makes the baselines instead of checking them.
-      - name: Visual tests (the component page on Linux)
-        working-directory: .
-        env:
-          UPDATE_BASELINES: ${{ inputs.update_visual_baselines }}
-        run: |
-          update=""
-          if [ "$UPDATE_BASELINES" = true ]; then update="--update-snapshots"; fi
-          frontend/scripts/visual.sh $update
-
-      - name: Keep the new visual baselines
-        if: ${{ inputs.update_visual_baselines }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: visual-baselines
-          path: frontend/e2e/visual.spec.ts-snapshots
-          if-no-files-found: error
-
-      # A failed run keeps its trace, screenshots and videos (E16).
-      - name: Keep the evidence of a failed run
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-evidence-${{ github.sha }}
-          path: |
-            frontend/test-results
-            frontend/playwright-report
-          if-no-files-found: ignore
-          retention-days: 14

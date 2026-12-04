@@ -1,6 +1,7 @@
-# The backend's quality gates (standard 12, CI quality gates; low-level 8; D31, D34).
-# The dev image is built once; lint, types and tests run inside it, the tests against the services of
-# the same Compose file (its `test` profile). `.env.example` is the CI `.env`, so its values must work.
+# The backend's light gates (standard 12, CI quality gates; low-level 8; D31; ADR 0016).
+# The dev image is built once; lint, format and types run inside it, with no services. The full test
+# suite, the migrations, the SIGTERM check, the Razorpay live suite and ZAP run on the Lenovo with
+# `task check` (scripts/check.sh). `.env.example` is the CI `.env`.
 name: backend
 
 on:
@@ -9,7 +10,6 @@ on:
       - backend/**
       - compose/**
       - docker-compose.yml
-      - docker-compose.ci.yml
       - docker-compose.production.yml
       - .env.example
       - Taskfile.yml
@@ -19,7 +19,6 @@ on:
       - backend/**
       - compose/**
       - docker-compose.yml
-      - docker-compose.ci.yml
       - docker-compose.production.yml
       - .env.example
       - Taskfile.yml
@@ -34,16 +33,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  COMPOSE: docker compose -f docker-compose.yml -f docker-compose.ci.yml
-
 jobs:
   checks:
-    name: lint, types, migrations, tests
+    name: lint, format, types
     runs-on: ubuntu-24.04
-    # Measured 1 Dec: the same code took 17 min (pytest 15.5) on one run and passed 20 min at pytest's 97% on the
-    # next; the 2-core runner's speed varies by about 1.5x. 30 leaves room for the slow case.
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +47,7 @@ jobs:
 
       - name: Every published port is on 127.0.0.1 (low-level 5)
         run: |
-          $COMPOSE --profile test config --format json \
+          docker compose --profile test config --format json \
             | jq -e '[.services[].ports[]? | .host_ip] | all(. == "127.0.0.1")'
 
       - name: hadolint
@@ -72,122 +66,18 @@ jobs:
           cache-to: type=gha,scope=backend-dev,mode=max
 
       - name: ruff check
-        run: $COMPOSE --profile test run --rm --no-deps tests ruff check .
+        run: docker compose --profile test run --rm --no-deps tests ruff check .
       - name: ruff format
-        run: $COMPOSE --profile test run --rm --no-deps tests ruff format --check .
+        run: docker compose --profile test run --rm --no-deps tests ruff format --check .
       - name: mypy
-        run: $COMPOSE --profile test run --rm --no-deps tests mypy .
-
-      - name: Start the services
-        # The two email catchers too (3.26): the email tests send to one and set faults on the other. And the Poster
-        # store (3.18): its tests put, list and delete real files.
-        run: $COMPOSE --profile test up --detach --wait postgres kept-store cache-store mailpit mailpit-faults posters-store
-
-      - name: Migrations up, down, up (D6)
-        run: |
-          $COMPOSE run --rm --no-deps api alembic upgrade head
-          $COMPOSE run --rm --no-deps api alembic downgrade base
-          $COMPOSE run --rm --no-deps api alembic upgrade head
-
-      - name: pytest
-        run: $COMPOSE --profile test run --rm --no-deps tests pytest
-
-      # 3.14: each job process is PID 1 and gets Docker's SIGTERM. A shell wrapper would swallow it and the
-      # stop would end in a kill (exit code 137); a clean stop exits 0 inside the stop wait.
-      - name: The job processes stop on SIGTERM (3.14)
-        run: |
-          $COMPOSE up --detach --wait worker worker-critical scheduler
-          $COMPOSE stop worker worker-critical scheduler
-          for service in worker worker-critical scheduler; do
-            code=$(docker inspect --format '{{.State.ExitCode}}' "$($COMPOSE ps --all --quiet "$service")")
-            echo "$service exited with $code"
-            test "$code" = 0
-          done
-
-      - name: Service logs
-        if: failure()
-        run: $COMPOSE logs --no-color
-
-  # The Razorpay live suite (09-01, low-level 8): the real test mode, on main only, with the test keys as
-  # Actions secrets. A Razorpay outage turns main red; the weakest point low-level 8 names.
-  razorpay-live:
-    name: Razorpay live suite (main)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: cp .env.example .env
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: backend
-          target: dev
-          load: true
-          tags: concert-backend-dev
-          cache-from: type=gha,scope=backend-dev
-      - name: Start the services
-        run: $COMPOSE up --detach --wait postgres kept-store cache-store
-      - name: pytest tests/live
-        env:
-          CONCERT_PAYMENTS_RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_TEST_KEY_ID }}
-          CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_TEST_KEY_SECRET }}
-          # Required by the settings since 09-05; the live suite verifies no webhook, so no real secret.
-          CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET: live-suite-checks-no-webhook-placeholder
-        run: >-
-          $COMPOSE --profile test run --rm --no-deps -e CONCERT_LIVE=1
-          -e CONCERT_PAYMENTS_RAZORPAY_KEY_ID -e CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET
-          -e CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET
-          tests pytest tests/live -n0 -p no:cacheprovider
-      - name: Service logs
-        if: failure()
-        run: $COMPOSE logs --no-color
-
-  zap:
-    name: ZAP API scan (3.26, C9)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # ZAP sends thousands of requests from one address, and with no cookie jar (it does not send a Secure cookie over
-      # http). The default 30-a-minute budget for requests with no device cookie would answer almost all of them 429 and
-      # the scan would test nothing while passing (05-02), so both IP limits are out of the way for this stack.
-      - run: |
-          cp .env.example .env
-          sed -i -e 's/^CONCERT_CORE_IP_LIMIT_PER_MINUTE=.*/CONCERT_CORE_IP_LIMIT_PER_MINUTE=1000000/' \
-            -e 's/^CONCERT_CORE_NO_COOKIE_LIMIT_PER_MINUTE=.*/CONCERT_CORE_NO_COOKIE_LIMIT_PER_MINUTE=1000000/' .env
-          grep -E '^CONCERT_CORE_(IP|NO_COOKIE)_LIMIT_PER_MINUTE=1000000$' .env | wc -l | grep -qx 2
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: backend
-          target: dev
-          load: true
-          tags: concert-backend-dev
-          cache-from: type=gha,scope=backend-dev
-      - name: Start the stack (the app has its docs on, from .env.example)
-        run: $COMPOSE up --detach --wait api
-      # On the host network, so ZAP calls 127.0.0.1, an allowed host. Every rule fails the run but the
-      # ones .zap/rules.tsv sets to WARN, each with its reason (-I: a warning is reported, not failed).
-      - run: |
-          mkdir -p "$RUNNER_TEMP/zap" && cp .zap/rules.tsv "$RUNNER_TEMP/zap/" && chmod -R a+rwX "$RUNNER_TEMP/zap"
-          docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" \
-            ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
-            zap-api-scan.py -t http://127.0.0.1:8000/api/openapi.json -f openapi -c rules.tsv -I
-      - name: Service logs
-        if: failure()
-        run: $COMPOSE logs --no-color
+        run: docker compose --profile test run --rm --no-deps tests mypy .
 
   # One image for both CPU types (D31): ARM for production, x86 for staging on the LOQ. Each is built
   # on its own native runner and scanned before anything is pushed; then one tag names both.
   image:
     name: image (${{ matrix.platform }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [checks, zap]
+    needs: checks
     strategy:
       matrix:
         include:
@@ -270,5 +160,7 @@ jobs:
       # Tagged by commit: every image that could deploy traces back to its commit (D31).
       - working-directory: ${{ runner.temp }}/digests
         run: |
-          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" $(printf "$IMAGE@sha256:%s " *)
+          refs=()
+          for digest in *; do refs+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" "${refs[@]}"
           docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA"

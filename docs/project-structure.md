@@ -25,8 +25,7 @@ frontend/                the React app (Vite, TypeScript): see below
 bruno/                   the API collection (Bruno, YAML): one environment per stage; secrets only in bruno/.env
 compose/postgres/init/   run once when the database volume is new: the three database users
 compose/edge/            Nginx of the browser tests and staging: the built frontend the way CloudFront serves it (nginx.conf, headers.conf)
-docker-compose.yml       the development stack, and the `test` profile CI uses
-docker-compose.ci.yml    CI only: the test Postgres without durability, its data in memory
+docker-compose.yml       the development stack, and the `test` profile of the tests
 .github/                 workflows (backend, frontend, security) and Dependabot
 .zap/rules.tsv           ZAP's API scan: which rules fail the run
 lefthook.yml            git hooks: frontend files are formatted and linted on commit, fully checked on push
@@ -61,7 +60,7 @@ frontend/
 └── Dockerfile           the dev image of the Compose `web` service (no production image: S3 serves the build)
 ```
 
-Run the app with `task up` (the `web` service). `task e2e` runs the Playwright browser tests (`frontend/e2e/`) on the built frontend behind Nginx and the real stack. The gates run with npm on the Mac and in CI: `cd frontend && npm run check`
+Run the app with `task up` (the `web` service). `task e2e` runs the Playwright browser tests (`frontend/e2e/`) on the built frontend behind Nginx and the real stack. The gates run with npm on the development machine and in CI: `cd frontend && npm run check`
 (lint, DESIGN.md lint, format check, types, knip, tests; the browser tests need `npx playwright install chromium` once). Install the git
 hooks once per clone with `cd frontend && npm run hooks`.
 
@@ -233,7 +232,7 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
   curl) every 5 s: any answer, a 503 included, is alive; only silence past 3 s counts, and after three in a row the
   `autoheal` sidecar restarts the copy (ADR 0009, 17-14).
 - The `test` profile's `tests` service runs the four quality gates in the dev image, with `backend/` mounted and the
-  services running; `task check` starts it.
+  services running; `task check` starts it first (`scripts/check.sh`).
 - Postgres has three users besides the master, made by `compose/postgres/init/01-roles.sh` when the volume is new:
   `concert_migrator` (owns the database, runs the migrations), `concert_app` (reads and writes rows, never the schema)
   and `concert_readonly`. Their passwords come from `.env` (`CONCERT_MIGRATION_DATABASE_PASSWORD`,
@@ -336,7 +335,7 @@ logs `migrated` with both versions, or `migrations_up_to_date`. The app never ru
 
 ## Quality gates
 
-`task check` runs them inside the dev image, as CI does. Without Docker, from `backend/`:
+`task check` runs them inside the dev image (CI runs all but pytest). Without Docker, from `backend/`:
 
 ```
 uv run ruff check .
@@ -359,30 +358,39 @@ TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST
   real Postgres, and start `python -m src` as a real process to test start-up.
 - **Supply chain:** uv takes no release younger than 7 days (`exclude-newer`); `uv.lock` pins every version.
 
-### CI (GitHub Actions)
+### CI (GitHub Actions) and `task check`
+
+CI keeps only the light gates, which need no running services; the heavy ones run on the development machine with
+`task check`, in the testing stage and before every publish after it (during development a publish has the type check and CI's light gates; Koushik, 4 Dec)
+(`docs/adr/0016-ci-keeps-the-light-gates-and-the-heavy-ones-run-on-the-development-machine.md`).
 
 `.github/workflows/backend.yml` runs on every push and pull request that touches the backend, Compose, `.env.example`
 or the workflow itself. A newer push cancels the older run on the same branch, and the token is read-only.
 
 1. `.env.example` becomes `.env`, so its values must work as they are.
 2. Every port Compose publishes must be on `127.0.0.1`; hadolint lints `backend/Dockerfile`.
-3. The dev image is built once (layers cached by GitHub Actions); `api` and `tests` both use it as
-   `concert-backend-dev`.
+3. The dev image is built once (layers cached by GitHub Actions) as `concert-backend-dev`.
 4. ruff, the ruff format check and mypy run in that image, with no services.
-5. The services start from the same Compose file plus `docker-compose.ci.yml`: the test Postgres runs without
-   durability (`fsync`, `synchronous_commit`, `full_page_writes` off) with its data in memory.
-6. The migrations run up, down and up with the real `alembic` command, then pytest runs in the `tests` service.
 
-The same workflow also runs **ZAP's API scan** on every backend push: the Compose stack starts, and ZAP reads
-`/api/openapi.json` on `127.0.0.1` and attacks every documented route. `.zap/rules.tsv` makes every rule fail the run;
-a rule set to `WARN` is reported but passes, with its reason on its line. After `checks` and `zap` pass on `main`, the
-`image` and `publish` jobs build and push the image (above).
+After `checks` passes on `main`, the `image` and `publish` jobs build, scan and push the image (above).
 
-`.github/workflows/frontend.yml` runs on a push or pull request that touches the frontend, the backend, Compose, the Nginx
-edge, `.env.example`, `lefthook.yml` or the workflow, and every day. The `checks` job (lint, format, types, dead code, unit
-tests, the API contract and no-drift gates, the two builds) always runs. The `e2e` job (Playwright on the built frontend behind
-Nginx and the real stack) runs after it, except for a push that changed only `backend/`: a small `changes` job decides, and
-the daily run covers what that skips (`docs/adr/0008-browser-tests-skip-pushes-that-touch-only-the-backend.md`).
+`.github/workflows/frontend.yml` runs on a push or pull request that touches the frontend, the backend, Compose,
+`.env.example`, `lefthook.yml` or the workflow, and every day (a new advisory against an unchanged lock file). Its one job
+runs the install and `npm audit`, the API contract and no-drift gates, lint, format, types, dead code, Vitest, and the two
+builds with their checks, and keeps the builds for the deploy.
+
+`task check` (`scripts/check.sh`) stops staging and the development stack, migrates the development database, then runs,
+stopping at the first failure:
+
+1. ruff, the format check, mypy and the whole pytest suite in the `tests` service (the migrations' up, down and up
+   included);
+2. the job processes' SIGTERM check (3.14): each must exit 0 when Docker stops it;
+3. the Razorpay live suite against the real test mode, with the keys in `.env`;
+4. **ZAP's API scan:** one copy of the app with both IP limits lifted (`-e`, so `.env` is never edited); ZAP reads
+   `/api/openapi.json` on `127.0.0.1` and attacks every documented route. `.zap/rules.tsv` makes every rule fail the run;
+   a rule set to `WARN` is reported but passes, with its reason on its line;
+5. the Playwright browser tests in Chromium, Firefox and WebKit on the staging build behind Nginx and the real stack, then
+   the visual tests, all in the pinned Playwright image.
 
 `.github/workflows/security.yml` runs on every push and pull request and weekly, with no path filter:
 

@@ -1,7 +1,7 @@
 # Production's deploy (D31, frontend design 10): backend first (migrate, restart, smoke), then the frontend.
 #
-# It runs when `backend` or `frontend` finished a push on main, and only deploys when the newest backend run and the
-# newest frontend build job are green (see `pick`).
+# It runs when `backend` or `frontend` finished a push on main, and only deploys when the newest run of each is green
+# (see `pick`). Both hold only the light gates (ADR 0016); the heavy tests ran on the Lenovo before the publish.
 # Until AWS exists the repository variable AWS_DEPLOY_ROLE_ARN is empty, so every job is skipped. The variables are the
 # outputs of `infra/` (infra/README.md). No AWS key is stored: the job takes a role with GitHub's sign-in, which AWS
 # gives only to this repository's main branch (low-level 10 H6).
@@ -80,15 +80,12 @@ jobs:
           }
           backend=$(newest backend.yml)
           frontend=$(newest frontend.yml)
-          # Backend: the whole run must be green (its last jobs push the image). Frontend: its build job must be green,
-          # because that job makes the artifact this deploy uploads; the browser tests after it are not waited for or
-          # required (Koushik, 2 Dec: they crash on the free 2-core runner and run on the Lenovo instead).
-          frontend_build=$(gh run view "$(jq -r .databaseId <<<"$frontend")" --json jobs \
-            --jq '[.jobs[] | select(.name | startswith("install, audit")) | .conclusion] | first // ""')
-          if [ "$(jq -r '"\(.status) \(.conclusion)"' <<<"$backend")" != "completed success" ] ||
-            [ "$frontend_build" != success ]; then
-            echo "the newest backend run is not green, or the newest frontend build job is not: nothing to deploy"
-            jq -c . <<<"$backend"; jq -c . <<<"$frontend"; echo "frontend build job: $frontend_build"
+          # Each whole run must be green: the backend's last jobs push the image, and the frontend's one job makes the
+          # artifact this deploy uploads.
+          green() { [ "$(jq -r '"\(.status) \(.conclusion)"' <<<"$1")" = "completed success" ]; }
+          if ! green "$backend" || ! green "$frontend"; then
+            echo "the newest backend or frontend run is not green: nothing to deploy"
+            jq -c . <<<"$backend"; jq -c . <<<"$frontend"
             exit 0
           fi
           out backend "$(jq -r .headSha <<<"$backend")"

@@ -1,5 +1,7 @@
 # The browser tests skip a push that touches only the backend
 
+Replaced by ADR 0016 (4 Dec 2026): the browser tests left CI and run with `task check`.
+
 A push that changed only `backend/` started the whole frontend workflow, about ten minutes with the Playwright run, because
 the workflow listed `backend/**` as a trigger (the generated API client has to follow the backend's API). The checks job
 needs that trigger: it holds the API contract gate. The browser tests do not: a backend-only commit changes what the browser

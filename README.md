@@ -45,7 +45,9 @@ Browser ── CloudFront ──┬── S3: the React app and the posters
 - **Observability:** OpenTelemetry to Grafana Cloud (logs, metrics, traces, alerts with runbooks), Sentry for errors,
   Grafana Faro in the browser.
 - **Quality:** about 3,000 backend tests against real Postgres and Valkey, 589 frontend unit tests and Playwright
-  browser tests, type checks and linters, an image scan (Trivy) and an API scan (ZAP), all in CI.
+  browser tests in three browsers, an API scan (ZAP), all run on the development machine before a
+  publish; type
+  checks, linters, audits, the API contract and an image scan (Trivy) in CI.
 
 ## Run it locally
 
@@ -75,7 +77,7 @@ Developed on Ubuntu 26.04 with Docker Engine.
 cp .env.example .env      # once; the values run locally as they are
 task up                   # build and start the stack, wait until every service is healthy
 task logs                 # follow the app's log lines
-task check                # lint, format check, types and tests inside the dev image, as CI runs them
+task check                # every heavy gate: the backend tests, ZAP, the browser and visual tests
 task down                 # stop the stack; the database volume is kept
 ```
 
