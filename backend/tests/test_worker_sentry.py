@@ -105,6 +105,32 @@ def test_the_failure_line_is_in_the_log_once_and_not_a_second_event(
     ]
 
 
+def test_a_task_out_of_retries_on_a_passing_error_is_a_warning_and_sends_nothing(
+    reported: tuple[Job, Sink],
+) -> None:
+    # Standard 07, Operational errors (17-14, F6): an outage longer than the task's retries is
+    # expected in normal running. It is logged as a warning and counted, and kept out of Sentry.
+    job, sink = reported
+    key = f"outage-{uuid.uuid4()}"
+    before = len(sink.events())
+
+    task_id = sender().send_task("tests.outage", kwargs={"key": key}, queue="default").id
+
+    wait_until(lambda: notes(key), lambda found: len(found) == 2, "both tries ran", 15)
+    lines = wait_until(
+        lambda: [line for line in job.lines() if line.get("task_id") == task_id],
+        lambda found: any(line["event"] == "task_failed" for line in found),
+        "the failure line was written",
+        15,
+    )
+    time.sleep(2)  # an event would arrive here
+    assert len(sink.events()) == before
+    [failed] = [line for line in lines if line["event"] == "task_failed"]
+    assert (failed["level"], failed["error_type"]) == ("warning", "TransientError")
+    assert "exception" not in failed
+    assert [line for line in lines if line["level"] == "error"] == []
+
+
 def test_a_worker_without_sentry_says_so_and_still_runs_its_tasks(tmp_path: Path) -> None:
     job = Job("critical", tmp_path / "critical.log", use_sentry=False).start()
     try:

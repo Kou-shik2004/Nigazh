@@ -1,4 +1,4 @@
-# What GitHub's sign-in may do: BMS's main branch only (D31, low-level 10 H6). No AWS key is stored in GitHub.
+# What GitHub's sign-in may do: Nigazh's main branch only (D31, low-level 10 H6). No AWS key is stored in GitHub.
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -20,7 +20,11 @@ data "aws_iam_policy_document" "deploy_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${var.github_subject}:ref:refs/heads/main"]
+      # The old name too, only while the rename to Nigazh (2 Dec) is under way; removed right after.
+      values = [
+        "${var.github_subject}:ref:refs/heads/main",
+        "repo:Kou-shik2004@109598073/BMS@1465137225:ref:refs/heads/main",
+      ]
     }
   }
 }

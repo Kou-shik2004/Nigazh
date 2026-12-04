@@ -10,12 +10,13 @@ variable "alert_email" {
 
 variable "github_subject" {
   description = <<-EOT
-    The start of GitHub's OIDC subject for the repository that deploys. BMS was made after 15 July 2026, so GitHub
-    puts the owner's and the repository's numeric IDs in it. Read it again with
+    The start of GitHub's OIDC subject for the repository that deploys. Nigazh (named BMS until 2 Dec) was made after
+    15 July 2026, so GitHub puts the owner's and the repository's numeric IDs in it; a rename changes only the name
+    part, so the subject is changed with it. Read it again with
     `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`.
   EOT
   type        = string
-  default     = "repo:Kou-shik2004@109598073/BMS@1465137225"
+  default     = "repo:Kou-shik2004@109598073/Nigazh@1465137225"
 }
 
 variable "db_master_password" {

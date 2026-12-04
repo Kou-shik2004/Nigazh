@@ -1,25 +1,63 @@
 # Nigazh
 
-Nigazh (from the Tamil நிகழ்வு, an event) is a production-grade ticket booking system: Seat Reservations, a virtual queue, a live seat map, Razorpay payments and
-emailed QR tickets. The backend is FastAPI with Celery jobs, Postgres and two Redis stores; the frontend is React with
-Vite. How the repository is laid out: `docs/project-structure.md`.
+**Live: [nigazh.app](https://nigazh.app)** · Results: [load, correctness and failure tests](docs/results.md)
 
-A Buyer finds a Show, waits in the virtual queue when there is one, picks Seats on a live map, pays and gets QR
-tickets by email. An Organizer creates Shows and watches sales. An Admin approves Organizers and handles accounts.
+Nigazh (from the Tamil நிகழ்வு, an event) is a production-grade ticket booking system: Seat Reservations, a virtual
+queue, a live seat map, Razorpay payments and emailed QR tickets. A Buyer finds a Show, waits in the virtual queue when
+there is one, picks Seats on a live map, pays and gets QR tickets. An Organizer creates Shows and watches sales live.
+An Admin approves Organizers and handles accounts. It is a portfolio project.
 
-## Try the demo
+## Try it live
 
-It is a portfolio project: payments run in Razorpay's test mode, so no real money moves. Run it locally (below), add the
-demo data ([runbook](docs/runbooks/demo-data.md)) and sign in with:
+Sign in at [nigazh.app](https://nigazh.app) with a ready account; no sign-up and no email of your own is needed.
+
+| Role | Email | Password |
+|---|---|---|
+| Buyer | `demo-buyer@nigazh.app` | `Nz-afe4d9fbb8ede5701233e46a166c` |
+| Organizer | `demo-organizer@nigazh.app` | `Nz-c15b7d12970041939f2fa56ada04` |
+
+- **Payments are Razorpay's test mode: no card of your own and no real money.** <!-- PAY-STEPS -->
+- The tickets with their QR codes are on the booking page (My tickets). The demo addresses have no inbox.
+- Both accounts are shared. A Buyer may hold 4 Seats per Show, so the demo Buyer's bookings are cancelled every night
+  at 02:00 India time.
+- As the Organizer: create a Show (venue, date, sections and prices, a poster), then watch its sales and its buyer
+  list fill in live while you book it as the Buyer in another browser.
+
+## How it is built
+
+```
+Browser ── CloudFront ──┬── S3: the React app and the posters
+                        └── /api ── Nginx ── 2 FastAPI copies ──┬── Postgres (RDS)
+                                    (one ARM server)            ├── Valkey: kept store (reservations, queue, limits)
+                                                                ├── Valkey: cache
+                                    Celery workers + scheduler ─┘   Razorpay · Clerk · Brevo · Turnstile
+```
+
+- **Backend:** Python, FastAPI, Celery, SQLAlchemy Core with hand-written SQL, Postgres 18, Valkey (Redis-compatible).
+  Seat holds are atomic Lua scripts in the kept store; a payment is settled once by a dedicated worker, checked by
+  reconciliation and a daily money check.
+- **Frontend:** React, Vite, TypeScript, TanStack Query, a client generated from the API's OpenAPI document.
+- **Live parts:** server-sent events for the seat map and the queue; a raffle-ordered virtual queue with bot defences
+  (CAPTCHA, a device cookie, per-IP and per-account limits).
+- **Outside services:** Razorpay (payments, test mode), Clerk (sign-in), Brevo (email), Cloudflare Turnstile (CAPTCHA).
+- **Infrastructure:** AWS (one `t4g.small` server, RDS, S3, CloudFront) built with OpenTofu, every service in Docker
+  Compose, deploys from GitHub Actions with no stored AWS keys (OIDC).
+- **Observability:** OpenTelemetry to Grafana Cloud (logs, metrics, traces, alerts with runbooks), Sentry for errors,
+  Grafana Faro in the browser.
+- **Quality:** about 3,000 backend tests against real Postgres and Valkey, 589 frontend unit tests and Playwright
+  browser tests, type checks and linters, an image scan (Trivy) and an API scan (ZAP), all in CI.
+
+## Run it locally
+
+Payments run in Razorpay's test mode. After the steps below, add the demo data ([runbook](docs/runbooks/demo-data.md))
+and sign in with these test users of a Clerk development instance (if Clerk asks for an emailed code, it is `424242`):
 
 | Role | Email | Password |
 |---|---|---|
 | Buyer | `e2e-demo-buyer+clerk_test@example.com` | `nigazh-demo-buyer` |
 | Organizer | `e2e-demo-organizer+clerk_test@example.com` | `nigazh-demo-organizer` |
 
-These are test users of a Clerk development instance. If Clerk asks for an emailed code, it is `424242`.
-
-## What you need
+### What you need
 
 Developed on Ubuntu 26.04 with Docker Engine.
 
@@ -31,7 +69,7 @@ Developed on Ubuntu 26.04 with Docker Engine.
 - Node (the version in `frontend/.node-version`) and the npm named in `frontend/package.json`, for the frontend's checks:
   then `cd frontend && npm ci && npm run hooks`, and `npx playwright install chromium` for the browser tests
 
-## Start, test, stop
+### Start, test, stop
 
 ```sh
 cp .env.example .env      # once; the values run locally as they are

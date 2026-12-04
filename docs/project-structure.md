@@ -396,5 +396,5 @@ no job that publishes restores a cache a pull request could write. `.github/depe
 the Dockerfile, Compose and the actions, weekly, each at least 7 days old (security updates at once), patch updates
 grouped. An update is made in the working copy and published; Dependabot then closes its own pull request.
 
-CI runs in the published repository only. `scripts/publish-bms.sh --branch <name>` publishes the same files to a
+CI runs in the published repository only. `scripts/publish-nigazh.sh --branch <name>` publishes the same files to a
 throwaway branch, which is how a deliberate break is shown to turn the run red.

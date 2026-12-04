@@ -257,11 +257,12 @@ def test_a_clerk_that_stays_unavailable_is_asked_five_times_then_the_job_fails(
     assert isinstance(result.result, accounts_models.ClerkUnavailableError)
     assert route.call_count == 5
     assert accounts(worker_app.sync_engine) == []
-    # A retry is a warning and only the last failure is an error (low-level 7).
+    # A retry is a warning, and so is the last failure on a passing error: Clerk down for longer
+    # than the retries is an outside outage, counted but not an error (low-level 7; 17-14 F6).
     levels = [line["log_level"] for line in logs if line["event"] == "task_retried"]
     assert levels == ["warning"] * 4
     [failed] = [line for line in logs if line["event"] == "task_failed"]
-    assert failed["log_level"] == "error"
+    assert (failed["log_level"], failed["error_type"]) == ("warning", "ClerkUnavailableError")
     assert USER_ID not in json.dumps(logs, default=str)
 
 

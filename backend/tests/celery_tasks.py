@@ -105,3 +105,18 @@ def database(self: Task[Any, Any], key: str) -> None:
     with engine.connect() as conn:
         user = conn.execute(text("SELECT current_user")).scalar()
     _note(key, user=user, pool_size=engine.pool.size())  # type: ignore[attr-defined]
+
+
+@shared_task(
+    base=JobTask,
+    name="tests.outage",
+    bind=True,
+    autoretry_for=(TransientError,),
+    max_retries=1,
+    retry_kwargs={"countdown": 0},
+    time_limit=5,
+)
+def outage(self: Task[Any, Any], key: str) -> None:
+    """Fails with a passing error on every try, as during an outage longer than its retries."""
+    _note(key, event="tried", retries=self.request.retries)
+    raise TransientError

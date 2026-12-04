@@ -73,7 +73,7 @@ groups:
           summary: More than 2% of requests failed with a 5xx
           description: >-
             Buyers see errors on pages and bookings. Five minutes above 2% of all requests.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/many-errors.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/many-errors.md
       - uid: concert-store-down
         title: Store down
         condition: C
@@ -136,7 +136,7 @@ groups:
           summary: The kept store fails its health check
           description: >-
             Booking is paused: no Seat can be reserved. Browsing still works. Five minutes of failed checks.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/store-down.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/store-down.md
       - uid: concert-kept-store-full
         title: Kept store full
         condition: C
@@ -199,7 +199,7 @@ groups:
           summary: The kept store is above 95% of its maxmemory
           description: >-
             At 100% the store refuses writes and booking pauses while its health check still answers.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/kept-store-full.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/kept-store-full.md
       - uid: concert-kept-store-filling
         title: Kept store filling
         condition: C
@@ -262,7 +262,7 @@ groups:
           summary: The kept store is above 80% of its maxmemory
           description: >-
             It never evicts, so it only fills. Ten minutes above 80%: look before it reaches the critical line.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/kept-store-filling.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/kept-store-filling.md
       - uid: concert-cache-store-down
         title: Cache store down
         condition: C
@@ -325,7 +325,7 @@ groups:
           summary: The cache store fails its health check
           description: >-
             Reads go to the database and still answer, slower. Five minutes of failed checks.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/cache-store-down.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/cache-store-down.md
       - uid: concert-server-full
         title: Server full
         condition: E
@@ -402,7 +402,7 @@ groups:
           summary: Host memory is above 90% or disk above 75%
           description: >-
             The host is running out of memory or disk. Ten minutes above the line.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/server-full.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/server-full.md
       - uid: concert-defences-busy
         title: Defences busy
         condition: E
@@ -539,7 +539,7 @@ groups:
             The last 5 minutes refused ten times more requests a second than the 6 hours before, and more than one a minute;
             or more than 10 webhook requests a minute (averaged over 5 minutes) had a signature that did not match (Clerk's and Razorpay's together, `concert_webhook_refused_total`);
             or the CAPTCHA was skipped in every minute of the last 10 (Turnstile not reached, `concert_degraded_total{path="captcha_skipped"}`): the join and the reserve let Buyers on without it.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/defences-busy.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/defences-busy.md
       - uid: concert-background-work-late
         title: Background work late
         condition: E
@@ -624,7 +624,7 @@ groups:
           description: >-
             A task other than a payment's has waited more than 10 minutes, or a finder is more than three of its intervals past its
             last run, or no queue reading arrived (the scheduler stopped). Tickets and refunds are late; booking and paying are not affected.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/background-work-late.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/background-work-late.md
       - uid: concert-payments-stuck
         title: Payments stuck
         condition: E
@@ -705,7 +705,7 @@ groups:
           description: >-
             The critical queue's oldest task is older than 2 minutes, or no worker on the critical queue answered the scheduler's
             ping, or the scheduler stopped reporting. Buyers who paid wait on "Confirming your payment" and get no ticket yet.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/payments-stuck.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/payments-stuck.md
       - uid: concert-payments-paused
         title: Payments paused
         condition: E
@@ -757,7 +757,7 @@ groups:
           description: >-
             Razorpay failed or timed out often enough that the app stopped calling it. New payments answer 503 PAYMENTS_UNAVAILABLE
             with Retry-After; Reservations still end on time and nothing is charged.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/payments-paused.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/payments-paused.md
       - uid: concert-emails-piling-up
         title: Emails piling up
         condition: G
@@ -862,7 +862,7 @@ groups:
           description: >-
             Emails are not going out: the provider refuses or cannot be reached, or the daily cap of the free plan is used
             up and the rest wait for midnight IST. Tickets stay on My tickets; nothing else is affected.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/emails-piling-up.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/emails-piling-up.md
       - uid: concert-money-and-tickets-disagree
         title: Money and tickets disagree
         condition: E
@@ -944,7 +944,7 @@ groups:
           description: >-
             Payments, Bookings, booked Seats and Tickets must agree, and each payment must be the sum of its price parts.
             The check only reads: look at the rows named in the worker's log and fix them by hand.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/money-and-tickets-disagree.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/money-and-tickets-disagree.md
       - uid: concert-refunds-need-the-admin
         title: Refunds need the Admin
         condition: C
@@ -1010,4 +1010,4 @@ groups:
           description: >-
             A refund Razorpay refused after its three retries, or one still pending at Razorpay 14 days after it was
             made. The Buyer has not been paid back; the Admin retries it or asks Razorpay.
-          runbook_url: https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks/refunds-need-the-admin.md
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/refunds-need-the-admin.md

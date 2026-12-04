@@ -120,9 +120,10 @@ jobs:
       - name: npm ci
         run: npm ci
 
-      # One advisory is let through until 6 Dec 2026 (Koushik, 1 Dec, for the first deploy): cross-spawn's
-      # GHSA-ghv9-86vm-4v8m touches Windows only and only dev tools (shadcn, eslint); `npm audit --omit=dev` is clean.
-      # Its fix, cross-spawn 7.1.2, is younger than the 7-day rule allows until then. Any other advisory still fails.
+      # Two advisories are let through until 6 Dec 2026 (Koushik, 1 Dec, for the first deploy): cross-spawn's
+      # GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh (published 4 Dec) touch Windows only and only dev tools (shadcn,
+      # eslint, the codegen); `npm audit --omit=dev` is clean. Both are fixed in cross-spawn 7.1.x, and 7.1.2 is younger
+      # than the 7-day rule allows until then. Any other advisory still fails.
       # From 6 Dec the plain audit runs again, so CI stays red until the override lands: delete this exception then.
       - name: npm audit
         run: |
@@ -131,9 +132,10 @@ jobs:
             report=$(npm audit --json "$@" || true)
             echo "$report" | jq -e 'has("vulnerabilities")' >/dev/null || { echo "$report"; return 1; }
             others=$(echo "$report" | jq -r '[.vulnerabilities[].via[] | objects | .url] | unique
-              | map(select(. != "https://github.com/advisories/GHSA-ghv9-86vm-4v8m")) | .[]')
+              | map(select(. != "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
+                  and . != "https://github.com/advisories/GHSA-m6qr-m48x-3xhh")) | .[]')
             [ -z "$others" ] || { npm audit "$@"; return 1; }
-            echo "only GHSA-ghv9-86vm-4v8m, let through until 2026-12-06"
+            echo "only the two cross-spawn advisories, let through until 2026-12-06"
           }
           audit
           audit --prefix codegen

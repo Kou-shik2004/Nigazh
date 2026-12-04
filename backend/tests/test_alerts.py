@@ -22,7 +22,7 @@ from tests.test_observability_files import ROOT, service
 ALERTS = ROOT / "observability" / "grafana" / "alerting" / "concert.yaml"
 RUNBOOKS = ROOT / "docs" / "runbooks"
 MOUNTED_ALERTS = "/otel-lgtm/grafana/conf/provisioning/alerting/concert.yaml"
-RUNBOOK_BASE = "https://github.com/Kou-shik2004/BMS/blob/main/docs/runbooks"
+RUNBOOK_BASE = "https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks"
 
 # Low-level 7, Alerts: the level and the wait of each, and the line it fires at. The threshold is
 # the word and number of the rule's last step; the two that join several numbers are written out.

@@ -90,12 +90,12 @@ tasks:
       - docker compose logs --follow api
 
   staging:
-    desc: "Start staging on this machine from the image CI built: task staging [-- <BMS commit SHA>]"
+    desc: "Start staging on this machine from the image CI built: task staging [-- <Nigazh commit SHA>]"
     cmds:
       - scripts/staging.sh up {{.CLI_ARGS}}
 
   staging-image:
-    desc: "Build and scan the app image here when CI has made none: task staging-image [-- <BMS commit SHA>]"
+    desc: "Build and scan the app image here when CI has made none: task staging-image [-- <Nigazh commit SHA>]"
     cmds:
       - scripts/staging.sh build {{.CLI_ARGS}}
 

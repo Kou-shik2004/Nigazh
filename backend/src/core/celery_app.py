@@ -74,6 +74,13 @@ class JobTask(Task[Any, Any]):
                 f"{cls.name}: time limit {limit} s is not below the visibility timeout "
                 f"({visibility} s): the broker would hand the running task to a second worker"
             )
+        # 17-14 F6 (standard 07, Operational errors): the passing errors a task retries are
+        # expected when an outside service is down for longer than its retries. As `throws`,
+        # Celery logs them as expected (`celery/app/trace.py`) and Sentry's Celery integration
+        # skips them; `_task_failed` writes a warning for them, still counted as `failed`.
+        retried = cls.__dict__.get("autoretry_for")
+        if retried and "throws" not in cls.__dict__:
+            cls.throws = tuple(retried)
         return super().bind(app)
 
     def before_start(self, task_id: str, args: Any, kwargs: Any) -> None:
@@ -317,7 +324,11 @@ def _task_retried(sender: Task[Any, Any], request: Any, reason: Any, **_: Any) -
 
 @signals.task_failure.connect(weak=False)
 def _task_failed(sender: Task[Any, Any], exception: BaseException, **_: Any) -> None:
-    task_log.error("task_failed", exc_info=exception)
+    if isinstance(exception, sender.throws):
+        # Out of retries on a passing error (F6): an outside outage, not a bug, so no stack.
+        task_log.warning("task_failed", error_type=type(exception).__name__)
+    else:
+        task_log.error("task_failed", exc_info=exception)
     telemetry.count_task(sender.name, "failed")
 
 

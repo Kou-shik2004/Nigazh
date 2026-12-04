@@ -1,7 +1,7 @@
 """The Razorpay live suite: real test mode, the only tests with network access (09-01; low-level 8).
 
 Skipped unless `CONCERT_LIVE=1`; the keys come from `CONCERT_PAYMENTS_RAZORPAY_*` (`.env` locally
-through `task test-live`, BMS's Actions secrets in CI on `main`). Each test makes at most two
+through `task test-live`, Nigazh's Actions secrets in CI on `main`). Each test makes at most two
 test-mode orders. These are the facts of the 26 Nov live run kept true: if Razorpay changes one of
 them, this suite is where it shows.
 """
