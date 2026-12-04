@@ -35,7 +35,15 @@ case "${1:-}" in
     dc build edge
     dc up --detach --wait postgres kept-store cache-store
     dc run --rm --no-deps api alembic upgrade head
-    dc up --detach --wait --remove-orphans
+    # The restarter waits until the copies are replaced, as on production (deploy.sh): a draining old copy fails its
+    # check, and a restart then races the recreate.
+    dc stop autoheal
+    trap 'dc up --detach autoheal' EXIT
+    dc up --detach --wait --remove-orphans $(dc config --services | grep -vx autoheal)
+    # These read files of the commit from this clone. `up` never recreates a container for a changed bind-mounted file
+    # (Compose only compares the service's settings), so they are recreated as production's deploy.sh does. Their data
+    # is in named volumes.
+    dc up --detach --wait --force-recreate --no-deps edge collector lgtm posters-store
     dc run --rm posters-bucket
     curl --fail --silent --show-error http://127.0.0.1:8080/api/health
     echo

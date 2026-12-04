@@ -51,6 +51,19 @@ its `autoheal.stop.timeout` label or Docker's 10 s (`compose/production/restart-
 `notice`, so the timer's own start and finish lines stay out of the journal and the restart lines stay in.
 Development and staging keep the sidecar.
 
+## The restarter waits out a deploy (4 Dec)
+
+The first deploy after the faster check (`4305f30`) failed, and the second one cut the site for about 20 s (502 and
+504 from 12:44:05 to 12:44:21 UTC). On SIGTERM Uvicorn closes its listening socket at once, so a draining old copy fails
+every new check: two misses later it was `unhealthy`, and the restarter ran `docker restart` on the container Compose
+was stopping (the server's events: `unhealthy api-1`, `kill`, `start api-1`, then Compose's `kill` again). With three
+misses every 10 s this had not happened, so the earlier deploys passed. A deploy now stops the timer before it
+recreates anything and starts it again when it ends, also when it fails (`compose/production/deploy.sh`); `up --wait`
+returns only once the old copies are gone and the new ones are healthy. Staging's script stops the sidecar the same
+way (`scripts/staging.sh`). Arcane's auto-heal job does the same: it skips any container whose Compose project is being
+updated, because "a restart would race it" (`getarcaneapp/arcane`, `backend/internal/scheduler/auto_heal_job.go`).
+The sentence above, "a deploy's stop is not changed", held only once the restarter waits.
+
 ## Options not taken
 
 - **Leave it to the deploy ticket (18-07) and only mark the container unhealthy now.** The 08-01 line could not be shown to work,

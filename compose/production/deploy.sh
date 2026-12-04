@@ -13,6 +13,12 @@ cd "$release"
 compose/production/install.sh
 compose/production/render-settings.sh
 
+# The restarter waits until this deploy is over, also one that fails. An old copy draining after Compose's SIGTERM fails
+# its check, and a restart then would race the recreate (4 Dec: it restarted api-1 while Compose stopped it, and the
+# site answered 502 for 20 s). `up --wait` returns once the old copies are removed and the new ones are healthy.
+systemctl stop concert-restart-unhealthy.timer concert-restart-unhealthy.service
+trap 'systemctl start concert-restart-unhealthy.timer' EXIT
+
 # The image is private while the repository is. The login lives in memory, never in /root.
 export DOCKER_CONFIG=/run/concert/docker
 token=$(aws ssm get-parameters-by-path --region ap-southeast-2 --path /concert/production/server --with-decryption \
