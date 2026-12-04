@@ -41,6 +41,10 @@ export type AdminAccount = {
     role: Role;
     status: Status;
     /**
+     * Deletionrequestedat
+     */
+    deletionRequestedAt: string | null;
+    /**
      * Createdat
      */
     createdAt: string;

@@ -510,6 +510,7 @@ export const strings = {
       roles: { buyer: 'Buyer', organizer: 'Organizer', admin: 'Admin' },
       statuses: { active: 'Active', suspended: 'Suspended', deleted: 'Deleted' },
       erased: 'Account deleted',
+      beingDeletedSince: (time: string) => `Being deleted, asked ${time}`,
       empty: 'No accounts match',
       suspend: 'Suspend',
       suspendTitle: 'Suspend this account?',

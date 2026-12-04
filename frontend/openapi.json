@@ -5484,6 +5484,18 @@
           "status": {
             "$ref": "#/components/schemas/Status"
           },
+          "deletionRequestedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletionrequestedat"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -5502,6 +5514,7 @@
           "name",
           "role",
           "status",
+          "deletionRequestedAt",
           "createdAt",
           "updatedAt"
         ],

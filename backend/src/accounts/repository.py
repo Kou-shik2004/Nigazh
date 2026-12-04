@@ -149,7 +149,7 @@ async def make_admin(conn: AsyncConnection, *, account_id: UUID) -> None:
 
 # The Admin's list (3.17): fixed text per filter, the values always bound parameters; one statement
 # per combination, as `admin_action`'s list does.
-ADMIN_COLUMNS = "id, email, name, role, status, created_at, updated_at"
+ADMIN_COLUMNS = "id, email, name, role, status, deletion_requested_at, created_at, updated_at"
 ACCOUNT_FILTERS = {
     "role": "role = CAST(:role AS account_role)",
     "status": "status = CAST(:status AS account_status)",

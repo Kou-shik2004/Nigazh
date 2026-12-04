@@ -307,6 +307,9 @@ class AdminAccount(ResponseModel):
     name: str | None
     role: Role
     status: Status
+    # When the person asked for deletion (V1.1 06): the erase is running until the status is
+    # `deleted`; null for an account that never asked.
+    deletion_requested_at: datetime | None
     created_at: datetime
     updated_at: datetime
 

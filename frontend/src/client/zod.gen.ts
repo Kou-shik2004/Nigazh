@@ -637,6 +637,7 @@ export const zAdminAccount = z.object({
     name: z.string().nullable(),
     role: zRole,
     status: zStatus,
+    deletionRequestedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime()
 });

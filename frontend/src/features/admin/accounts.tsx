@@ -72,7 +72,8 @@ function Suspension({ account }: { account: AdminAccount }) {
 
   return (
     <div className="flex flex-col items-start gap-sm">
-      {account.status === 'active' && account.role !== 'admin' && (
+      {/* An account being deleted is already refused everything: nothing to suspend. */}
+      {account.status === 'active' && account.role !== 'admin' && !account.deletionRequestedAt && (
         <ConfirmDialog
           trigger={text.suspend}
           title={text.suspendTitle}
@@ -155,7 +156,15 @@ export function Accounts({ email, page }: { email: string | undefined; page: num
                 <p className="font-normal text-muted-foreground">{account.email}</p>
               </th>
               <td className="py-sm pr-sm">{text.roles[account.role]}</td>
-              <td className="py-sm pr-sm type-label-md">{text.statuses[account.status]}</td>
+              <td className="py-sm pr-sm type-label-md">
+                {text.statuses[account.status]}
+                {/* The erase runs until the status is `deleted` (V1.1 06). */}
+                {account.deletionRequestedAt && account.status !== 'deleted' && (
+                  <p className="font-normal text-muted-foreground">
+                    {text.beingDeletedSince(formatShowTime(account.deletionRequestedAt))}
+                  </p>
+                )}
+              </td>
               <td className="py-sm pr-sm">{formatShowTime(account.createdAt)}</td>
               <td className="py-sm">
                 <Suspension account={account} />
