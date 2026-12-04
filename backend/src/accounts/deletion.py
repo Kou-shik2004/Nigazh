@@ -2,8 +2,9 @@
 and the erase a person asks for on the Account page, with its hourly finder (V1.1 03).
 
 Job 11 is started by Clerk's `user.deleted` (3.22): a user deleted in Clerk's dashboard. The erase
-a person asks for runs the same steps the other way round: our rows first, then the Clerk user, so
-the person stays signed in, refused by the auth step, until everything is gone (Koushik, 4 Dec).
+a person asks for runs the same steps the other way round: our rows first, then the person's Clerk
+sessions are revoked, and 2 minutes later the Clerk user is deleted. The person stays signed in,
+refused by the auth step, until the revoke signs their open pages out (Koushik, 4 Dec).
 Either way the person is erased and every row stays: Bookings, Tickets, payments and Shows (D5).
 A worker loads this module through `tasks.py`; the API never imports it.
 
@@ -79,14 +80,17 @@ def _erase(engine: Engine, store: SyncRedis, account_id: UUID) -> None:
 
 
 def erase_requested_account(
-    engine: Engine, clerk: Clerk, store: SyncRedis, account_id: str
+    engine: Engine, clerk: Clerk, celery: Celery, store: SyncRedis, account_id: str
 ) -> None:
-    """The deletion a person asked for (V1.1 03): our rows first, the Clerk user last, then the
-    Clerk ID. The request is the person's own, so Clerk is not asked first as job 11 asks.
+    """The deletion a person asked for (V1.1 03): our rows first, then the person's Clerk
+    sessions are revoked, and `end_requested_deletion` is sent to run after the sign-out wait. The
+    request is the person's own, so Clerk is not asked first as job 11 asks.
 
-    A Clerk user already gone counts as done. `ClerkUnavailableError` goes to the task's retries,
-    then to the hourly finder. Clerk's `user.deleted` then starts job 11, which finds the row by
-    the Clerk ID only if this run has not erased it yet, and repeats the same steps harmlessly.
+    Deleting the Clerk user at once would leave an open page signed in (a deleted user's token
+    refresh gets a 404 that Clerk's browser SDK never acts on, clerk/javascript #11033); a revoked
+    session gets a 401 and the page signs out by itself. `ClerkUnavailableError` goes to the
+    task's retries, then to the hourly finder, which also covers a lost or failed send: it runs
+    this again, and every step here can run twice.
     """
     found = UUID(account_id)
     with engine.connect() as conn:
@@ -95,6 +99,29 @@ def erase_requested_account(
         # Finished by an earlier run.
         return
     _erase(engine, store, found)
+    try:
+        revoked = clerk_client.revoke_sessions_sync(clerk, clerk_user_id)
+    except accounts_models.ClerkUserMissingError:
+        revoked = 0
+    log.info("sessions_revoked", account_id=account_id, count=revoked)
+    jobs.send_sync(
+        celery,
+        accounts_models.END_REQUESTED_DELETION,
+        account_id,
+        countdown=accounts_models.SIGN_OUT_WAIT_SECONDS,
+    )
+
+
+def end_requested_deletion(engine: Engine, clerk: Clerk, account_id: str) -> None:
+    """The last steps of a person's own deletion, after the sign-out wait: the Clerk user, then
+    the Clerk ID. A Clerk user already gone counts as done. Clerk's `user.deleted` then starts job
+    11, which finds no row by the Clerk ID once this has run, or repeats the steps harmlessly."""
+    found = UUID(account_id)
+    with engine.connect() as conn:
+        clerk_user_id = accounts_repository.clerk_id_if_requested(conn, account_id=found)
+    if clerk_user_id is None:
+        # Finished by an earlier run.
+        return
     try:
         clerk_client.delete_user_sync(clerk, clerk_user_id)
     except accounts_models.ClerkUserMissingError:

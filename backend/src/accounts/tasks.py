@@ -118,8 +118,27 @@ def find_deleted_accounts(self: Task[Any, Any]) -> None:
 def erase_requested_account(self: Task[Any, Any], account_id: str) -> None:
     app = cast(ConcertCelery, self.app)
     accounts_deletion.erase_requested_account(
-        app.sync_engine, app.sync_clerk, app.kept_store, account_id
+        app.sync_engine, app.sync_clerk, app, app.kept_store, account_id
     )
+
+
+@shared_task(
+    base=JobTask,
+    name=accounts_models.END_REQUESTED_DELETION,
+    bind=True,
+    # The same numbers as the erase: a failed step retries for about two minutes, then the hourly
+    # finder runs the erase again, which sends this again.
+    autoretry_for=(accounts_models.ClerkUnavailableError, OperationalError),
+    max_retries=4,
+    retry_backoff=10,
+    retry_backoff_max=30,
+    retry_jitter=True,
+    # One indexed read, one Clerk call (5 s) and one write.
+    time_limit=30,
+)
+def end_requested_deletion(self: Task[Any, Any], account_id: str) -> None:
+    app = cast(ConcertCelery, self.app)
+    accounts_deletion.end_requested_deletion(app.sync_engine, app.sync_clerk, account_id)
 
 
 @shared_task(

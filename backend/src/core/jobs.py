@@ -50,10 +50,11 @@ async def send(celery: Celery, name: str, *args: Argument) -> bool:
     return await run_in_threadpool(partial(_publish, celery, name, args, _headers()))
 
 
-def send_sync(celery: Celery, name: str, *args: Argument) -> bool:
+def send_sync(celery: Celery, name: str, *args: Argument, countdown: int | None = None) -> bool:
     """`send` for code that runs in a worker's pool child, where there is no event loop: a
-    finder that runs as a task and queues one task per row (09-06). Same message, same warning."""
-    return _publish(celery, name, args, _headers())
+    finder that runs as a task and queues one task per row (09-06). Same message, same warning.
+    `countdown`: the task runs that many seconds later (a step that must wait, V1.1 03)."""
+    return _publish(celery, name, args, _headers(), countdown)
 
 
 def _headers() -> dict[str, str]:
@@ -65,7 +66,11 @@ def _headers() -> dict[str, str]:
 
 
 def _publish(
-    celery: Celery, name: str, args: tuple[Argument, ...], headers: dict[str, str]
+    celery: Celery,
+    name: str,
+    args: tuple[Argument, ...],
+    headers: dict[str, str],
+    countdown: int | None = None,
 ) -> bool:
     try:
         # In a copy of the context: the Celery instrumentation makes its producer span current
@@ -74,7 +79,9 @@ def _publish(
         # thread and every later span becomes its child (open-telemetry/opentelemetry-python-
         # contrib #5372, no release fixes it yet). It matters for `send_sync`; `send` already
         # runs in anyio's thread with a copy. A send changes no context its caller needs.
-        contextvars.copy_context().run(celery.send_task, name, args=args, headers=headers)
+        contextvars.copy_context().run(
+            celery.send_task, name, args=args, headers=headers, countdown=countdown
+        )
     except OperationalError as error:
         log.warning("task_send_failed", task=name, error_type=type(error).__name__)
         telemetry.count_degraded("broker_down")

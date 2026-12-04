@@ -165,6 +165,21 @@ def unban_sync(client: Clerk, clerk_user_id: str) -> None:
         client.users.unban(user_id=clerk_user_id, retries=None)
 
 
+def revoke_sessions_sync(client: Clerk, clerk_user_id: str) -> int:
+    """End every active session of the user; returns how many. A browser signed in to a revoked
+    session gets a 401 at its next token refresh and signs out by itself (44 s on the development
+    instance, 4 Dec); one whose user is deleted gets a 404 and stays signed in (clerk/javascript
+    #11033). A user already gone has no sessions left: `ClerkUserMissingError` says so."""
+    with _recorded(), _mapped_errors(clerk_user_id):
+        # 500 is Clerk's largest page; a person has a session per browser, far fewer.
+        sessions = client.sessions.list(
+            user_id=clerk_user_id, status=models.QueryParamStatus.ACTIVE, limit=500, retries=None
+        )
+        for session in sessions:
+            client.sessions.revoke(session_id=session.id, retries=None)
+    return len(sessions)
+
+
 def delete_user_sync(client: Clerk, clerk_user_id: str) -> None:
     """Clerk deletes the user and ends every session; it then sends `user.deleted` (3.22)."""
     with _recorded(), _mapped_errors(clerk_user_id):

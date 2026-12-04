@@ -33,9 +33,16 @@ FIND_DELETED_EVERY_SECONDS = 24 * 60 * 60
 # Clerk's user list takes at most 500 a page (its Backend API, `limit` below 501); one page of IDs
 # was tried on the development instance with 600 `user_id`s in the URL (29 Nov).
 FIND_DELETED_BATCH = 500
-# A person's own deletion (V1.1 03, 3.12): the erase job runs at once, our rows first and the
-# Clerk user last; the hourly finder queues it again for a deletion that has not finished.
+# A person's own deletion (V1.1 03, 3.12): the erase job runs at once, our rows first, then the
+# Clerk sessions revoked, then the Clerk user; the hourly finder queues it again until it ends.
 ERASE_REQUESTED_ACCOUNT = "accounts.erase_requested_account"
+# Its last step, sent by it with a wait: the Clerk user and the Clerk ID.
+END_REQUESTED_DELETION = "accounts.end_requested_deletion"
+# Between revoking the person's sessions and deleting their Clerk user: an open page must see the
+# revoke (a 401) before the user is gone (a 404 it never acts on, clerk/javascript #11033). The
+# page refreshes its 60-second token about every 50 s and signed out 44 s after a revoke (4 Dec);
+# 2 minutes leaves room for one late refresh.
+SIGN_OUT_WAIT_SECONDS = 120
 FIND_REQUESTED_DELETIONS = "accounts.find_requested_deletions"
 FIND_REQUESTED_EVERY_SECONDS = 60 * 60
 # What the page promises (Koushik, 4 Dec: "say 5 or 10 hours"). The job takes seconds; a failed
