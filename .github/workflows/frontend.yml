@@ -70,22 +70,28 @@ jobs:
       - name: npm ci
         run: npm ci
 
-      # Two advisories are let through until 6 Dec 2026 (Koushik, 1 Dec, for the first deploy): cross-spawn's
-      # GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh (published 4 Dec) touch Windows only and only dev tools (shadcn,
-      # eslint, the codegen); `npm audit --omit=dev` is clean. Both are fixed in cross-spawn 7.1.x, and 7.1.2 is younger
-      # than the 7-day rule allows until then. Any other advisory still fails.
-      # From 6 Dec the plain audit runs again, so CI stays red until the override lands: delete this exception then.
+      # Advisories let through until a date (Koushik, 1 Dec: a red CI does not hold up the deploy). Each touches only dev
+      # tools (shadcn, eslint, the codegen; `npm audit --omit=dev` is clean), and its fix is younger than the 7-day
+      # rule (`min-release-age=7`) allows until then. Any other advisory, or one past its date, still fails.
+      # - cross-spawn GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh (4 Dec), GHSA-w3gc-668g-rf8f (5 Dec): Windows only,
+      #   fixed in 7.1.2, old enough on 6 Dec 03:57 UTC. Through 5 Dec.
+      # - minimatch GHSA-3924-r96c-gp9w (5 Dec, low): fixed in 11.0.10, old enough on 7 Dec 19:39 UTC. Through 7 Dec.
+      # Delete each line once its override lands (v1-1 ticket 09), and the step's exception with the last one.
       - name: npm audit
         run: |
           audit() {
-            if [[ "$(date -u +%F)" > 2026-12-05 ]]; then npm audit "$@"; return; fi
             report=$(npm audit --json "$@" || true)
             echo "$report" | jq -e 'has("vulnerabilities")' >/dev/null || { echo "$report"; return 1; }
-            others=$(echo "$report" | jq -r '[.vulnerabilities[].via[] | objects | .url] | unique
-              | map(select(. != "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
-                  and . != "https://github.com/advisories/GHSA-m6qr-m48x-3xhh")) | .[]')
+            others=$(echo "$report" | jq -r --arg today "$(date -u +%F)" '{
+                "https://github.com/advisories/GHSA-ghv9-86vm-4v8m": "2026-12-05",
+                "https://github.com/advisories/GHSA-m6qr-m48x-3xhh": "2026-12-05",
+                "https://github.com/advisories/GHSA-w3gc-668g-rf8f": "2026-12-05",
+                "https://github.com/advisories/GHSA-3924-r96c-gp9w": "2026-12-07"
+              } as $through
+              | [.vulnerabilities[].via[] | objects | .url] | unique
+              | map(select(($through[.] // "") < $today)) | .[]')
             [ -z "$others" ] || { npm audit "$@"; return 1; }
-            echo "only the two cross-spawn advisories, let through until 2026-12-06"
+            echo "only advisories let through until their date (see the step's comment)"
           }
           audit
           audit --prefix codegen
