@@ -1,9 +1,10 @@
 import { clerk, setupClerkTestingToken } from '@clerk/testing/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { deleteUser, ensureUser } from './clerk'
 import { decideProfile, removeAccount } from './fixture'
 import { apply } from './organizer'
+import { test } from './test'
 
 // A new Organizer from sign-up to decision, and what the API says to the same calls made directly (frontend 2, 3.22,
 // 3.23). A fresh user in a signed-out browser, removed afterwards.

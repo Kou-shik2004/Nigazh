@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { removeShowsNamed } from './fixture'
+import { test } from './test'
 
 // The Show form against the real stack (14-07): an approved Organizer creates a Show with two Blocks, and every page
 // shows it. Its name tries to be markup and stays text (coverage 06, item 12).

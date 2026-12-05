@@ -32,7 +32,9 @@ export function failureOf(error: unknown): Failure {
       return { kind: 'forbidden' }
     }
     if (error.status === 404) return { kind: 'notFound' }
-    if (error.status === 503 && error.code === 'SERVICE_UNAVAILABLE') {
+    // The app sends it as 503; Nginx, answering for the app while its copies restart in a deploy, as 502 or 504
+    // (low-level 3). The code alone decides.
+    if (error.code === 'SERVICE_UNAVAILABLE') {
       return { kind: 'backSoon', retryAfter }
     }
     if (error.status === 503 && error.code === 'SIGN_IN_UNAVAILABLE') {

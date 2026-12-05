@@ -12,7 +12,12 @@ Backups are daily and kept 1 day, with point-in-time restore inside that day (3.
    count the rows of `account`, `show` and `booking`.
 3. Note the end time, then **delete `concert-drill`** with no final snapshot. It costs credits while it exists.
 
-**Time measured:** not run yet.
+**Time measured (4 Dec 2026):** 11 minutes 52 seconds from the start to the rows read. Started 16:07:45 UTC
+(restore to the latest restorable time, 16:02:15); RDS logged "Restored" at 16:16:43 (9 minutes); the copy answered
+while it took its first backup ("backing-up"), so step 2 need not wait for "Available". Read from the server as the
+read-only user: 12 accounts, 14 Shows, 2 bookings, the same as the live database at that moment. Deleted 16:19:38,
+with no final snapshot and its automatic backups. Done through the AWS API (`RestoreDBInstanceToPointInTime` with the
+source's subnet group, security group and parameter group; `DeleteDBInstance`), the same settings as the console steps.
 
 ## A real restore
 

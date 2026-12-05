@@ -352,8 +352,8 @@ TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST
   bans `pickle`, `marshal`, `yaml.load`, `jose` and `async_asgi_testclient`, each with its replacement. Line length 100.
 - **mypy:** `strict`, with the pydantic plugin.
 - **pytest:** `pytest-asyncio` in auto mode on one session event loop, `pytest-xdist` with one worker per CPU. Each
-  worker (at most 8) makes its own database (`concert_test_<worker>`) and migrates it, and uses its own database number
-  in both stores (2 to 9); every test starts with its tables and its store numbers emptied.
+  worker (8 for now, up to 27: the dev stores have 32 numbers) makes its own database (`concert_test_<worker>`) and migrates it,
+  and uses its own database number in both stores (2 and up); every test starts with its tables and its store numbers emptied.
   Tests run the real app through its lifespan (`asgi-lifespan`'s `LifespanManager`) with `httpx.AsyncClient`, against
   real Postgres, and start `python -m src` as a real process to test start-up.
 - **Supply chain:** uv takes no release younger than 7 days (`exclude-newer`); `uv.lock` pins every version.

@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+
+import { test } from './test'
 
 // Frontend design 8, E10: WCAG 2.2 level AA by axe on every page, and no sideways scroll at the four supported widths.
 // Each page names what shows when it is ready, so the check does not run on a loading screen. The pages the Buyer

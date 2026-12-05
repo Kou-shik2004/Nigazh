@@ -142,10 +142,11 @@ def test_an_api_copy_that_stays_silent_is_unhealthy(compose: Path, hung_port: in
 
 
 @pytest.mark.parametrize("compose", [COMPOSE, PRODUCTION])
-def test_a_silent_api_copy_turns_unhealthy_within_about_15_s(compose: Path) -> None:
+def test_a_silent_api_copy_turns_unhealthy_within_about_10_s(compose: Path) -> None:
     check = api_check(compose)
 
-    assert (check["interval"], check["timeout"], check["retries"]) == ("5s", "4s", 3)
+    # Two misses, not three (17-14): a frozen copy took 34 s from the freeze to its restart.
+    assert (check["interval"], check["timeout"], check["retries"]) == ("5s", "4s", 2)
 
 
 def test_autoheal_is_pinned_by_version_and_digest_and_is_the_only_job_helper_with_the_socket() -> (

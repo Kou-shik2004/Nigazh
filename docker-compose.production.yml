@@ -232,9 +232,9 @@ services:
       NGINX_ENVSUBST_FILTER: "EDGE_FLOOD_RATE|ORIGIN_VERIFY_SECRETS"
     entrypoint: ["sh", "-c", ". /run/concert/env; exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
     volumes:
-      - ./compose/staging/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./compose/production/edge.conf.template:/etc/nginx/templates/snippets/edge-production.conf.template:ro
-      - ./compose/production/headers.conf.template:/etc/nginx/templates/snippets/headers.conf.template:ro
+      # The release's three templates, copied here by deploy.sh: a path that stays the same between releases lets the
+      # proxy keep running through a deploy when they did not change.
+      - /opt/concert/edge:/etc/nginx/templates:ro
       - /opt/concert/tls:/etc/nginx/tls:ro
       - /run/concert/edge.env:/run/concert/env:ro
     ports:

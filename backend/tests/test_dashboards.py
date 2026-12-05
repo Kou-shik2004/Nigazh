@@ -354,7 +354,19 @@ def test_no_request_time_panel_counts_the_live_streams() -> None:
         expr for expr in every_expression() if "http_server_request_duration_seconds_bucket" in expr
     ]
     assert timed
-    assert [expr for expr in timed if 'http_route!~".*/stream"' not in expr] == []
+    assert [expr for expr in timed if counts_streams(expr)] == []
+
+
+def counts_streams(expr: str) -> bool:
+    """True unless the query leaves the streams out, or names each route it reads (the target
+    panels of 17-12) and none is a stream or a pattern."""
+    if 'http_route!~".*/stream"' in expr:
+        return False
+    named = re.findall(r'http_route=~?"((?:[^"\\]|\\.)*)"', expr)
+    paths = [path for matcher in named for path in matcher.split("|")]
+    return not paths or any(
+        not path.startswith("/api/v1/") or path.endswith("/stream") or "*" in path for path in paths
+    )
 
 
 # The sale (12-10; low-level 7, the sale row): each panel and the query it reads, literal. The

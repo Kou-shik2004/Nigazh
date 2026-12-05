@@ -20,11 +20,7 @@ data "aws_iam_policy_document" "deploy_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      # The old name too, only while the rename to Nigazh (2 Dec) is under way; removed right after.
-      values = [
-        "${var.github_subject}:ref:refs/heads/main",
-        "repo:Kou-shik2004@109598073/BMS@1465137225:ref:refs/heads/main",
-      ]
+      values = ["${var.github_subject}:ref:refs/heads/main"]
     }
   }
 }

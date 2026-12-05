@@ -129,9 +129,10 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-# Each xdist worker has its own database and its own store database number (low-level 8): Redis has
-# 16 numbers, 0 and 1 are the app's and Celery's, so at most 8 workers use 2 to 9 and the client tests
-# use 13 to 15.
+# Each xdist worker has its own database and its own store database number (low-level 8): the dev
+# stores have 32 numbers (docker-compose.yml), 0 and 1 are the app's and Celery's, the client test
+# uses 29 to 31, so up to 27 workers fit (2 to 28). Held at 8 until three tests stop failing under
+# 16 workers' load (v1-1 ticket 12, 6 Dec).
 # `loadgroup`: tests marked `xdist_group` share one worker (the email fault tests, which change a
 # catcher's state, `tests/mail_catcher.py`); the others are spread as with `load`.
 addopts = "--strict-markers -n auto --maxprocesses 8 --dist loadgroup"

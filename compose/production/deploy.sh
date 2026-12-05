@@ -38,8 +38,20 @@ dc up --detach --wait --no-recreate kept-store cache-store
 if [ "$migrate" != --no-migrate ]; then
   dc run --rm migrate
 fi
-# Every app copy together (D30), and the proxy and collector, whose files belong to the release.
-dc up --detach --wait --force-recreate --no-deps api worker worker-critical scheduler edge collector
+# Every app copy together (D30), and the collector, whose file belongs to the release.
+dc up --detach --wait --force-recreate --no-deps api worker worker-critical scheduler collector
+# The proxy only now: through the restart above it answers the "back soon" 502 (low-level 3, 3.14). Recreated with the
+# copies, it left CloudFront nothing to reach, and visitors got CloudFront's own error page for 42 s (4 Dec, 18-07).
+# Compose recreates it when its service changed; its templates and secrets are mounted files, so a change there forces it.
+install -D -m 0644 compose/staging/nginx.conf.template /opt/concert/edge/default.conf.template
+install -D -m 0644 compose/production/edge.conf.template /opt/concert/edge/snippets/edge-production.conf.template
+install -D -m 0644 compose/production/headers.conf.template /opt/concert/edge/snippets/headers.conf.template
+edge_sum=$(cat /opt/concert/edge/default.conf.template /opt/concert/edge/snippets/*.template /run/concert/edge.env |
+  sha256sum | cut -d' ' -f1)
+edge_recreate=()
+if [ "$edge_sum" != "$(cat /opt/concert/edge.sum 2>/dev/null)" ]; then edge_recreate=(--force-recreate); fi
+dc up --detach --wait "${edge_recreate[@]}" --no-deps edge
+printf '%s\n' "$edge_sum" >/opt/concert/edge.sum
 ln -sfn "$release" /opt/concert/current
 
 # The origin certificate must not be close to its end (H7).

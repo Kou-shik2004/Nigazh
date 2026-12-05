@@ -32,6 +32,15 @@ describe('failureOf', () => {
     expect(failureOf(error)).toEqual({ kind: 'backSoon', retryAfter: 30 })
   })
 
+  // Nginx answers for the app while its copies restart in a deploy (low-level 3): the same code, with the gateway's
+  // own status and `Retry-After: 30`. Seen live on 4 Dec (18-07).
+  it.each([502, 504])('shows "back soon" for Nginx’s %i during a deploy', (status) => {
+    const error = apiError({ status, code: 'SERVICE_UNAVAILABLE', retryAfter: 30 })
+
+    expect(failureOf(error)).toEqual({ kind: 'backSoon', retryAfter: 30 })
+    expect(fullPageFailureOf(error)?.kind).toBe('backSoon')
+  })
+
   it('waits only as long as the API said, even when that is zero', () => {
     const error = apiError({ status: 503, code: 'SERVICE_UNAVAILABLE', retryAfter: 0 })
 

@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+
+import { test } from './test'
 
 // What Nginx does the way CloudFront will (frontend design 10, E14, and design 7, E9): the page rewrite, the split between
 // pages and `/api`, and the headers of each. Every expected value is written here by hand from the design, never read

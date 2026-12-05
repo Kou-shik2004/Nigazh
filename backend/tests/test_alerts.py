@@ -50,6 +50,16 @@ EXPECTED = {
     # 10-06: more than 50 unsent for 30 minutes (the lowest reading of the 30 minutes, D), or
     # today's sent count (E) at the cap (F). One more rule run, as Payments stuck waits.
     "emails-piling-up": ("Emails piling up", "warning", "1m", "$D > 50 || $E >= $F"),
+    # 17-12: the target alerts. Each query returns the burning share or 0, so the line is above 0,
+    # and the short window gives the reset, so none waits (`for: 0s`, as Sloth's generated rules).
+    "slo-pages-fast": ("Pages slow", "critical", "0s", "gt 0"),
+    "slo-holding-fast": ("Holding a Seat slow", "critical", "0s", "gt 0"),
+    "slo-joining-fast": ("Joining the queue slow", "critical", "0s", "gt 0"),
+    "slo-paying-fast": ("Paying slow", "critical", "0s", "gt 0"),
+    "slo-pages-slow": ("Pages slowly over target", "warning", "0s", "gt 0"),
+    "slo-holding-slow": ("Holding a Seat slowly over target", "warning", "0s", "gt 0"),
+    "slo-joining-slow": ("Joining the queue slowly over target", "warning", "0s", "gt 0"),
+    "slo-paying-slow": ("Paying slowly over target", "warning", "0s", "gt 0"),
     # 13-05: any refund on the Admin's list, refused or stuck at Razorpay (3.7, 19 Nov). One more
     # rule run, as the other count from the scheduler.
     "refunds-need-the-admin": ("Refunds need the Admin", "warning", "1m", "gt 0"),
@@ -90,7 +100,7 @@ def queries(item: dict[str, Any]) -> list[str]:
     return [step["model"]["expr"] for step in item["data"] if "expr" in step["model"]]
 
 
-def test_there_are_exactly_the_twelve_alerts_so_far() -> None:
+def test_there_are_exactly_the_twenty_alerts_so_far() -> None:
     assert sorted(item["uid"] for item in rules()) == sorted(f"concert-{slug}" for slug in EXPECTED)
 
 
@@ -112,7 +122,7 @@ def test_a_title_and_a_uid_are_each_used_once() -> None:
     assert all(len(item["uid"]) <= 40 for item in rules())
 
 
-@pytest.mark.parametrize("slug", EXPECTED)
+@pytest.mark.parametrize("slug", [slug for slug in EXPECTED if not slug.startswith("slo-")])
 def test_an_alert_links_a_runbook_that_exists_with_its_three_headings(slug: str) -> None:
     link = rule(slug)["annotations"]["runbook_url"]
     name = link.removeprefix(f"{RUNBOOK_BASE}/")
@@ -121,6 +131,33 @@ def test_an_alert_links_a_runbook_that_exists_with_its_three_headings(slug: str)
     assert link == f"{RUNBOOK_BASE}/{slug}.md"
     # One H1 for the alert, then the three questions of standard 12 in this order.
     assert page.startswith(f"# {EXPECTED[slug][0]}")
+    positions = [page.index(heading) for heading in RUNBOOK_HEADINGS]
+    assert positions == sorted(positions)
+
+
+# 17-12: the eight target alerts share one runbook, a section each. The anchor is the one GitHub
+# makes from the heading (lower case, spaces to hyphens): `#holding` would open the page's top.
+# target: (section heading, anchor)
+TARGET_SECTIONS = {
+    "pages": ("## Pages", "pages"),
+    "holding": ("## Holding a Seat", "holding-a-seat"),
+    "joining": ("## Joining the queue", "joining-the-queue"),
+    "paying": ("## Paying", "paying"),
+}
+
+
+@pytest.mark.parametrize("speed", ["fast", "slow"])
+@pytest.mark.parametrize("target", TARGET_SECTIONS)
+def test_a_target_alert_links_its_section_of_the_slow_requests_runbook(
+    target: str, speed: str
+) -> None:
+    heading, anchor = TARGET_SECTIONS[target]
+    page = (RUNBOOKS / "slow-requests.md").read_text()
+
+    assert rule(f"slo-{target}-{speed}")["annotations"]["runbook_url"] == (
+        f"{RUNBOOK_BASE}/slow-requests.md#{anchor}"
+    )
+    assert f"\n{heading}\n" in page
     positions = [page.index(heading) for heading in RUNBOOK_HEADINGS]
     assert positions == sorted(positions)
 
@@ -223,8 +260,13 @@ def test_the_stack_gets_the_data_source_variable_and_the_rules_file_read_only() 
 def test_the_rules_are_checked_every_minute_the_metrics_arrive() -> None:
     groups = yaml.safe_load(ALERTS.read_text())["groups"]
 
-    # The metrics are sent every 60 s (07-03): a faster check would read the same point twice.
-    assert [group["interval"] for group in groups] == ["1m"]
+    # The metrics are sent every 60 s (07-03): a faster check would read the same point twice. The
+    # slow-burn warnings read 6 hours and 3 days, so every 5 minutes is enough (17-12).
+    assert {group["name"]: group["interval"] for group in groups} == {
+        "concert": "1m",
+        "targets": "1m",
+        "targets-slow": "5m",
+    }
 
 
 def test_payments_stuck_reads_the_critical_queue_and_the_critical_workers() -> None:
@@ -292,3 +334,74 @@ def test_money_and_tickets_disagree_reads_the_latest_run_and_when_it_was() -> No
     assert 'concert_jobs_finder_last_run_seconds{finder="money-check"}[7d]' in age
     assert broken.endswith("or vector(0)")
     assert age.endswith("or vector(0)")
+
+
+# Low-level 7, Targets: each target's routes, its limit (a bucket edge) and its share over 30 days.
+# The allowance is 1 - share: 0.001 for 99.9%, 0.01 for 99%. Literals worked out by hand from the
+# table: the page burns at 14.4 times it over 1 h and 5 min (0.0144, 0.144) or 6 times over 6 h and
+# 30 min (0.006, 0.06); the warning at 1 times over 3 d and 6 h; the floor is 10 / allowance
+# requests (10,000 and 1,000).
+# slug: (method and route matchers, limit, page lines, warning line, floor)
+TARGETS = {
+    "pages": (
+        'http_request_method="GET",http_route=~"/api/v1/shows|/api/v1/shows/\\\\{showId\\\\}'
+        "|/api/v1/shows/\\\\{showId\\\\}/seat-map|/api/v1/shows/\\\\{showId\\\\}/reservation"
+        '|/api/v1/payments/\\\\{paymentId\\\\}"',
+        "0.25",
+        ("0.0144", "0.006"),
+        "0.001",
+        "10000",
+    ),
+    "holding": (
+        'http_request_method=~"PUT|DELETE",http_route="/api/v1/shows/{showId}/reservation"',
+        "0.5",
+        ("0.0144", "0.006"),
+        "0.001",
+        "10000",
+    ),
+    "joining": (
+        'http_request_method="POST",http_route="/api/v1/shows/{showId}/queue-entries"',
+        "1",
+        ("0.144", "0.06"),
+        "0.01",
+        "1000",
+    ),
+    "paying": (
+        'http_request_method=~"POST|PUT",'
+        'http_route=~"/api/v1/payments|/api/v1/payments/\\\\{paymentId\\\\}/checkout-result"',
+        "1",
+        ("0.144", "0.06"),
+        "0.01",
+        "1000",
+    ),
+}
+ROUTES = re.compile(r'http_request_method=~?"[^"]*",http_route=~?"(?:[^"\\]|\\.)*"')
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_a_target_page_burns_at_14_4_or_6_times_over_its_two_window_pairs(target: str) -> None:
+    routes, limit, (fast, slow), _, floor = TARGETS[target]
+    [expr] = queries(rule(f"slo-{target}-fast"))
+
+    assert set(ROUTES.findall(expr)) == {routes}
+    assert set(re.findall(r'le="([^"]+)"', expr)) == {limit}
+    assert re.findall(r"\) > ([0-9.]+)", expr) == [fast, fast, slow, slow]
+    assert re.findall(r"_count\{[^\[]*\[(\w+)\]\)\) \* 3600", expr) == ["1h", "5m", "6h", "30m"]
+    assert set(re.findall(r">= (\d+)", expr)) == {floor}
+    assert expr.endswith(" or vector(0)")
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_a_target_warning_burns_at_its_pace_over_3_days_and_6_hours(target: str) -> None:
+    routes, limit, _, line, floor = TARGETS[target]
+    [expr] = queries(rule(f"slo-{target}-slow"))
+
+    assert set(ROUTES.findall(expr)) == {routes}
+    assert set(re.findall(r'le="([^"]+)"', expr)) == {limit}
+    assert re.findall(r"\) > ([0-9.]+)", expr) == [line, line]
+    # The floor is a count in each window, not a rate (17-12: a rate over 3 days never fired).
+    assert re.findall(r"sum\(increase\([^\[]*\[(\w+)\]\)\) >= (\d+)", expr) == [
+        ("3d", floor),
+        ("6h", floor),
+    ]
+    assert expr.endswith(" or vector(0)")

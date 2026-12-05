@@ -27,10 +27,10 @@ CACHE = f"redis://{SERVICES.cache_host}:{SERVICES.cache_port}"
 
 
 async def test_each_client_reaches_its_own_server_and_database_number() -> None:
-    # Three different numbers, so a swapped URL writes to the wrong one (13 to 15 are kept for this
-    # test).
+    # Three different numbers, so a swapped URL writes to the wrong one (29 to 31 are kept for this
+    # test, above every worker's own number).
     settings = make_settings(
-        store_url=f"{KEPT}/13", broker_url=f"{KEPT}/14", cache_url=f"{CACHE}/15"
+        store_url=f"{KEPT}/29", broker_url=f"{KEPT}/30", cache_url=f"{CACHE}/31"
     )
     key = f"probe:{WORKER}"
     async with running(settings) as (app, _):
@@ -39,9 +39,9 @@ async def test_each_client_reaches_its_own_server_and_database_number() -> None:
         await app.state.cache.set(key, "cache")
 
     for server, db, value in [
-        ("kept", 13, b"store"),
-        ("kept", 14, b"broker"),
-        ("cache", 15, b"cache"),
+        ("kept", 29, b"store"),
+        ("kept", 30, b"broker"),
+        ("cache", 31, b"cache"),
     ]:
         client = store_client(server, db)  # type: ignore[arg-type]
         try:
@@ -52,9 +52,9 @@ async def test_each_client_reaches_its_own_server_and_database_number() -> None:
 
 async def test_the_start_up_lines_read_back_each_client() -> None:
     settings = make_settings(
-        store_url=f"{KEPT}/13",
-        broker_url=f"{KEPT}/14",
-        cache_url=f"{CACHE}/15",
+        store_url=f"{KEPT}/29",
+        broker_url=f"{KEPT}/30",
+        cache_url=f"{CACHE}/31",
         store_connect_timeout_seconds=0.7,
         store_command_timeout_seconds=0.9,
     )
@@ -71,7 +71,7 @@ async def test_the_start_up_lines_read_back_each_client() -> None:
             "store": "kept",
             "host": SERVICES.store_host,
             "port": SERVICES.store_port,
-            "db": 13,
+            "db": 29,
             "command_timeout_seconds": 0.9,
         },
         common
@@ -79,7 +79,7 @@ async def test_the_start_up_lines_read_back_each_client() -> None:
             "store": "broker",
             "host": SERVICES.store_host,
             "port": SERVICES.store_port,
-            "db": 14,
+            "db": 30,
             "command_timeout_seconds": 0.9,
         },
         common
@@ -87,7 +87,7 @@ async def test_the_start_up_lines_read_back_each_client() -> None:
             "store": "cache",
             "host": SERVICES.cache_host,
             "port": SERVICES.cache_port,
-            "db": 15,
+            "db": 31,
             "command_timeout_seconds": 0.9,
         },
     ]

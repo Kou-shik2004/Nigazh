@@ -1,8 +1,9 @@
 import { setupClerkTestingToken } from '@clerk/testing/playwright'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
 import { deleteUser, testCode } from './clerk'
 import { removeAccount } from './fixture'
+import { test } from './test'
 
 // Sign-up and the account page against Clerk's development instance (frontend design 2, 3.22, 3.27).
 const signedOut = { cookies: [], origins: [] }

@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
 import { showAnswer, showsAnswer, venuesAnswer } from '../src/test/answers'
+import { test } from './test'
 
 // The Show list (14-04) as the built site draws it, signed in. The API's answers are fixed here, so the picture does not
 // change with what the database holds.

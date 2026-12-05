@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { insertOwnShow, otherShowId, ownShow, removeOwnShow, testShow } from './fixture'
 import { organizerEmail } from './organizer'
+import { test } from './test'
 
 // The approved Organizer's pages against the real stack (14-06): their own Shows only, and a cancel that every page
 // shows. The session is the one `setup.ts` saved.

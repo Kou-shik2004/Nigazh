@@ -95,6 +95,11 @@ services:
       - ""
       - --appendonly
       - "no"
+      # 32 numbers, not Redis's 16: each pytest worker has its own (2 to 28; the client test 29 to
+      # 31, low-level 8), so the suite can use every core of the machine. Staging and production
+      # replace this command.
+      - --databases
+      - "32"
     environment:
       # redis-cli reads the password from here, so it never shows in the process list.
       REDISCLI_AUTH: ${CONCERT_CORE_STORE_PASSWORD:?set CONCERT_CORE_STORE_PASSWORD in .env}
@@ -116,6 +121,8 @@ services:
       - ""
       - --appendonly
       - "no"
+      - --databases
+      - "32"
     environment:
       REDISCLI_AUTH: ${CONCERT_CORE_CACHE_PASSWORD:?set CONCERT_CORE_CACHE_PASSWORD in .env}
     ports:

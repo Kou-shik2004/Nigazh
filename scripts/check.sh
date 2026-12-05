@@ -11,7 +11,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PLAYWRIGHT=mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
 ZAP=ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
 step() { printf '\n== %s\n' "$1"; }
 
@@ -69,8 +68,12 @@ docker rm -f concert-zap-api >/dev/null
 step "browser tests: Chromium, Firefox, WebKit"
 (cd frontend && scripts/build-staging.sh)
 docker compose --profile e2e up --build --detach --wait
+# Playwright's image with the Docker CLI (frontend/e2e/Dockerfile): the fixture writes the test data through
+# `docker compose exec`. The socket gives the container this machine's Docker, which only our own tests use here.
+docker build --quiet --tag concert-e2e frontend/e2e >/dev/null
 docker run --rm --network host --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e E2E_ALL_BROWSERS=true \
-  -v "$PWD:/repo" -w /repo/frontend "$PLAYWRIGHT" \
+  -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
+  -v "$PWD:/repo" -w /repo/frontend concert-e2e \
   npx playwright test --project=chromium --project=firefox --project=webkit
 
 step "visual tests"

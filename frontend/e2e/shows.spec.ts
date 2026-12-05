@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
 import { insertScriptShow, removeScriptShow, scriptShow, testShow } from './fixture'
+import { test } from './test'
 
 // The walking skeleton (frontend design 10, E16): a Buyer signed in by Clerk sees a Show that is stored in Postgres,
 // through Nginx, the API and the built frontend. The Buyer's session is the one `setup.ts` saved.

@@ -126,7 +126,7 @@ tasks:
     desc: Run the Razorpay live suite against the real test mode, with the keys in .env (09-01)
     dotenv: [".env"]
     cmds:
-      - docker compose --profile test run --rm --build -e CONCERT_LIVE=1 -e CONCERT_PAYMENTS_RAZORPAY_KEY_ID -e CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET tests pytest tests/live -n0 -p no:cacheprovider
+      - docker compose --profile test run --rm --build -e CONCERT_LIVE=1 -e CONCERT_PAYMENTS_RAZORPAY_KEY_ID -e CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET -e CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET tests pytest tests/live -n0 -p no:cacheprovider
 
   lint:
     desc: Check lint and formatting
