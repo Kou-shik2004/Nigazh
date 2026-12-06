@@ -427,9 +427,30 @@ production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
   for the demo, this host only), the window's Loki lines (logcli 3.7.10) and the real Buyer's and the 20 slowest
   traces. The run folder keeps them after Grafana's 7 days.
 
+**The size step's results** (6 Dec, 10,000 Buyers and 500 open maps each run; runs in `loadtest/runs/`):
+
+| Copies | Inside | Email tasks | Failed | Paid | Let-in a second | Seat map p99.9 | Reserve p99.9 | Host CPU |
+|---|---|---|---|---|---|---|---|---|
+| 4 | 1,000 | 8 | 3.0% | 5,392 | 15.7 | 30 s | 13.6 s | full |
+| 8 | 1,000 | 8 | 1.6% | 5,558 | 15.7 | 30 s | 13.2 s | full |
+| 6 | 1,000 | 4 | 1.7% | 5,744 | 16.1 | 30 s | 13.1 s | full |
+| 6 | 500 | 2 | 0.1% | 5,921 | 14.0 | 21 s | 8.8 s | about 90% |
+| **6** | **350** | **2** | **0** | **6,095** | **9.8** | **1.5 s** | **2.1 s** | below full |
+
+- **What limits it**: the 12 app CPUs, shared by the API copies, Postgres, the email worker and the settle worker; 4 and
+  8 copies let in at the same rate. Each Ticket email with its QR codes costs about a third of a core (the email
+  worker took 1.5 to 4.3 cores with 4 to 8 tasks), so the demo gives it 2.
+- **The pick: 6 copies, 350 inside, 2 email tasks, 12 minutes of sale.** No failed request, no server error, the map
+  sells out (584 later Buyers found it full), map delay p95 217 ms, paid in 4.0 s at p95. Over the strict tails: join
+  after the opening p99 1.9 s (bar 1 s), reserve p99.9 2.1 s (0.5 s), seat map p99.9 1.5 s (0.25 s), payment start p99
+  1.8 s (1 s). Emails: p50 92 s, p95 119 s after the Booking.
+- Earlier tries with 2,000 open maps (the rush run's number) and 500 inside a copy measured my parameters, not the app:
+  the 2,000 got 12,474 messages a second and saturated 8 copies (ticket 10's Decisions).
+
 ```sh
 STAGING_IMAGE=concert-api task demo-size   # once, before the demo: picks API_COPIES
-API_COPIES=<the pick> task demo            # starts staging, prints the Show's link and its opening time
+STAGING_IMAGE=concert-api task demo         # the pick is the default; prints the Show's link and its opening time
+DEMO_ORGANIZER_EMAIL=<email> task demo     # the Organizer recording: that approved Organizer owns the Show
 ```
 
 ## Known traps

@@ -6,7 +6,7 @@
 // arrive evenly over the AFTER_FOR seconds (120) after it. Each Buyer let in reads the seat map, picks for 3 to 20 s,
 // reserves 1 to 4 Seats in one Block (another Block when that one is full), and pays; every NO_PAY_EVERY-th (40th)
 // never pays, so its Seats come back on the map. The countdown Buyers want about 12,500 Seats, so everyone who joins in
-// the countdown gets Seats; the later ones sell the rest out. The run ends RUN_AFTER seconds (480) after the opening:
+// the countdown gets Seats; the later ones sell the rest out. The run ends RUN_AFTER seconds (720) after the opening:
 // past the 5 minutes a Reservation lasts.
 //
 // WATCHERS (500) keep the seat map's live stream open, as the browsers of the Buyers picking at that moment do, and
@@ -30,7 +30,8 @@ const BURST_S = Number(__ENV.BURST_S || 60)
 const AFTER = Number(__ENV.AFTER || 5000)
 const AFTER_FOR = Number(__ENV.AFTER_FOR || 120)
 const NO_PAY_EVERY = Number(__ENV.NO_PAY_EVERY || 40)
-const RUN_AFTER = Number(__ENV.RUN_AFTER || 480)
+// 12 minutes: at the size step's pick (about 10 let-ins a second) the map sells out in about 10.
+const RUN_AFTER = Number(__ENV.RUN_AFTER || 720)
 const BLOCKS = 6
 const RESERVATION_MS = 300000
 // Buyers 1 to 5,000 join in the countdown, 25,001 on later: each its own account and device (seed.sql has 50,000).

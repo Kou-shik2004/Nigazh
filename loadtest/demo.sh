@@ -3,8 +3,8 @@
 # Buyers (demo.js), then the money check (verify.sh), the queue's order (order.py), the Tickets' email times, what
 # the run cost the machine (demo-report.py), and the export of its metrics, logs and traces (export.sh), all in
 # `loadtest/runs/<id>-demo/`. Staging goes back to its own shape at the end.
-# Environment: API_COPIES (the size step's pick, loadtest/README.md, Demo run), LOADTEST_SPACE_INSIDE (1,000),
-# LOADTEST_CRITICAL_CONCURRENCY (32), LOADTEST_WORKER_CONCURRENCY (4), OPEN_IN (180 s of countdown), demo.js's own;
+# Environment: API_COPIES (the size step's pick, loadtest/README.md, Demo run), LOADTEST_SPACE_INSIDE (350),
+# LOADTEST_CRITICAL_CONCURRENCY (32), LOADTEST_WORKER_CONCURRENCY (2), OPEN_IN (180 s of countdown), demo.js's own;
 # DEMO_ORGANIZER_EMAIL, a real approved Organizer on staging who then owns the Show (the Organizer recording);
 # NO_EXPORT=1 and KEEP_DEMO_STACK=1 for the size step (demo-size.sh).
 # Usage: loadtest/demo.sh [k6 arguments]
@@ -14,14 +14,15 @@ cd "$(dirname "$0")/.."
 export LOADTEST_OVERLAY=loadtest/demo.yml
 export FAKE_OUTSIDE=1
 export LOADTEST_NOFILE=${LOADTEST_NOFILE:-65536}
-export API_COPIES=${API_COPIES:-8}
+# The size step's pick (6 Dec, loadtest/README.md, Demo run): 6 copies, 350 inside, 2 email tasks.
+export API_COPIES=${API_COPIES:-6}
 # The design's own space (3.8): 500 a copy let the whole space in at once at the opening and overloaded every size.
-export LOADTEST_SPACE_INSIDE=${LOADTEST_SPACE_INSIDE:-1000}
+export LOADTEST_SPACE_INSIDE=${LOADTEST_SPACE_INSIDE:-350}
 # 32 settle tasks as the rush run; the general worker at the app's own 4. With 64 and 16 the two workers took 10 GB of
 # the 30 (one process a task); with 8 general tasks the Tickets' emails (each with its QR codes) took 2 to 3.7 of the
 # 12 app CPUs from the opening on, and the API copies got the rest (the size step, 6 Dec).
 export LOADTEST_CRITICAL_CONCURRENCY=${LOADTEST_CRITICAL_CONCURRENCY:-32}
-export LOADTEST_WORKER_CONCURRENCY=${LOADTEST_WORKER_CONCURRENCY:-4}
+export LOADTEST_WORKER_CONCURRENCY=${LOADTEST_WORKER_CONCURRENCY:-2}
 # The global caps (3.9) in staging's ratio for 2 copies: join and reserve 50 a copy, payment start 25 (demo.yml). At
 # the opening the queue lets a whole space in at once, and their reserves and payments come within the 3 to 20 s of
 # picking: caps sized for 2 copies refused them (the trial runs, 6 Dec).
