@@ -41,3 +41,6 @@ infra/.terraform/
 infra/*.tfstate*
 infra/*.tfvars
 infra/*.tfplan
+infra/grafana/.terraform/
+infra/grafana/*.tfvars
+infra/grafana/*.tfplan

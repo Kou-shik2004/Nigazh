@@ -42,6 +42,22 @@ Read the plan before saying yes. A plan that replaces the server or the database
 The DNS zone of `nigazh.app` already exists (made 1 Dec) and the registrar (name.com) points at it; `dns.tf` imports
 it at the first apply. `domain` in `production.tfvars` is `nigazh.app`.
 
+## Grafana Cloud (`infra/grafana/`)
+
+A second root with its own state (`concert/grafana.tfstate`, same bucket): production's alert rules and dashboards,
+read from the same repo files the local Grafana loads (`observability/grafana/alerting/`, `dashboards/`), plus what
+exists only in Grafana Cloud (`observability/grafana/cloud/alerts.yaml`: Site down and the usage warning; the uptime
+check; the contact points and the policy). Its two tokens live under `/concert/grafana/` in the parameter store, which
+the server cannot read; `infra/grafana/run.sh` reads them for the run. The values go in
+`infra/grafana/production.tfvars` (not committed): `grafana_url`, `sm_url`, `site_url`, `alert_email`, `irm_username`.
+
+```bash
+infra/grafana/run.sh init     # once
+infra/grafana/run.sh plan
+infra/grafana/run.sh apply
+```
+A change to an alert or dashboard file is shown on the local stack first, then planned and applied here.
+
 ## Shut down (3.25, when the credits end)
 
 1. Set `deletion_protection = false` in `database.tf` and `disable_api_termination = false` in `server.tf`, and apply.

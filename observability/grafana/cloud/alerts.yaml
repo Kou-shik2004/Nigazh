@@ -1,0 +1,135 @@
+# The alerts that exist only in production's Grafana Cloud (low-level 7, Alerts), in the same format as
+# `../alerting/concert.yaml`, and uploaded with it by `infra/grafana/`. The local Grafana does not load this file: it has
+# no Synthetic Monitoring and no usage data source. The data source UIDs are Grafana Cloud's own.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: production
+    folder: Concert
+    interval: 1m
+    rules:
+      # "The outside uptime check fails twice in a row": the check (`infra/grafana/synthetic.tf`) runs every minute
+      # from two places, and fails when neither answers (the highest `probe_success` of the places is 0); `for: 1m`
+      # needs it at two evaluations a minute apart. A silent check fires too (`DatasourceNoData` keeps these labels).
+      - uid: concert-site-down
+        title: Site down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: grafanacloud-prom
+            model:
+              refId: A
+              expr: 'max(probe_success{job="Site health"})'
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: grafanacloud-prom
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params:
+                      - 1
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: NoData
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: The site's health route does not answer through CloudFront from either probe place
+          description: >-
+            Buyers cannot reach the site, or its API. Two checks a minute apart failed from both places.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/site-down.md
+        labels:
+          severity: critical
+      # The Grafana Cloud half of "Server full": active series above 8,000 (over the free 10,000 Grafana drops
+      # samples), or logs or traces above 40 GB over the last 30 days (free: 50 GB a month each). The query counts the
+      # limits passed; the usage data source keeps 13 months, so 30 days are there.
+      - uid: concert-cloud-usage
+        title: Server full (Grafana Cloud)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: grafanacloud-usage
+            model:
+              refId: A
+              expr: >-
+                (max(grafanacloud_instance_active_series) > bool 8000)
+                + (sum(avg_over_time(grafanacloud_logs_instance_bytes_received_per_second[30d])) * 2592000 > bool 40e9)
+                + (sum(avg_over_time(grafanacloud_traces_instance_bytes_received_per_second[30d])) * 2592000 > bool 40e9)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+              datasource:
+                type: prometheus
+                uid: grafanacloud-usage
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+              datasource:
+                type: __expr__
+                uid: __expr__
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: Grafana Cloud is near its free plan (series, logs or traces)
+          description: >-
+            Nothing yet for Buyers. Past the free plan Grafana drops metrics, so dashboards and alerts go blind.
+          runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/server-full.md#grafana-cloud-usage
+        labels:
+          severity: warning
