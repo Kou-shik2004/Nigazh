@@ -31,7 +31,7 @@ services:
   # sends to Mailpit, not Brevo.
   worker:
     environment:
-      CONCERT_CORE_WORKER_CONCURRENCY: ${LOADTEST_WORKER_CONCURRENCY:-8}
+      CONCERT_CORE_WORKER_CONCURRENCY: ${LOADTEST_WORKER_CONCURRENCY:-4}
       CONCERT_NOTIFICATIONS_DAILY_CAP: "100000"
   scheduler:
     environment:

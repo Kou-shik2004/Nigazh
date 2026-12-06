@@ -413,8 +413,9 @@ production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
   (`fake-outside.py`, `FAKE_REAL_RAZORPAY_URL`). Turnstile's stand-in accepts the browser's real token.
 - **Sizing** (`demo.yml`): API copies by `--scale` (`API_COPIES`); Postgres's `max_connections` 400 (each copy's pool
   holds up to 15); Nginx with 8,192 connections a worker (two a stream; the image's 1,024 held about 6,000 streams);
-  8 general tasks for the Tickets' emails and 32 settle tasks (64 and 16 took 10 GB, one process a task); 500 Buyers
-  inside a copy. The global caps of 3.9 rise
+  the general worker at the app's own 4 tasks (with 8, the Tickets' emails and their QR codes took 2 to 3.7 of the 12
+  app CPUs) and 32 settle tasks (64 and 16 took 10 GB, one process a task); 1,000 Buyers inside, the design's own
+  space (3.8; 500 a copy overloaded every size). The global caps of 3.9 rise
   with the copies in staging's ratio for 2 (join and reserve 50 a copy, payment start 25): at the opening the queue lets
   a whole space in at once, and caps sized for 2 copies refused their payments (the trial runs).
 - **The size step** (`task demo-size`, no real Buyer): the same load at 2, 4 and 8 copies, stopped when the host passes

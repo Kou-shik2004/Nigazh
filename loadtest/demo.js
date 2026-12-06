@@ -172,22 +172,33 @@ function pick(buyer) {
   sleep(3 + 17 * Math.random())
 }
 
-// 1 to 4 Seats in a random Block, then in each other Block in turn while they are taken.
+// 1 to 4 Seats in a random Block, then each other Block in turn. A Block with Seats left but not that many side by side
+// (409 `NO_SEATS_TOGETHER`) gets one Seat instead, as a person would pick a single; a full one (`SEAT_TAKEN`) is left.
+// At most 9 tries: an account may reserve 10 times a minute (3.9). In the size step a Buyer stopped at the first
+// `NO_SEATS_TOGETHER` (917 of them) and held its place inside for the pass's 5 minutes.
 function reserve(buyer, cookie, pass) {
-  const count = 1 + Math.floor(Math.random() * 4)
+  const wanted = 1 + Math.floor(Math.random() * 4)
   const first = Math.floor(Math.random() * BLOCKS)
-  for (let i = 0; i < BLOCKS; i++) {
-    const body = JSON.stringify({ blockId: blockId(N, (first + i) % BLOCKS), count })
-    const held = http.request(
-      ...call(buyer, 'PUT', 'reserve', `/shows/${SHOW}/reservation`, [200, 409], body, {
-        Cookie: cookie,
-        'Queue-Pass': pass,
-      }),
-    )
-    if (held.status === 409 && held.json('code') === 'SEAT_TAKEN') continue
-    if (!judge(held, 'reserve', [200])) return false
-    seatsHeld.add(count)
-    return true
+  let tries = 0
+  for (let i = 0; i < BLOCKS && tries < 9; i++) {
+    const block = blockId(N, (first + i) % BLOCKS)
+    for (const count of wanted > 1 ? [wanted, 1] : [1]) {
+      if (tries >= 9) break
+      tries += 1
+      const body = JSON.stringify({ blockId: block, count })
+      const held = http.request(
+        ...call(buyer, 'PUT', 'reserve', `/shows/${SHOW}/reservation`, [200, 409], body, {
+          Cookie: cookie,
+          'Queue-Pass': pass,
+        }),
+      )
+      const code = held.status === 409 ? held.json('code') : null
+      if (code === 'SEAT_TAKEN') break
+      if (code === 'NO_SEATS_TOGETHER') continue
+      if (!judge(held, 'reserve', [200])) return false
+      seatsHeld.add(count)
+      return true
+    }
   }
   soldOut.add(1)
   return false

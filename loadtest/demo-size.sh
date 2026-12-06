@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The demo run's size step (V1.1 ticket 10; `task demo-size`): the demo's load, with no real Buyer, at each number of
-# API copies in SIZES (2 4 8), 500 Buyers inside a copy. It stops after a size whose let-in rate is under 10% above
+# API copies in SIZES (2 4 8), 1,000 Buyers inside. It stops after a size whose let-in rate is under 10% above
 # the size before (more copies stopped helping); where Postgres, a store or k6 passed 80% of its CPU while the copies
 # were not saturated (another part became the limit: an overloaded copy makes every Buyer retry, which loads k6 too);
 # or where the host passed 90% of its memory (the README's pass criterion). The pick is the smallest size that passed
