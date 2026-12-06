@@ -400,9 +400,11 @@ production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
   5,000 arrive evenly over the 2 minutes after the opening and go to the back. Each Buyer let in reads the seat map,
   picks for 3 to 20 s, reserves 1 to 4 Seats in one Block (the next Block when that one is full) and pays; every 40th
   never pays, so its Seats come back on the map. A join refused by the global cap (503 `SERVICE_BUSY`) is pressed again
-  after 1 to 3 s, as a person would. 2,000 watchers (the rush run's number) hold the map's live stream open and measure
-  its delay: apart from the Buyers, because k6 runs no timer while a stream is open, so a Buyer holding one could end
-  its picking only at a message (in the trial, the opening's first quiet 15 s ended every pick at one ping).
+  after 1 to 3 s, as a person would. 500 watchers hold the map's live stream open and measure its delay: a browser
+  shows the map only while its Buyer picks, so about the let-in rate times 11.5 s are open at once (500: about 43 a
+  second). They are apart from the Buyers because k6 runs no timer while a stream is open, so a Buyer holding one could
+  end its picking only at a message (in the trial, the opening's first quiet 15 s ended every pick at one ping). The
+  rush run's 2,000 maps got 12,474 messages a second and saturated 8 copies.
 - **Why these numbers**: the countdown Buyers want about 12,500 Seats (2.5 each), under the 15,000, so a Buyer who joins
   during the countdown always gets Seats, the real one included; the later Buyers want 12,500 more and sell the rest
   out, so the map fills to the last Seat on camera.

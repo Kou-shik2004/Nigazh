@@ -9,8 +9,10 @@
 // the countdown gets Seats; the later ones sell the rest out. The run ends RUN_AFTER seconds (480) after the opening:
 // past the 5 minutes a Reservation lasts.
 //
-// WATCHERS (2,000, the rush run's number) keep the seat map's live stream open, as the Buyers' browsers do, and measure
-// its delay. They are apart from the Buyers because k6 runs no timer while a stream is open (tried 6 Dec: a 3 s
+// WATCHERS (500) keep the seat map's live stream open, as the browsers of the Buyers picking at that moment do, and
+// measure its delay. A browser shows the map only while its Buyer picks, so about the let-in rate times 11.5 s of
+// picking are open at once: 500 is a let-in of about 43 a second, 10,000 Buyers in 4 minutes. The rush run's 2,000
+// sent 12,474 messages a second to the 8 copies' maps and saturated them (the size step, 6 Dec). They are apart from the Buyers because k6 runs no timer while a stream is open (tried 6 Dec: a 3 s
 // `setTimeout` fired at 40 s): a Buyer holding the stream could end its picking only at a message, and the opening's
 // first quiet 15 s ended every pick at the same ping (the trial run: 72 payment starts in one second).
 import exec from 'k6/execution'
@@ -33,7 +35,7 @@ const BLOCKS = 6
 const RESERVATION_MS = 300000
 // Buyers 1 to 5,000 join in the countdown, 25,001 on later: each its own account and device (seed.sql has 50,000).
 const LATER_FROM = 25001
-const WATCHERS = Number(__ENV.WATCHERS || 2000)
+const WATCHERS = Number(__ENV.WATCHERS || 500)
 const WATCHERS_FROM = 30001
 
 const N = 1001
@@ -101,9 +103,16 @@ export const options = {
 
 // The Show page gives a browser its device cookie (3.9). One virtual user is one Buyer, but its cookie jar (which keeps
 // `Secure` cookies for 127.0.0.1) is emptied, and the cookie is sent by hand, as rush.js does.
+// The seat map's and the Show page's bodies are dropped (`responseType: 'none'`): nothing reads them, and k6 took
+// about 10 GB with 12,000 virtual users in the size step (6 Dec), each keeping a 15,000-Seat map as text.
+function bodiless(request) {
+  request[3].responseType = 'none'
+  return request
+}
+
 function device(buyer) {
   http.cookieJar().clear(`${BASE}/`)
-  const response = http.request(...call(buyer, 'GET', 'show', `/shows/${SHOW}`, [200]))
+  const response = http.request(...bodiless(call(buyer, 'GET', 'show', `/shows/${SHOW}`, [200])))
   http.cookieJar().clear(`${BASE}/`)
   const cookie = response.cookies['__Host-device']
   return cookie ? `__Host-device=${cookie[0].value}` : ''
@@ -159,7 +168,7 @@ function waitForPass(buyer, cookie, when) {
 
 // The seat map, then the picking: 3 to 20 s.
 function pick(buyer) {
-  http.request(...call(buyer, 'GET', 'seat-map', `/shows/${SHOW}/seat-map`, [200]))
+  http.request(...bodiless(call(buyer, 'GET', 'seat-map', `/shows/${SHOW}/seat-map`, [200])))
   sleep(3 + 17 * Math.random())
 }
 
@@ -222,7 +231,7 @@ export function laterBuyer() {
 export function watcher() {
   const buyer = WATCHERS_FROM + exec.scenario.iterationInTest
   const path = `/shows/${SHOW}/seat-map`
-  const read = () => http.request(...call(buyer, 'GET', 'seat-map', path, [200]))
+  const read = () => http.request(...bodiless(call(buyer, 'GET', 'seat-map', path, [200])))
   const ends = {}
   sleep(Math.random() * Math.max(1, until(OPEN_AT) - 30))
   read()
