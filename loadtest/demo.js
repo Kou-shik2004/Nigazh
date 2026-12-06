@@ -177,8 +177,12 @@ function pick(buyer, cookie, seconds) {
     },
     read,
   )
-  // The stream ends at its first message after the picking time; a quiet one at the server's 15 s ping.
-  sleep(Math.max(0, (done - Date.now()) / 1000))
+  // The stream ends only at its first message after the picking time (a quiet one at the server's 15 s ping): k6 runs
+  // no timer while a stream is open (tried 6 Dec: a 3 s `setTimeout` fired at 40 s). One message reaches every open
+  // map at once, so the Buyers it ends would all reserve and pay in the same instant, which no people do (the trial
+  // run's 26 payment starts in one millisecond met the payment route's cap of 50 a second): each waits 0 to 1 s, a
+  // person's own click, before reserving.
+  sleep(Math.max(0, (done - Date.now()) / 1000) + Math.random())
 }
 
 // 1 to 4 Seats in a random Block, then in each other Block in turn while they are taken.
@@ -229,5 +233,7 @@ export function countdownBuyer() {
 
 export function laterBuyer() {
   const turn = exec.scenario.iterationInTest
+  // The even rate starts one iteration more than AFTER (one at each end; the trial run let in 201 of 200).
+  if (turn >= AFTER) return
   buy(LATER_FROM + turn, 'open', turn % NO_PAY_EVERY !== 0)
 }

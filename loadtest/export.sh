@@ -3,7 +3,8 @@
 # can be looked at again after the stack's 7 days are gone (Koushik, 6 Dec).
 # - prometheus/: a snapshot of Prometheus's whole store (the admin API, loadtest/demo.yml). Open it again with
 #   `docker run -v "$PWD/prometheus:/prometheus" prom/prometheus --storage.tsdb.path=/prometheus`.
-# - logs.jsonl.gz: every log line of the run's window from Loki, by logcli (one Loki answer a line).
+# - logs.jsonl.gz: every log line of the run's window from Loki, by logcli. Batches of 1,000 lines: an answer of 5,000
+#   was 6.3 MB, over Loki's 4 MB message limit (the trial run, 6 Dec).
 # - traces/: the traces of the real Buyers' requests (their accounts are not `loadtest_`), and the 20 slowest of the
 #   window, each as Tempo's JSON (OTLP), which Tempo or any OTLP receiver takes back.
 # Usage: loadtest/export.sh <run folder> <start, Unix seconds> <end, Unix seconds>
@@ -28,7 +29,7 @@ network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$
   "$(dc ps --quiet lgtm)")
 docker run --rm --network "$network" -e LOKI_ADDR=http://lgtm:3100 \
   grafana/logcli:3.7.10@sha256:5cbaeae992f978540c781ffb1a89da3d35a9bcf8b0679fd9d7808c6047ffdc7e \
-  query --quiet --forward --limit 0 --batch 5000 --output jsonl --from "$(rfc "$start")" --to "$(rfc "$end")" \
+  query --quiet --forward --limit 0 --batch 1000 --output jsonl --from "$(rfc "$start")" --to "$(rfc "$end")" \
   '{service_name=~".+"}' | gzip >"$folder/logs.jsonl.gz"
 echo "$(zcat "$folder/logs.jsonl.gz" | wc -l) lines"
 
