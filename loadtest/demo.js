@@ -72,7 +72,8 @@ export const options = {
       timeUnit: `${AFTER_FOR}s`,
       duration: `${AFTER_FOR}s`,
       startTime: `${until(OPEN_AT) + 2}s`,
-      preAllocatedVUs: AFTER,
+      // One more than AFTER: the even rate starts an iteration at each end, and one with no virtual user is dropped.
+      preAllocatedVUs: AFTER + 1,
       gracefulStop: `${RUN_AFTER - AFTER_FOR}s`,
     },
     watchers: {
