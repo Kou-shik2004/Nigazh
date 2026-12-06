@@ -1,7 +1,8 @@
-import { expect } from '@playwright/test'
+// Playwright's own `test`, not `./test`: these pages get fixed API answers, so they use no rate limit, and the image
+// they run in (`scripts/visual.sh`) has no Docker for `./test`'s reset of the limits (V1.1 13).
+import { expect, test } from '@playwright/test'
 
 import { showAnswer, showsAnswer, venuesAnswer } from '../src/test/answers'
-import { test } from './test'
 
 // The Show list (14-04) as the built site draws it, signed in. The API's answers are fixed here, so the picture does not
 // change with what the database holds.

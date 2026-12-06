@@ -20,8 +20,11 @@ Keep pybreaker (the state machine, the listener events, the `exclude` rule), thr
 - **`SharedStorage`**, a `CircuitBreakerStorage` that writes to the kept store and to a copy in memory. It reads the store, unless a
   command to it failed since a write last worked; then it reads the copy. A full store (`noeviction`: reads answer, writes are
   refused) is treated like a lost connection, because a breaker that cannot write never opens.
-- **`TrialGate`**, one `SET key NX PX` in the kept store (a lock in the process when the store is down). A half-open call that does not
-  get it is refused at once as `PaymentsPausedError`. Any change of state releases it; its expiry only covers a taker that died.
+- **`TrialGate`**, redis-py's `Lock` in the kept store (`SET key token NX PX`; a lock in the process when the store is down). A
+  half-open call that does not get it is refused at once as `PaymentsPausedError`. The taker's change of state releases it, and only
+  the taker can: the release deletes the key only while it holds the taker's token. Its expiry only covers a taker that died.
+  (6 Dec, v1-1 12: the first gate was a plain `SET NX` and `DEL` on any change of state. pybreaker also tells a process of a change it
+  only noticed, so a process that noticed `open` late deleted another process's gate, and a second test call went out.)
 - `throw_new_error_on_trip=False`, so the call that makes the last failure raises its own error and not pybreaker's.
 - Only `RazorpayUnavailable` and `RazorpayAnswerInvalid` count as failures. A 4xx refusal is our request, not Razorpay's health.
 

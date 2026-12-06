@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
-import { test } from './test'
+import { axeViolations, test } from './test'
 
 // Frontend design 8, E10: WCAG 2.2 level AA by axe on every page, and no sideways scroll at the four supported widths.
 // Each page names what shows when it is ready, so the check does not run on a loading screen. The pages the Buyer
@@ -80,14 +80,16 @@ for (const entry of pages) {
       // Clerk's development instance draws its own orange "Development mode" strip under the form (frontend design 10,
       // E15: "Clerk's development instance shows its own banner"). Its text has a contrast of 2.05, and it is Clerk's
       // markup, not ours. A production instance has no such strip, so this exclusion goes with the development keys.
-      const result = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .exclude('.cl-footer')
-        // The same strip on Clerk's account page, which draws it in its side bar.
-        .exclude('.cl-footerItem')
-        .analyze()
+      const violations = await axeViolations(
+        page,
+        new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .exclude('.cl-footer')
+          // The same strip on Clerk's account page, which draws it in its side bar.
+          .exclude('.cl-footerItem'),
+      )
 
-      expect(result.violations).toEqual([])
+      expect(violations).toEqual([])
     })
 
     for (const width of [360, 768, 1280, 1920]) {

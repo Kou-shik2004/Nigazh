@@ -32,7 +32,14 @@ from tests.reservations import (
     text_at,
 )
 from tests.shows import add_venue, log_lines
-from tests.support import make_settings, reservations_settings, serving, store_client
+from tests.support import (
+    SCRIPT_CACHE_GROUP,
+    forget_scripts,
+    make_settings,
+    reservations_settings,
+    serving,
+    store_client,
+)
 from tests.test_reserve_store import paused_warnings
 
 HALL = [{"name": "Hall", "rowCount": 3, "seatsPerRow": 5, "price": "1000.00"}]
@@ -140,18 +147,25 @@ async def test_no_reservation_a_missing_show_and_a_bad_id_are_refused() -> None:
 
 
 async def test_a_reservation_is_gone_from_the_read_at_its_end_and_not_a_grace_later() -> None:
-    """2 s Reservation with 2 s of lock grace: the read stops answering at the end time (the Buyer
-    can no longer pay for it from the page), though the Seats stay locked 2 s more (3.7)."""
+    """2 s Reservation with 10 s of lock grace: the read stops answering at the end time (the Buyer
+    can no longer pay for it from the page), though the Seats stay locked 10 s more (3.7).
+
+    The grace is long so the bound needs no fast machine: the right moment (the end) and the wrong
+    one (the end of the grace) are 10 s apart, and the bound sits halfway (v1-1 12: a full run on
+    16 workers saw the 404 501 ms after the end)."""
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     store = store_client("kept")
-    async with serving(main.create_app(_short(length_seconds=2, lock_grace_seconds=2))) as http:
+    async with serving(main.create_app(_short(length_seconds=2, lock_grace_seconds=10))) as http:
         show_id = await open_show(http, venue_id)
         _, headers = await signed_in("buyer")
+        asked_at = await store_milliseconds(store)
         held = await reserve(http, headers, show_id, [0])
-        end = _milliseconds(held.json()["endsAt"])
+        answered_at = await store_milliseconds(store)
         before = await read(http, headers, show_id)
         gone_at = None
-        for _ in range(300):  # a read that never ends must fail the test, not hang the run
+        # Past the end of the grace, so a read that only stops with the lock still fails here.
+        deadline = asyncio.get_running_loop().time() + 14
+        while asyncio.get_running_loop().time() < deadline:
             answer = await read(http, headers, show_id)
             if answer.status_code == 404:
                 gone_at = await store_milliseconds(store)
@@ -161,8 +175,11 @@ async def test_a_reservation_is_gone_from_the_read_at_its_end_and_not_a_grace_la
 
     try:
         assert before.status_code == 200, before.text
+        # The end is 2 s after the store's clock when the PUT ran.
+        end = _milliseconds(held.json()["endsAt"])
+        assert asked_at + 2000 <= end <= answered_at + 2000, (asked_at, end, answered_at)
         assert gone_at is not None, answer.text
-        assert end - 100 <= gone_at <= end + 400, gone_at - end
+        assert end - 100 <= gone_at <= end + 5000, gone_at - end
         assert lock_still_there == 1
     finally:
         await store.aclose()
@@ -433,6 +450,7 @@ def test_the_openapi_document_lists_every_answer_of_both_routes() -> None:
     assert "RESERVATION_NOT_FOUND" in path["get"]["responses"]["404"]["description"]
 
 
+@pytest.mark.xdist_group(SCRIPT_CACHE_GROUP)
 async def test_every_script_is_loaded_at_start_and_a_forgetful_store_is_served_again() -> None:
     """The four scripts read here are in the store right after start-up (`SCRIPT EXISTS`), and
     after a flush (a store restart) the release and the map load their scripts themselves.
@@ -456,13 +474,14 @@ async def test_every_script_is_loaded_at_start_and_a_forgetful_store_is_served_a
         show_id = await open_show(http, venue_id)
         _, headers = await signed_in("buyer")
         assert (await reserve(http, headers, show_id, [0])).status_code == 200
-        await store.script_flush()
+        forgotten = await forget_scripts(store, *shas)
         released = await release(http, headers, show_id)
         read_map = await http.get(f"/api/v1/shows/{show_id}/seat-map", headers=headers)
         loaded_again = await store.script_exists(*shas[1:3])
 
     try:
         assert loaded_at_start == [True, True, True, True]
+        assert forgotten == [False, False, False, False]
         assert released.status_code == 204, released.text
         assert read_map.status_code == 200, read_map.text
         assert loaded_again == [True, True]

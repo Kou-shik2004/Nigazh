@@ -146,8 +146,8 @@ def test_an_open_request_finishes_after_sigterm() -> None:
                 process.send_signal(signal.SIGTERM)
             output, _ = process.communicate(timeout=15)
 
-    assert response.status_code == 200
-    assert response.json()["status"] == "degraded"
+    assert response.status_code == 200, output
+    assert response.json()["status"] == "degraded", output
     assert "app_stopped" in output
 
 

@@ -1,8 +1,7 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
 import { removeShowsNamed } from './fixture'
-import { test } from './test'
+import { axeViolations, test } from './test'
 
 // The Show form against the real stack (14-07): an approved Organizer creates a Show with two Blocks, and every page
 // shows it. Its name tries to be markup and stays text (coverage 06, item 12).
@@ -14,7 +13,7 @@ test.beforeEach(() => removeShowsNamed(name))
 test.afterEach(() => removeShowsNamed(name))
 
 async function checkPage(page: Page) {
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  expect(await axeViolations(page)).toEqual([])
   const before = page.viewportSize()
   await page.setViewportSize({ width: 360, height: 800 })
   expect(
@@ -92,7 +91,7 @@ test('a stale edit asks to reload, and the saved change is seen everywhere', asy
   const dialog = other.getByRole('alertdialog', { name: 'This show changed' })
   await expect(dialog).toBeVisible()
   await expect(other.getByLabel('Performer')).toHaveValue('Second Tab')
-  expect((await new AxeBuilder({ page: other }).analyze()).violations).toEqual([])
+  expect(await axeViolations(other)).toEqual([])
   await dialog.getByRole('button', { name: 'Reload' }).click()
   await expect(other.getByLabel('Performer')).toHaveValue('First Tab')
 

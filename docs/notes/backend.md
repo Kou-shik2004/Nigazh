@@ -631,3 +631,30 @@ commands that write into the repository (`task format`, `task email-preview`, a 
 - **xk6-sse 0.2.0 on k6 2.4** hands the script an empty client (`client.on` is not a function; phymbert/xk6-sse#90):
   k6 2.4's runtime dereferences one pointer level less. `loadtest/build-k6.sh` builds the open one-line fix.
 - **k6's cookie jar sends a `Secure` cookie to `http://127.0.0.1`** (Go treats it as a secure origin).
+
+## The suite on every core (V1.1 ticket 12, 6 Dec 2026)
+
+- **The trial gate let two test calls out under 16 workers.** pybreaker calls a listener's `state_change` also when a
+  breaker only notices a change another process made (`CircuitBreaker.state`: the cached state differs from the
+  store). The gate was released by a plain `DEL` on any change but half-open, so a process that read `open`, then built
+  its `open` state after another process had gone half-open and taken the gate, deleted that gate; its own `open`
+  state then went half-open and took it too. Redis's lock docs name this mistake ("using just DEL is not safe as a
+  client may remove another client's lock"). The gate is now redis-py's `Lock`: a token per taker, released by a
+  compare-and-delete script.
+- **redis-py's `Lock` keeps its token only for the thread that built the object** (`thread_local=True`, the default):
+  `release()` from another thread raises `AttributeError: '_thread._local' object has no attribute 'token'`, not
+  `LockError` (redis-py 8.1.0; #656, #3540). `TrialGate` builds one `Lock` per thread, so a thread that never took the
+  gate gets `LockError` and does nothing.
+- **Two more tests read another worker's state at 16 workers.** The test accounts were numbered per worker
+  (`user_buyer_5@example.org` in every worker), and all workers share one Mailpit, so an email test found another
+  worker's message to "its" address: the worker's name is now part of each account. The store's script cache belongs to
+  the whole server, not to a database number: another worker loaded the reserve script again between a test's
+  `SCRIPT FLUSH` and its check. The three tests that empty the cache share one worker (`SCRIPT_CACHE_GROUP`), and
+  `forget_scripts` flushes until the scripts are gone.
+- **A Sentry test recorded another test's leftover.** Sentry's client is one per process, so a test's recorder also
+  gets what an earlier test of the same worker leaves: OpenTelemetry's `Failed to detach context` (logged at ERROR
+  when a stream closed by the garbage collector ends its span in another asyncio task; opentelemetry-python #2606).
+  Production's Sentry has no such issue in 90 days. The Sentry tests count only their own request's events
+  (`Recording.of(request_id)`).
+- **Sub-second bounds on a hung store failed under load** (0.3 s timeouts, bound 0.5 s, 1.2 s measured). The three
+  "one timeout, not one per check" tests use 2 or 3 s timeouts, so the right and wrong times are seconds apart.

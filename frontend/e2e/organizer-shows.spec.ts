@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
 import { insertOwnShow, otherShowId, ownShow, removeOwnShow, testShow } from './fixture'
 import { organizerEmail } from './organizer'
-import { test } from './test'
+import { axeViolations, test } from './test'
 
 // The approved Organizer's pages against the real stack (14-06): their own Shows only, and a cancel that every page
 // shows. The session is the one `setup.ts` saved.
@@ -14,7 +13,7 @@ test.afterEach(() => removeOwnShow())
 
 // No accessibility violation, and nothing to scroll sideways on a phone.
 async function checkPage(page: Page) {
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  expect(await axeViolations(page)).toEqual([])
   const before = page.viewportSize()
   await page.setViewportSize({ width: 360, height: 800 })
   expect(

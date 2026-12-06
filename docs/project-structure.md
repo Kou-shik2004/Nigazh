@@ -345,7 +345,8 @@ TEST_POSTGRES_PASSWORD=... TEST_MIGRATOR_PASSWORD=... TEST_APP_PASSWORD=... TEST
   TEST_STORE_PASSWORD=... TEST_CACHE_PASSWORD=... uv run pytest
 ```
 
-(the passwords are the `.env` values the `tests` service passes in)
+(the passwords are the `.env` values the `tests` service passes in). pytest runs one worker per core (`-n auto`,
+at most 27: the stores' database numbers), each with its own database and store numbers.
 
 - **Ruff:** the style groups `E F W I UP B SIM ASYNC RUF`; the error, complexity, security, globals, magic-number and
   suppression groups of standard 12 (`BLE001 S110 C901 PLR0912 PLR0915 S PLW0603 PLR2004 PGH004 RUF100`); `TID251`

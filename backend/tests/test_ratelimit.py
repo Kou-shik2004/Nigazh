@@ -142,8 +142,8 @@ async def test_a_hung_store_costs_one_timeout_for_all_the_checks_of_a_request(
 ) -> None:
     client = kept_client(
         store_url=f"redis://127.0.0.1:{hung_port}/0",
-        store_connect_timeout_seconds=0.3,
-        store_command_timeout_seconds=0.3,
+        store_connect_timeout_seconds=3,
+        store_command_timeout_seconds=3,
     )
     try:
         limiter = ratelimit.Limiter(client)
@@ -155,8 +155,9 @@ async def test_a_hung_store_costs_one_timeout_for_all_the_checks_of_a_request(
         await client.aclose()
 
     assert decision.store_down
-    # Two checks that each waited 0.3 s would take 0.6 s.
-    assert 0.25 < elapsed < 0.5
+    # One wait is 3 s; two checks that each waited would take 6 s. Seconds apart, so a loaded
+    # machine still tells them apart (v1-1 12).
+    assert 2.9 < elapsed < 4.5, elapsed
 
 
 async def test_a_full_kept_store_is_treated_as_a_down_one(monkeypatch: pytest.MonkeyPatch) -> None:

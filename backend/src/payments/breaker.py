@@ -10,7 +10,8 @@ behaviours do not give what 3.7 asks for (read from its 1.4.1 source and tried i
 - `breaker.call` holds one lock for the whole call, so every call in a process waits for the one
   before it (pybreaker #55). The client uses `breaker.calling()`, which does not.
 - Nothing makes the test call in half-open one call for all processes and threads (#44, #113).
-  `TrialGate` does, with `SET NX PX` in the store, or a lock in the process when the store is down.
+  `TrialGate` does, with redis-py's `Lock` in the store (only its taker can release it), or a
+  lock in the process when the store is down.
 """
 
 import threading
@@ -23,7 +24,8 @@ import pybreaker
 import structlog
 from redis import Redis
 from redis.asyncio import Redis as AsyncRedis
-from redis.exceptions import RedisError
+from redis.exceptions import LockError, RedisError
+from redis.lock import Lock
 
 from src.core import telemetry
 from src.payments import models
@@ -151,37 +153,62 @@ async def read_shared(store: AsyncRedis) -> tuple[str, int | None]:
 class TrialGate:
     """One caller at a time, in every process, may make the test call of a half-open breaker.
 
-    `ttl_ms` only matters when the caller that holds the gate dies before the breaker changes
-    state: the gate then opens again by itself. A state change releases it at once.
+    The gate is redis-py's `Lock`: a random token per taker, kept for the thread that took it, and
+    a release that deletes the key only while it still holds that token. Only the taker may give it
+    back: pybreaker tells every process's listener of a change it only noticed, and a plain delete
+    there let a second test call out while the first was running (v1-1 12; Redis's lock docs:
+    "using just DEL is not safe as a client may remove another client's lock").
+
+    `ttl_ms` only matters when the taker dies before the breaker changes state: the gate then
+    opens again by itself. The taker's change of state releases it at once.
     """
 
     def __init__(self, store: Redis, key: str, *, ttl_ms: int) -> None:
         self._store = store
         self._key = key
         self._ttl_ms = ttl_ms
-        self._lock = threading.Lock()
+        self._per_thread = threading.local()
+        self._local_lock = threading.Lock()
         self._local_until = 0.0
+        self._local_taker: int | None = None
+
+    def _lock(self) -> Lock:
+        """This thread's own `Lock`: redis-py keeps a lock's token only for the thread that built
+        it, and a release from another thread fails with `AttributeError` (redis-py #656)."""
+        lock: Lock | None = getattr(self._per_thread, "lock", None)
+        if lock is None:
+            lock = self._store.lock(self._key, timeout=self._ttl_ms / 1000, blocking=False)
+            self._per_thread.lock = lock
+        return lock
 
     def take(self) -> bool:
         try:
-            return bool(self._store.set(self._key, "1", nx=True, px=self._ttl_ms))
+            return bool(self._lock().acquire())
         except RedisError as error:
             telemetry.count_store_error("kept", error)
             return self._take_in_this_process()
 
     def _take_in_this_process(self) -> bool:
-        with self._lock:
+        with self._local_lock:
             now = time.monotonic()
             if now < self._local_until:
                 return False
             self._local_until = now + self._ttl_ms / 1000
+            self._local_taker = threading.get_ident()
             return True
 
     def release(self) -> None:
-        with self._lock:
-            self._local_until = 0.0
+        """Give the gate back if this thread took it; from any other thread, do nothing."""
+        with self._local_lock:
+            if self._local_taker == threading.get_ident():
+                self._local_until = 0.0
+                self._local_taker = None
         try:
-            self._store.delete(self._key)
+            self._lock().release()
+        except LockError:
+            # This thread holds no token (it never took the gate, or took it while the store was
+            # down), or its expiry passed and the key is gone or another taker's.
+            pass
         except RedisError as error:
             # The gate's own expiry opens it again; nothing else to do.
             telemetry.count_store_error("kept", error)

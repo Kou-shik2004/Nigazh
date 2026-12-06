@@ -309,8 +309,8 @@ async def test_a_hung_store_costs_a_request_one_timeout_not_one_per_check(hung_p
     app = main.create_app(
         settings(
             store_url=f"redis://127.0.0.1:{hung_port}/0",
-            store_connect_timeout_seconds=0.3,
-            store_command_timeout_seconds=0.3,
+            store_connect_timeout_seconds=3,
+            store_command_timeout_seconds=3,
         )
     )
     async with serving(app) as client:
@@ -319,8 +319,9 @@ async def test_a_hung_store_costs_a_request_one_timeout_not_one_per_check(hung_p
         elapsed = time.monotonic() - started
 
     assert answer.status_code == 401
-    # Two checks that each waited 0.3 s would take 0.6 s.
-    assert 0.25 < elapsed < 0.5
+    # One wait is 3 s; two checks that each waited would take 6 s. Seconds apart, so a loaded
+    # machine still tells them apart (v1-1 12).
+    assert 2.9 < elapsed < 4.5, elapsed
 
 
 def app_lines(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:

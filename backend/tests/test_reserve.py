@@ -28,7 +28,14 @@ from tests.reservations import (
     text_at,
 )
 from tests.shows import add_venue, counts, log_lines, query, seats
-from tests.support import make_settings, reservations_settings, serving, store_client
+from tests.support import (
+    SCRIPT_CACHE_GROUP,
+    forget_scripts,
+    make_settings,
+    reservations_settings,
+    serving,
+    store_client,
+)
 
 
 async def test_a_buyer_reserves_two_seats_and_the_store_holds_them() -> None:
@@ -595,6 +602,7 @@ async def test_a_reservation_and_a_replacement_each_log_one_business_event(
     }
 
 
+@pytest.mark.xdist_group(SCRIPT_CACHE_GROUP)
 async def test_the_script_is_loaded_at_start_and_again_when_the_store_forgets_it() -> None:
     venue_id = await add_venue("Palace Grounds", "Bengaluru")
     store = store_client("kept")
@@ -605,8 +613,7 @@ async def test_the_script_is_loaded_at_start_and_again_when_the_store_forgets_it
         show_id = await open_show(http, venue_id)
         _, headers = await signed_in("buyer")
         # A store restart empties the script cache: the next call loads the script itself.
-        await store.script_flush()
-        forgotten = await store.script_exists(sha)
+        forgotten = await forget_scripts(store, sha)
         response = await reserve(http, headers, show_id, [0])
         loaded_again = await store.script_exists(sha)
 

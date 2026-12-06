@@ -342,8 +342,8 @@ async def test_a_hung_store_costs_the_request_one_timeout_in_all(hung_port: int)
     app = main.create_app(
         settings(
             store_url=f"redis://127.0.0.1:{hung_port}/0",
-            store_connect_timeout_seconds=0.3,
-            store_command_timeout_seconds=0.3,
+            store_connect_timeout_seconds=2,
+            store_command_timeout_seconds=2,
         )
     )
     _, who = await signed_in()
@@ -353,8 +353,10 @@ async def test_a_hung_store_costs_the_request_one_timeout_in_all(hung_port: int)
         elapsed = time.monotonic() - started
 
     assert answer.status_code == 200
-    # The IP middleware waited once; the account and device checks read that and did not wait.
-    assert 0.25 < elapsed < 0.5
+    # The IP middleware waited once (2 s); the account and device checks read that and did not
+    # wait (three waits would be 6 s). Seconds apart, so a loaded machine still tells them apart
+    # (v1-1 12: 0.3 s timeouts took 1.2 s under 16 workers).
+    assert 1.9 < elapsed < 4, elapsed
 
 
 # The settings

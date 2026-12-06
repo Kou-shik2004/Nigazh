@@ -1,0 +1,9 @@
+# The browser tests' stack only (`scripts/check.sh`, V1.1 13): WebKit keeps no `Secure` cookie on http://localhost
+# (Chromium and Firefox treat localhost as a secure origin; WebKit does not), so the device cookie is never sent back
+# and every WebKit request counts against the 30-a-minute budget for requests without one, which a busy test passes.
+# Production is HTTPS, where Safari keeps the cookie. The budget stays proven by the backend tests
+# (`tests/test_ip_limits.py`); the per-IP ceiling is left as it is.
+services:
+  api:
+    environment:
+      CONCERT_CORE_NO_COOKIE_LIMIT_PER_MINUTE: "1000000"

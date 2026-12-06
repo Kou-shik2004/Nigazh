@@ -67,14 +67,23 @@ docker rm -f concert-zap-api >/dev/null
 # config reads the Clerk keys from .env.
 step "browser tests: Chromium, Firefox, WebKit"
 (cd frontend && scripts/build-staging.sh)
-docker compose --profile e2e up --build --detach --wait
+# The no-device-cookie budget lifted for this stack: WebKit keeps no Secure cookie on http://localhost
+# (compose/e2e/browser-limits.yml).
+docker compose -f docker-compose.yml -f compose/e2e/browser-limits.yml --profile e2e up --build --detach --wait
 # Playwright's image with the Docker CLI (frontend/e2e/Dockerfile): the fixture writes the test data through
 # `docker compose exec`. The socket gives the container this machine's Docker, which only our own tests use here.
 docker build --quiet --tag concert-e2e frontend/e2e >/dev/null
-docker run --rm --network host --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e E2E_ALL_BROWSERS=true \
+# A failed run keeps the API's and Nginx's logs (the next run's first step removes the containers): 429s by route
+# against Clerk's refusals, V1.1 13.
+if ! docker run --rm --network host --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e E2E_ALL_BROWSERS=true \
   -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
   -v "$PWD:/repo" -w /repo/frontend concert-e2e \
-  npx playwright test --project=chromium --project=firefox --project=webkit
+  npx playwright test --project=chromium --project=firefox --project=webkit; then
+  logs="${TMPDIR:-/tmp}/concert-check-$(date -u +%Y%m%dT%H%M%SZ).log"
+  docker compose --profile e2e logs --no-color --timestamps api edge >"$logs"
+  echo "the browser tests failed; the API's and Nginx's logs are in $logs" >&2
+  exit 1
+fi
 
 step "visual tests"
 frontend/scripts/visual.sh

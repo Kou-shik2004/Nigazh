@@ -11,7 +11,7 @@ import httpx
 import respx
 
 from tests import tokens
-from tests.support import SERVICES, connect_as
+from tests.support import SERVICES, WORKER, connect_as
 
 CLERK_USER = json.loads((Path(__file__).parent / "fixtures" / "clerk-user.json").read_text())
 # Clerk's default Backend API address (its SDK's SERVERS list).
@@ -78,6 +78,8 @@ def user_answer(**fields: Any) -> httpx.Response:
     return httpx.Response(200, json=CLERK_USER | fields)
 
 
+# Counted per worker, so the worker's name is part of each account: the workers share one mail
+# catcher, and two workers' `user_buyer_5@example.org` read each other's emails (v1-1 12).
 _callers = itertools.count(1)
 
 
@@ -85,7 +87,7 @@ async def signed_in(
     role: str = "buyer", *, status: str = "active"
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """A new account of this role, and the headers of a real token for it."""
-    clerk_user_id = f"user_{role}_{next(_callers)}"
+    clerk_user_id = f"user_{role}_{WORKER}_{next(_callers)}"
     row = await add_account(
         clerk_user_id, role=role, status=status, email=f"{clerk_user_id}@example.org", name=role
     )

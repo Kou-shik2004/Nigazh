@@ -629,9 +629,9 @@ async def test_a_bug_is_a_fixed_500_logged_once_and_sent_to_sentry_once(
         ("unhandled_error", "src.core.errors"),
         ("request_finished", "access"),
     ]
-    assert len(recording.events) == 1
+    [event] = recording.of(response.headers["x-request-id"])
     # The event carries the exception itself, with its traceback.
-    [exception] = recording.events[0]["exception"]["values"]
+    [exception] = event["exception"]["values"]
     assert exception["type"] == "RuntimeError"
     assert exception["stacktrace"]["frames"][-1]["function"] == "bug"
 
@@ -650,7 +650,7 @@ async def test_an_operational_error_is_a_warning_and_never_reaches_sentry(
     assert levels["database_unavailable"] == "warning"
     # The 503's access line is at error (low-level 7), and Sentry ignores the access logger.
     assert levels["request_finished"] == "error"
-    assert recording.events == []
+    assert recording.of(response.headers["x-request-id"]) == []
 
 
 async def test_a_typed_503_from_a_service_never_reaches_sentry() -> None:
@@ -662,10 +662,11 @@ async def test_a_typed_503_from_a_service_never_reaches_sentry() -> None:
 
     app, recording = sentry_on(None, paused)
     async with serving(app) as http:
-        assert_error(await http.post("/api/v1/reserve"), 503, "BOOKING_PAUSED")
+        response = await http.post("/api/v1/reserve")
     sentry_sdk.flush()
 
-    assert recording.events == []
+    assert_error(response, 503, "BOOKING_PAUSED")
+    assert recording.of(response.headers["x-request-id"]) == []
 
 
 # The OpenAPI document

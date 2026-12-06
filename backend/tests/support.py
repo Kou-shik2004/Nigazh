@@ -94,6 +94,9 @@ PRODUCTION_READY: dict[str, Any] = {
 # pytest-xdist names its workers gw0, gw1, ...; a run without xdist is one worker.
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
 DATABASE = f"concert_test_{WORKER}"
+# The store's script cache belongs to the whole server, not to one database number: the tests that
+# empty it share one worker, so none empties it under another's check (v1-1 12).
+SCRIPT_CACHE_GROUP = "script_cache"
 # This worker's own Poster bucket: a listing (job 12) never sees another worker's files.
 POSTERS_BUCKET = f"concert-test-{WORKER}"
 MIGRATOR = "concert_migrator"
@@ -397,6 +400,13 @@ class Recording(Transport):
         if event is not None:
             self.events.append(event)
 
+    def of(self, request_id: str) -> list[Any]:
+        """The events of one request. Sentry's client is one per process, so a test also records
+        what an earlier test of its worker leaves behind: OpenTelemetry's "Failed to detach
+        context", logged when a stream closed by the garbage collector ends its span in another
+        task, reached a test at 16 workers (v1-1 12; never seen in production's Sentry)."""
+        return [event for event in self.events if request_id in json.dumps(event, default=str)]
+
 
 def store_client(server: Literal["kept", "cache"], db: int = STORE_DB) -> Redis:
     """A plain client on one database number, to see where the app's clients wrote."""
@@ -563,3 +573,15 @@ def within[T](seconds: float, call: Callable[[], T]) -> T:
     if not ok:
         raise value
     return value  # type: ignore[no-any-return]
+
+
+async def forget_scripts(store: Redis, *shas: str) -> list[bool]:
+    """`SCRIPT FLUSH` until none of `shas` is cached, as after a store restart, and what the store
+    then holds. Other workers load the same scripts at any moment (their app starts and calls), so
+    one flush may be undone before the check reads it."""
+    deadline = asyncio.get_running_loop().time() + 5
+    while True:
+        await store.script_flush()
+        cached = await store.script_exists(*shas)
+        if not any(cached) or asyncio.get_running_loop().time() > deadline:
+            return cached

@@ -314,7 +314,7 @@ async def test_a_route_bug_gets_the_json_500_with_every_header(
     errors = [(line["event"], line["request_id"]) for line in lines if line["level"] == "error"]
     # The bug once, with its request ID; the access line records the 500 the client got.
     assert errors == [("unhandled_error", request_id), ("request_finished", request_id)]
-    assert len(recording.events) == 1
+    assert len(recording.of(request_id)) == 1
 
 
 def http_scope(path: str, headers: list[tuple[bytes, bytes]]) -> dict[str, Any]:

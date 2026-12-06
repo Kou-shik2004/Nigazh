@@ -13,6 +13,7 @@ from src import main
 from src.core import config, health, stores
 from tests.support import (
     PRODUCTION_READY,
+    SCRIPT_CACHE_GROUP,
     SERVICES,
     WORKER,
     empty_stores,
@@ -334,6 +335,7 @@ async def test_a_store_that_fails_its_hello_is_named_in_a_warning_and_the_others
 RETURN_ONE_SHA = "e0e1f9fabfc9d4800c877a703b823ac0578ff8db"
 
 
+@pytest.mark.xdist_group(SCRIPT_CACHE_GROUP)
 async def test_load_scripts_loads_each_script_into_the_server() -> None:
     client = store_client("kept")
     try:

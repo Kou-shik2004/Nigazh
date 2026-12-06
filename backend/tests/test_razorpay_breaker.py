@@ -326,6 +326,38 @@ def test_the_trial_gate_lets_one_taker_in_and_a_release_lets_the_next_in() -> No
     assert second.take() is True
 
 
+def test_only_the_thread_that_took_the_trial_gate_can_give_it_back() -> None:
+    # pybreaker tells a process's listener of every change it notices, also one another process
+    # made: a process that noticed "open" late gave the gate back while another process's test
+    # call held it, and a second test call went out (v1-1 12, seen under 16 pytest workers).
+    store = kept_store()
+    holder = payments_breaker.TrialGate(store, "payments:breaker:test:trial", ttl_ms=5000)
+    other_process = payments_breaker.TrialGate(store, "payments:breaker:test:trial", ttl_ms=5000)
+
+    assert holder.take() is True
+    other_process.release()
+    other_thread = threading.Thread(target=holder.release)
+    other_thread.start()
+    other_thread.join(5)
+    assert other_process.take() is False
+    holder.release()
+    assert other_process.take() is True
+
+
+def test_without_the_store_only_the_thread_that_took_the_trial_gate_can_give_it_back(
+    closed_port: int,
+) -> None:
+    gate = payments_breaker.TrialGate(dead_store(closed_port), "payments:breaker:x", ttl_ms=5000)
+
+    assert gate.take() is True
+    other_thread = threading.Thread(target=gate.release)
+    other_thread.start()
+    other_thread.join(5)
+    assert gate.take() is False
+    gate.release()
+    assert gate.take() is True
+
+
 def test_the_trial_gate_of_a_crashed_taker_opens_again_by_itself() -> None:
     gate = payments_breaker.TrialGate(kept_store(), "payments:breaker:test:trial", ttl_ms=200)
 
