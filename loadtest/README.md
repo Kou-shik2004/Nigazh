@@ -397,10 +397,12 @@ production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
 
 - **The Show**: Show 1001 (`demo-seed.sql`), 15,000 Seats (the largest Venue, A3) in 6 Blocks of 25 rows of 100.
 - **The Buyers** (`demo.js`): 5,000 join during the countdown (3 minutes, 70% in its last 60 s) and get raffle places;
-  5,000 arrive evenly over the 2 minutes after the opening and go to the back. Each Buyer let in opens the seat map and
-  its live stream as the browser does, picks for 3 to 20 s, reserves 1 to 4 Seats in one Block (the next Block when that
-  one is full) and pays; every 40th never pays, so its Seats come back on the map. A join refused by the global cap
-  (503 `SERVICE_BUSY`) is pressed again after 1 to 3 s, as a person would.
+  5,000 arrive evenly over the 2 minutes after the opening and go to the back. Each Buyer let in reads the seat map,
+  picks for 3 to 20 s, reserves 1 to 4 Seats in one Block (the next Block when that one is full) and pays; every 40th
+  never pays, so its Seats come back on the map. A join refused by the global cap (503 `SERVICE_BUSY`) is pressed again
+  after 1 to 3 s, as a person would. 2,000 watchers (the rush run's number) hold the map's live stream open and measure
+  its delay: apart from the Buyers, because k6 runs no timer while a stream is open, so a Buyer holding one could end
+  its picking only at a message (in the trial, the opening's first quiet 15 s ended every pick at one ping).
 - **Why these numbers**: the countdown Buyers want about 12,500 Seats (2.5 each), under the 15,000, so a Buyer who joins
   during the countdown always gets Seats, the real one included; the later Buyers want 12,500 more and sell the rest
   out, so the map fills to the last Seat on camera.
@@ -409,7 +411,9 @@ production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
   (`fake-outside.py`, `FAKE_REAL_RAZORPAY_URL`). Turnstile's stand-in accepts the browser's real token.
 - **Sizing** (`demo.yml`): API copies by `--scale` (`API_COPIES`); Postgres's `max_connections` 400 (each copy's pool
   holds up to 15); Nginx with 8,192 connections a worker (two a stream; the image's 1,024 held about 6,000 streams);
-  16 general tasks for the Tickets' emails and 64 settle tasks; 500 Buyers inside a copy.
+  16 general tasks for the Tickets' emails and 64 settle tasks; 500 Buyers inside a copy. The global caps of 3.9 rise
+  with the copies in staging's ratio for 2 (join and reserve 50 a copy, payment start 25): at the opening the queue lets
+  a whole space in at once, and caps sized for 2 copies refused their payments (the trial runs).
 - **The size step** (`task demo-size`, no real Buyer): the same load at 2, 4, 8 and 12 copies, stopped when a size adds
   under 10% to the let-in rate or Postgres, a store or k6 passes 80% of its CPU. Results below.
 - **After the run**: `verify.sh` (the stand-in's captures against the load test's Bookings only), `order.py` (no bots

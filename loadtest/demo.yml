@@ -17,6 +17,14 @@ services:
         soft: 65536
         hard: 65536
 
+  # The global caps of 3.9 protect the copies' capacity, and were sized for staging's 2 (join 100, reserve 100, payment
+  # start 50 a second); the demo raises them with the copies in the same ratio (demo.sh). The join cap is staging's own
+  # LOADTEST_JOIN_CAP.
+  api:
+    environment:
+      CONCERT_CORE_RESERVE_GLOBAL_LIMIT_PER_SECOND: ${LOADTEST_RESERVE_CAP:-100}
+      CONCERT_CORE_START_PAYMENT_GLOBAL_LIMIT_PER_SECOND: ${LOADTEST_START_PAYMENT_CAP:-50}
+
   # The general worker sends the Tickets' emails: about one per Booking, so thousands in a few minutes.
   worker:
     environment:

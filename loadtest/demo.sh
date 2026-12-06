@@ -17,6 +17,12 @@ export API_COPIES=${API_COPIES:-8}
 export LOADTEST_SPACE_INSIDE=${LOADTEST_SPACE_INSIDE:-$((500 * API_COPIES))}
 export LOADTEST_CRITICAL_CONCURRENCY=${LOADTEST_CRITICAL_CONCURRENCY:-64}
 export LOADTEST_WORKER_CONCURRENCY=${LOADTEST_WORKER_CONCURRENCY:-16}
+# The global caps (3.9) in staging's ratio for 2 copies: join and reserve 50 a copy, payment start 25 (demo.yml). At
+# the opening the queue lets a whole space in at once, and their reserves and payments come within the 3 to 20 s of
+# picking: caps sized for 2 copies refused them (the trial runs, 6 Dec).
+export LOADTEST_JOIN_CAP=${LOADTEST_JOIN_CAP:-$((50 * API_COPIES))}
+export LOADTEST_RESERVE_CAP=${LOADTEST_RESERVE_CAP:-$((50 * API_COPIES))}
+export LOADTEST_START_PAYMENT_CAP=${LOADTEST_START_PAYMENT_CAP:-$((25 * API_COPIES))}
 export LABEL=${LABEL:-demo}
 export K6_BIN=loadtest/bin/k6
 . loadtest/lib.sh
@@ -25,13 +31,14 @@ echo "== the machine: $(nproc) CPUs; memory and disk:"
 free -g | head -2
 df -h . | tail -1
 echo "== $API_COPIES API copies, $LOADTEST_SPACE_INSIDE inside, $LOADTEST_CRITICAL_CONCURRENCY settle tasks," \
-  "$LOADTEST_WORKER_CONCURRENCY general tasks"
+  "$LOADTEST_WORKER_CONCURRENCY general tasks; caps a second: join $LOADTEST_JOIN_CAP, reserve $LOADTEST_RESERVE_CAP," \
+  "payment start $LOADTEST_START_PAYMENT_CAP"
 
 restore() {
   [ -n "${KEEP_DEMO_STACK:-}" ] && return
   echo "== staging back to its own shape"
   LOADTEST_OVERLAY='' FAKE_OUTSIDE='' API_COPIES=2 LOADTEST_SPACE_INSIDE='' LOADTEST_CRITICAL_CONCURRENCY='' \
-    LOADTEST_WORKER_CONCURRENCY='' loadtest/fresh.sh >/dev/null
+    LOADTEST_WORKER_CONCURRENCY='' LOADTEST_JOIN_CAP='' loadtest/fresh.sh >/dev/null
   LOADTEST_OVERLAY='' dc up --detach --wait postgres edge lgtm >/dev/null
 }
 trap restore EXIT
