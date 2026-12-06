@@ -5,6 +5,7 @@
 # `loadtest/runs/<id>-demo/`. Staging goes back to its own shape at the end.
 # Environment: API_COPIES (the size step's pick, loadtest/README.md, Demo run), LOADTEST_SPACE_INSIDE (1,000),
 # LOADTEST_CRITICAL_CONCURRENCY (32), LOADTEST_WORKER_CONCURRENCY (4), OPEN_IN (180 s of countdown), demo.js's own;
+# DEMO_ORGANIZER_EMAIL, a real approved Organizer on staging who then owns the Show (the Organizer recording);
 # NO_EXPORT=1 and KEEP_DEMO_STACK=1 for the size step (demo-size.sh).
 # Usage: loadtest/demo.sh [k6 arguments]
 set -uo pipefail
@@ -55,6 +56,19 @@ if [ "$(dc exec -T postgres psql -U concert -d concert -At -c \
   loadtest/seed.sh || exit
 fi
 dc exec -T postgres psql -U concert -d concert -q -v ON_ERROR_STOP=1 <loadtest/demo-seed.sql || exit
+# The Organizer recording (Koushik, 7 Dec): a real Organizer account owns the Show, so its Organizer page shows the
+# sale's numbers live. Without DEMO_ORGANIZER_EMAIL the made-up load-test Organizer owns it.
+if [ -n "${DEMO_ORGANIZER_EMAIL:-}" ]; then
+  # Read from stdin: psql fills in `:'email'` (quoted) there, never in `-c`.
+  owner=$(echo "SELECT a.id FROM account a JOIN organizer_profile p ON p.account_id = a.id
+                WHERE lower(a.email) = lower(:'email') AND a.role = 'organizer' AND p.status = 'approved';" |
+    dc exec -T postgres psql -U concert -d concert -At -v ON_ERROR_STOP=1 -v email="$DEMO_ORGANIZER_EMAIL") || exit
+  [ -n "$owner" ] || { echo "No approved Organizer with the email $DEMO_ORGANIZER_EMAIL on staging" >&2; exit 1; }
+else
+  owner=$(dc exec -T postgres psql -U concert -d concert -At -c "SELECT md5('loadtest-organizer-0')::uuid" </dev/null)
+fi
+dc exec -T postgres psql -U concert -d concert -q -v ON_ERROR_STOP=1 -c \
+  "UPDATE show SET organizer_id = '$owner' WHERE id = md5('loadtest-show-1001')::uuid" </dev/null || exit
 
 loadtest/reset.sh || exit
 start=$(date +%s)
