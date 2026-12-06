@@ -30,7 +30,7 @@ const BURST_S = Number(__ENV.BURST_S || 60)
 const AFTER = Number(__ENV.AFTER || 5000)
 const AFTER_FOR = Number(__ENV.AFTER_FOR || 120)
 const NO_PAY_EVERY = Number(__ENV.NO_PAY_EVERY || 40)
-// 12 minutes: at the size step's pick (about 10 let-ins a second) the map sells out in about 10.
+// 12 minutes: at the size step's pick (about 10 let-ins a second) the map sold out inside them.
 const RUN_AFTER = Number(__ENV.RUN_AFTER || 720)
 const BLOCKS = 6
 const RESERVATION_MS = 300000
