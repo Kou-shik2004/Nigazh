@@ -10,7 +10,8 @@ if [ -z "${STAGING_IMAGE:-}" ] && running=$(docker inspect -f '{{.Config.Image}}
   export STAGING_IMAGE=${running%:*}
 fi
 
-dc() { docker compose -f docker-compose.yml -f docker-compose.staging.yml "$@"; }
+# LOADTEST_OVERLAY adds a Compose file on top (the demo run's loadtest/demo.yml).
+dc() { docker compose -f docker-compose.yml -f docker-compose.staging.yml ${LOADTEST_OVERLAY:+-f "$LOADTEST_OVERLAY"} "$@"; }
 
 # A value from `.env`, without running the file as shell.
 env_value() {

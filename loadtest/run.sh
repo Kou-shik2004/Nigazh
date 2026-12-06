@@ -39,5 +39,6 @@ export K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write
 export K6_PROMETHEUS_RW_TREND_STATS='p(95),p(99),max'
 
 cpus=$(env_value LOADTEST_K6_CPUS 2>/dev/null) || cpus=12-15
-taskset -c "$cpus" "${K6_BIN:-k6}" run --out experimental-prometheus-rw --tag testid="$testid" "$@" \
+taskset -c "$cpus" "${K6_BIN:-k6}" run --out experimental-prometheus-rw --tag testid="$testid" \
+  --summary-export "$folder/summary.json" "$@" \
   "loadtest/$script" 2>&1 | tee "$folder/k6.txt"

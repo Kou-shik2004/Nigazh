@@ -1,0 +1,37 @@
+# The demo run's staging (V1.1 ticket 10), on top of docker-compose.yml and docker-compose.staging.yml: staging sized
+# to the Lenovo, not to production (Koushik, 6 Dec). The API copies come from `--scale api=N` (fresh.sh, API_COPIES);
+# everything below makes room for them. loadtest/demo.sh and demo-size.sh add this file (LOADTEST_OVERLAY).
+
+services:
+  # Each API copy's pool holds up to 15 connections (5 + 10, 17-11), the general worker one a task, the critical worker
+  # one a settle task, the scheduler and migrations a few. 400 fits 16 copies and both workers at their demo sizes.
+  postgres:
+    command: ["postgres", "-c", "max_connections=${LOADTEST_MAX_CONNECTIONS:-400}"]
+
+  # About 10,000 live streams at once (demo-nginx.conf).
+  edge:
+    volumes:
+      - ./loadtest/demo-nginx.conf:/etc/nginx/nginx.conf:ro
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+  # The general worker sends the Tickets' emails: about one per Booking, so thousands in a few minutes.
+  worker:
+    environment:
+      CONCERT_CORE_WORKER_CONCURRENCY: ${LOADTEST_WORKER_CONCURRENCY:-16}
+
+  # The run folder keeps the run's metrics: a snapshot of the whole store (loadtest/export.sh). The admin API is
+  # published on this host only (127.0.0.1:9090), as Prometheus is already.
+  lgtm:
+    environment:
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=7d --web.enable-admin-api
+
+  # A real Buyer pays at Razorpay's test mode among the load test's Buyers (fake-outside.py).
+  fake-outside:
+    environment:
+      FAKE_REAL_RAZORPAY_URL: https://api.razorpay.com
+      FAKE_DATABASE: >-
+        host=postgres dbname=${CONCERT_CORE_DATABASE_NAME:?set it in .env}
+        user=${CONCERT_CORE_DATABASE_USER:?set it in .env} password=${CONCERT_CORE_DATABASE_PASSWORD:?set it in .env}

@@ -1,0 +1,233 @@
+// The demo run (V1.1 ticket 10): 10,000 Buyers rush Show 1001's queue (15,000 Seats, demo-seed.sql), whose booking
+// opens at OPEN_AT_MS (demo-prepare.sh), while a real Buyer joins the same queue in a browser. Run by demo.sh, which
+// also runs it for the size step (demo-size.sh).
+//
+// COUNTDOWN Buyers (5,000) join before the opening, 70% of them in its last BURST_S seconds (60); AFTER more (5,000)
+// arrive evenly over the AFTER_FOR seconds (120) after it. Each Buyer let in does what the browser does: opens the seat
+// map and its live stream, picks for 3 to 20 s, reserves 1 to 4 Seats in one Block (another Block when that one is
+// full), and pays; every NO_PAY_EVERY-th (40th) never pays, so its Seats come back on the map. The countdown Buyers want
+// about 12,500 Seats, so everyone who joins in the countdown gets Seats; the later ones sell the rest out. The run ends
+// RUN_AFTER seconds (480) after the opening: past the 5 minutes a Reservation lasts.
+import exec from 'k6/execution'
+import http from 'k6/http'
+import { sleep } from 'k6'
+import { Counter, Trend } from 'k6/metrics'
+
+import { blockId, call, judge, pay } from './lib/book.js'
+import { BASE, showId } from './lib/client.js'
+import { TARGETS } from './lib/journey.js'
+import { follow } from './lib/stream.js'
+
+const COUNTDOWN = Number(__ENV.COUNTDOWN || 5000)
+const BURST_S = Number(__ENV.BURST_S || 60)
+const AFTER = Number(__ENV.AFTER || 5000)
+const AFTER_FOR = Number(__ENV.AFTER_FOR || 120)
+const NO_PAY_EVERY = Number(__ENV.NO_PAY_EVERY || 40)
+const RUN_AFTER = Number(__ENV.RUN_AFTER || 480)
+const BLOCKS = 6
+const RESERVATION_MS = 300000
+// Buyers 1 to 5,000 join in the countdown, 25,001 on later: each its own account and device (seed.sql has 50,000).
+const LATER_FROM = 25001
+
+const N = 1001
+const SHOW = showId(N)
+const OPEN_AT = Number(__ENV.OPEN_AT_MS)
+const END_AT = OPEN_AT + RUN_AFTER * 1000
+const until = (at) => Math.max(1, Math.round((at - Date.now()) / 1000))
+
+const mapDelay = new Trend('map_delay', true)
+const seatReturn = new Trend('seat_return', true)
+const admitWait = new Trend('admit_wait', true)
+const admittedCount = new Counter('admitted')
+const neverAdmitted = new Counter('never_admitted')
+const joinBusy = new Counter('join_busy')
+const soldOut = new Counter('sold_out')
+const seatsHeld = new Counter('seats_held')
+
+export const options = {
+  summaryTrendStats: ['med', 'p(95)', 'p(99)', 'p(99.9)', 'max'],
+  scenarios: {
+    countdown: {
+      executor: 'per-vu-iterations',
+      exec: 'countdownBuyer',
+      vus: COUNTDOWN,
+      iterations: 1,
+      maxDuration: `${until(END_AT)}s`,
+      gracefulStop: '5s',
+    },
+    after: {
+      executor: 'constant-arrival-rate',
+      exec: 'laterBuyer',
+      // AFTER Buyers, evenly over AFTER_FOR seconds.
+      rate: AFTER,
+      timeUnit: `${AFTER_FOR}s`,
+      duration: `${AFTER_FOR}s`,
+      startTime: `${until(OPEN_AT) + 2}s`,
+      preAllocatedVUs: AFTER,
+      gracefulStop: `${RUN_AFTER - AFTER_FOR}s`,
+    },
+  },
+  thresholds: {
+    'http_req_duration{route:join,when:countdown}': TARGETS.joining,
+    'http_req_duration{route:join,when:open}': TARGETS.joining,
+    'http_req_duration{route:seat-map}': TARGETS.pages,
+    'http_req_duration{route:reserve}': TARGETS.holding,
+    'http_req_duration{route:start-payment}': TARGETS.paying,
+    map_delay: ['p(95)<1000'],
+    seat_return: ['p(95)<5000'],
+    time_to_paid: ['p(95)<10000'],
+    http_req_failed: ['rate<0.001'],
+    server_errors: ['count==0'],
+    // Everyone who joined in the countdown is let in; later Buyers may meet a sold-out Show.
+    'never_admitted{when:countdown}': ['count==0'],
+    dropped_iterations: ['count==0'],
+  },
+}
+
+// The Show page gives a browser its device cookie (3.9). One virtual user is one Buyer, but its cookie jar (which keeps
+// `Secure` cookies for 127.0.0.1) is emptied, and the cookie is sent by hand, as rush.js does.
+function device(buyer) {
+  http.cookieJar().clear(`${BASE}/`)
+  const response = http.request(...call(buyer, 'GET', 'show', `/shows/${SHOW}`, [200]))
+  http.cookieJar().clear(`${BASE}/`)
+  const cookie = response.cookies['__Host-device']
+  return cookie ? `__Host-device=${cookie[0].value}` : ''
+}
+
+// A join refused by the global cap (503 `SERVICE_BUSY`, 3.9) is pressed again after 1 to 3 s, as a person would: the
+// page does not retry by itself. Joins are tagged by when they were sent.
+function join(buyer, cookie) {
+  for (;;) {
+    const request = call(buyer, 'POST', 'join', `/shows/${SHOW}/queue-entries`, [200, 201, 503], null, {
+      'Captcha-Token': 'ok',
+      Cookie: cookie,
+    })
+    request[3].tags.when = Date.now() < OPEN_AT ? 'countdown' : 'open'
+    const response = http.request(...request)
+    if (response.status !== 503 || response.json('code') !== 'SERVICE_BUSY') {
+      return judge(response, 'join', [200, 201])
+    }
+    joinBusy.add(1)
+    if (Date.now() > END_AT - 60000) return false
+    sleep(1 + 2 * Math.random())
+  }
+}
+
+// Waits on the place stream for the pass, joining again if the app says the place is gone.
+function waitForPass(buyer, cookie, when) {
+  let pass = null
+  const started = Date.now()
+  const stop = () => pass !== null || Date.now() > END_AT - 30000
+  while (!stop()) {
+    const gone = follow(
+      buyer,
+      cookie,
+      'queue-stream',
+      `/shows/${SHOW}/queue-entries/me/stream`,
+      stop,
+      (event) => {
+        if (event.name !== 'admitted') return false
+        pass = JSON.parse(event.data).pass
+        return true
+      },
+    )
+    if (gone === 404 && !join(buyer, cookie)) break
+  }
+  if (pass === null) {
+    neverAdmitted.add(1, { when })
+    return null
+  }
+  admittedCount.add(1, { when })
+  admitWait.add(Date.now() - started, { when })
+  return pass
+}
+
+// The seat map and its live stream while the Buyer picks. A Seat's end time is the store's clock plus the
+// Reservation's 5 minutes (the store is on this host), so the delay of a change is: now, less that time. A Seat that
+// comes back after its end time ran out, and was not released.
+function pick(buyer, cookie, seconds) {
+  const path = `/shows/${SHOW}/seat-map`
+  const read = () => http.request(...call(buyer, 'GET', 'seat-map', path, [200]))
+  const ends = {}
+  const done = Date.now() + seconds * 1000
+  read()
+  follow(
+    buyer,
+    cookie,
+    'map-stream',
+    `${path}/stream`,
+    () => Date.now() > done,
+    (event) => {
+      if (event.name !== 'seats') return false
+      const now = Date.now()
+      const change = JSON.parse(event.data)
+      let newest = 0
+      for (const [seat, end] of change.reserved) {
+        ends[seat] = end
+        newest = Math.max(newest, end)
+      }
+      if (newest) mapDelay.add(now - (newest - RESERVATION_MS))
+      let latest = 0
+      for (const seat of change.available) {
+        if (ends[seat] !== undefined && now >= ends[seat]) latest = Math.max(latest, ends[seat])
+        delete ends[seat]
+      }
+      if (latest) seatReturn.add(now - latest)
+      return false
+    },
+    read,
+  )
+  // The stream ends at its first message after the picking time; a quiet one at the server's 15 s ping.
+  sleep(Math.max(0, (done - Date.now()) / 1000))
+}
+
+// 1 to 4 Seats in a random Block, then in each other Block in turn while they are taken.
+function reserve(buyer, cookie, pass) {
+  const count = 1 + Math.floor(Math.random() * 4)
+  const first = Math.floor(Math.random() * BLOCKS)
+  for (let i = 0; i < BLOCKS; i++) {
+    const body = JSON.stringify({ blockId: blockId(N, (first + i) % BLOCKS), count })
+    const held = http.request(
+      ...call(buyer, 'PUT', 'reserve', `/shows/${SHOW}/reservation`, [200, 409], body, {
+        Cookie: cookie,
+        'Queue-Pass': pass,
+      }),
+    )
+    if (held.status === 409 && held.json('code') === 'SEAT_TAKEN') continue
+    if (!judge(held, 'reserve', [200])) return false
+    seatsHeld.add(count)
+    return true
+  }
+  soldOut.add(1)
+  return false
+}
+
+// From the Show page to a paid Booking. The Show page gives the device cookie a few seconds before the join at `at`, as
+// a person is on the page before pressing join.
+function buy(buyer, when, pays, at = 0) {
+  const cookie = device(buyer)
+  sleep(Math.max(0, at - Date.now()) / 1000)
+  if (!join(buyer, cookie)) return
+  const pass = waitForPass(buyer, cookie, when)
+  if (pass === null) return
+  pick(buyer, cookie, 3 + 17 * Math.random())
+  if (reserve(buyer, cookie, pass) && pays) pay(buyer, SHOW)
+}
+
+export function countdownBuyer() {
+  const turn = exec.scenario.iterationInTest
+  // Spread over the countdown, most in its last BURST_S seconds.
+  const burst = OPEN_AT - BURST_S * 1000
+  const now = Date.now()
+  const at =
+    Math.random() < 0.3
+      ? now + Math.random() * Math.max(0, burst - now)
+      : burst + Math.random() * (BURST_S - 1) * 1000
+  sleep(Math.max(0, at - Date.now() - 5000) / 1000)
+  buy(1 + turn, 'countdown', turn % NO_PAY_EVERY !== 0, at)
+}
+
+export function laterBuyer() {
+  const turn = exec.scenario.iterationInTest
+  buy(LATER_FROM + turn, 'open', turn % NO_PAY_EVERY !== 0)
+}

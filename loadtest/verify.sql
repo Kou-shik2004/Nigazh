@@ -1,7 +1,7 @@
 -- The stored state after a write run (standard 14, Correctness under load; CIN4): the HTTP answers are
 -- not the truth. Any broken rule ends it with an error; then the counts are printed.
 CREATE TEMP VIEW run_show AS
-SELECT md5('loadtest-show-' || n)::uuid AS id FROM generate_series(1, 1000) AS n;
+SELECT md5('loadtest-show-' || n)::uuid AS id FROM generate_series(1, 1001) AS n;
 CREATE TEMP VIEW run_payment AS
 SELECT p.* FROM payment p JOIN run_show s ON s.id = p.show_id;
 CREATE TEMP VIEW run_seat AS

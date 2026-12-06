@@ -86,7 +86,8 @@ def main(folder: Path) -> int:
     places = ranks([score[a] for a in countdown])
     bot_places = [places[i] / (len(countdown) - 1) for i, a in enumerate(countdown) if a in bots]
     bot_mean = sum(bot_places) / len(bot_places) if bot_places else float("nan")
-    if not 0.35 <= bot_mean <= 0.65:
+    # The demo run has no bots (bots.txt empty).
+    if bot_places and not 0.35 <= bot_mean <= 0.65:
         broken.append(f"the bots, first to click, average place {bot_mean:.2f} of the line (0 is the front)")
 
     # Let-ins in place order: nobody is let in after someone behind them, beyond one batch.

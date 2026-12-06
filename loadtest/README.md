@@ -113,6 +113,10 @@ becomes the stated limit.
 | `failures.sh`, `failures.js`, `failure-prepare.sh` | One failure run: a part hung or dead under load, then undone |
 | `probe.py`, `failure-report.py` | One request of each kind every 2 s during a failure run, and what the run saw |
 | `verify.sh`, `verify.sql` | After a write run: the stored state's rules, and one capture per Booking |
+| `demo.sh`, `demo.js`, `demo-prepare.sh`, `demo-seed.sql` | The demo run (`task demo`): Show 1001's rush with a real Buyer in it |
+| `demo.yml`, `demo-nginx.conf` | Staging sized to this machine for the demo: Postgres's connections, Nginx's streams, more tasks |
+| `demo-size.sh`, `demo-report.py` | The demo's size step (`task demo-size`), and one run in numbers |
+| `export.sh` | After the demo: Prometheus's snapshot, Loki's lines and some Tempo traces into the run folder |
 
 ## Machine setup
 
@@ -383,6 +387,40 @@ to `paid` in 2.0 s at p95). 8,126 seat map streams opened, none refused. k6 at m
   median of 147 MiB (154 MB), its highest sample 152 MiB (159 MB). Half-hour medians from the second hour on: 139, 142,
   145, 146, 147, 148 MiB, so it was still creeping up when the run ended. For 17-11.
 - **Postgres**: flat for the last 2 hours; most likely its caches filling (not measured).
+
+## Demo run
+
+V1.1 ticket 10 (6 Dec 2026): the claim of the step run made visible. 10,000 Buyers rush one Show's queue on staging
+while Koushik, signed in through staging's Clerk development instance, joins the same queue in a browser and books a
+Seat; the screen recording of it is ticket 11. Staging is sized to this machine (16 threads, 30 GB), not to
+production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
+
+- **The Show**: Show 1001 (`demo-seed.sql`), 15,000 Seats (the largest Venue, A3) in 6 Blocks of 25 rows of 100.
+- **The Buyers** (`demo.js`): 5,000 join during the countdown (3 minutes, 70% in its last 60 s) and get raffle places;
+  5,000 arrive evenly over the 2 minutes after the opening and go to the back. Each Buyer let in opens the seat map and
+  its live stream as the browser does, picks for 3 to 20 s, reserves 1 to 4 Seats in one Block (the next Block when that
+  one is full) and pays; every 40th never pays, so its Seats come back on the map. A join refused by the global cap
+  (503 `SERVICE_BUSY`) is pressed again after 1 to 3 s, as a person would.
+- **Why these numbers**: the countdown Buyers want about 12,500 Seats (2.5 each), under the 15,000, so a Buyer who joins
+  during the countdown always gets Seats, the real one included; the later Buyers want 12,500 more and sell the rest
+  out, so the map fills to the last Seat on camera.
+- **Payments**: the simulated Buyers pay the stand-in; the real Buyer pays Razorpay's test mode. The app has one
+  Razorpay address, so the stand-in passes on every call about a payment whose account is not `loadtest_`
+  (`fake-outside.py`, `FAKE_REAL_RAZORPAY_URL`). Turnstile's stand-in accepts the browser's real token.
+- **Sizing** (`demo.yml`): API copies by `--scale` (`API_COPIES`); Postgres's `max_connections` 400 (each copy's pool
+  holds up to 15); Nginx with 8,192 connections a worker (two a stream; the image's 1,024 held about 6,000 streams);
+  16 general tasks for the Tickets' emails and 64 settle tasks; 500 Buyers inside a copy.
+- **The size step** (`task demo-size`, no real Buyer): the same load at 2, 4, 8 and 12 copies, stopped when a size adds
+  under 10% to the let-in rate or Postgres, a store or k6 passes 80% of its CPU. Results below.
+- **After the run**: `verify.sh` (the stand-in's captures against the load test's Bookings only), `order.py` (no bots
+  this time), the Tickets' email times, `demo-report.py`, then `export.sh`: Prometheus's snapshot (its admin API is on
+  for the demo, this host only), the window's Loki lines (logcli 3.7.10) and the real Buyer's and the 20 slowest
+  traces. The run folder keeps them after Grafana's 7 days.
+
+```sh
+STAGING_IMAGE=concert-api task demo-size   # once, before the demo: picks API_COPIES
+API_COPIES=<the pick> task demo            # starts staging, prints the Show's link and its opening time
+```
 
 ## Known traps
 - k6's cookie jar keeps a `Secure` cookie for `http://127.0.0.1`: a virtual user that plays several people must empty it.

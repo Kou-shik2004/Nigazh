@@ -104,6 +104,18 @@ tasks:
     cmds:
       - scripts/staging.sh down
 
+  demo:
+    desc: "The 10,000-Buyer demo run on staging, at the size step's size (loadtest/README.md, Demo run): task demo"
+    cmds:
+      - scripts/staging.sh up
+      - cd "${STAGING_DIR:-$HOME/concert-staging}" && loadtest/demo.sh {{.CLI_ARGS}}
+
+  demo-size:
+    desc: "The demo run's size step, about 1 hour, no real Buyer (loadtest/README.md, Demo run): task demo-size"
+    cmds:
+      - scripts/staging.sh up
+      - cd "${STAGING_DIR:-$HOME/concert-staging}" && loadtest/demo-size.sh {{.CLI_ARGS}}
+
   build:
     desc: Build the production image for this commit
     cmds:
