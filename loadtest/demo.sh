@@ -4,7 +4,7 @@
 # the run cost the machine (demo-report.py), and the export of its metrics, logs and traces (export.sh), all in
 # `loadtest/runs/<id>-demo/`. Staging goes back to its own shape at the end.
 # Environment: API_COPIES (the size step's pick, loadtest/README.md, Demo run), LOADTEST_SPACE_INSIDE (500 a copy),
-# LOADTEST_CRITICAL_CONCURRENCY (64), LOADTEST_WORKER_CONCURRENCY (16), OPEN_IN (180 s of countdown), demo.js's own;
+# LOADTEST_CRITICAL_CONCURRENCY (32), LOADTEST_WORKER_CONCURRENCY (8), OPEN_IN (180 s of countdown), demo.js's own;
 # NO_EXPORT=1 and KEEP_DEMO_STACK=1 for the size step (demo-size.sh).
 # Usage: loadtest/demo.sh [k6 arguments]
 set -uo pipefail
@@ -15,8 +15,10 @@ export FAKE_OUTSIDE=1
 export LOADTEST_NOFILE=${LOADTEST_NOFILE:-65536}
 export API_COPIES=${API_COPIES:-8}
 export LOADTEST_SPACE_INSIDE=${LOADTEST_SPACE_INSIDE:-$((500 * API_COPIES))}
-export LOADTEST_CRITICAL_CONCURRENCY=${LOADTEST_CRITICAL_CONCURRENCY:-64}
-export LOADTEST_WORKER_CONCURRENCY=${LOADTEST_WORKER_CONCURRENCY:-16}
+# 32 settle tasks as the rush run, 8 general tasks: with 64 and 16 the two workers took 10 GB of the 30 (one process a
+# task), and the host reached 84% of its memory at 2 copies (the size step, 6 Dec).
+export LOADTEST_CRITICAL_CONCURRENCY=${LOADTEST_CRITICAL_CONCURRENCY:-32}
+export LOADTEST_WORKER_CONCURRENCY=${LOADTEST_WORKER_CONCURRENCY:-8}
 # The global caps (3.9) in staging's ratio for 2 copies: join and reserve 50 a copy, payment start 25 (demo.yml). At
 # the opening the queue lets a whole space in at once, and their reserves and payments come within the 3 to 20 s of
 # picking: caps sized for 2 copies refused them (the trial runs, 6 Dec).

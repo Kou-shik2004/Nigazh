@@ -28,7 +28,7 @@ services:
   # The general worker sends the Tickets' emails: about one per Booking, so thousands in a few minutes.
   worker:
     environment:
-      CONCERT_CORE_WORKER_CONCURRENCY: ${LOADTEST_WORKER_CONCURRENCY:-16}
+      CONCERT_CORE_WORKER_CONCURRENCY: ${LOADTEST_WORKER_CONCURRENCY:-8}
 
   # The run folder keeps the run's metrics: a snapshot of the whole store (loadtest/export.sh). The admin API is
   # published on this host only (127.0.0.1:9090), as Prometheus is already.
