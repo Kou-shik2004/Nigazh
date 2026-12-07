@@ -13,7 +13,7 @@ x-logging: &logging
     labels: com.docker.compose.service
 
 x-store: &store
-  image: redis:8.10.3-trixie
+  image: redis:8.12.0-trixie
   logging: *logging
   healthcheck:
     test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
@@ -353,7 +353,7 @@ services:
   # with `VITE_ENVIRONMENT=staging`. The rules are in compose/edge/. Open http://localhost:8080.
   edge:
     profiles: [e2e]
-    image: nginx:1.30.6-alpine
+    image: nginx:1.30.8-alpine
     logging: *logging
     volumes:
       - ./compose/edge/nginx.conf:/etc/nginx/conf.d/default.conf:ro
@@ -407,7 +407,7 @@ services:
   # holds the matching memory limiter. The image has no shell, so it has no health check.
   collector:
     profiles: [observability]
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     user: "0"
     mem_limit: 512m
     logging: *logging
@@ -441,7 +441,7 @@ services:
   # and digest (standard 12).
   tunnel-volume:
     profiles: [tunnel]
-    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
     command: ["chown", "-R", "2171:2171", "/mnt"]
     user: root
     volumes:

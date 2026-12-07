@@ -50,7 +50,7 @@ dev = [
     # Below 9.2: pytest 9.2.0 with pytest-xdist 3.8.0 silently ignores `xdist_group` (pytest-xdist
     # #1386, pytest #15303), and the email fault tests need one worker. Fixed in xdist's main
     # (#1388, #1402); remove the cap with the first xdist release after 3.8.0 (#1407).
-    "pytest>=9.1,<9.2",
+    "pytest>=9.1,<9.3",
     "pytest-asyncio>=1.5.0",
     "pytest-httpserver>=1.2.1",
     "pytest-xdist>=3.8",

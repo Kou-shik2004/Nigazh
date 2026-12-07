@@ -37,6 +37,6 @@ ENV VITE_ENVIRONMENT=staging \
     VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA
 RUN npx vite build && rm -r dist/staging/.vite
 
-FROM nginx:1.30.6-alpine AS staging
+FROM nginx:1.30.8-alpine AS staging
 COPY --from=staging-build /app/frontend/dist/staging /usr/share/nginx/html
 

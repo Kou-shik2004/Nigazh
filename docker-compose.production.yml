@@ -218,7 +218,7 @@ services:
   # Nginx: staging's file, with production's HTTPS and origin lock added (compose/production/edge.conf.template).
   edge:
     <<: *hardened
-    image: nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    image: nginx/nginx-unprivileged:1.30.8-alpine@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
     mem_limit: ${EDGE_MEMORY:?}
     cpus: ${EDGE_CPUS:?}
     tmpfs:
@@ -257,7 +257,7 @@ services:
   # Docker's log files are readable only by their owner; it keeps no capability.
   collector:
     <<: *hardened
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     user: "0:0"
     mem_limit: ${COLLECTOR_MEMORY:?}
     cpus: ${COLLECTOR_CPUS:?}

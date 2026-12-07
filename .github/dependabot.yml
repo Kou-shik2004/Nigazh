@@ -26,6 +26,13 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Nginx stays on its stable line (even minor numbers, 1.30 now); an odd minor number is the mainline. A minor
+    # bump is always a line change, so the move to the next stable line (each spring) is made by hand.
+    ignore:
+      - dependency-name: nginx
+        update-types: [version-update:semver-minor]
+      - dependency-name: nginx/nginx-unprivileged
+        update-types: [version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
