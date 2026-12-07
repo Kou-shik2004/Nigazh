@@ -173,7 +173,8 @@ sends again any email that is still waiting, so an email outage delays emails an
 
 ## Decisions
 
-Each decision gives the problem, the choice, the reason and the cost.
+Each decision gives the problem, the choice, the reason and the cost. The full records, with the options that were
+not taken, are the [architecture decision records](docs/adr/README.md).
 
 ### One app run as several copies
 
@@ -321,7 +322,7 @@ by hanging or killing that part during a load run, and the results are in the
 | Part down | What still works | What does not | How it recovers |
 |---|---|---|---|
 | One API copy | Everything, on the other copy | Open streams on that copy reconnect | Docker restarts it |
-| Workers | Browsing, the queue, reserving, starting a payment | Settling waits, so "confirming your payment" lasts longer | Docker or the autoheal sidecar restarts them ([ADR 0009](docs/adr/0009-an-autoheal-sidecar-restarts-a-job-process-that-stops-answering.md)); queued tasks then run |
+| Workers | Browsing, the queue, reserving, starting a payment | Settling waits, so "confirming your payment" lasts longer | Docker restarts one that exits; the restarter restarts one that stops answering ([ADR 0009](docs/adr/0009-an-autoheal-sidecar-restarts-a-job-process-that-stops-answering.md)); queued tasks then run |
 | Scheduler | Everything a Buyer clicks, and the let-in | Timed jobs wait | Every finder catches up on its next run |
 | Kept store | Browsing and search | Joining, reserving and paying answer `503 BOOKING_PAUSED`; the queue pauses | Places are kept if it was only unreachable; after a restart it is empty and the queue draws again |
 | Cache store | Everything, read from Postgres | Pages are a little slower | Nothing to do |

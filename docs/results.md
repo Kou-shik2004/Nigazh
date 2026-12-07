@@ -36,6 +36,8 @@ full tables are in [`loadtest/README.md`](../loadtest/README.md) and
 - The load came from [k6](https://k6.io) with open arrivals: new users keep arriving at the set rate even when the
   server slows down, as real visitors do. An extension adds the live seat map's server-sent events (a stream the
   server keeps open to push changes).
+- The test Buyers signed in with tokens the load test signs itself, not through Clerk, whose rate limits would refuse
+  that many sign-ins ([ADR 0014](adr/0014-the-load-test-signs-its-own-tokens-on-staging.md)).
 - The database held 1,000 Shows of 5,000 Seats each (5 million Seats) and 50,000 Buyers.
 - Razorpay and Turnstile (the CAPTCHA) were replaced by a stand-in, so a load run sends no load to
   them. Each Razorpay call waits as long as Razorpay's test mode does at its 99th percentile: 0.25 s to create an

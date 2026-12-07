@@ -50,7 +50,7 @@ loadtest/           k6 load tests and the failure runs
 infra/              OpenTofu code for the AWS side of production
 bruno/              API requests for the Bruno client
 scripts/            Smoke test, checks and deploy helpers
-docs/               ADRs, runbooks, results and notes
+docs/               ADRs (indexed in docs/adr/README.md), runbooks, results and notes
 .github/            CI and deploy workflows
 .zap/               Rules for the ZAP API scan
 docker-compose.yml  The local stack (staging and production have their own Compose files)
@@ -293,7 +293,7 @@ Load, correctness and failure runs on a staging copy of production, with pass ba
 ## Use of AI tools
 
 Nigazh is a single-author project built with an AI coding agent. I set the requirements and made the design decisions:
-the architecture, the data model and the trade-offs in the [ADRs](docs/adr/). Claude Code (Anthropic) wrote the code,
+the architecture, the data model and the trade-offs in the [ADRs](docs/adr/README.md). Claude Code (Anthropic) wrote the code,
 the tests and the load-test scripts from that design, one planned change at a time, each plan agreed with me first; I
 typed almost none of the code. What does not depend on who typed a line: the code is held to the checks in
 [Tests and checks](#tests-and-checks), and the [results](docs/results.md) are reported as measured, misses included.

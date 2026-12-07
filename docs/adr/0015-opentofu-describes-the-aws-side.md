@@ -1,44 +1,43 @@
 # OpenTofu describes the AWS side of production
 
-Production is about thirty AWS resources: the server, its roles, the database, the bucket, CloudFront with its function
-and header policies, DNS, two certificates, the deploy role and a few alarms (design 3.25). They are written in
-`infra/` and made with OpenTofu.
+Status: accepted on 1 Dec 2026.
+
+## Context
+
+Production is about thirty AWS resources: the server and its roles, the database, the bucket, CloudFront with its
+function and header policies, DNS, two certificates, the deploy role and a few alarms. They have to be made, changed
+and reviewed safely, and taken down in one step when the free credits end.
 
 ## Decision
 
-- **OpenTofu** (MPL-2.0), open source under the Linux Foundation. `tofu plan` shows every change before it is made, and one
-  `tofu destroy` takes it all down when the credits end, which is the shutdown 3.25 asks for.
-- **State in S3** with OpenTofu's own lock file (`use_lockfile`), so no DynamoDB table. The bucket is private,
-  versioned and encrypted.
-- **Secrets are not written by this code.** `compose/production/put-setting.sh` puts them in the parameter store. The
-  database master password is a write-only argument, so it never reaches the state. The one exception is the origin
-  secret: CloudFront's configuration holds it, so the state does too.
+The resources are written in [`infra/`](../../infra/) and made with OpenTofu (MPL-2.0, open source under the Linux
+Foundation). `tofu plan` shows every change before it is made, and one `tofu destroy` takes it all down.
 
-## Options not taken
+- State is kept in S3 with OpenTofu's own lock file (`use_lockfile`), so no DynamoDB table is needed. The bucket is
+  private, versioned and encrypted.
+- Secrets are not written by this code. [`put-setting.sh`](../../compose/production/put-setting.sh) puts them in the
+  parameter store. The database master password is a write-only argument (`password_wo`), so it never reaches the
+  state. The one exception is the origin secret: CloudFront's configuration holds it, so the state does too.
 
-- **A script of AWS CLI calls.** No state to keep, but no preview, no record of what exists, and CloudFront's settings
-  are long JSON documents to keep by hand.
-- **CloudFormation.** Free and with no state file, but CloudFront's certificate would need a second stack in us-east-1,
+## Options considered
+
+- A script of AWS CLI calls: no state to keep, but no preview, no record of what exists, and CloudFront's settings are
+  long JSON documents to keep by hand.
+- CloudFormation: free and with no state file, but CloudFront's certificate would need a second stack in us-east-1,
   and it is longer to write for the same resources.
+- Pulumi (Apache-2.0): the same resources in Python or TypeScript, with loops, functions and unit tests. For about
+  thirty fixed resources, a declarative file is easier to review than a program, and job postings name the Terraform
+  language far more often (Terraform appeared in 58% of 60,150 DevOps postings counted by prepare.sh on 17 Nov 2026).
+- AWS CDK (Apache-2.0): it turns into CloudFormation, so it has the same second stack for CloudFront's certificate,
+  and it is AWS only.
+- Terraform itself: the same language and providers, and its BUSL licence does not block this project. OpenTofu was
+  chosen for its open-source licence and neutral governance, and for features Terraform's free version lacks, such as
+  state encryption. Writing HCL for OpenTofu is the same skill as writing it for Terraform.
 
-- **Pulumi** (Apache-2.0). The same resources in Python or TypeScript, with real loops, functions and unit tests, and
-  it can now also read HCL. Not taken: for about thirty fixed resources, a declarative file is easier to review than a
-  program, and job postings name the Terraform language far more often (prepare.sh counted Terraform in 58% of 60,150
-  DevOps postings on 17 Nov 2026; levstack.io puts it at about three times Pulumi).
-- **AWS CDK** (Apache-2.0). TypeScript or Python that turns into CloudFormation, so it has the same second stack in
-  us-east-1 for CloudFront's certificate, AWS only, and slower deploys.
-- **Terraform** itself. The same language and providers, and the Community Edition CLI is free for this project: its
-  BUSL licence (since August 2023) forbids only offering a product that competes with HashiCorp. So the licence is a
-  preference for an open-source tool with neutral governance, not a blocker; HashiCorp also archived CDK for Terraform
-  in December 2025. OpenTofu is a CNCF Sandbox project (over 10 million
-  downloads by October 2026) and has features Terraform's free version lacks, such as state encryption.
+Sources, read 1 Dec 2026: pulumi.com's "best Terraform alternatives", the CNCF's OpenTofu Day post (2 Oct 2026),
+techlusion.io's Terraform vs CDK vs Pulumi 2026, prepare.sh's DevOps job market 2026, levstack.io's IaC resume guide.
 
-Writing HCL for OpenTofu is the same skill as writing it for Terraform, so the work counts as Terraform experience.
+## Consequences
 
-Sources (1 Dec 2026): pulumi.com/blog/best-terraform-alternatives, cncf.io OpenTofu Day post (2 Oct 2026),
-techlusion.io Terraform vs CDK vs Pulumi 2026, prepare.sh DevOps job market 2026, levstack.io IaC resume guide.
-
-## Cost
-
-One more tool to install, and a state bucket that must exist before the first run. A change made by hand in the console
-shows up as a difference at the next plan.
+One more tool to install, and a state bucket that must exist before the first run. A change made by hand in the AWS
+console shows up as a difference at the next plan.

@@ -1,26 +1,38 @@
 # Sign-in runs on Clerk; our own account table holds roles, suspension and ownership
 
-Sign-up, sign-in, Google sign-in, email verification and "forgot password" run on Clerk, a sign-in service, so the app
-has no password, reset-link or session code of its own (Koushik, 16 Nov: building authentication by hand is a rabbit
-hole). Every API request carries Clerk's short-lived token, checked with Clerk's public key and no call to Clerk; the
-three live streams read Clerk's cookie on our own domain. We still keep an `account` table keyed by Clerk's user ID,
-kept in step by Clerk's signed user webhooks, because roles, suspension and the foreign keys of every owned row must be
-ours. That table is read on every request, so a suspension or a role change works at once (revocation), and Clerk
-verifies every email at sign-up, so no unverified account exists (email ownership). Details:
-`docs/design/concert-booking/03-22-accounts-and-sign-in.md`. Written 19 Nov 2026 (step 15), because standard `04` asks
-for the authentication choice, revocation and email ownership in an ADR.
+Status: accepted on 19 Nov 2026.
 
-## Considered Options
+## Context
 
-- Our own stateful sessions or JWTs with refresh tokens (Authlib, Argon2): full control and no outside dependency,
-  but every rule of hand-written auth (passwords, timing, reset links, revocation, enumeration) is ours to build and
-  test.
-- Clerk with no table of our own (tasker's way): no webhook to handle, but ownership columns lose their foreign keys and
-  roles would live in Clerk's claims, which change only when a new token is issued.
+The app needs sign-up, sign-in, Google sign-in, email verification and "forgot password". Building these by hand means
+owning passwords, timing attacks, reset links, revocation and account enumeration, each to build and test. The app
+also needs roles (Buyer, Organizer, Admin), suspension that works at once, and foreign keys from every owned row to its
+account.
+
+## Decision
+
+Sign-in runs on Clerk, a sign-in service, so the app has no password, reset-link or session code of its own.
+
+- Every API request carries Clerk's short-lived token. The API checks it with Clerk's public key and makes no call to
+  Clerk.
+- The live streams read Clerk's `__session` cookie on our own domain, because a browser's `EventSource` can send no
+  header.
+- An `account` table keyed by Clerk's user ID holds the role and the status. Clerk's signed user webhooks keep it in
+  step. The code is in [`backend/src/accounts/`](../../backend/src/accounts/).
+
+The table is read on every request, so a suspension or a role change works on the next request. Clerk verifies every
+email at sign-up, so no unverified account exists.
+
+## Options considered
+
+- Our own sessions, or JWTs with refresh tokens (Authlib, Argon2): full control and no outside dependency, but every
+  rule of hand-written authentication is ours to build and test.
+- Clerk with no table of our own: no webhook to handle, but ownership columns lose their foreign keys, and roles would
+  live in Clerk's claims, which change only when a new token is issued.
 - Auth0, WorkOS AuthKit, Supabase Auth: smaller free plans, a bot check on sign-up only on paid tiers, or projects that
-  pause when idle (3.22's comparison, read 16 Nov).
+  pause when idle (compared in November 2026).
 
 ## Consequences
 
-Clerk down signs everyone out within about a minute (its 60-second token ends); the change is to swap Clerk's token
-once for our own session (standard `04`, Wiring a sign-in provider). Past 50,000 users a month the free plan ends.
+If Clerk is down, everyone is signed out within about a minute, when the 60-second token ends. The way out is to
+exchange Clerk's token once for a session of our own. Past 50,000 users a month, Clerk's free plan ends.
