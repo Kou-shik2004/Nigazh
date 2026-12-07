@@ -14,7 +14,7 @@ and prints what it would do until it gets `--execute`.
 
 ## Giving the logins to visitors
 
-The two logins are written in the repository's `README.md` ("Try the demo"), not on the sign-in page. They are public:
+The two logins are written at the top of the repository's `README.md`, not on the sign-in page. They are public:
 use these two accounts for nothing else.
 
 ## Running it

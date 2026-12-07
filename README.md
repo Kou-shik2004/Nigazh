@@ -1,235 +1,299 @@
 # Nigazh
 
-**Live: [nigazh.app](https://nigazh.app)** · Results: [load, correctness and failure tests](docs/results.md)
+**A ticket booking system with a virtual queue, a live seat map, Razorpay payments and emailed QR tickets. FastAPI,
+Celery and React, running on AWS.**
 
-Nigazh (from the Tamil நிகழ்வு, an event) is a production-grade ticket booking system: Seat Reservations, a virtual
-queue, a live seat map, Razorpay payments and emailed QR tickets. A Buyer finds a Show, waits in the virtual queue when
-there is one, picks Seats on a live map, pays and gets QR tickets. An Organizer creates Shows and watches sales live.
-An Admin approves Organizers and handles accounts. It is a portfolio project.
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Valkey](https://img.shields.io/badge/Valkey-DC382D?logo=redis&logoColor=white)
+![Celery](https://img.shields.io/badge/Celery-37814A?logo=celery&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-232F3E?logo=amazonwebservices&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-## Try it live
-
-Sign in at [nigazh.app](https://nigazh.app) with a ready account; no sign-up and no email of your own is needed.
+**Live site: [nigazh.app](https://nigazh.app)**. Sign in with a demo account, no sign-up needed:
 
 | Role | Email | Password |
 |---|---|---|
 | Buyer | `demo-buyer@nigazh.app` | `Nz-afe4d9fbb8ede5701233e46a166c` |
 | Organizer | `demo-organizer@nigazh.app` | `Nz-c15b7d12970041939f2fa56ada04` |
 
-- **Payments are Razorpay's test mode: no card of your own and no real money.** <!-- PAY-STEPS -->
-- The tickets with their QR codes are on the booking page (My tickets). The demo addresses have no inbox.
-- Both accounts are shared. A Buyer may hold 4 Seats per Show, so the demo Buyer's bookings are cancelled every night
-  at 02:00 India time.
-- As the Organizer: create a Show (venue, date, sections and prices, a poster), then watch its sales and its buyer
-  list fill in live while you book it as the Buyer in another browser.
+Payments run in Razorpay's test mode, so no real money moves. [Try it](#try-it) says what to do.
 
-## How it is built
+## Contents
 
+- [Project layout](#project-layout)
+- [About](#about)
+- [How a booking works](#how-a-booking-works)
+- [Try it](#try-it)
+- [Requirements](#requirements)
+- [Run it with Docker](#run-it-with-docker)
+- [Developer setup](#developer-setup)
+- [Services and ports](#services-and-ports)
+- [Configuration](#configuration)
+- [API](#api)
+- [Tests and checks](#tests-and-checks)
+- [Where it runs](#where-it-runs)
+- [Results](#results)
+- [Troubleshooting](#troubleshooting)
+- [Use of AI tools](#use-of-ai-tools)
+- [License](#license)
+
+## Project layout
+
+```text
+backend/            FastAPI API, Celery tasks, migrations, tests, Dockerfile
+frontend/           React app, its unit tests and its Playwright browser tests
+compose/            Files the Compose services mount: store and Nginx settings, production scripts
+observability/      OpenTelemetry Collector settings, Grafana dashboards and alert rules
+loadtest/           k6 load tests and the failure runs
+infra/              OpenTofu code for the AWS side of production
+bruno/              API requests for the Bruno client
+scripts/            Smoke test, checks and deploy helpers
+docs/               ADRs, runbooks, results and notes
+.github/            CI and deploy workflows
+.zap/               Rules for the ZAP API scan
+docker-compose.yml  The local stack (staging and production have their own Compose files)
+Taskfile.yml        Every command: task up, task check, task --list
+.env.example        Settings that work locally as they are, except the Clerk keys
 ```
-Browser ── CloudFront ──┬── S3: the React app and the posters
-                        └── /api ── Nginx ── 2 FastAPI copies ──┬── Postgres (RDS)
-                                    (one ARM server)            ├── Valkey: kept store (reservations, queue, limits)
-                                                                ├── Valkey: cache
-                                    Celery workers + scheduler ─┘   Razorpay · Clerk · Brevo · Turnstile
-```
 
-- **Backend:** Python, FastAPI, Celery, SQLAlchemy Core with hand-written SQL, Postgres 18, Valkey (Redis-compatible).
-  Seat holds are atomic Lua scripts in the kept store; a payment is settled once by a dedicated worker, checked by
-  reconciliation and a daily money check.
-- **Frontend:** React, Vite, TypeScript, TanStack Query, a client generated from the API's OpenAPI document.
-- **Live parts:** server-sent events for the seat map and the queue; a raffle-ordered virtual queue with bot defences
-  (CAPTCHA, a device cookie, per-IP and per-account limits).
-- **Outside services:** Razorpay (payments, test mode), Clerk (sign-in), Brevo (email), Cloudflare Turnstile (CAPTCHA).
-- **Infrastructure:** AWS (one `t4g.small` server, RDS, S3, CloudFront) built with OpenTofu, every service in Docker
-  Compose, deploys from GitHub Actions with no stored AWS keys (OIDC).
-- **Observability:** OpenTelemetry to Grafana Cloud (logs, metrics, traces, alerts with runbooks), Sentry for errors,
-  Grafana Faro in the browser.
-- **Quality:** about 3,000 backend tests against real Postgres and Valkey, 589 frontend unit tests and Playwright
-  browser tests in three browsers, an API scan (ZAP), all run on the development machine before a
-  publish; type
-  checks, linters, audits, the API contract and an image scan (Trivy) in CI.
+## About
 
-## Run it locally
+Nigazh (from the Tamil நிகழ்வு, an event) sells Seats for Shows. A Buyer finds a Show, waits in the virtual queue when
+the Show has one, picks Seats on a live map, pays and gets QR tickets by email. An Organizer creates Shows and watches
+sales arrive live. An Admin approves Organizers and handles accounts.
 
-Payments run in Razorpay's test mode. After the steps below, add the demo data ([runbook](docs/runbooks/demo-data.md))
-and sign in with these test users of a Clerk development instance (if Clerk asks for an emailed code, it is `424242`):
+It is a portfolio project, built to production standards. The hard parts:
 
-| Role | Email | Password |
+- A virtual queue for big sales. Buyers who arrive before booking opens get random places, so clicking first wins
+  nothing. A CAPTCHA, a device cookie and per-IP and per-account limits slow down bots.
+- No Seat is ever sold twice. A Seat hold is one atomic Lua script in the store; a Buyer has 5 minutes to pay.
+- A live seat map. Every open map sees a Seat change within about half a second, over server-sent events.
+- Payments through Razorpay. Money is captured only after the Seats are booked, and each payment is settled once. A
+  reconciliation job and a daily money check catch anything that slips.
+- QR tickets, signed so they cannot be forged, sent by email and kept on the booking page.
+- A load test of 10,000 Buyers arriving within a minute, a 4-hour soak and 21 failure runs. See [Results](#results).
+
+The backend is Python with FastAPI, Celery, SQLAlchemy Core with hand-written SQL, Postgres 18 and two Redis-compatible
+stores (Valkey in production, Redis locally). The frontend is React with Vite, TypeScript, TanStack Query and a client generated from the API's
+OpenAPI document.
+
+## How a booking works
+
+1. Queue. For a big Show, the Buyer joins the queue before booking opens and waits on a live page. When their turn
+   comes, they get a queue pass that lasts 5 minutes.
+2. Hold. The Buyer picks up to 4 Seats. One Lua script in the kept store holds all of them or none, so two Buyers
+   can never hold the same Seat.
+3. Pay. The API creates a Razorpay order and the page opens Razorpay's Checkout. Razorpay only authorises the
+   money at this point.
+4. Settle. The page reports Checkout's result, and Razorpay sends a webhook. Either one starts the settle task,
+   which runs once per payment: it books the Seats, then captures the money. If the Seats can no longer be booked,
+   nothing is captured, and Razorpay returns the authorised money by itself.
+5. Tickets. The Booking gets one QR ticket per Seat, emailed as a PDF and shown on the booking page.
+6. Check. Every minute a reconciliation job asks Razorpay about payments that have not settled, and every day a
+   check compares the money with the tickets.
+
+## Try it
+
+Open [nigazh.app](https://nigazh.app) and sign in with a demo account from the top of this page.
+
+- As the Buyer, open a Show, pick Seats and pay. In Razorpay's Checkout choose **Netbanking**, pick any bank and
+  press **Success** on the test bank's page. The tickets with their QR codes appear under **My tickets**. The demo
+  address has no inbox.
+- As the Organizer, create a Show (venue, date, sections and prices, a poster), then open its sales page. Book the
+  Show as the Buyer in another browser and watch the sales and the buyer list fill in live.
+
+Both accounts are shared. A Buyer may hold 4 Seats per Show, so the demo Buyer's bookings are cancelled every night at
+02:00 India time.
+
+## Requirements
+
+- Docker Engine with Compose 2.24 or later, usable without `sudo`. Developed on Ubuntu with Docker Engine; see
+  [Docker's install guide](https://docs.docker.com/engine/install/). The first start downloads several GB of images.
+- [Task](https://taskfile.dev), the command runner (`sudo snap install task --classic` on Ubuntu).
+- Git, to clone the repository.
+- A free [Clerk](https://clerk.com) account. Sign-in runs on Clerk, and the page does not start without a Clerk
+  key. A new Clerk application starts as a free development instance.
+- A free [Razorpay](https://razorpay.com) account, only if you want to pay. Test mode works without KYC. Everything
+  except paying works without it.
+
+## Run it with Docker
+
+Everything runs in Docker: the API, the Celery workers and scheduler, Postgres, both stores, an email catcher, an S3
+stand-in for posters, Grafana and the page.
+
+1. Clone the repository and copy the settings:
+
+   ```sh
+   git clone https://github.com/Kou-shik2004/Nigazh.git
+   cd Nigazh
+   cp .env.example .env
+   ```
+
+2. In the [Clerk dashboard](https://dashboard.clerk.com), create an application with **Email** sign-in. On its
+   **API keys** page, copy four values into `.env`:
+
+   | `.env` name | Clerk value |
+   |---|---|
+   | `CLERK_PUBLISHABLE_KEY` | Publishable key (starts with `pk_test_`) |
+   | `CONCERT_ACCOUNTS_CLERK_SECRET_KEY` | Secret key (starts with `sk_test_`) |
+   | `CONCERT_ACCOUNTS_CLERK_JWT_KEY` | JWKS Public Key (PEM), on one line without its line breaks |
+   | `CONCERT_ACCOUNTS_CLERK_ISSUER` | Frontend API URL (starts with `https://`) |
+
+   > [!IMPORTANT]
+   > The page does not start without `CLERK_PUBLISHABLE_KEY`. The other three let the API accept the sign-in.
+
+3. Start the stack, then create the tables:
+
+   ```sh
+   task up        # builds and starts every service, and waits until each one is healthy
+   task migrate   # applies the database migrations; answer y
+   ```
+
+4. Open <http://localhost:5173> and sign up. If Clerk asks for an emailed code and you used an address with
+   `+clerk_test` (for example `you+clerk_test@example.com`), the code is `424242` and no email is sent.
+
+The API's health route is <http://127.0.0.1:8000/api/health>. Every email the app sends lands in Mailpit at
+<http://localhost:8025>.
+
+To pay, put your Razorpay test keys in `.env` ([how](docs/runbooks/razorpay-test-mode.md)) and run `task up` again.
+Without them, everything else works: browsing, the queue, holding Seats and the Organizer pages. To fill the site with
+made-up Shows, see [demo data](docs/runbooks/demo-data.md).
+
+`task down` stops the stack and keeps the database. `task --list` shows every command.
+
+## Developer setup
+
+The Docker setup above is the development setup: code under `backend/src/` and `frontend/src/` reloads on save.
+
+- After changing `backend/pyproject.toml` or `uv.lock`, run `task up` again to rebuild the image.
+- The stack does not migrate by itself. After pulling a new migration, run `task migrate`.
+- After any API change, run `task client`. It exports the OpenAPI document and regenerates the frontend's client.
+- For the checks outside Docker you need [uv](https://docs.astral.sh/uv/) (it installs the Python version in
+  `backend/.python-version`) and the Node version in `frontend/.node-version`. Then run
+  `cd frontend && npm ci && npm run hooks`, and `npx playwright install chromium` for the browser tests.
+- `task logs` follows the app's log lines. Logs, traces and metrics are in Grafana; see
+  [observability](docs/notes/observability.md).
+
+## Services and ports
+
+Every port is published on `127.0.0.1` only, so nothing is reachable from your network.
+
+| Service | Does | Address |
 |---|---|---|
-| Buyer | `e2e-demo-buyer+clerk_test@example.com` | `nigazh-demo-buyer` |
-| Organizer | `e2e-demo-organizer+clerk_test@example.com` | `nigazh-demo-organizer` |
+| `web` | The Vite dev server; sends `/api` to the API | <http://localhost:5173> |
+| `api` | The FastAPI app with reload | <http://127.0.0.1:8000> |
+| `worker`, `worker-critical`, `scheduler` | Celery: payments on their own worker, the rest on the other, and the scheduled jobs | none |
+| `postgres` | Postgres 18. User and database `concert`; the password is `POSTGRES_PASSWORD` in `.env` | `127.0.0.1:5432` |
+| `kept-store` | Redis 8 for data that exists nowhere else: holds, the queue, limits | `127.0.0.1:6379` |
+| `cache-store` | Redis 8 for copies that can be lost | `127.0.0.1:6380` |
+| `mailpit` | Catches every email the app sends | <http://localhost:8025> |
+| `posters-store` | SeaweedFS, an S3 stand-in for Show posters | <http://127.0.0.1:8333> |
+| `lgtm`, `collector` | Grafana with Loki, Tempo and Prometheus, and the OpenTelemetry Collector. Grafana's user and password are `admin` | <http://localhost:3000> |
 
-### What you need
+## Configuration
 
-Developed on Ubuntu 26.04 with Docker Engine.
+Settings come from environment variables in `.env`. Every value in `.env.example` works locally as it is and has a
+comment beside it. These are the only ones you set yourself:
 
-- [Docker Engine](https://docs.docker.com/engine/install/ubuntu/) with Compose 2.24 or later, usable without `sudo`
-  (your user in the `docker` group)
-- [Task](https://taskfile.dev) (`sudo snap install task --classic`)
-- [uv](https://docs.astral.sh/uv/) 0.13 or later, for the backend outside Docker (it installs the Python version in
-  `backend/.python-version`)
-- Node (the version in `frontend/.node-version`) and the npm named in `frontend/package.json`, for the frontend's checks:
-  then `cd frontend && npm ci && npm run hooks`, and `npx playwright install chromium` for the browser tests
-
-### Start, test, stop
-
-```sh
-cp .env.example .env      # once; the values run locally as they are
-task up                   # build and start the stack, wait until every service is healthy
-task logs                 # follow the app's log lines
-task check                # every heavy gate: the backend tests, ZAP, the browser and visual tests
-task down                 # stop the stack; the database volume is kept
-```
-
-`task --list` shows every command. `task test -- -k logging` passes arguments to pytest.
-
-Code under `backend/src/` reloads on save. After changing `pyproject.toml` or `uv.lock`, run `task up` again to rebuild
-the image.
-The stack does not migrate the database by itself: after pulling a new migration, run `task migrate` (it asks first).
-Without it a route that reads the new table answers 500.
-
-## Local services
-
-Every port is published on `127.0.0.1` only, so nothing is reachable from the network you are on.
-
-| Service | Address | How to connect |
+| Variable | What it is | Needed for |
 |---|---|---|
-| API | http://127.0.0.1:8000 | API docs at http://127.0.0.1:8000/api/docs (development only) |
-| Frontend (Vite) | http://localhost:5173 | The React app with Clerk sign-in, hot reload from `frontend/src`; `/api` is proxied to the API. Needs `CLERK_PUBLISHABLE_KEY` in `.env` |
-| Postgres 18 | `127.0.0.1:5432` | User `concert`, database `concert` (tests use `concert_test`), password `POSTGRES_PASSWORD` in `.env`; TablePlus or `psql` |
-| Kept store (Redis 8) | `127.0.0.1:6379` | Password `CONCERT_CORE_STORE_PASSWORD` in `.env`; Redis Insight |
-| Cache store (Redis 8) | `127.0.0.1:6380` | Password `CONCERT_CORE_CACHE_PASSWORD` in `.env`; Redis Insight |
-| Mailpit (email catcher) | http://localhost:8025, SMTP `127.0.0.1:1025` | Every email the app sends lands here, never in a real inbox (3.26). `task email-preview` writes each email's HTML and text with sample data to `email-previews/` without sending |
-| Poster store (SeaweedFS, S3 API) | http://127.0.0.1:8333 | The S3-compatible store the app uploads Posters to; `task up` makes the bucket `concert-posters`. Signed requests use `CONCERT_SHOWS_POSTERS_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY` from `.env`; anyone can read one file by its address, nothing more (ADR 0011) |
-| Grafana (with Loki, Tempo, Prometheus) | http://localhost:3000 | Logs, traces and metrics; user `admin`, password `admin`; see "Logs, traces and metrics" below |
-| OpenTelemetry Collector | `127.0.0.1:4317` (gRPC), `127.0.0.1:4318` (HTTP) | The OTLP address every process sends to; inside Compose it is `http://collector:4318` |
+| `CLERK_PUBLISHABLE_KEY` | Clerk's public key, for the sign-in page | Opening the page |
+| `CONCERT_ACCOUNTS_CLERK_SECRET_KEY` | Clerk's secret key, backend only | Sign-in |
+| `CONCERT_ACCOUNTS_CLERK_JWT_KEY` | Clerk's public key that checks session tokens, so the API never calls Clerk per request | Sign-in |
+| `CONCERT_ACCOUNTS_CLERK_ISSUER` | Clerk's Frontend API URL, which every token names | Sign-in |
+| `CONCERT_PAYMENTS_RAZORPAY_KEY_ID`, `CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET` | Razorpay test-mode API keys | Paying |
+| `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET`, `ZROK2_ENABLE_TOKEN`, `ZROK2_SHARE_NAME` | Razorpay's webhook and the tunnel that gives it a public address | Optional: paying works without the webhook |
 
-## Logs, traces and metrics
+The app's own settings are grouped by prefix: `CONCERT_CORE_`, `CONCERT_ACCOUNTS_`, `CONCERT_QUEUE_`,
+`CONCERT_RESERVATIONS_`, `CONCERT_BOOKINGS_`, `CONCERT_PAYMENTS_`, `CONCERT_NOTIFICATIONS_` and `CONCERT_SHOWS_`.
 
-`task up` also starts Grafana's all-in-one image (`grafana/otel-lgtm`, about 800 MB of memory) and one OpenTelemetry
-Collector (about 70 MB, capped at 512 MB). The collector reads every container's output from Docker's log files and takes
-OTLP from the app; it removes personal attributes and drops the traces of requests the IP limits refused, then sends
-everything to Grafana. Production uses the same collector config, with only its exporter changed.
+## API
 
-- Open http://localhost:3000, then Explore: the Loki data source has every container's lines (label `service_name`), the
-  Tempo data source has the traces.
-- Two dashboards open with no click, loaded from `observability/grafana/dashboards/` when Grafana starts: **Overview** (requests,
-  failures and latency by route and by app copy, failed health checks, the error log lines) and **Server and stores** (host,
-  containers, database pool, each store's memory against `maxmemory`, evictions, refused writes, store errors). Edit the file,
-  not the page: the browser cannot save over them. A panel with no data has had nothing to show yet.
-- Seven alerts load from `observability/grafana/alerting/concert.yaml` (Alerting, folder `Concert`): Many errors, Store down, Kept store full, Kept store filling, Cache store down,
-  Server full and Defences busy. Each links its page in `docs/runbooks/`. Locally nobody is paged; the state shows in Grafana.
-- The app sends its traces and request metrics to the collector (`CONCERT_CORE_OTLP_ENDPOINT` in `.env`; empty turns telemetry
-  off). A trace holds the request, its database calls and its store commands (the command name only, never its arguments).
-  Metrics are sent every 60 seconds, so a new panel fills after a minute. Which traces are kept is the SDK's standard
-  `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`; with neither set, every trace is kept.
-- The stack keeps no volume in development: `task down` followed by `task up` starts clean.
-- The app logs coloured text in development (`CONCERT_CORE_LOG_FORMAT=console`). Set `json` in `.env` to have each line
-  parsed and linked to its trace by `trace_id`; staging and production always log JSON.
-- The Grafana image is 3.6 GB on disk, so it is in the Compose profile `observability`: `task up` turns it on,
-  and a plain `docker compose up` (CI's) does not pull it.
+The API's routes are under `/api/v1`. The interactive OpenAPI page is at <http://127.0.0.1:8000/api/docs> when
+`CONCERT_CORE_DOCS_ENABLED=true`, as in `.env.example`; production hides it. The `bruno/` folder has ready requests
+for the [Bruno](https://www.usebruno.com) client.
 
-## Sign-in (Clerk)
+| Routes | What they do | Who |
+|---|---|---|
+| `/shows`, `/venues` | Search and read Shows and Venues | Anyone |
+| `/shows/{showId}/queue-entries` | Join a Show's queue and follow your place (a live stream) | Buyer |
+| `/shows/{showId}/seat-map` | Read the seat map and follow its changes (a live stream) | Signed in |
+| `/shows/{showId}/reservation` | Hold, read and release your Seats | Buyer; a queued Show also needs the queue pass |
+| `/payments` | Start a payment and report Checkout's result | Buyer |
+| `/bookings`, `/tickets/{ticketId}/pdf` | Your Bookings, cancellations, refund requests and ticket PDFs | Buyer |
+| `/me` | Your account, and deleting it | Signed in |
+| `/organizer/...` | Profile, Shows, posters, live sales and the buyer list | Approved Organizer |
+| `/admin/...` | Approving Organizers, accounts, Shows and refunds | Admin |
+| `/api/webhooks/...` | Events from Clerk and Razorpay, checked by signature | Clerk, Razorpay |
+| `/api/health` | Whether the app can reach Postgres and the stores | Anyone |
 
-Sign-in, sign-up, Google sign-in and email verification run on [Clerk](https://clerk.com); the API checks Clerk's
-session token with Clerk's public key, with no call to Clerk per request, and keeps its own `account` table for roles
-and suspension, read on every request. The development instance is set up like this (Clerk dashboard):
+Every error body has the same shape, with a stable error code. Any route can also answer 429 when a limit is reached.
 
-| Where | Setting |
+## Tests and checks
+
+`task check` runs every heavy check on the development machine: the backend tests against real Postgres and Redis,
+the ZAP API scan, and the Playwright browser and visual tests. It stops your running stack first and starts its own,
+so run `task up` again afterwards.
+
+```sh
+task check
+task test -- -k logging   # only some backend tests; the arguments go to pytest
+```
+
+GitHub Actions runs the light checks on every push: type checks, linters, unit tests, dependency audits, the API
+contract and an image scan with Trivy (`backend.yml`, `frontend.yml`, `security.yml`), then deploys (`deploy.yml`).
+[ADR 0016](docs/adr/0016-ci-keeps-the-light-gates-and-the-heavy-ones-run-on-the-development-machine.md) explains the
+split.
+
+## Where it runs
+
+Production is on AWS in Sydney (`ap-southeast-2`), described in OpenTofu under `infra/`.
+
+| Part | What runs there | Why |
+|---|---|---|
+| CloudFront and S3 | The built React app and the Show posters; `/api` goes on to the server | One HTTPS address for the page and the API, with the static files cached at the edge |
+| One EC2 server (`t4g.small`, ARM) | Docker Compose: Nginx, two FastAPI copies, the Celery workers and scheduler, both Valkey stores and the collector | The same Compose setup as development and staging, on a server the free plan covers |
+| RDS Postgres (`db.t4g.micro`) | The database | The data lives outside the server, with AWS's backups |
+| Route 53 | The `nigazh.app` DNS | Kept with the rest of the AWS side in OpenTofu |
+| GitHub Actions | Builds and scans the image, then deploys it | It signs in to AWS with OIDC, so no AWS key is stored in GitHub |
+
+Outside services: Clerk (sign-in), Razorpay (payments, test mode), Brevo (email), Cloudflare Turnstile (CAPTCHA),
+Grafana Cloud (logs, metrics, traces and alerts) and Sentry (errors). Each alert links its page in
+[docs/runbooks](docs/runbooks/).
+
+## Results
+
+Load, correctness and failure runs on a staging copy of production, with pass bars written before the first run:
+
+| What | Result |
 |---|---|
-| User & authentication | Email address with password, and Google; email verified at sign-up; account linking on |
-| Attack protection | Breached-password check on; lockout after failed tries on; Device Trust (new-device codes) off |
-| Account portal / user profile | "Delete account" on |
-| Domains, allowed origins, redirect URLs | Only the site's own domains and `http://localhost:5173` (local) |
-| Webhooks, Add Endpoint | URL `https://<public host>/api/webhooks/auth-provider`; events `user.created`, `user.updated` and `user.deleted` only; then copy the endpoint's "Signing Secret" (`whsec_...`) into `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET`. A local run needs a public URL (a tunnel); the tests and the app run sign their own events instead |
+| Rush | 10,000 Buyers arriving within 60 s: seat map p95 18 to 21 ms, 0 failed requests |
+| No double booking | 10 Buyers sending the same pair of Seats at once, 500 times: 500 won, 0 Seats booked twice |
+| 4-hour soak | 3,299,093 requests, 0 failed; 10,801 purchases, all paid |
+| Failure runs | 21 runs, each part of the system hung or killed under load |
 
-Its keys go only into the ignored `.env`; `.env.example` names them (the publishable key, `CLERK_PUBLISHABLE_KEY`, is public
-and only the sign-in page at http://localhost:5173 uses it):
+[docs/results.md](docs/results.md) has the method, every number, what went wrong and what changed because of it.
 
-- `CONCERT_ACCOUNTS_CLERK_SECRET_KEY`: API keys, Secret key (backend only).
-- `CONCERT_ACCOUNTS_CLERK_WEBHOOK_SECRET`: Webhooks, the endpoint, Signing Secret (backend only).
-- `CONCERT_ACCOUNTS_CLERK_JWT_KEY`: API keys, JWKS Public Key (PEM), on one line.
-- `CONCERT_ACCOUNTS_CLERK_ISSUER`: API keys, Frontend API URL (every token's `iss`).
-- `CONCERT_ACCOUNTS_AUTHORIZED_PARTIES`: the origins tokens may be made for, as a JSON list.
+## Troubleshooting
 
-The Admin account is made in the dashboard and given its role by the seed command; its password rule is in
-`docs/runbooks/admin-account.md`.
+| What you see | Why | Fix |
+|---|---|---|
+| The page at <http://localhost:5173> is blank, and the browser console says `must be a Clerk publishable key` | `CLERK_PUBLISHABLE_KEY` is empty | Copy it from Clerk ([step 2](#run-it-with-docker)), then run `task up` again |
+| Pages answer 500 | The tables are missing | Run `task migrate` |
+| Sign-in works in Clerk but every API call answers 401 | `CONCERT_ACCOUNTS_CLERK_JWT_KEY` or `CONCERT_ACCOUNTS_CLERK_ISSUER` is not from the same Clerk application as the publishable key | Copy both again from the same application's **API keys** page, then run `task up` |
+| Paying fails before Checkout opens | The Razorpay keys are still the placeholders | Put your test keys in `.env` ([how](docs/runbooks/razorpay-test-mode.md)) |
+| `task up` says a port is already allocated | Something else uses one of the [ports](#services-and-ports) | Stop it, or stop the other stack with `task down` |
 
-## Payments (Razorpay, test mode)
+## Use of AI tools
 
-Payments run on [Razorpay](https://razorpay.com) in test mode, with manual capture: the money is taken only after the
-Seats are booked. Its values go only into the ignored `.env`:
+Nigazh is a single-author project built with an AI coding agent. I set the requirements and made the design decisions:
+the architecture, the data model and the trade-offs in the [ADRs](docs/adr/). Claude Code (Anthropic) wrote the code,
+the tests and the load-test scripts from that design, one planned change at a time, each plan agreed with me first; I
+typed almost none of the code. What does not depend on who typed a line: the code is held to the checks in
+[Tests and checks](#tests-and-checks), and the [results](docs/results.md) are reported as measured, misses included.
 
-- `CONCERT_PAYMENTS_RAZORPAY_KEY_ID` and `CONCERT_PAYMENTS_RAZORPAY_KEY_SECRET`: dashboard (Test Mode), Account & Settings,
-  API Keys. The ID is public (Checkout needs it); the secret is backend only.
-- `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET`: text we choose (`openssl rand -hex 24`) and type into the webhook below.
-  Changing it later: `docs/runbooks/rotate-razorpay-webhook-secret.md`.
+## License
 
-Razorpay sends its webhooks only to a public HTTPS address (it refuses `localhost` and `ngrok.io`), so the dev API gets
-one from [zrok](https://zrok.io)'s free hosted service:
-
-```sh
-task tunnel               # after `task up`: share the API at https://<ZROK2_SHARE_NAME>.<zrok's domain>
-```
-
-It needs `ZROK2_ENABLE_TOKEN` (myzrok.io, the API console, "get started") and `ZROK2_SHARE_NAME` (a name you pick, lowercase
-letters and digits) in `.env`. The name is reserved once, so the address never changes. If the API answers 400
-`HOST_NOT_ALLOWED` through the tunnel, add the tunnel's host to `CONCERT_CORE_ALLOWED_HOSTS`.
-
-| Where (Razorpay dashboard, Test Mode) | Setting |
-|---|---|
-| Account & Settings, Webhooks, Add New Webhook | URL `https://<tunnel host>/api/webhooks/payment-gateway`; Secret = `CONCERT_PAYMENTS_RAZORPAY_WEBHOOK_SECRET`; events `payment.authorized`, `payment.captured` and `payment.failed` only |
-
-The tests never need the tunnel: they sign their own events with a test secret. A failed delivery is retried by Razorpay
-for 24 hours; `docs/runbooks/razorpay-webhook-replay.md` says how to replay one.
-
-## Staging
-
-Staging is the whole app as it deploys, on a Linux machine with Docker Engine, for the load, stress and failure runs.
-It runs the backend image CI built from one commit, two app copies behind Nginx, and the staging frontend built on the
-machine from the same commit. It is a test bench, not a release gate.
-
-It has its own clone of the repository at `~/concert-staging`, with an ignored `.env` there that holds test-mode keys
-only, and a login to `ghcr.io` that can read packages. Besides the values of `.env.example` that `.env` needs
-`STAGING_LAN_IP`, `STAGING_GRAFANA_PASSWORD`, `STAGING_CSP_REPORT_URI` and a value for
-`CONCERT_ACCOUNTS_LOAD_TEST_KEY` (`openssl rand -hex 32`; the load test signs its own tokens with it); a missing one
-stops the start and names it.
-Its Compose project is `concert-staging`, so its volumes never touch development's, but it takes the same ports:
-
-```sh
-task down                 # stop the development stack first
-task staging              # the newest published commit; `task staging -- <sha>` for another
-task staging-down         # volumes are kept
-```
-
-When CI has published no image for the commit, build and scan it on the machine and start from that one (both commands
-take the same commit):
-
-```sh
-task staging-image
-STAGING_IMAGE=concert-api task staging
-```
-
-| What | Address |
-|---|---|
-| The site | http://localhost:8080 |
-| Mailpit | http://localhost:8025 |
-| Grafana (over the LAN) | http://`STAGING_LAN_IP`:3000, user `admin`, password `STAGING_GRAFANA_PASSWORD` |
-
-Grafana keeps 7 days of logs, traces and metrics. The checks of the Nginx settings run on the machine:
-`scripts/check-edge.sh`. App, job and Nginx access lines are JSON; Postgres, Redis and Nginx's error log write plain
-text, which the collector keeps with the container's name.
-
-## Without Docker
-
-From `backend/`:
-
-```sh
-uv sync
-uv run ruff check . && uv run ruff format --check . && uv run mypy . && uv run pytest
-```
-
-## The production image
-
-`task build` builds the image for the current commit (`concert-api:<sha>`). It runs as a non-root user, holds no dev
-tools or tests, and refuses to build without the commit SHA, which becomes the release on every log line.
+MIT. See [LICENSE](LICENSE).
