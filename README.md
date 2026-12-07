@@ -264,8 +264,8 @@ are in [DESIGN.md](DESIGN.md#the-system-at-a-glance).
 | GitHub Actions | Builds and scans the image, then deploys it | It signs in to AWS with OIDC, so no AWS key is stored in GitHub |
 
 Outside services: Clerk (sign-in), Razorpay (payments, test mode), Brevo (email), Cloudflare Turnstile (CAPTCHA),
-Grafana Cloud (logs, metrics, traces and alerts) and Sentry (errors). Each alert links its page in
-[docs/runbooks](docs/runbooks/).
+Grafana Cloud (logs, metrics and traces) and Sentry (errors). The alert rules run on staging's Grafana for now and are
+not yet in Grafana Cloud; each links its page in the [runbooks](docs/runbooks/README.md).
 
 ## Results
 

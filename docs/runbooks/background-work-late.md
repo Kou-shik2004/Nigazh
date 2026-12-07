@@ -1,36 +1,44 @@
 # Background work late
 
-Warning. A task has waited more than 10 minutes in a queue other than `critical` (`concert_jobs_queue_oldest_age_seconds`), or a finder
-has missed three of its runs (`concert_jobs_finder_last_run_seconds` against `concert_jobs_finder_every_seconds`), or the scheduler
-has stopped reporting (no data counts as firing: the scheduler reads every queue every 30 s, so silence means it is not running).
-The `critical` queue (payments) is left out here on purpose: it gets its own, louder alert with the settle task (B8).
+Warning. One of three things, for 2 minutes:
+
+- a task has waited more than 10 minutes in a queue other than `critical` (`concert_jobs_queue_oldest_age_seconds`);
+- a finder (a scheduled job that looks for due rows) has missed three of its runs
+  (`concert_jobs_finder_last_run_seconds` against `concert_jobs_finder_every_seconds`);
+- the scheduler has stopped reporting. No data counts as firing: the scheduler reads every queue every 30 s, so
+  silence means it is not running.
+
+The `critical` queue (settling payments) has its own, louder alert: [Payments stuck](payments-stuck.md).
+
+Commands below use `dc` from [production-data.md](production-data.md).
 
 ## What Buyers notice
 
-Emails (tickets, reminders) arrive late. A refund takes longer to show. A change in Clerk (a new email address) is slow to reach our copy.
-Booking, paying and browsing are not affected: they do not wait for these queues.
+Emails (tickets, reminders) arrive late. A refund takes longer to show. A change made in Clerk (a new email address)
+reaches our copy late. Booking, paying and browsing do not wait for these queues.
 
 ## Check first
 
-1. **Which part fired.** The Jobs dashboard: "Oldest waiting task, per queue" says which queue is late; "Finders: time since the last run" says which finder missed runs;
-   "Workers answering, general" at 0 says nobody is working the queue.
-2. **Are the workers alive.** `docker compose ps` (worker, scheduler, autoheal): a restarting or unhealthy container is the usual cause.
-   `docker compose logs worker --tail 100`: a task that fails over and over shows as `task_failed` (error) or `task_retried` (warning) lines
-   with its `task_name`. A task that never ends is cut by its time limit and shows as a failure.
-3. **Is the broker up.** "Store down" and "Kept store full" firing too: the workers cannot take tasks from a full or stopped kept store;
-   fix that first (their runbooks).
-4. **Is it one slow task or a flood.** "Tasks waiting, per queue" (queue length): a long queue with workers answering is a burst (a big email batch);
-   a short queue with an old task is one task stuck behind others.
-5. **The scheduler.** If only the finder part or the silence part fired: `docker compose logs scheduler`. One scheduler runs at a time;
-   if it is down no finder runs and no queue number is recorded.
+1. Which part fired, on the Jobs dashboard: "Oldest waiting task, per queue" names the late queue; "Finders: time since
+   the last run" names the finder; "Workers answering, general" at 0 means nobody works the queue.
+2. Are the workers alive: `dc ps worker scheduler`. `dc logs --tail 100 worker`: a task that fails again and again
+   shows as `task_failed` (error) or `task_retried` (warning) lines with its `task_name`. A task that never ends is cut
+   by its time limit and shows as a failure.
+3. Is the broker up: if [Store down](store-down.md) or [Kept store full](kept-store-full.md) fire too, fix that first.
+   Workers cannot take tasks from a stopped or full kept store.
+4. One slow task or a flood: "Tasks waiting, per queue". A long queue with workers answering is a burst (a big email
+   batch); a short queue with an old task is one task stuck behind others.
+5. If only the finder or the silence part fired: `dc logs --tail 100 scheduler`. One scheduler runs at a time; while it
+   is down, no finder runs and no queue number is recorded.
 
 ## Recover
 
-- Workers down or unhealthy: `docker compose restart worker` (autoheal restarts an unhealthy one by itself; a worker that keeps failing its
-  ping needs its log read). A task that was running is run again after the visibility timeout (5 minutes), so none is lost.
-- A task that fails every time (a bug, a provider that refuses): fix the cause; the finders put the work back from its database row
-  (3.12), so no task needs queuing by hand.
-- A burst: nothing to do, it drains. If it does not drain in an hour, add a worker process
-  (`CONCERT_CORE_WORKER_CONCURRENCY`, redeploy).
-- Scheduler down: `docker compose restart scheduler`. Missed finder runs are caught up by the next run, because each finder works from rows
+- Workers down or unhealthy: `dc restart worker`. The restarter timer (`concert-restart-unhealthy.timer`) looks every 5 s
+  and restarts an unhealthy one by itself; one that keeps failing its ping needs its log read. A task that was running
+  is handed out again after the broker's visibility timeout (5 minutes), so none is lost.
+- A task that fails every time (a bug, a provider that refuses): fix the cause. The finders queue the work again from
+  its database row, so no task needs queuing by hand.
+- A burst: it drains by itself. If it does not drain within an hour, raise `CONCERT_CORE_WORKER_CONCURRENCY` (2 in
+  production) in `docker-compose.production.yml` and deploy. Each worker process holds a database connection.
+- Scheduler down: `dc restart scheduler`. The next run of each finder catches up, because each one works from the rows
   that are due.

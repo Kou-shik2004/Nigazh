@@ -1,11 +1,14 @@
 # Rotating the queue pass key
 
 A Buyer who is let in to a queued Show gets a pass: an HMAC-signed value for one account and one Show, sent with the
-reserve request (3.8, 3.24 D20). The keys are one setting, `CONCERT_QUEUE_PASS_KEYS`, a JSON map of key ID to key.
+reserve request. The keys are one setting, `CONCERT_QUEUE_PASS_KEYS`, a JSON map of key ID to key.
 `CONCERT_QUEUE_PASS_SIGNING_KEY_ID` names the one that signs. Every key in the map still checks, so a rotation overlaps.
 A pass lives 5 minutes (`CONCERT_QUEUE_PASS_LIFE_SECONDS`), so an old key is needed for 5 minutes only.
 
 What the signature protects: nobody can skip the queue of a queued Show without a key.
+
+In production the setting is in the parameter store: change it with `compose/production/put-setting.sh`, and "deploy"
+means running the `deploy` workflow ([production-secrets.md](production-secrets.md)).
 
 ## Rotate on a schedule
 
@@ -24,7 +27,7 @@ placeholder.
 
 A leaked key lets anyone make a pass for any account and Show, so they skip the queue. Rotate at once:
 
-1. Do steps 1 and 2 above, but in step 2 leave the leaked key **out** of the map: `{"2":"<new key>"}`.
+1. Do steps 1 and 2 above, but in step 2 leave the leaked key out of the map: `{"2":"<new key>"}`.
 2. Deploy. Every pass signed with the leaked key now fails the check. A Buyer who was inside gets 403
    `QUEUE_PASS_REQUIRED` and joins the queue again.
 3. Find how it leaked and fix that.

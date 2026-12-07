@@ -1,6 +1,6 @@
 # Postmortem: <what happened>, <date>
 
-Blameless: it says what the system allowed, not who did what wrong. One person runs this app, so keep it short (NFR8).
+Blameless: it says what the system allowed, not who did what wrong. One person runs this app, so keep it short.
 
 ## What Buyers saw
 
@@ -18,4 +18,4 @@ The chain of causes, down to the one that could have been stopped.
 
 ## Changes
 
-Each with its ticket: stop it happening, see it sooner, fix it faster.
+Each with its issue: stop it happening, see it sooner, fix it faster.

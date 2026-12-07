@@ -1,33 +1,47 @@
 # Server full
 
-Warning. The host's memory is above 90%, or its disk above 75% (writable file systems), for 10 minutes. The same panels are in "Server and stores".
+Warning. The server's memory has been above 90%, or its disk above 75% (writable file systems), for 10 minutes. The
+server is one `t4g.small` with a 20 GB disk; the database is not on it (RDS). The same numbers are in
+"Server and stores".
+
+The second alert on this page, "Server full (Grafana Cloud)", is about Grafana Cloud's free plan: see
+[Grafana Cloud usage](#grafana-cloud-usage).
+
+Commands below use `dc` from [production-data.md](production-data.md).
 
 ## What Buyers notice
 
-Nothing yet. A host that runs out of memory kills a container (a store or the API); a full disk stops the database writing. Either one turns into "Store down" or "Many errors".
+Nothing yet. A server that runs out of memory kills a container (a store or an app copy), which turns into
+[Store down](store-down.md) or [Many errors](many-errors.md). A full disk stops new images and logs.
 
 ## Check first
 
-1. "Server and stores": "Memory of each container" shows who holds the memory; "Host CPU, memory and disk" shows the trend.
-2. Disk: `df -h` on the host, then `docker system df` (images, build cache, container logs) and the size of the database volume.
-3. Logs: Docker keeps each container's output in a file; `docker compose logs` size grows until rotated. The collector reads them, so Loki has the copy that matters.
+1. "Server and stores": "Memory of each container" shows who holds the memory; "Host CPU, memory and disk" shows the
+   trend.
+2. Disk, on the server: `df -h`, then `docker system df` (images, build cache, containers).
+3. Container logs are capped by Compose (`json-file`, 3 files of 10 MB each per container), and the collector sends
+   them to Grafana Cloud, so they are rarely the cause.
 
 ## Recover
 
-- **Disk:** `docker image prune` and `docker builder prune` for old images; rotate or truncate a runaway container log only after Loki has it. Never remove the database volume.
-- **Memory:** restart the container that grew (`docker compose restart <service>`); if it is the same one each time, that is a leak to fix, not a restart to repeat.
-- A host that is simply too small for the load needs a bigger server (decided in ticket D's sizing, not here).
+- Disk: `docker image prune` removes images no container uses; the deploy keeps the release before the live one
+  for a rollback, and its image comes back with `dc pull` if needed. `docker builder prune` removes build cache.
+- Memory: restart the container that grew (`dc restart <service>`). If the same one grows every time, that is a leak
+  to fix in the code, not a restart to repeat.
+- A server too small for the load needs a bigger instance type in `infra/server.tf`. The load runs measured what one
+  server holds ([results](../results.md)).
 
 ## Grafana Cloud usage
 
 The alert "Server full (Grafana Cloud)" fires when Grafana Cloud's active series pass 8,000, or its logs or traces pass
-40 GB over the last 30 days (the free plan: 10,000 series, 50 GB of each a month; low-level 7). Nothing breaks yet;
-past the plan Grafana drops data, and dashboards and alerts go blind.
+40 GB over the last 30 days. The free plan holds 10,000 series and 50 GB of each a month. Nothing breaks yet; past the
+plan Grafana drops data, and dashboards and alerts go blind.
 
-- Check: Grafana Cloud's "Billing/Usage" dashboard and "Cardinality management - 1 - overview" (which metric or label
-  grew).
-- Series: a new label with many values (an ID or a path) is the usual cause; drop or bound it in the code or the
-  collector (low-level 7, the 10,000-series weakest point).
-- Traces: lower the sampling ratio (`OTEL_TRACES_SAMPLER_ARG` in production's settings), then restart the API.
-- Logs: a component logging in a loop; fix it, or drop its lines in the collector.
-
+- Check: Grafana Cloud's "Billing/Usage" dashboard, and "Cardinality management - 1 - overview" for the metric or label
+  that grew.
+- Series: a new label with many values (an ID or a path) is the usual cause. Drop or bound it in the code or the
+  collector.
+- Traces: production keeps every trace while no sampler is set. Set `app/OTEL_TRACES_SAMPLER` to
+  `parentbased_traceidratio` and `app/OTEL_TRACES_SAMPLER_ARG` to the share to keep (for example `0.1`) with
+  `compose/production/put-setting.sh`, then deploy ([production-secrets.md](production-secrets.md)).
+- Logs: a component logging in a loop. Fix it, or drop its lines in the collector.
