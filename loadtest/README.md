@@ -444,6 +444,9 @@ production (Koushik, 6 Dec); production runs 2 copies on a 2 GB server.
   sells out (584 later Buyers found it full), map delay p95 217 ms, paid in 4.0 s at p95. Over the strict tails: join
   after the opening p99 1.9 s (bar 1 s), reserve p99.9 2.1 s (0.5 s), seat map p99.9 1.5 s (0.25 s), payment start p99
   1.8 s (1 s). Emails: p50 92 s, p95 119 s after the Booking.
+- **`order.py` fails in every run at 4 or more copies** (read 7 Dec): 1 to 54 Buyers let in out of their place or
+  still waiting while someone behind them was let in; the pick has 2, the demo run of 7 Dec 6. The 2-copy run and the
+  rush runs of 30 Nov are clean. Cause not known yet (`order.txt` and `queue.jsonl` in each run folder).
 - Earlier tries with 2,000 open maps (the rush run's number) and 500 inside a copy measured my parameters, not the app:
   the 2,000 got 12,474 messages a second and saturated 8 copies (ticket 10's Decisions).
 
