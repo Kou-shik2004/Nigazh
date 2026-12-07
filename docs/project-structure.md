@@ -39,7 +39,7 @@ loadtest/                k6 load tests and the failure runs (loadtest/README.md)
 docker-compose.yml       the development stack, and the `test` profile of the tests; staging and production have their own files
 .github/                 workflows (backend, frontend, security, deploy) and Dependabot
 .zap/rules.tsv           ZAP's API scan: which rules fail the run
-lefthook.yml            git hooks: frontend files are formatted and linted on commit, fully checked on push
+lefthook.yml             git hooks: every commit is scanned for secrets; frontend files are formatted and linted on commit, fully checked on push
 Taskfile.yml             the daily commands (`task --list`)
 .env.example             every setting with a value that runs locally and in CI
 ```
@@ -68,7 +68,7 @@ frontend/
 ├── vite.config.ts       React Compiler, the `/api` proxy, the settings check before dev and build
 ├── vitest.config.ts     two projects: `unit` (node) and `browser` (Chromium)
 ├── .oxlintrc.json       lint rules (all errors); .oxfmtrc.json formatting; knip.jsonc dead-code check
-└── Dockerfile           the dev image of the Compose `web` service (no production image: S3 serves the build)
+└── Dockerfile           the dev image of the Compose `web` service, and staging's Nginx with the build (no production image: S3 serves the build)
 ```
 
 Run the app with `task up` (the `web` service). `task e2e` runs the Playwright browser tests (`frontend/e2e/`) on the built frontend behind Nginx and the real stack. The gates run with npm on the development machine and in CI: `cd frontend && npm run check`
@@ -178,7 +178,7 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
 | `dev` | All dependencies, the dev tools too | Compose (`api`, `tests`) |
 | `runtime` (default) | The venv, `src/` and the migrations, nothing else | Staging and production |
 
-- Base `python:3.15.2-slim-trixie` and `ghcr.io/astral-sh/uv:0.13.9`, both pinned. The image builds for ARM
+- Base `python:3.15.2-slim-trixie` and `ghcr.io/astral-sh/uv:0.13.12`, both pinned. The image builds for ARM
   (production) and x86 (staging) from the same Dockerfile.
 - It runs as user `app`, named by number (`USER 10001:10001`) so a host can check it is not root (hadolint DL3066).
   `CMD ["python", "-m", "src"]` in exec form, so Python is PID 1 and gets SIGTERM.
@@ -192,7 +192,7 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
   tags them together as `ghcr.io/kou-shik2004/concert-api:<commit SHA>`. The package is private.
 - `.dockerignore` keeps tests, `.env` files, the venv and caches out of the build.
 
-`docker-compose.yml` runs Postgres 18.7, the kept store and the cache store (Redis 8.10.3) and one app copy:
+`docker-compose.yml` runs Postgres 18.7, the kept store and the cache store (Redis 8.12.0) and one app copy:
 
 - Every port is published on `127.0.0.1` only. A tool added later must follow the same rule.
 - Each store has its own password, as in production, taken from the app's own settings in `.env`
@@ -376,4 +376,4 @@ Supply chain: every action is pinned to a commit SHA with its version in a comme
 pinned by digest, the default token is read-only (a job that pushes the image asks for `packages: write` itself), and
 no job that publishes restores a cache a pull request could write. `.github/dependabot.yml` proposes updates for uv,
 the Dockerfile, Compose and the actions, weekly, each at least 7 days old (security updates at once), patch updates
-grouped. An update is made in a normal commit; Dependabot then closes its own pull request.
+grouped; Nginx stays on its stable line. An update is made in a normal commit; Dependabot then closes its own pull request.

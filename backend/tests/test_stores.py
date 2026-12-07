@@ -254,7 +254,7 @@ def test_production_refuses_a_weak_store_password(
 
 
 # The image tags of `docker-compose.yml`: a bump of either fails these tests on purpose.
-REDIS_VERSION = "8.10.3"
+REDIS_VERSION = "8.12.0"
 
 
 @pytest.mark.parametrize("server", ["kept", "cache"])

@@ -193,7 +193,7 @@ async def test_start_up_and_shutdown_are_logged() -> None:
                 "event": "store_server",
                 "store": store,
                 "server": "redis",
-                "server_version": "8.10.3",
+                "server_version": "8.12.0",
                 "log_level": "info",
             }
             for store in ["kept", "broker", "cache"]
