@@ -254,10 +254,21 @@ strict tails: join after the opening p99 1.9 s (bar 1 s), reserve p99.9 2.1 s (0
 payment start p99 1.8 s (1 s). Ticket emails went out 92 s after the Booking at the median. Run folder:
 `20261206T194339Z-demo-size-6`.
 
-> [!IMPORTANT]
-> The queue order check (`order.py`) fails in every size-step run of 4 or more copies: 1 to 54 Buyers were let in
-> out of their place, or still waiting while someone behind them got in. The pick has 2. The 2-copy run and the full
-> rush runs above are clean. The cause is not known yet.
+> [!NOTE]
+> The queue order check (`order.py`) fails in every size-step run of 4 or more copies, for two different reasons.
+>
+> - Buyers still waiting while someone behind them got in (1 to 44 a run; 2 in the pick, 6 in the demo run): the
+>   load test made these. Each simulated Buyer stops waiting 30 s before the run ends and closes its queue stream.
+>   The app then counts the Buyer as away and, as designed, keeps their place while it lets in the Buyers behind
+>   them who are still there. In the demo run, whose app logs were kept, each of the 6 Buyers' streams ended 691 to
+>   695 s after the opening, after the load test's give-up time (690 s), and before anyone behind them was let in.
+>   In every size-step run with 1,000 or fewer inside, every such skip also came after its give-up time. The check
+>   cannot see who is away, so it counts them.
+> - Buyers let in after someone placed behind them (17 to 54 a run): only in the three runs with 2,000 or 4,000
+>   inside, which overloaded the copies and dropped many streams. A Buyer whose stream drops is away and is let in
+>   when back, also by design, but those runs kept no per-Buyer logs, so the cause is not known.
+>
+> The 2-copy run and the full rush runs above are clean.
 
 ### Demo run
 

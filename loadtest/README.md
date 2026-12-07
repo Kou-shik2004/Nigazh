@@ -440,9 +440,14 @@ The size step's results (6 Dec, 10,000 Buyers and 500 open maps each run; runs i
   sells out (584 later Buyers found it full), map delay p95 217 ms, paid in 4.0 s at p95. Over the strict tails: join
   after the opening p99 1.9 s (bar 1 s), reserve p99.9 2.1 s (0.5 s), seat map p99.9 1.5 s (0.25 s), payment start p99
   1.8 s (1 s). Emails: p50 92 s, p95 119 s after the Booking.
-- `order.py` fails in every run at 4 or more copies (read 7 Dec): 1 to 54 Buyers let in out of their place or
-  still waiting while someone behind them was let in; the pick has 2, the demo run of 7 Dec 6. The 2-copy run and the
-  rush runs of 30 Nov are clean. Cause not known yet (`order.txt` and `queue.jsonl` in each run folder).
+- `order.py` fails in every run at 4 or more copies. Buyers "still waiting although someone behind them was let in"
+  (1 to 44 a run; the pick 2, the demo run of 7 Dec 6) are made by the harness: `waitForPass` in `demo.js` stops 30 s
+  before `END_AT` and closes the queue stream, the app marks the Buyer away, and `let_in.lua` keeps an away Buyer's
+  place but lets in those behind (the away grace). Measured in the demo run's app logs: each of the 6 streams ended
+  after the give-up time and before anyone behind was let in; in every run with 1,000 or fewer inside, every skip
+  came after its give-up time. Buyers "let in after someone placed behind them" (17 to 54) appear only in the three
+  runs with 2,000 or 4,000 inside, which dropped many streams; no per-Buyer logs were kept, so their cause is not
+  known. The 2-copy run and the rush runs of 30 Nov are clean.
 - Earlier tries with 2,000 open maps (the rush run's number) and 500 inside a copy measured the run's own parameters, not the app:
   the 2,000 got 12,474 messages a second and saturated 8 copies.
 
