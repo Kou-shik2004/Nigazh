@@ -189,8 +189,8 @@ components:
 
 ## Overview
 
-Nigazh (from the Tamil நிகழ்வு, an event) is a place to pick a Show and choose Seats. A recruiter's first look has to
-be good, so the site is lively and clean (Koushik, 30 Nov 2026; this replaces the flat, dark-only "Poster wall").
+Nigazh (from the Tamil நிகழ்வு, an event) is a place to pick a Show and choose Seats. A first look has to
+be good, so the site is lively and clean.
 
 - **Posters are the colour.** The chrome stays quiet: a plain page, hairline edges, one pink accent.
 - **One memorable thing.** On the sign-in landing, rows of seat squares light up once: the same squares as the seat map.
@@ -201,7 +201,7 @@ be good, so the site is lively and clean (Koushik, 30 Nov 2026; this replaces th
 ## Colors
 
 Colours are named by what they do. Pink is the only accent outside the seat map, whose Seats use one green family
-(available and selected, as on BookMyShow; Koushik, 4 Dec 2026); red (`destructive`) is for errors and dangerous
+(available and selected); red (`destructive`) is for errors and dangerous
 actions.
 The front matter above is the dark theme; the table gives both, and `npm run design:lint` checks that
 `src/styles/app.css` carries the light values and that every pair below passes in both.

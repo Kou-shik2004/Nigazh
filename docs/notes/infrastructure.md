@@ -1,7 +1,7 @@
 # Infrastructure notes: what broke, and how the tools really behave
 
-One entry per problem met while building `infra/`, newest last: the symptom, the cause, the fix. Decisions with a
-trade-off are in `docs/adr/`.
+One entry per problem met while building [`infra/`](../../infra/README.md): the symptom, the cause, the fix. Decisions
+with a trade-off are in the [ADRs](../adr/README.md).
 
 ## CloudFront
 
@@ -21,7 +21,7 @@ itself.
 
 **`No value for required variable` for `db_master_password` when applying a saved plan.** The variable is
 `ephemeral` (the password never reaches the state or the plan file), so it must be given again at `apply`, even with
-a saved plan. Export `TF_VAR_db_master_password` in the same shell for both `plan` and `apply` (`infra/README.md`).
+a saved plan. Export `TF_VAR_db_master_password` in the same shell for both `plan` and `apply` ([infra/README.md](../../infra/README.md)).
 
 ## CloudTrail
 

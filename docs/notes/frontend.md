@@ -1,7 +1,8 @@
 # Frontend notes: what broke, and how the tools really behave
 
-One entry per problem met while building, newest last: the symptom, the cause, the fix. Written so a stranger can use it.
-Decisions with a trade-off are in `docs/adr/`.
+Problems met while building the frontend, by topic: the symptom, the cause and the fix, with the library version where
+it matters. Decisions with a trade-off are in the [ADRs](../adr/README.md); the page's look is in
+[frontend/DESIGN.md](../../frontend/DESIGN.md).
 
 ## Browser tests (Vitest browser mode, Playwright)
 
@@ -77,7 +78,7 @@ no compiler API; Hey API 0.99 imports it from `typescript`. Run the generator fr
 invalid. Use a separate package for the tool that needs another version.
 
 **`npm audit` reports three high js-yaml advisories right after installing Hey API 0.99.0.** It depends on js-yaml 4.2.0
-(affected: 4.0.0 to 4.3.1) through `@hey-api/json-schema-ref-parser`. A scoped override to 4.3.2 clears them; check with
+(affected: 4.0.0 to 4.3.1) through `@hey-api/json-schema-ref-parser`. A scoped override to 4.3.2 (in `codegen/package.json`) clears them; check with
 `npm ls js-yaml` and `npm audit`. Drop the override when Hey API's own range moves past 4.3.1.
 
 **The exported OpenAPI file starts with Docker's build output (`#1 [internal] load local bake definitions`).**
@@ -218,7 +219,7 @@ and kept them out of Sentry.
 **An error page that waits for a read shows 3 seconds late in a test.** The app's query client tries a failed read twice more
 (after 1 s and 2 s). A test that is about the page sets `retry: false` on its own client; one that is about the retries keeps it.
 
-## Site basics (04-09)
+## Site basics
 
 **`%VITE_SITE_URL%` in `index.html` is left as that text when the setting does not exist.** Vite does not fail on an unknown
 name (its docs: "it will be ignored and not replaced"). The settings check (`env.ts`) is what stops a build without the
@@ -234,15 +235,15 @@ service answered `/robots.txt`, `/og-image.png` and the favicons with the app's 
 
 **A link preview needs the Open Graph image to be allowed in `robots.txt` too.** Facebook's crawler obeys `robots.txt` for the
 image (a Stack Overflow answer: an `og:image` in a folder disallowed by `robots.txt` fails with "could not be processed as an
-image"). So `robots.txt` allows `/og-image.png` next to `/sign-in` (04-09 Decisions).
+image"). So `robots.txt` allows `/og-image.png` next to `/sign-in`.
 
-**Clerk's sign-in card says "Sign in to BMS".** The development instance's application name is still the old working name;
-it is set in Clerk's dashboard (Configure, Application name), not in code. Change it to Nigazh before anyone sees the card.
+**Clerk's sign-in card shows the application name from Clerk's dashboard** (Configure, Application name), not from
+code. Each Clerk instance has its own, so set it in development and production alike.
 
 ## Production builds and Sentry (Vite 8, `@sentry/bundler-plugins`)
 
 **Every frame in Sentry names the wrong code, one line too high, though the upload says "Successfully uploaded source
-maps".** Seen in 04-10: a crash thrown from `src/start.tsx` showed up as `@sentry/core/.../eventFilters.js:103`. Cause: the
+maps".** Seen once: a crash thrown from `src/start.tsx` showed up as `@sentry/core/.../eventFilters.js:103`. Cause: the
 plugin puts a debug ID snippet into each chunk, and Vite 8's minifier rewrites its two ids in backticks. The `sentry` tool
 the plugin uploads with (0.49.0) only recognises quotes, so it adds a second snippet to its upload copy and a leading `;` to
 that copy's map. The file the browser runs has no such line, so Sentry looks up the line above. Nothing fails in the build;
@@ -252,7 +253,7 @@ range (`^0.49.0`) blocks it anyway. Until then `vite.config.ts` has a small plug
 around the two ids after minifying, one character for one character, so no map position moves. Then it is deleted: add an
 `overrides` entry for `sentry` at 0.50.0, remove the plugin, and run the crash proof again.
 
-**How to prove source maps work.** A green upload proves nothing. Serve the production build, make it throw (04-10 used a
+**How to prove source maps work.** A green upload proves nothing. Serve the production build, make it throw (for example a
 page whose `index.html` has no `#root`, so `src/start.tsx` throws after Sentry started), then read the event back through
 Sentry's API (`/api/0/projects/<org>/<project>/events/?full=true`): the frames must name `src/` files and the exact source line.
 
@@ -263,11 +264,11 @@ so CI moves it out right after each build and `scripts/check-build.sh` fails if 
 public by design, so `frontend/.gitleaks-built-files.toml` allows the `pk_test_` / `pk_live_` shape only; a runtime-made secret
 in a built file still fails the step.
 
-## The Show list, Nginx edge and browser tests (04-11)
+## The Show list, Nginx edge and browser tests
 
 **Every field of the generated client was `unknown`.** `ResponseModel`'s `field_serializer("*", mode="wrap")` was annotated
 `-> Any`. FastAPI builds the OpenAPI document from Pydantic's serialization schema, and a return annotation on a serializer
-replaces the field's own schema, so every response field had no type and Hey API wrote `unknown`. The route checks of 04-04
+replaces the field's own schema, so every response field had no type and Hey API wrote `unknown`. The earlier route checks
 looked at routes, not fields. Fix: leave the serializer's return unannotated (pydantic #10227, the maintainers' advice;
 FastAPI #10661; Prefect #19616). `test_openapi_export.py` now fails when any schema field has no type. oasdiff then reports
 the 22 nullable fields as "any-of added" against the old document; that push carried an `--err-ignore` file, removed after.
@@ -305,7 +306,7 @@ the pinned Playwright image and uploads them as the `visual-baselines` artifact;
 `frontend/e2e/visual.spec.ts-snapshots/`. An image made on a development machine never matches. `/dev/components` exists only in a development build, so
 that project looks at the `web` dev server, not at the built frontend.
 
-## Grafana Faro in the browser (14-01)
+## Grafana Faro in the browser
 
 - **The collector's CORS list must name every header the SDK sends**: `Content-Type`, `X-Faro-Session-Id` and
   `Idempotency-Key` (`faro-web-sdk` 2.14.0 adds the last to every post). With one missing, the preflight is refused
@@ -332,7 +333,7 @@ that project looks at the `web` dev server, not at the built frontend.
 - The browser's spans share the traces pipeline with the app's: a tail-sampling rule written for the API's spans
   ("429 and no route") also matched them. It now reads `span.kind == SPAN_KIND_SERVER`.
 
-## Show list, Show page and the build (14-04, 14-05)
+## Show list, Show page and the build
 
 - **A new page can change how the build splits files, and so the order code runs in.** With the Show page added,
   shared files left the entry, Zod ran before `lib/zod-jitless` and the page's policy reported `script-src eval`. Zod
@@ -347,7 +348,7 @@ that project looks at the `web` dev server, not at the built frontend.
 - **Chromium hides a failed cross-origin picture behind `ERR_BLOCKED_BY_ORB`** (a 404 answered with XML): no response
   event arrives. A test of the page policy listens for `securitypolicyviolation`.
 
-## Organizer Shows and the first page's size (14-06)
+## Organizer Shows and the first page's size
 
 - Symptom: the first page went over its 220 kB budget by 21 kB after two Organizer pages were added. Cause: TanStack
   Router splits a route's `component` and `errorComponent` out, but not its `pendingComponent`, so a skeleton exported

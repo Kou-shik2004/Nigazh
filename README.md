@@ -59,6 +59,19 @@ DESIGN.md           How the system works and why (frontend/DESIGN.md is the page
 .env.example        Settings that work locally as they are, except the Clerk keys
 ```
 
+More docs:
+
+| Doc | What it holds |
+|---|---|
+| [docs/project-structure.md](docs/project-structure.md) | Where each part of the code is, and the rules between the parts |
+| [frontend/DESIGN.md](frontend/DESIGN.md) | The page's visual design: colour, type and shape tokens, and the rules |
+| [docs/adr/](docs/adr/README.md) | The decisions with a trade-off |
+| [docs/runbooks/](docs/runbooks/README.md) | What to do when an alert fires, and the routine production steps |
+| [docs/results.md](docs/results.md) and [loadtest/README.md](loadtest/README.md) | Every load, correctness and failure run, and how to run them |
+| [infra/README.md](infra/README.md) | How the AWS side is applied with OpenTofu |
+| [backend/migrations/README.md](backend/migrations/README.md) | The rules every database migration follows |
+| [Backend](docs/notes/backend.md), [frontend](docs/notes/frontend.md), [infrastructure](docs/notes/infrastructure.md) and [observability](docs/notes/observability.md) notes | What broke while building, and how the tools really behave |
+
 ## About
 
 Nigazh (from the Tamil நிகழ்வு, an event) sells Seats for Shows. A Buyer finds a Show, waits in the virtual queue when

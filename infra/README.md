@@ -1,7 +1,10 @@
 # The AWS side of production
 
-What it makes, and why, is in design 3.25 and ADR 0015. What the free plan refuses is in
-`docs/runbooks/aws-free-plan-limits.md`. The first deploy, step by step, is `docs/runbooks/first-deploy.md`.
+OpenTofu describes everything production runs on in AWS: the server, the database, CloudFront, DNS, the buckets, the
+alarms and the deploy role. Why OpenTofu is in [ADR 0015](../docs/adr/0015-opentofu-describes-the-aws-side.md), and the
+system it builds is in [DESIGN.md](../DESIGN.md). What the AWS free plan refuses is in
+[aws-free-plan-limits.md](../docs/runbooks/aws-free-plan-limits.md); the first deploy, step by step, is
+[first-deploy.md](../docs/runbooks/first-deploy.md).
 
 ## Once, before the first run
 
@@ -39,8 +42,8 @@ tofu -chdir=infra apply -var-file=production.tfvars
 
 Read the plan before saying yes. A plan that replaces the server or the database is a mistake unless it was meant.
 
-The DNS zone of `nigazh.app` already exists (made 1 Dec) and the registrar (name.com) points at it; `dns.tf` imports
-it at the first apply. `domain` in `production.tfvars` is `nigazh.app`.
+The DNS zone of `nigazh.app` was made by hand before the first apply, and the registrar (name.com) points at it;
+`dns.tf` imports it. `domain` in `production.tfvars` is `nigazh.app`.
 
 ## Grafana Cloud (`infra/grafana/`)
 
@@ -56,9 +59,10 @@ infra/grafana/run.sh init     # once
 infra/grafana/run.sh plan
 infra/grafana/run.sh apply
 ```
-A change to an alert or dashboard file is shown on the local stack first, then planned and applied here.
+A change to an alert or dashboard file is shown on the local stack first, then planned and applied here. This root
+has not been applied yet: the rules run on staging's Grafana until it is.
 
-## Shut down (3.25, when the credits end)
+## Shut down (when the credits end)
 
 1. Set `deletion_protection = false` in `database.tf` and `disable_api_termination = false` in `server.tf`, and apply.
 2. Empty the site and logs buckets: `aws s3 rm s3://<bucket> --recursive` for each.
