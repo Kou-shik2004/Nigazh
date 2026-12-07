@@ -55,6 +55,7 @@ docs/               ADRs, runbooks, results and notes
 .zap/               Rules for the ZAP API scan
 docker-compose.yml  The local stack (staging and production have their own Compose files)
 Taskfile.yml        Every command: task up, task check, task --list
+DESIGN.md           How the system works and why (frontend/DESIGN.md is the page's visual design)
 .env.example        Settings that work locally as they are, except the Clerk keys
 ```
 
@@ -74,6 +75,8 @@ It is a portfolio project, built to production standards. The hard parts:
   reconciliation job and a daily money check catch anything that slips.
 - QR tickets, signed so they cannot be forged, sent by email and kept on the booking page.
 - A load test of 10,000 Buyers arriving within a minute, a 4-hour soak and 21 failure runs. See [Results](#results).
+
+[DESIGN.md](DESIGN.md) explains how it works and why each part is built the way it is, with diagrams.
 
 The backend is Python with FastAPI, Celery, SQLAlchemy Core with hand-written SQL, Postgres 18 and two Redis-compatible
 stores (Valkey in production, Redis locally). The frontend is React with Vite, TypeScript, TanStack Query and a client generated from the API's
@@ -249,7 +252,8 @@ split.
 
 ## Where it runs
 
-Production is on AWS in Sydney (`ap-southeast-2`), described in OpenTofu under `infra/`.
+Production is on AWS in Sydney (`ap-southeast-2`), described in OpenTofu under `infra/`. The diagram and the reasons
+are in [DESIGN.md](DESIGN.md#the-system-at-a-glance).
 
 | Part | What runs there | Why |
 |---|---|---|
