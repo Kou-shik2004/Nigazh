@@ -53,6 +53,6 @@ jobs:
       # checks them without installing anything.
       - run: |
           docker run --rm -v "$PWD/backend:/backend" -v "$RUNNER_TEMP:/out" -w /backend \
-            ghcr.io/astral-sh/uv:0.13.12 \
+            ghcr.io/astral-sh/uv:0.13.13 \
             export --frozen --no-dev --no-emit-project --format requirements-txt -o /out/requirements.txt
           pipx run pip-audit==2.10.1 --strict --disable-pip --require-hashes -r "$RUNNER_TEMP/requirements.txt"

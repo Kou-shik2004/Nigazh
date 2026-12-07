@@ -178,7 +178,7 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
 | `dev` | All dependencies, the dev tools too | Compose (`api`, `tests`) |
 | `runtime` (default) | The venv, `src/` and the migrations, nothing else | Staging and production |
 
-- Base `python:3.15.2-slim-trixie` and `ghcr.io/astral-sh/uv:0.13.12`, both pinned. The image builds for ARM
+- Base `python:3.15.2-slim-trixie` and the `ghcr.io/astral-sh/uv` image, both pinned in the Dockerfile. The image builds for ARM
   (production) and x86 (staging) from the same Dockerfile.
 - It runs as user `app`, named by number (`USER 10001:10001`) so a host can check it is not root (hadolint DL3066).
   `CMD ["python", "-m", "src"]` in exec form, so Python is PID 1 and gets SIGTERM.
@@ -192,7 +192,7 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
   tags them together as `ghcr.io/kou-shik2004/concert-api:<commit SHA>`. The package is private.
 - `.dockerignore` keeps tests, `.env` files, the venv and caches out of the build.
 
-`docker-compose.yml` runs Postgres 18.7, the kept store and the cache store (Redis 8.12.0) and one app copy:
+`docker-compose.yml` runs Postgres 18.7, the kept store and the cache store (Redis 8) and one app copy:
 
 - Every port is published on `127.0.0.1` only. A tool added later must follow the same rule.
 - Each store has its own password, as in production, taken from the app's own settings in `.env`
