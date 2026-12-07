@@ -217,7 +217,7 @@ for the [Bruno](https://www.usebruno.com) client.
 
 | Routes | What they do | Who |
 |---|---|---|
-| `/shows`, `/venues` | Search and read Shows and Venues | Anyone |
+| `/shows`, `/venues` | Search and read Shows and Venues | Signed in |
 | `/shows/{showId}/queue-entries` | Join a Show's queue and follow your place (a live stream) | Buyer |
 | `/shows/{showId}/seat-map` | Read the seat map and follow its changes (a live stream) | Signed in |
 | `/shows/{showId}/reservation` | Hold, read and release your Seats | Buyer; a queued Show also needs the queue pass |
@@ -280,7 +280,7 @@ Load, correctness and failure runs on a staging copy of production, with pass ba
 
 | What you see | Why | Fix |
 |---|---|---|
-| The page at <http://localhost:5173> is blank, and the browser console says `must be a Clerk publishable key` | `CLERK_PUBLISHABLE_KEY` is empty | Copy it from Clerk ([step 2](#run-it-with-docker)), then run `task up` again |
+| The page at <http://localhost:5173> stays blank | `CLERK_PUBLISHABLE_KEY` is empty or is not a `pk_test_` key | Copy it from Clerk ([step 2](#run-it-with-docker)), then run `task up` again |
 | Pages answer 500 | The tables are missing | Run `task migrate` |
 | Sign-in works in Clerk but every API call answers 401 | `CONCERT_ACCOUNTS_CLERK_JWT_KEY` or `CONCERT_ACCOUNTS_CLERK_ISSUER` is not from the same Clerk application as the publishable key | Copy both again from the same application's **API keys** page, then run `task up` |
 | Paying fails before Checkout opens | The Razorpay keys are still the placeholders | Put your test keys in `.env` ([how](docs/runbooks/razorpay-test-mode.md)) |
