@@ -447,7 +447,8 @@ The size step's results (6 Dec, 10,000 Buyers and 500 open maps each run; runs i
   after the give-up time and before anyone behind was let in; in every run with 1,000 or fewer inside, every skip
   came after its give-up time. Buyers "let in after someone placed behind them" (17 to 54) appear only in the three
   runs with 2,000 or 4,000 inside, which dropped many streams; no per-Buyer logs were kept, so their cause is not
-  known. The 2-copy run and the rush runs of 30 Nov are clean.
+  known. Two of those runs also had accounts whose stored place changed while they waited (9 and 4), cause not known
+  either. The 2-copy run and the rush runs of 30 Nov are clean.
 - Earlier tries with 2,000 open maps (the rush run's number) and 500 inside a copy measured the run's own parameters, not the app:
   the 2,000 got 12,474 messages a second and saturated 8 copies.
 

@@ -1,8 +1,14 @@
 # Git hooks (frontend design 10, E14; stack file, Quality gates). Install once per clone, from this folder:
 #   cd frontend && npm run hooks
-# Only frontend files start anything, so a backend or docs commit is not slowed down. CI runs the same gates.
+# The secret scan runs on every commit; the frontend gates start only for frontend files. CI runs the same gates.
 pre-commit:
   commands:
+    # The staged changes, with security.yml's gitleaks image; a finding stops the commit. Needs Docker, as the stack does.
+    secrets:
+      run: >-
+        docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
+        ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        git /repo --pre-commit --staged --redact --no-banner
     frontend-format:
       root: frontend/
       glob: "*.{ts,tsx,json,jsonc}"

@@ -248,6 +248,13 @@ Buyers rush one 15,000-Seat Show while 500 seat maps stay open. These runs use t
 | 6 | 500 | 2 | 0.1% | 14.0 | 21 s | 8.8 s |
 | **6** | **350** | **2** | **0** | **9.8** | **1.5 s** | **2.1 s** |
 
+The table leaves out the first five tries (2 copies with 1,000 Buyers inside, 4 and 8 copies with 500 inside a copy,
+and 8 copies with 1,000 and 2,000 inside). They kept 2,000 seat maps open, a number copied by mistake from the rush
+run (the demo shows a Buyer the map only while they pick, about 500 at once), so they measured the test's own
+settings, not the app; all five failed (3.9% to 32.7% of requests). In the 4- and 8-copy rows of the table, a bug in
+the load script also stopped each Buyer whose reserve was refused for lack of two Seats together (917 such reserves);
+the script was fixed before the 6-copy runs.
+
 The pick, 6 copies with 350 Buyers inside, has no failed request and no server error, sells the Show out
 (584 later Buyers found it full) and pays in 4.0 s at p95, with a live map delay of 217 ms at p95. It still misses the
 strict tails: join after the opening p99 1.9 s (bar 1 s), reserve p99.9 2.1 s (0.5 s), seat map p99.9 1.5 s (0.25 s),
@@ -255,7 +262,8 @@ payment start p99 1.8 s (1 s). Ticket emails went out 92 s after the Booking at 
 `20261206T194339Z-demo-size-6`.
 
 > [!NOTE]
-> The queue order check (`order.py`) fails in every size-step run of 4 or more copies, for two different reasons.
+> The queue order check (`order.py`) fails in every size-step run of 4 or more copies. It reports three kinds of
+> failure.
 >
 > - Buyers still waiting while someone behind them got in (1 to 44 a run; 2 in the pick, 6 in the demo run): the
 >   load test made these. Each simulated Buyer stops waiting 30 s before the run ends and closes its queue stream.
@@ -267,6 +275,8 @@ payment start p99 1.8 s (1 s). Ticket emails went out 92 s after the Booking at 
 > - Buyers let in after someone placed behind them (17 to 54 a run): only in the three runs with 2,000 or 4,000
 >   inside, which overloaded the copies and dropped many streams. A Buyer whose stream drops is away and is let in
 >   when back, also by design, but those runs kept no per-Buyer logs, so the cause is not known.
+> - Buyers whose stored place changed while they waited (9 and 4): in two of the same overloaded runs. The cause is
+>   not known either.
 >
 > The 2-copy run and the full rush runs above are clean.
 
@@ -293,7 +303,7 @@ Buyers still waiting while someone behind them was let in. Run folder: `20261207
 | Size step: the strict tails over their bars | The 12 app threads are shared by the API copies, Postgres, the email worker and the settle worker. Each Ticket email with its QR codes costs about a third of a core, and 4 and 8 copies let Buyers in at the same rate | Fewer Buyers inside (350) and 2 email tasks; the tails are still over |
 | Demo run: tails worse than the pick | The screen recorder took the CPU: after an NVIDIA driver update without a reboot, OBS fell back to encoding on the CPU, about 3.7 cores. 8 s after the recording stopped, the app threads fell from about 640% to 380% busy with the containers unchanged | Nothing in the app |
 | A burst of 502s for 14 s in the first hung-database run | Not known yet: Nginx's log lines had rotated out before they were read. The rerun after the fix had no 502 | Not yet |
-| Queue order check in size-step and demo runs | Not known yet | Not yet |
+| Queue order check in size-step and demo runs | Buyers "still waiting": the load test stops waiting 30 s before the end, and the app keeps an away Buyer's place by design (measured in the demo run's logs). The other two kinds, only in runs with 2,000 or 4,000 inside: not known yet | Nothing in the app |
 
 ## What limits it
 
@@ -315,7 +325,7 @@ Buyers still waiting while someone behind them was let in. Run folder: `20261207
 
 ## Limits of these numbers
 
-- The test machine is a fast desktop-class CPU. The live site is a demo sized for the AWS free plan and takes much less.
+- The test machine is a recent 8-core laptop CPU, much faster per core than the server's. The live site is a demo sized for the AWS free plan and takes much less.
 - Network delay and TLS between users and the server are not in the numbers.
 - Payment rates are a low end: the stand-in waits Razorpay's test-mode p99 on every call, and the real median is
   faster.

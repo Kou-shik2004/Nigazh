@@ -99,8 +99,8 @@ OpenAPI document.
 
 1. Queue. For a big Show, the Buyer joins the queue before booking opens and waits on a live page. When their turn
    comes, they get a queue pass that lasts 5 minutes.
-2. Hold. The Buyer picks up to 4 Seats. One Lua script in the kept store holds all of them or none, so two Buyers
-   can never hold the same Seat.
+2. Hold. The Buyer picks Seats, up to the Show's ticket limit (4 unless the Organizer sets another, at most 20). One
+   Lua script in the kept store holds all of them or none, so two Buyers can never hold the same Seat.
 3. Pay. The API creates a Razorpay order and the page opens Razorpay's Checkout. Razorpay only authorises the
    money at this point.
 4. Settle. The page reports Checkout's result, and Razorpay sends a webhook. Either one starts the settle task,
@@ -120,8 +120,8 @@ Open [nigazh.app](https://nigazh.app) and sign in with a demo account from the t
 - As the Organizer, create a Show (venue, date, sections and prices, a poster), then open its sales page. Book the
   Show as the Buyer in another browser and watch the sales and the buyer list fill in live.
 
-Both accounts are shared. A Buyer may hold 4 Seats per Show, so the demo Buyer's bookings are cancelled every night at
-02:00 India time.
+Both accounts are shared. Each Show limits how many Seats one Buyer may buy, so the demo Buyer's bookings are cancelled
+every night at 02:00 India time.
 
 ## Requirements
 
@@ -258,7 +258,7 @@ task check
 task test -- -k logging   # only some backend tests; the arguments go to pytest
 ```
 
-GitHub Actions runs the light checks on every push: type checks, linters, unit tests, dependency audits, the API
+GitHub Actions runs the light checks on each push that touches their part: type checks, linters, unit tests, dependency audits, the API
 contract and an image scan with Trivy (`backend.yml`, `frontend.yml`, `security.yml`), then deploys (`deploy.yml`).
 [ADR 0016](docs/adr/0016-ci-keeps-the-light-gates-and-the-heavy-ones-run-on-the-development-machine.md) explains the
 split.
