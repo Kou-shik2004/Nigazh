@@ -13,6 +13,21 @@ Alembic with hand-written SQL: no autogenerate, so every statement is one we cho
   - every migration that takes locks starts with `SET LOCAL lock_timeout = '5s'` (the template does);
   - an index on a table with rows is built `CONCURRENTLY`, outside a transaction (`with op.get_context().autocommit_block():`);
     a failed build leaves an `INVALID` index to drop before trying again;
+  - that build has its own timeout, set inside the same block and reset after it, because migration sessions have
+    none: a stuck build then fails the migration with Postgres's own error, instead of holding the deploy until
+    its server step (900 s for pull, migrate, restart and the edge) is killed. 300 s leaves that step time to report.
+    Measured on production on 8 Dec: every table's largest index rebuilt in 50 ms or less, the biggest
+    (`show_seat`, 34,100 rows) in 49.5 ms, so 300 s is thousands of times today's build. Measure again when a table
+    passes a million rows:
+
+    ```python
+    with op.get_context().autocommit_block():
+        op.execute("SET statement_timeout = '300s'")
+        op.execute("CREATE INDEX CONCURRENTLY show_seat_example_idx ON show_seat (show_id)")
+        op.execute("RESET statement_timeout")
+    ```
+
+    the index migrations that ran before this rule (0006 to 0027) are not edited;
   - a new `NOT NULL` column is added nullable with a default, backfilled by a script, then made `NOT NULL`;
   - a `CHECK` or foreign key on a large table is added `NOT VALID`, then validated;
   - a unique constraint on a large table: the unique index `CONCURRENTLY`, then `ADD CONSTRAINT ... UNIQUE USING INDEX`;
