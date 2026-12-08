@@ -18,7 +18,19 @@ function AccountPage() {
       <h1 id="account-heading" className="type-headline-lg">
         {strings.pages.account}
       </h1>
-      <UserProfile routing="path" path="/account" />
+      <UserProfile
+        routing="path"
+        path="/account"
+        // Clerk mounts its card once its own code has loaded; until then this box holds the card's place, so the section
+        // below does not drop by 700 px (CLS, frontend design 9). Clerk's card is 704 px tall at every width and at most
+        // 880 px wide (measured on production, 8 Dec).
+        fallback={
+          <div
+            aria-hidden="true"
+            className="h-176 w-full max-w-220 rounded-lg border border-border bg-surface"
+          />
+        }
+      />
       <DeleteAccount />
     </section>
   )
