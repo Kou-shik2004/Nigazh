@@ -125,8 +125,11 @@ jobs:
 
       - name: Deploy on the server
         run: |
+          # A finished CI run restarts nothing when its backend commit is already live (deploy.sh); a run by hand
+          # always restarts.
           flag=""
-          if [ "$ROLLBACK" = true ]; then flag="--no-migrate"; fi
+          if [ "$ROLLBACK" = true ]; then flag="--no-migrate"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_run ]; then flag="--if-changed"; fi
           release=/opt/concert/releases/$SHA
           parameters=$(jq -n --arg release "$release" --arg object "s3://$BUCKET/deploy/$SHA.tar.gz" \
             --arg sha "$SHA" --arg flag "$flag" '{

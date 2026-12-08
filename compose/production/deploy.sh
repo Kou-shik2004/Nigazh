@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
 # One deploy on the server (D31, D30), sent by the workflow through Systems Manager and run as root.
-# Usage: deploy.sh <commit> [--no-migrate]
+# Usage: deploy.sh <commit> [--no-migrate | --if-changed]
 # The files of the commit are already unpacked in /opt/concert/releases/<commit>. A rollback is the previous commit
 # with --no-migrate: its image does not know the newer migrations, and the API only ever adds (02-api).
+# --if-changed (the deploys a finished CI run starts) does nothing when this commit is already the live release: a
+# change to the page alone names the backend commit already running, and recreating every copy for it costs a short
+# outage (D30) and the start-up CPU of the 2-vCPU burstable server (8 Dec). `current` moves only after a deploy that
+# finished, so a failed one is never skipped. A deploy run by hand always restarts: it applies changed settings.
 set -euo pipefail
 
-sha=${1:?usage: deploy.sh <commit> [--no-migrate]}
-migrate=${2:-}
+sha=${1:?usage: deploy.sh <commit> [--no-migrate | --if-changed]}
+flag=${2:-}
 release=/opt/concert/releases/$sha
+case "$flag" in
+  "" | --no-migrate) ;;
+  --if-changed)
+    if [ "$(readlink /opt/concert/current)" = "$release" ]; then
+      echo "backend $sha is already live: nothing to restart"
+      exit 0
+    fi
+    ;;
+  *) echo "unknown flag: $flag" >&2; exit 2 ;;
+esac
 cd "$release"
 
 compose/production/install.sh
@@ -36,7 +50,7 @@ dc() { docker compose --project-name concert-production --env-file .env -f docke
 dc pull --quiet
 # The stores first, and left alone when their settings did not change: recreating one loses every Reservation (3.11).
 dc up --detach --wait --no-recreate kept-store cache-store
-if [ "$migrate" != --no-migrate ]; then
+if [ "$flag" != --no-migrate ]; then
   dc run --rm migrate
 fi
 # Every app copy together (D30), and the collector, whose file belongs to the release.
