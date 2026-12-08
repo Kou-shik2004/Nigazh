@@ -1,0 +1,7 @@
+# The backend's rules, with the exceptions its tests have (backend/pyproject.toml), for the same reasons: expected
+# status codes are literals and the checks start `docker` as a process. `main` is one run read top to bottom in the
+# 75-item list's order, each block one row, so its length and branches are the list's, not tangled logic.
+extend = "../backend/pyproject.toml"
+
+[lint.per-file-ignores]
+"*.py" = ["PLR2004", "S603", "S607", "C901", "PLR0912", "PLR0915"]
