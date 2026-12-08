@@ -89,14 +89,25 @@ resource "aws_route53_record" "clerk" {
   allow_overwrite = true
 }
 
-# Brevo's proof that the domain is ours.
+# The apex TXT set: Route 53 keeps one TXT record set per name, so every apex TXT value lives here. Brevo's proof that
+# the domain is ours, and Forward Email's encrypted rule that forwards help@ (V1.1 17).
 resource "aws_route53_record" "brevo_code" {
   zone_id         = aws_route53_zone.main.zone_id
   name            = var.domain
   type            = "TXT"
   ttl             = 300
-  records         = ["brevo-code:693bc3d8004a4e8d9a2158ac18008b5f"]
+  records         = ["brevo-code:693bc3d8004a4e8d9a2158ac18008b5f", var.forward_email_txt]
   allow_overwrite = true
+}
+
+# Mail to the domain goes to Forward Email, which forwards help@ by the rule above (V1.1 17). Both exchanges at
+# priority 0, and no other MX record: its FAQ's setup steps (read 8 Dec, page modified 7 Dec).
+resource "aws_route53_record" "mx" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = var.domain
+  type    = "MX"
+  ttl     = 300
+  records = ["0 mx1.forwardemail.net", "0 mx2.forwardemail.net"]
 }
 
 # Only these CAs may issue for the domain and its names (the route53 skill): Amazon for CloudFront's certificate (ACM

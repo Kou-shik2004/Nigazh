@@ -56,3 +56,8 @@ variable "mail_dns_records" {
   }))
   default = []
 }
+
+variable "forward_email_txt" {
+  description = "Forward Email's encrypted forwarding rule for help@ (`forward-email=...`, V1.1 17), from its /v1/encrypt API. Encrypted so the inbox it forwards to is in no public DNS record; kept in production.tfvars, out of git."
+  type        = string
+}
