@@ -29,7 +29,7 @@ A value only the stores read needs a store restart ([store-upgrade.md](store-upg
 | `app/CONCERT_CORE_SENTRY_DSN` | Where errors go | [A key made in a dashboard](#a-key-made-in-a-dashboard) |
 | `edge/ORIGIN_VERIFY_SECRET` | The header CloudFront sends the server | [Origin secret](#origin-secret) |
 | `server/GRAFANA_OTLP_ENDPOINT`, `server/GRAFANA_OTLP_AUTHORIZATION` | Where telemetry goes, and its token | [A key made in a dashboard](#a-key-made-in-a-dashboard) |
-| `server/GHCR_READ_TOKEN` | Pulls the private image; not needed once the repository is public | [A key made in a dashboard](#a-key-made-in-a-dashboard) |
+| `server/GHCR_READ_TOKEN` | Pulls the private image; its package keeps its own visibility, so the token stays needed after the repository went public | [A key made in a dashboard](#a-key-made-in-a-dashboard) |
 
 Settings that are not secret are in the same store: those `infra/settings.tf` writes, and the ones of the first deploy
 ([first-deploy.md](first-deploy.md)).
