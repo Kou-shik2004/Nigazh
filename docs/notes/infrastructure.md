@@ -35,3 +35,17 @@ the trail's ARN.
 **`AccessDenied: Your account must be verified before you can add new CloudFront resources`** on the first
 distribution of a new account. AWS lifts it through a support case of type "Account and billing"; it is not a quota
 and not a code error. Waits reported by others run from hours to weeks.
+
+## The server's CPU credits
+
+**A deploy failed with `container concert-production-api-1 is unhealthy`, and the site was slow for a day.** The
+`t4g.small` runs on standard CPU credits: it earns 24 an hour and is held to 20% of each vCPU once the balance is 0.
+Its balance fell from 177.9 (5 Dec) to 0 (7 Dec) on a quiet site; CPU steal then sat at 46-50% every hour, and the API
+took about 2 min 30 s to start against a health window of about 40 s. The cause was the job containers' health
+check: `python -m src.worker ping <role>` loaded every setting and client to send one ping, about 18 CPU-seconds and
+167 MB a run (measured with `getrusage` through Systems Manager), three runs every 30 s. The check is now
+`python -m src.ping <role>`, which loads only Celery (about 2.5 CPU-seconds and 49 MB on the same server). The fix
+was deployed with the server in unlimited mode for a while, since no credit comes back while the cause runs. Celery
+5.8 plans a built-in liveness file for this (celery/celery#10977). Watch `CPUCreditBalance`, not only `CPUUtilization`:
+the second held at about 23.8% every hour, which looks harmless but is above the 20% baseline (about 28.6 credits an
+hour spent against 24 earned, the 5 an hour the balance lost).
