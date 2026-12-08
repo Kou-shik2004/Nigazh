@@ -40,7 +40,7 @@ export function createAppRouter({
   const router = createRouter({
     routeTree: tree,
     history,
-    context: { queryClient, auth: { isSignedIn: false } },
+    context: { queryClient, auth: { isSignedIn: false, signedIn: Promise.resolve(false) } },
     defaultErrorComponent: RouteError,
     // An address that is no page. An unknown `/api/...` path never gets here: the API answers it with JSON (D2) and the
     // CDN rewrites only page paths (design 10).

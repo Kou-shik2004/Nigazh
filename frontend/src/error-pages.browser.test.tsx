@@ -264,13 +264,14 @@ describe('Clerk that cannot load', () => {
     expect(reloadPage).toHaveBeenCalledOnce()
   })
 
-  it('shows only the loading screen while Clerk is still loading', () => {
+  // A guarded page waits in its guard; the router shows its loading screen after 200 ms (V1.1 15).
+  it('shows only the loading screen while Clerk is still loading', async () => {
     fakeClerk.set({ isLoaded: false, status: 'loading' })
     const router = createAppRouter({ queryClient: createQueryClient() })
 
     render(<AppRouter router={router} />)
 
-    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
+    expect(await screen.findByRole('status', { name: 'Loading' })).toBeTruthy()
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   })
 })

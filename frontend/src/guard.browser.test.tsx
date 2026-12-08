@@ -193,6 +193,28 @@ describe('while Clerk loads', () => {
   })
 })
 
+// V1.1 15: a public page does not wait for Clerk; the header shows no account links until Clerk has answered.
+describe('a public page while Clerk loads', () => {
+  it('shows the sign-in page at once, with neither header action, then the signed-out one', async () => {
+    const calls = answerMe()
+    fakeClerk.set({ isLoaded: false, isSignedIn: false })
+    const { router } = renderApp('/sign-in')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Your next night out starts here.' }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Sell tickets' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
+
+    act(() => fakeClerk.set({ isLoaded: true, isSignedIn: false }))
+
+    expect(await screen.findByRole('link', { name: 'Sell tickets' })).toBeTruthy()
+    expect(where(router)).toBe('/sign-in')
+    expect(calls).toEqual([])
+  })
+})
+
 describe('a sign-out in another tab', () => {
   it('takes this tab from a guarded page to sign-in', async () => {
     answerMe()

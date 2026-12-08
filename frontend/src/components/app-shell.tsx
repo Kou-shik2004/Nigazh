@@ -148,7 +148,14 @@ function SignOut() {
 }
 
 // The frame inside the router.
-export function AppShell({ signedIn, children }: { signedIn: boolean; children: React.ReactNode }) {
+// `signedIn` is unknown until Clerk has answered: then neither the account links nor the signed-out ones show.
+export function AppShell({
+  signedIn,
+  children,
+}: {
+  signedIn: boolean | undefined
+  children: React.ReactNode
+}) {
   return (
     <AppFrame
       brand={
@@ -158,7 +165,7 @@ export function AppShell({ signedIn, children }: { signedIn: boolean; children: 
       }
       nav={signedIn && <SessionNav />}
       action={
-        signedIn ? (
+        signedIn === undefined ? null : signedIn ? (
           <SignOut />
         ) : (
           <Link to="/organizer/sign-up/$" params={{ _splat: '' }} className={navClass}>

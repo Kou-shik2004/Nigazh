@@ -4,6 +4,10 @@
 #        scripts/deploy-frontend.sh rollback                put the page of build $SHA back
 set -euo pipefail
 : "${BUCKET:?}" "${DISTRIBUTION:?}" "${SHA:?}"
+# The unhashed files: browsers ask again every visit (`max-age=0`), CloudFront keeps them until a deploy or rollback
+# invalidates them (`s-maxage`, a year). With `no-cache` every visit went back to the bucket in Sydney: 0.6 s more before
+# the page could start (V1.1 15, measured 8 Dec; tried on a scratch object, invalidation included).
+root_cache="max-age=0, s-maxage=31536000"
 
 invalidate() {
   aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths "$@" --query Invalidation.Id --output text
@@ -18,14 +22,14 @@ upload() {
   # Hashed files first and nothing deleted, so a page that is already open keeps finding its files; a year, immutable.
   aws s3 cp --only-show-errors --recursive "$build/assets" "s3://$BUCKET/assets" \
     --cache-control "public, max-age=31536000, immutable"
-  # Then index.html and the other root files, never kept without asking again.
-  aws s3 cp --only-show-errors --recursive "$build" "s3://$BUCKET/" --exclude "assets/*" --cache-control no-cache
+  # Then index.html and the other root files.
+  aws s3 cp --only-show-errors --recursive "$build" "s3://$BUCKET/" --exclude "assets/*" --cache-control "$root_cache"
 
   # What this build is, for a rollback and for pruning: its page and the names of its hashed files.
   local files
   files=$(mktemp)
   (cd "$build" && find assets -type f | sort) >"$files"
-  aws s3 cp --only-show-errors "$build/index.html" "s3://$BUCKET/builds/$SHA/index.html" --cache-control no-cache
+  aws s3 cp --only-show-errors "$build/index.html" "s3://$BUCKET/builds/$SHA/index.html" --cache-control "$root_cache"
   aws s3 cp --only-show-errors "$files" "s3://$BUCKET/builds/$SHA/files.txt"
 
   local paths=("/")
@@ -57,7 +61,7 @@ prune() {
 
 rollback() {
   aws s3 cp --only-show-errors "s3://$BUCKET/builds/$SHA/index.html" "s3://$BUCKET/index.html" \
-    --cache-control no-cache --metadata-directive REPLACE --content-type text/html
+    --cache-control "$root_cache" --metadata-directive REPLACE --content-type text/html
   invalidate / /index.html
 }
 

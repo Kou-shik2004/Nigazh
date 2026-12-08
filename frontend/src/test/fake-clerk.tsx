@@ -30,7 +30,16 @@ export const fakeClerk = {
     snapshot = { ...snapshot, ...next, status }
     watchers.forEach((notify) => notify())
   },
-  // The instance `useClerk` gives back.
+  // The instance `useClerk` gives back: its script's state and the `status` event, as Clerk's own.
+  get status() {
+    return snapshot.status
+  },
+  on: (_event: 'status', handler: () => void) => {
+    watchers.add(handler)
+  },
+  off: (_event: 'status', handler: () => void) => {
+    watchers.delete(handler)
+  },
   session: null as Session | null,
   signOut: (_options: { redirectUrl: string }) => Promise.resolve(),
   addListener: (callback: (emission: Emission) => void) => {

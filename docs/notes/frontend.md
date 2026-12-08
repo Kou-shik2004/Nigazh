@@ -177,8 +177,13 @@ means "signed out". The API client's `auth` callback lets it through, and the er
 trying again". `navigator.onLine` is not a good signal (some VPNs leave it `false`, clerk/javascript #10264).
 
 **When Clerk's script fails to load, `isLoaded` stays `false` for ever.** A page that waits for `isLoaded` shows its loading
-screen without end. Clerk's `<ClerkFailed>` (and `<ClerkLoading>`) tell the two apart; `AppRouter` shows the unavailable page
-for the first.
+screen without end. Clerk's `status` (`loading`, `ready`, `degraded`, `error`, with a `status` event; `<ClerkFailed>` reads the
+same) tells the two apart; `AppRouter` shows the unavailable page on `error`.
+
+**Waiting for Clerk before rendering any page is slow on a first visit.** Clerk's script, its UI script and two API calls
+come one after another, then the page's own code: the sign-in heading painted at 2.0 s on a fast connection and 4.7 s at
+the 75th percentile for real desktop visitors (Faro). The router now renders at once, and only the signed-in guard awaits
+Clerk's answer.
 
 **`Sentry.init` returns nothing and sends nothing when the DSN does not parse, and the test only sees an empty result.**
 Sentry's DSN parser takes `\w` only in the public key, so `https://public-example@host/1` (a hyphen) is "Invalid Sentry Dsn"

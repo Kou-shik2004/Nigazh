@@ -11,10 +11,11 @@ import { reloadPage } from '@/lib/reload'
 import { strings } from '@/strings'
 
 // What every route can read (frontend design 2): the one query client, and who is signed in. `auth` is put in by
-// `AppRouter` once Clerk has answered; the router is made once and never again (TanStack's Clerk guide).
+// `AppRouter`; the router is made once and never again (TanStack's Clerk guide). `isSignedIn` is unknown until Clerk
+// has answered; a guard awaits `signedIn`, which resolves with Clerk's answer.
 export type RouterContext = {
   queryClient: QueryClient
-  auth: { isSignedIn: boolean }
+  auth: { isSignedIn: boolean | undefined; signedIn: Promise<boolean> }
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({

@@ -29,6 +29,30 @@ function quoteSentryDebugIds(): Plugin {
   }
 }
 
+// Opens the connections to Clerk's host while the app's own script downloads: Clerk's scripts and calls come one after
+// another before a guarded page can render (V1.1 15). The host is in the publishable key, as Clerk's
+// `parsePublishableKey` reads it: the part after `pk_live_` or `pk_test_`, base64, ending in `$`. Clerk loads its
+// scripts with `crossorigin="anonymous"` and calls its API with cookies, and a browser keeps the two kinds of connection
+// apart, so there is one link for each. Read when the page is built or served, not when the config loads: knip loads
+// it with a placeholder key that is no base64.
+function preconnectClerk(publishableKey: string): Plugin {
+  return {
+    name: 'preconnect-clerk',
+    transformIndexHtml: () => {
+      const host = atob(publishableKey.split('_')[2] ?? '').replace(/\$$/, '')
+      const href = `https://${host}`
+      return [
+        {
+          tag: 'link',
+          attrs: { rel: 'preconnect', href, crossorigin: '' },
+          injectTo: 'head-prepend',
+        },
+        { tag: 'link', attrs: { rel: 'preconnect', href }, injectTo: 'head-prepend' },
+      ]
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // dev and build stop here, with a message naming every missing or wrong setting (frontend design 7, E9).
   const env = parseEnv(loadEnv(mode, import.meta.dirname, 'VITE_'))
@@ -74,6 +98,7 @@ export default defineConfig(({ mode }) => {
       tanstackRouter({ target: 'react', autoCodeSplitting: true }),
       react(),
       babel({ presets: [reactCompilerPreset()] }),
+      preconnectClerk(env.VITE_CLERK_PUBLISHABLE_KEY),
       // Last in the list, as Sentry's docs say.
       ...(uploadMaps
         ? [
