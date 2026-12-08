@@ -113,6 +113,16 @@ server {
         return 504 '{"code":"SERVICE_UNAVAILABLE","message":"We will be back in a few minutes","status":504,"override":false,"errors":[]}';
     }
 
+    # Production's edge check (docker-compose.production.yml). Nginx answers it itself: while the API copies restart this
+    # proxy answers the "back soon" 502 on purpose, and a check through the API then marked the proxy unhealthy and failed
+    # the deploy (8 Dec). The API is checked by its copies' own checks and the deploy's smoke step. CloudFront never sends
+    # this path: only `/api/*` goes to the server.
+    location = /edge-health {
+        access_log off;
+        default_type text/plain;
+        return 200 'ok';
+    }
+
     # The API (D2). `^~` keeps the page rule below away from it.
     location ^~ /api/ {
         proxy_pass http://api;

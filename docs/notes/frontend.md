@@ -365,3 +365,11 @@ that project looks at the `web` dev server, not at the built frontend.
   mid-run). A run from an empty `node_modules/.vite/vitest` passed, so CI is not affected.
 - A native date input reports a whole, valid date after each digit of the year (0002, 0020, 0202), so a filter applied
   on every change searches for those years. Fix: ignore dates before 2000.
+
+## Phosphor ships every weight of an icon
+Each `@phosphor-icons/react` icon module (2.1.10) holds its drawing in all six weights and picks one when it renders,
+so a bundler cannot drop the unused ones (phosphor-icons/react#148, open). The app draws only `regular` and `fill`.
+A build-time transform in `vite.config.ts` (`keepIconWeights`, the approach reactive-resume uses) cuts the other four
+and fails the build if Phosphor's file layout changes. On 8 Dec the first page measured 250.16 kB in CI against its
+250 kB budget; locally the transform took it from 248.26 to 242.72 kB brotli. The 28 icons in the build keep exactly
+their `regular` and `fill` entries. A new weight must be added to `keptWeights`, or that icon renders empty.

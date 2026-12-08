@@ -239,6 +239,8 @@ services:
       - /run/concert/edge.env:/run/concert/env:ro
     ports:
       - "443:8443"
+    # Proves the proxy serves, with its rendered config and the origin lock's current secret. It does not go to the API:
+    # the deploy waits on it right after the copies restart, when the proxy's 502 is the intended answer.
     healthcheck:
       test:
         - CMD
@@ -247,7 +249,7 @@ services:
         - >-
           . /run/concert/env;
           wget -q -O /dev/null --header "Host: $$DOMAIN" --header "X-Origin-Verify: $${ORIGIN_VERIFY_SECRETS%%|*}"
-          http://127.0.0.1/api/health
+          http://127.0.0.1/edge-health
       interval: 10s
       timeout: 5s
       retries: 3

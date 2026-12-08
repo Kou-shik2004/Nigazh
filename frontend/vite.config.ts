@@ -35,6 +35,38 @@ function quoteSentryDebugIds(): Plugin {
 // scripts with `crossorigin="anonymous"` and calls its API with cookies, and a browser keeps the two kinds of connection
 // apart, so there is one link for each. Read when the page is built or served, not when the config loads: knip loads
 // it with a placeholder key that is no base64.
+// Each Phosphor icon module draws its icon in all six weights and picks one when it renders, so all six ship
+// (phosphor-icons/react#148, open). The app draws only `regular` (the default) and `fill`, so the build cuts the other
+// four from each icon: about 5 kB brotli of the first page (V1.1 15). A new weight must be added to `keptWeights`, or
+// that icon renders empty. The build fails if Phosphor's file layout changes. The same transform as reactive-resume's
+// `vite.config.ts` (MIT); development keeps every weight, because Vite pre-bundles dependencies there.
+const keptWeights = new Set(['regular', 'fill'])
+function keepIconWeights(): Plugin {
+  return {
+    name: 'keep-icon-weights',
+    apply: 'build',
+    transform: {
+      filter: { id: /@phosphor-icons[\\/]react[\\/]dist[\\/]defs[\\/]/ },
+      handler(code, id) {
+        // An entry is `\n  [\n    "bold",\n    ...\n  ]`, its content indented deeper.
+        const kept = new Set<string>()
+        const result = code.replaceAll(
+          /\n {2}\[\n {4}"(\w+)",[\s\S]*?\n {2}\],?/g,
+          (entry, weight: string) => {
+            if (!keptWeights.has(weight)) return ''
+            kept.add(weight)
+            return entry
+          },
+        )
+        if (kept.size !== keptWeights.size || result.length === code.length) {
+          throw new Error(`keep-icon-weights: unexpected Phosphor layout in ${id}`)
+        }
+        return { code: result, map: null }
+      },
+    },
+  }
+}
+
 function preconnectClerk(publishableKey: string): Plugin {
   return {
     name: 'preconnect-clerk',
@@ -99,6 +131,7 @@ export default defineConfig(({ mode }) => {
       react(),
       babel({ presets: [reactCompilerPreset()] }),
       preconnectClerk(env.VITE_CLERK_PUBLISHABLE_KEY),
+      keepIconWeights(),
       // Last in the list, as Sentry's docs say.
       ...(uploadMaps
         ? [

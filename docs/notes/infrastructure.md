@@ -49,3 +49,13 @@ was deployed with the server in unlimited mode for a while, since no credit come
 5.8 plans a built-in liveness file for this (celery/celery#10977). Watch `CPUCreditBalance`, not only `CPUUtilization`:
 the second held at about 23.8% every hour, which looks harmless but is above the 20% baseline (about 28.6 credits an
 hour spent against 24 earned, the 5 an hour the balance lost).
+
+## The proxy's health check and `up --wait`
+`docker compose up --wait` stops with an error as soon as a container it waits for is unhealthy; it does not wait for a
+later check to pass. Production's proxy was checked through the API (`/api/health`). The deploy restarts the API copies
+first, and meanwhile the proxy answers its "back soon" 502, as designed. On 8 Dec that restart took over 30 s, three
+failed checks, so the proxy was unhealthy when the deploy reached it, and the deploy failed with the site already back
+(the frontend upload was skipped). The proxy now answers `/edge-health` itself, with the same Host and origin-lock
+headers, so the check proves Nginx serves with its rendered config and the current secret. The API is proven by its
+copies' own checks and the smoke step. Tried on the production image: the check passes with either secret while no API
+is reachable, a wrong secret gets 403, and only failed checks are logged.
