@@ -19,7 +19,8 @@ backend/                 the FastAPI app, the Celery tasks, the migrations and t
 ├── src/
 │   ├── __main__.py      `python -m src`: reads the settings, starts Uvicorn
 │   ├── main.py          create_app(settings) and its lifespan
-│   ├── worker.py        `python -m src.worker general|critical|scheduler`: the job processes; `ping <role>` is their health check
+│   ├── worker.py        `python -m src.worker general|critical|scheduler`: the job processes
+│   ├── ping.py          `python -m src.ping <role>`: their health check, loading only Celery
 │   ├── core/            what every area uses: settings, logging, database, stores, the Celery app, the send helper, rate limiter, errors, base models, middleware, live streams, telemetry
 │   ├── <area>/          one folder per area (below)
 │   ├── seed.py          `task seed`: the demo Shows and accounts; seed_posters/ holds their pictures

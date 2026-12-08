@@ -254,9 +254,14 @@ def test_the_scheduler_answers_its_ping_logs_as_the_scheduler_and_stops_on_sigte
 
 def run_worker_command(*arguments: str, **core: Any) -> subprocess.CompletedProcess[str]:
     """`python -m src.worker ...` as the container runs it, to its end."""
+    return run_module("src.worker", *arguments, **core)
+
+
+def run_module(module: str, *arguments: str, **core: Any) -> subprocess.CompletedProcess[str]:
+    """`python -m <module> ...` as the container runs it, to its end."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("CONCERT_")}
     return subprocess.run(
-        [sys.executable, "-m", "src.worker", *arguments],
+        [sys.executable, "-m", module, *arguments],
         cwd=BACKEND,
         env=base | settings_env(log_format="json", **core),
         capture_output=True,
@@ -267,13 +272,13 @@ def run_worker_command(*arguments: str, **core: Any) -> subprocess.CompletedProc
 
 
 def test_the_health_check_command_fails_with_no_worker_and_passes_with_one(tmp_path: Path) -> None:
-    # 3.14: the container's health check is `python -m src.worker ping <role>`.
-    before = run_worker_command("ping", "critical")
+    # 3.14: the container's health check is `python -m src.ping <role>` (`.scratch/cpu-credits/`).
+    before = run_module("src.ping", "critical")
     worker = Job("critical", tmp_path / "critical.log", plain_name=True).start()
     try:
         worker.wait_until_it_answers()
-        during = run_worker_command("ping", "critical")
-        other_role = run_worker_command("ping", "general")
+        during = run_module("src.ping", "critical")
+        other_role = run_module("src.ping", "general")
     finally:
         worker.close()
 
@@ -283,9 +288,7 @@ def test_the_health_check_command_fails_with_no_worker_and_passes_with_one(tmp_p
     assert other_role.returncode == 1
 
 
-@pytest.mark.parametrize(
-    "arguments", [[], ["nonsense"], ["ping"], ["ping", "nonsense"], ["ping", "general", "more"]]
-)
+@pytest.mark.parametrize("arguments", [[], ["nonsense"], ["ping"], ["ping", "general"]])
 def test_an_unknown_role_or_a_wrong_command_prints_the_usage_and_exits_with_2(
     arguments: list[str],
 ) -> None:
@@ -293,6 +296,16 @@ def test_an_unknown_role_or_a_wrong_command_prints_the_usage_and_exits_with_2(
 
     assert result.returncode == 2
     assert "usage: python -m src.worker general|critical|scheduler" in result.stderr
+
+
+@pytest.mark.parametrize("arguments", [[], ["nonsense"], ["worker"], ["general", "more"]])
+def test_a_wrong_health_check_command_prints_its_usage_and_exits_with_2(
+    arguments: list[str],
+) -> None:
+    result = run_module("src.ping", *arguments)
+
+    assert result.returncode == 2
+    assert "usage: python -m src.ping general|critical|scheduler" in result.stderr
 
 
 def test_a_missing_setting_stops_the_process_and_names_the_variable() -> None:

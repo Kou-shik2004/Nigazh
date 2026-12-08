@@ -186,7 +186,7 @@ services:
     command: ["sh", "-c", ". /run/concert/env; exec python -m src.worker general"]
     healthcheck:
       <<: *job-healthcheck
-      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.worker ping general"]
+      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.ping general"]
     stop_grace_period: 150s
     labels:
       autoheal: "true"
@@ -198,7 +198,7 @@ services:
     command: ["sh", "-c", ". /run/concert/env; exec python -m src.worker critical"]
     healthcheck:
       <<: *job-healthcheck
-      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.worker ping critical"]
+      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.ping critical"]
     stop_grace_period: 150s
     labels:
       autoheal: "true"
@@ -210,7 +210,7 @@ services:
     command: ["sh", "-c", ". /run/concert/env; exec python -m src.worker scheduler"]
     healthcheck:
       <<: *job-healthcheck
-      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.worker ping scheduler"]
+      test: ["CMD", "sh", "-c", ". /run/concert/env; exec python -m src.ping scheduler"]
     stop_grace_period: 150s
     labels:
       autoheal: "true"

@@ -19,7 +19,8 @@ compose/production/render-settings.sh
 systemctl stop concert-restart-unhealthy.timer concert-restart-unhealthy.service
 trap 'systemctl start concert-restart-unhealthy.timer' EXIT
 
-# The image is private while the repository is. The login lives in memory, never in /root.
+# The image is private: its package keeps its own visibility, apart from the repository's. The login lives in
+# memory, never in /root.
 export DOCKER_CONFIG=/run/concert/docker
 token=$(aws ssm get-parameters-by-path --region ap-southeast-2 --path /concert/production/server --with-decryption \
   --output json | jq -r '.Parameters[] | select(.Name | endswith("/GHCR_READ_TOKEN")) | .Value')

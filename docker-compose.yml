@@ -275,9 +275,9 @@ services:
     <<: *job-process
     command: ["python", "-m", "src.worker", "general"]
     healthcheck:
-      test: ["CMD", "python", "-m", "src.worker", "ping", "general"]
+      test: ["CMD", "python", "-m", "src.ping", "general"]
       interval: 30s
-      # The ping waits up to 5 s for an answer (src/worker.py), and Python takes a second to start.
+      # The ping waits up to 5 s for an answer (src/ping.py), and Python takes a second to start.
       timeout: 20s
       retries: 3
       start_period: 60s
@@ -286,7 +286,7 @@ services:
     <<: *job-process
     command: ["python", "-m", "src.worker", "critical"]
     healthcheck:
-      test: ["CMD", "python", "-m", "src.worker", "ping", "critical"]
+      test: ["CMD", "python", "-m", "src.ping", "critical"]
       interval: 30s
       timeout: 20s
       retries: 3
@@ -296,7 +296,7 @@ services:
     <<: *job-process
     command: ["python", "-m", "src.worker", "scheduler"]
     healthcheck:
-      test: ["CMD", "python", "-m", "src.worker", "ping", "scheduler"]
+      test: ["CMD", "python", "-m", "src.ping", "scheduler"]
       interval: 30s
       timeout: 20s
       retries: 3
