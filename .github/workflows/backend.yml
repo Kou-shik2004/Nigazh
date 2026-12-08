@@ -6,8 +6,12 @@ name: backend
 
 on:
   push:
+    # Markdown under backend/ (the migrations guide) changes neither the image's behaviour nor a test, and a run
+    # would make the deploy restart every copy for it (cpu-credits 03); the notices under src/ ship in the image.
     paths:
       - backend/**
+      - '!backend/**/*.md'
+      - backend/src/**
       - compose/**
       - docker-compose.yml
       - docker-compose.production.yml
@@ -17,6 +21,8 @@ on:
   pull_request:
     paths:
       - backend/**
+      - '!backend/**/*.md'
+      - backend/src/**
       - compose/**
       - docker-compose.yml
       - docker-compose.production.yml
