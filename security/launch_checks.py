@@ -666,7 +666,9 @@ def main(out: pathlib.Path) -> int:
             and h.get("x-content-type-options") == "nosniff"
             and "referrer-policy" in h
             and not re.search(r"\d", h.get("server", "")),
-            f"CSP {'enforced' if 'content-security-policy' in h else 'report-only'}, "
+            # Both headers can be there: the enforced one may hold only `frame-ancestors`.
+            f"enforced CSP {h.get('content-security-policy')!r}, report-only CSP "
+            f"{'present' if 'content-security-policy-report-only' in h else 'absent'}, "
             f"Referrer-Policy {h.get('referrer-policy')}, Server {h.get('server')!r}",
         )
 
