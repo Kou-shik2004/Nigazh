@@ -135,17 +135,29 @@ describe('the privacy notice', () => {
     ).toBeTruthy()
   })
 
-  it('ends by saying there is no support mailbox', async () => {
+  it('ends with the contact address', async () => {
     renderApp('/privacy')
     await heading()
 
-    const contact = screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section')
+    const contact = within(
+      screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section') as HTMLElement,
+    )
     expect(
-      within(contact as HTMLElement).getByText(
-        'Nigazh is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+      contact.getByText((_, element) =>
+        element?.tagName === 'P'
+          ? element.textContent ===
+            'For questions about a booking or about your data, write to help@nigazh.app.'
+          : false,
       ),
     ).toBeTruthy()
-    expect(within(contact as HTMLElement).queryByRole('link')).toBeNull()
+    expect(contact.getByRole('link', { name: 'help@nigazh.app' }).getAttribute('href')).toBe(
+      'mailto:help@nigazh.app',
+    )
+    expect(
+      contact.getByText(
+        'To remove your data, you can also delete your account on the Account page.',
+      ),
+    ).toBeTruthy()
   })
 })
 
@@ -191,17 +203,29 @@ describe('the terms of use', () => {
     ).toBeTruthy()
   })
 
-  it('end by saying there is no support mailbox', async () => {
+  it('end with the contact address', async () => {
     renderApp('/terms')
     await heading()
 
-    const contact = screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section')
+    const contact = within(
+      screen.getByRole('heading', { level: 2, name: 'Contact' }).closest('section') as HTMLElement,
+    )
     expect(
-      within(contact as HTMLElement).getByText(
-        'Nigazh is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+      contact.getByText((_, element) =>
+        element?.tagName === 'P'
+          ? element.textContent ===
+            'For questions about a booking or about your data, write to help@nigazh.app.'
+          : false,
       ),
     ).toBeTruthy()
-    expect(within(contact as HTMLElement).queryByRole('link')).toBeNull()
+    expect(contact.getByRole('link', { name: 'help@nigazh.app' }).getAttribute('href')).toBe(
+      'mailto:help@nigazh.app',
+    )
+    expect(
+      contact.getByText(
+        'To remove your data, you can also delete your account on the Account page.',
+      ),
+    ).toBeTruthy()
   })
 })
 
@@ -299,7 +323,7 @@ describe.each([
     },
   ],
 ] as const)('the footer on %s', (_name, open) => {
-  it('has the two notices and says it is a demo, with no mail link', async () => {
+  it('has the two notices and the contact address, and says it is a demo', async () => {
     open()
     const footer = within(await screen.findByRole('contentinfo'))
 
@@ -307,7 +331,10 @@ describe.each([
       '/privacy',
     )
     expect(footer.getByRole('link', { name: 'Terms of use' }).getAttribute('href')).toBe('/terms')
+    expect(footer.getByRole('link', { name: 'help@nigazh.app' }).getAttribute('href')).toBe(
+      'mailto:help@nigazh.app',
+    )
     expect(footer.getByText('Demo site. No real money is charged.')).toBeTruthy()
-    expect(footer.getAllByRole('link')).toHaveLength(2)
+    expect(footer.getAllByRole('link')).toHaveLength(3)
   })
 })

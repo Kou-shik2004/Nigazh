@@ -44,7 +44,17 @@ export function LegalPage({
       ))}
       <section className="flex flex-col gap-md">
         <h2 className="type-headline-md">{strings.legal.contact.heading}</h2>
-        <p className="type-body-md">{strings.legal.contact.text}</p>
+        <p className="type-body-md">
+          {strings.legal.contact.write}{' '}
+          <a
+            href={`mailto:${strings.contactEmail}`}
+            className="text-primary underline underline-offset-4"
+          >
+            {strings.contactEmail}
+          </a>
+          .
+        </p>
+        <p className="type-body-md">{strings.legal.contact.removal}</p>
       </section>
     </article>
   )

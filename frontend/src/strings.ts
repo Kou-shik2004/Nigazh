@@ -5,8 +5,12 @@ export const strings = {
   // What every footer says: this is a demo, so nobody is misled about money (frontend design 8).
   footerNote: 'Demo site. No real money is charged.',
   theme: { label: 'Change theme', choices: { light: 'Light', dark: 'Dark', system: 'System' } },
-  // The name of the footer's two links to the privacy notice and the terms, for a screen reader's list of landmarks.
-  footerNoticesLabel: 'Privacy and terms',
+  // The address that receives mail (V1.1 17): the footer shows it on every page, so help sits in one place (WCAG
+  // 3.2.6, frontend design 8), and the privacy notice and the terms end with it.
+  contactEmail: 'help@nigazh.app',
+  // The name of the footer's links to the privacy notice, the terms and the contact address, for a screen reader's
+  // list of landmarks.
+  footerNoticesLabel: 'Privacy, terms and contact',
   // What the app is, in one sentence: the sign-in page shows it, and `index.html` has the same words for link previews
   // (E11; a test keeps the two equal).
   site: {
@@ -571,7 +575,9 @@ export const strings = {
   legal: {
     contact: {
       heading: 'Contact',
-      text: 'Nigazh is a demo project with no support mailbox. To remove your data, delete your account on the Account page.',
+      // The address follows this text as a mail link, then a full stop.
+      write: 'For questions about a booking or about your data, write to',
+      removal: 'To remove your data, you can also delete your account on the Account page.',
     },
     privacy: {
       intro: 'This notice says what Nigazh keeps about you, why, and who helps us do it.',

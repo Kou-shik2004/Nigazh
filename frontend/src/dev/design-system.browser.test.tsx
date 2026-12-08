@@ -349,8 +349,9 @@ describe('focus', () => {
     // Counted from the page: skip link, wordmark, "Sell tickets", the theme switch (one stop for its three radios),
     // 6 idle buttons, 6 loading buttons (they keep focus; the pinned pictures and the native disabled ones are not tab
     // stops), the disabled-with-reason button, the icon button, 2 buttons in the empty states, 2 toast buttons, the
-    // seat map's 3 zoom buttons and focus button, 2 dialog triggers and the footer's two links to the notices.
-    expect(stops.length).toBe(30)
+    // seat map's 3 zoom buttons and focus button, 2 dialog triggers and the footer's three links (the two notices and
+    // the contact address).
+    expect(stops.length).toBe(31)
     expect(new Set(stops.map((stop) => JSON.stringify(stop)))).toEqual(
       new Set([
         JSON.stringify({

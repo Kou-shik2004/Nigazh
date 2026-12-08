@@ -37,8 +37,9 @@ type NoticeLink = (props: {
 const noticeClass =
   'inline-flex min-h-11 items-center type-label-lg text-muted-foreground underline-offset-4 hover:text-foreground hover:underline'
 
-// The frame of every page: skip link, header, main area, footer with the links to the privacy notice and the terms
-// (E11). The name in the header and the notice links are given, because a link needs the router.
+// The frame of every page: skip link, header, main area, footer with the links to the privacy notice, the terms and
+// the contact address (E11, V1.1 17). The name in the header and the notice links are given, because a link needs
+// the router.
 function AppFrame({
   brand,
   nav,
@@ -90,6 +91,9 @@ function AppFrame({
             <Notice to="/terms" className={noticeClass}>
               {strings.pages.terms}
             </Notice>
+            <a href={`mailto:${strings.contactEmail}`} className={noticeClass}>
+              {strings.contactEmail}
+            </a>
           </nav>
         </div>
       </footer>
