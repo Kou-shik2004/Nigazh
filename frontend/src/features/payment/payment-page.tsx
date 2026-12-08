@@ -28,7 +28,17 @@ function failureText(reason: FailureReason | null): string {
   }
 }
 
-// "Confirming your payment…" until the server has settled it (frontend design 4).
+// "Confirming your payment…": while the first read loads (the route's loading screen) and until the server has settled
+// the payment (frontend design 4).
+export function Confirming() {
+  return (
+    <output className="stage-glow flex flex-col items-center gap-lg py-3xl type-headline-md">
+      <Spinner />
+      {text.confirming}
+    </output>
+  )
+}
+
 export function PaymentPage({ paymentId }: { paymentId: string }) {
   const { data } = useSuspenseQuery(paymentOptions(paymentId))
   const queryClient = useQueryClient()
@@ -48,14 +58,7 @@ export function PaymentPage({ paymentId }: { paymentId: string }) {
       />
     )
   }
-  if (data.status === 'created') {
-    return (
-      <output className="stage-glow flex flex-col items-center gap-lg py-3xl type-headline-md">
-        <Spinner />
-        {text.confirming}
-      </output>
-    )
-  }
+  if (data.status === 'created') return <Confirming />
   return (
     <div className="mx-auto flex max-w-prose flex-col items-center gap-lg py-xl text-center">
       <h1 className="type-headline-md">{text.failed}</h1>
