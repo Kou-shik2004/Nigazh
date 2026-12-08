@@ -78,6 +78,13 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
       override     = true
     }
   }
+  # S3's `Server: AmazonS3` names software; removed, CloudFront sends `Server: CloudFront` (D19; AWS re:Post, "How do I
+  # remove or modify HTTP response headers in CloudFront?").
+  remove_headers_config {
+    items {
+      header = "Server"
+    }
+  }
   custom_headers_config {
     items {
       header   = "Content-Security-Policy-Report-Only"
@@ -88,6 +95,16 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
       header   = "Permissions-Policy"
       value    = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()"
       override = true
+    }
+  }
+}
+
+# The API's answers keep the backend's own headers (D19); only Nginx's `Server: nginx` is removed, as on the pages.
+resource "aws_cloudfront_response_headers_policy" "api" {
+  name = "concert-api"
+  remove_headers_config {
+    items {
+      header = "Server"
     }
   }
 }
@@ -140,13 +157,14 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   ordered_cache_behavior {
-    path_pattern             = "/api/*"
-    target_origin_id         = "server"
-    viewer_protocol_policy   = "redirect-to-https"
-    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
-    cached_methods           = ["GET", "HEAD"]
-    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
-    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.api.id
+    path_pattern               = "/api/*"
+    target_origin_id           = "server"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.api.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.api.id
   }
 
   ordered_cache_behavior {
