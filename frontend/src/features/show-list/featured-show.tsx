@@ -11,8 +11,10 @@ import { strings } from '@/strings'
 import type { ShowSearch } from './search'
 import { useShows } from './use-shows'
 
-// The hero's frame, its padding and its poster column, shared with the box that holds its place while it loads.
-const frame = 'relative isolate overflow-hidden rounded-lg border border-border bg-surface'
+// The hero's frame, its padding and its poster column, shared with the box that holds its place while it loads. On a
+// phone the text sets the height: the frame's minimum is the hero's measured height there (339 px, 8 Dec).
+const frame =
+  'relative isolate flex min-h-85 flex-col justify-center overflow-hidden rounded-lg border border-border bg-surface lg:min-h-0'
 const body = 'flex gap-lg p-lg lg:gap-2xl lg:p-2xl'
 const posterColumn = 'w-28 shrink-0 lg:order-last lg:w-72'
 

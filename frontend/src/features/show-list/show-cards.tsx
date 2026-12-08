@@ -50,14 +50,16 @@ export function ShowCards({ shows }: { shows: BrowseCard[] }) {
 }
 
 // The list's own shape: a Poster box and two lines of text for each card.
-export function ShowCardsSkeleton() {
+// `pulse` off: the same boxes, empty and still, to hold the list's place before the wait is long enough to show it.
+export function ShowCardsSkeleton({ pulse = true }: { pulse?: boolean }) {
+  const Box = pulse ? Skeleton : 'div'
   return (
     <ul aria-hidden="true" className={grid}>
       {[0, 1, 2, 3].map((slot) => (
         <li key={slot} className="flex flex-col gap-sm">
-          <Skeleton className="aspect-3/4" />
-          <Skeleton className="h-8" />
-          <Skeleton className="h-4 w-2/3" />
+          <Box className="aspect-3/4" />
+          <Box className="h-8" />
+          <Box className="h-4 w-2/3" />
         </li>
       ))}
     </ul>

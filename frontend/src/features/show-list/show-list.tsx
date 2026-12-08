@@ -29,6 +29,8 @@ export function ShowList({
   )
   const waiting = query.isFetching && (query.isPending || query.isPlaceholderData)
   const skeleton = useDelayedPending(waiting)
+  // The first answer has nothing to keep on screen: the cards' boxes hold the place, so the footer is not pushed away.
+  const firstLoad = query.isFetching && query.isPending
 
   return (
     <>
@@ -48,8 +50,8 @@ export function ShowList({
         </div>
       )}
       <div aria-busy={waiting || skeleton} className="flex flex-col gap-xl">
-        {skeleton ? (
-          <ShowCardsSkeleton />
+        {skeleton || firstLoad ? (
+          <ShowCardsSkeleton pulse={skeleton} />
         ) : (
           query.data && <Results answer={query.data} onClear={onClear} />
         )}
