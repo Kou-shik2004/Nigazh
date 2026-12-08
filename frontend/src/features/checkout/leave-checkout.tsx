@@ -8,9 +8,12 @@ import { strings } from '@/strings'
 
 const handledCodes: ErrorCode[] = ['BOOKING_PAUSED', 'SERVICE_BUSY', 'INTERNAL_SERVER_ERROR']
 
-// Leaving checkout while the Reservation runs asks first, and "yes" releases the Seats (frontend design 6). The page's
-// own moves (the timer's end, a payment sent) navigate with `ignoreBlocker`.
-export function LeaveCheckout({ showId, active }: { showId: string; active: boolean }) {
+type Props = { showId: string; active: boolean; queued: boolean }
+
+// Leaving checkout while the Reservation runs asks first, and "yes" releases the Seats (frontend design 6). On a queued
+// Show the release also ends the Buyer's turn (3.8), so the dialog says so. The page's own moves (the timer's end, a
+// payment sent) navigate with `ignoreBlocker`.
+export function LeaveCheckout({ showId, active, queued }: Props) {
   const blocker = useBlocker({
     shouldBlockFn: ({ next }) => active && next.pathname !== '/sign-in',
     enableBeforeUnload: () => active,
@@ -24,7 +27,7 @@ export function LeaveCheckout({ showId, active }: { showId: string; active: bool
   return (
     <ConfirmDialog
       title={text.title}
-      consequence={text.consequence}
+      consequence={queued ? text.queuedConsequence : text.consequence}
       confirm={text.confirm}
       keep={text.stay}
       open={blocker.status === 'blocked'}

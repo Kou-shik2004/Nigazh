@@ -70,7 +70,7 @@ export function CheckoutPage({ show }: { show: ShowDetail }) {
       </section>
       <p className="rounded-md bg-surface-raised p-lg type-body-sm">{strings.checkout.demo}</p>
       <Pay showId={show.id} onSent={() => setSent(true)} />
-      <LeaveCheckout showId={show.id} active={seconds > 0 && !sent} />
+      <LeaveCheckout showId={show.id} active={seconds > 0 && !sent} queued={show.queueEnabled} />
     </div>
   )
 }

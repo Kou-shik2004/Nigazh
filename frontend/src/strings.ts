@@ -291,6 +291,9 @@ export const strings = {
     leave: {
       title: 'Leave and release your seats?',
       consequence: 'Other people will be able to book them.',
+      // A queued Show: a released Reservation ends the turn (3.8).
+      queuedConsequence:
+        'Other people will be able to book them. Your turn ends, and to book again you join the queue at the back.',
       confirm: 'Leave',
       stay: 'Stay here',
     },

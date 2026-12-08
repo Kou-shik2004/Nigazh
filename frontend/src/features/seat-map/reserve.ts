@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
 import { reservationsReserveSeatsMutation } from '@/client/@tanstack/react-query.gen'
-import type { ErrorCode } from '@/lib/errors'
+import { ApiError, type ErrorCode } from '@/lib/errors'
 import { removePass } from '@/lib/queue-pass'
 
 import type { SelectionStore } from './selection'
@@ -41,4 +41,20 @@ export function useReserve(selection?: SelectionStore) {
 export function useToCheckout(showId: string) {
   const navigate = useNavigate()
   return () => void navigate({ to: '/shows/$showId/checkout', params: { showId } })
+}
+
+// A reserve refused for want of a pass (the turn ended: checkout left, an old tab, a typed address) sends the Buyer to
+// the queue page, where they join again (3.8), the same move as `PassEnd`. Passed to `mutate`, like `useToCheckout`.
+export function useToQueue(showId: string) {
+  const navigate = useNavigate()
+  return (error: unknown) => {
+    if (!(error instanceof ApiError) || error.code !== 'QUEUE_PASS_REQUIRED') return
+    removePass(showId)
+    void navigate({
+      to: '/shows/$showId/queue',
+      params: { showId },
+      search: { turnEnded: true },
+      replace: true,
+    })
+  }
 }

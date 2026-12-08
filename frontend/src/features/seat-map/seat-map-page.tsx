@@ -21,7 +21,7 @@ import { seatAt, type SeatPlace } from './hit-test'
 import { Legend } from './legend'
 import { PassEnd } from './pass-end'
 import { seatMapOptions } from './queries'
-import { useReserve, useToCheckout } from './reserve'
+import { useReserve, useToCheckout, useToQueue } from './reserve'
 import { ReserveCheck } from './reserve-check'
 import { SeatCanvas } from './seat-canvas'
 import { freeCount, isFree, type SeatStates } from './seat-state'
@@ -200,6 +200,7 @@ function useReserves(show: ShowDetail, selection: SelectionStore | undefined, re
   const reserve = useReserve(selection)
   const best = useReserve()
   const toCheckout = useToCheckout(show.id)
+  const toQueue = useToQueue(show.id)
   // The Seats of the last reserve that was refused because one of them was taken.
   const [asked, setAsked] = useState<number[]>([])
   const onContinue = (seats: number[], token?: string) => {
@@ -214,6 +215,7 @@ function useReserves(show: ShowDetail, selection: SelectionStore | undefined, re
       {
         onSuccess: toCheckout,
         onError: (error) => {
+          toQueue(error)
           if (!(error instanceof ApiError) || error.code !== 'SEAT_TAKEN') return
           setAsked(seats)
           read()
@@ -225,7 +227,7 @@ function useReserves(show: ShowDetail, selection: SelectionStore | undefined, re
     if (!best.variables || reserve.isPending || best.isPending) return
     best.mutate(
       { ...best.variables, headers: { 'Captcha-Token': token } },
-      { onSuccess: toCheckout },
+      { onSuccess: toCheckout, onError: toQueue },
     )
   }
   return { reserve, best, asked, onContinue, retryBest }

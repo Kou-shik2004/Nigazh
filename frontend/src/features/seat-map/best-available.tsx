@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { SelectField, TextField } from '@/components/ui/text-field'
 import { strings } from '@/strings'
 
-import { type useReserve, useToCheckout } from './reserve'
+import { type useReserve, useToCheckout, useToQueue } from './reserve'
 import { ReserveRefusal } from './reserve-refusal'
 
 const text = strings.seatMap.best
@@ -35,6 +35,7 @@ export function BestAvailable({
 }) {
   const headingId = useId()
   const toCheckout = useToCheckout(show.id)
+  const toQueue = useToQueue(show.id)
   const form = useForm<z.output<ReturnType<typeof schemaFor>>>({
     resolver: zodResolver(schemaFor(show.ticketLimit)),
     mode: 'onBlur',
@@ -42,7 +43,7 @@ export function BestAvailable({
   })
   const submit = form.handleSubmit((body) => {
     if (busy) return
-    reserve.mutate({ path: { showId: show.id }, body }, { onSuccess: toCheckout })
+    reserve.mutate({ path: { showId: show.id }, body }, { onSuccess: toCheckout, onError: toQueue })
   })
   return (
     <form
