@@ -614,7 +614,12 @@ export const strings = {
           items: [
             { name: 'Clerk', text: 'sign-in and your account.' },
             { name: 'Razorpay', text: 'payments.' },
-            { name: 'Brevo', text: 'the emails we send you.' },
+            {
+              name: 'Brevo',
+              // Brevo adds an open pixel and rewrites every link, and its free plan cannot turn that off; its anonymous
+              // tracking is on, so nothing is tied to a person (V1.1 16).
+              text: 'the emails we send you. It counts how many are opened and which links are clicked, but not who opened or clicked them.',
+            },
             { name: 'Sentry', text: 'crash reports.' },
             { name: 'Grafana', text: 'how fast and how well the site works.' },
             { name: 'Cloudflare Turnstile', text: 'the check that tells people from bots.' },

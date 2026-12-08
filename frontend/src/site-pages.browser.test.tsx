@@ -89,7 +89,7 @@ describe('the privacy notice', () => {
     expect(itemsUnder('Who handles your data')).toEqual([
       'Clerk: sign-in and your account.',
       'Razorpay: payments.',
-      'Brevo: the emails we send you.',
+      'Brevo: the emails we send you. It counts how many are opened and which links are clicked, but not who opened or clicked them.',
       'Sentry: crash reports.',
       'Grafana: how fast and how well the site works.',
       'Cloudflare Turnstile: the check that tells people from bots.',
