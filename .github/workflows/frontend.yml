@@ -70,26 +70,10 @@ jobs:
       - name: npm ci
         run: npm ci
 
-      # Advisories let through until a date (Koushik, 1 Dec: a red CI does not hold up the deploy). Each touches only dev
-      # tools (`npm audit --omit=dev` is clean), and its fix is younger than the 7-day
-      # rule (`min-release-age=7`) allows until then. Any other advisory, or one past its date, still fails.
-      # - minimatch GHSA-3924-r96c-gp9w (5 Dec, low): fixed in 11.0.10, old enough on 7 Dec 19:39 UTC. Through 7 Dec.
-      # Delete each line once its override lands (v1-1 ticket 09), and the step's exception with the last one.
       - name: npm audit
         run: |
-          audit() {
-            report=$(npm audit --json "$@" || true)
-            echo "$report" | jq -e 'has("vulnerabilities")' >/dev/null || { echo "$report"; return 1; }
-            others=$(echo "$report" | jq -r --arg today "$(date -u +%F)" '{
-                "https://github.com/advisories/GHSA-3924-r96c-gp9w": "2026-12-07"
-              } as $through
-              | [.vulnerabilities[].via[] | objects | .url] | unique
-              | map(select(($through[.] // "") < $today)) | .[]')
-            [ -z "$others" ] || { npm audit "$@"; return 1; }
-            echo "only advisories let through until their date (see the step's comment)"
-          }
-          audit
-          audit --prefix codegen
+          npm audit
+          npm audit --prefix codegen
 
       # The API contract (frontend design 10, E14): the document comes from the backend image, because the docs routes
       # are hidden in production. The image is built from the backend job's cache (read only).
