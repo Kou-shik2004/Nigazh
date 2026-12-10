@@ -26,6 +26,12 @@ function putRootInPage(path = '/') {
   return root
 }
 
+// The app each test started, stopped after it: a running app would keep its listeners and its Clerk link into the next test.
+let stop: (() => void) | undefined
+function run(container: HTMLElement) {
+  stop = start(container)
+}
+
 describe('start', () => {
   beforeEach(() => {
     fakeClerk.reset()
@@ -41,13 +47,15 @@ describe('start', () => {
     vi.stubEnv('VITE_SITE_URL', 'https://nigazh.example')
   })
   afterEach(async () => {
+    act(() => stop?.())
+    stop = undefined
     vi.unstubAllEnvs()
     document.body.replaceChildren()
     await Sentry.close()
   })
 
   it('renders the app when the settings are valid', async () => {
-    start(putRootInPage())
+    run(putRootInPage())
 
     expect((await screen.findByRole('heading', { level: 1, name: 'Shows' })).textContent).toBe(
       'Shows',
@@ -58,14 +66,14 @@ describe('start', () => {
   it('configures the API client before the first page asks it for anything', async () => {
     client.setConfig({ baseUrl: 'https://elsewhere.example', throwOnError: false })
 
-    start(putRootInPage())
+    run(putRootInPage())
 
     await screen.findByRole('heading', { level: 1, name: 'Shows' })
     expect(client.getConfig()).toMatchObject({ baseUrl: '', throwOnError: true })
   })
 
   it('gives Clerk the publishable key of the settings', async () => {
-    start(putRootInPage())
+    run(putRootInPage())
 
     await screen.findByRole('heading', { level: 1, name: 'Shows' })
     expect(fakeClerk.providerProps?.publishableKey).toBe(publishableKey)
@@ -73,7 +81,7 @@ describe('start', () => {
 
   // Clerk's own sign-out buttons (the account page, later) end on the sign-in page, as the 401 path does.
   it('sends a person who signs out through Clerk to the sign-in page', async () => {
-    start(putRootInPage())
+    run(putRootInPage())
 
     await screen.findByRole('heading', { level: 1, name: 'Shows' })
     expect(fakeClerk.providerProps?.afterSignOutUrl).toBe('/sign-in')
@@ -82,7 +90,7 @@ describe('start', () => {
   // Clerk moves between its own steps, and to the page after sign-in, by calling these. Through the router, the page is
   // not loaded again and the query cache stays.
   it('lets Clerk move through the router, without loading the page again', async () => {
-    start(putRootInPage())
+    run(putRootInPage())
     await screen.findByRole('heading', { level: 1, name: 'Shows' })
     const loadedBefore = performance.timeOrigin
     const { routerPush, routerReplace } = fakeClerk.providerProps as {
@@ -110,7 +118,12 @@ describe('start', () => {
         return HttpResponse.json(meAnswer)
       }),
     )
-    start(putRootInPage())
+    // As the real Clerk does, it loads after the first render (its script comes from its own host), and the guard's read
+    // of /me waits for it. A Clerk loaded on the first render would let the router's guard, which starts in a layout
+    // effect, ask before `ApiAuth`'s effect has made the link: a case the real Clerk never makes.
+    fakeClerk.set({ isLoaded: false })
+    act(() => run(putRootInPage()))
+    act(() => fakeClerk.set({ isLoaded: true, isSignedIn: true }))
     await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
     await accountsReadMe()
@@ -158,7 +171,7 @@ describe('start', () => {
       vi.stubEnv('VITE_ENVIRONMENT', 'production')
       vi.stubEnv('VITE_SENTRY_DSN', 'https://publicexample@sentry.invalid/1')
       vi.stubEnv('VITE_RELEASE', release)
-      start(putRootInPage())
+      run(putRootInPage())
 
       await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
@@ -193,7 +206,7 @@ describe('start', () => {
       // The app's reads are tried three times, 1 s and 2 s apart; this test is about the report, not the retries.
       const before = queryClient.getDefaultOptions()
       queryClient.setDefaultOptions({ queries: { ...before.queries, retry: false } })
-      start(putRootInPage())
+      run(putRootInPage())
 
       await vi.waitFor(
         () => expect(reports.some((body) => body.includes('a crash for the report'))).toBe(true),
@@ -209,7 +222,7 @@ describe('start', () => {
 
     it.each(['development', 'staging'])('does not start Sentry in %s', async (environment) => {
       vi.stubEnv('VITE_ENVIRONMENT', environment)
-      start(putRootInPage())
+      run(putRootInPage())
 
       await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
@@ -230,7 +243,7 @@ describe('start', () => {
     })
 
     it('reloads once while the router is going to another page', async () => {
-      start(putRootInPage('/sign-in'))
+      run(putRootInPage('/sign-in'))
       await screen.findByText('The Clerk sign-in form')
       // The guard waits for /me, so the router stays "loading" until the test lets the answer through.
       let openGate: () => void = () => undefined
@@ -257,7 +270,7 @@ describe('start', () => {
     })
 
     it('does nothing while the router is idle (a hover on a link)', async () => {
-      start(putRootInPage())
+      run(putRootInPage())
       await screen.findByRole('heading', { level: 1, name: 'Shows' })
 
       const event = preloadError()

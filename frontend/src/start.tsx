@@ -15,8 +15,9 @@ import { startSentry } from '@/lib/sentry'
 import { createAppRouter } from '@/router'
 
 // The first thing the app does (frontend design 1, Map 1): a missing or wrong setting stops it here, before
-// anything is drawn.
-export function start(container: HTMLElement | null) {
+// anything is drawn. Returns the function that undoes it (the page itself never calls it; the tests do, so one test's
+// app does not keep running into the next).
+export function start(container: HTMLElement | null): () => void {
   const env = readEnv()
   // Map 1: the settings, then crash reports, so a crash in anything below is caught. Only a production build sends any.
   const rootOptions = startSentry(env)
@@ -31,10 +32,19 @@ export function start(container: HTMLElement | null) {
   // A tab left open across a deploy asks for a file that is gone; one reload loads the new build (frontend design 7, E8).
   // Only after Faro's download has ended: the handler cannot tell whose file is missing, and a blocked SDK must not
   // reload the page. This page's `index.html` was just loaded, so nothing is stale that early.
-  void faroSettled().then(() =>
-    reloadOnStaleChunk({ isNavigating: () => router.state.isLoading, reload: reloadPage }),
-  )
-  createRoot(container, rootOptions).render(
+  let stopped = false
+  let stopReloading: (() => void) | undefined
+  void faroSettled().then(() => {
+    // A stop that came first leaves nothing behind.
+    if (!stopped) {
+      stopReloading = reloadOnStaleChunk({
+        isNavigating: () => router.state.isLoading,
+        reload: reloadPage,
+      })
+    }
+  })
+  const root = createRoot(container, rootOptions)
+  root.render(
     <StrictMode>
       {/* The sign-in page is where a person lands after any sign-out, the 401 path's own included. Clerk moves between
           its own steps and to the page after sign-in through the router, so none of it reloads the page. */}
@@ -51,4 +61,10 @@ export function start(container: HTMLElement | null) {
       </ClerkProvider>
     </StrictMode>,
   )
+  // Unmounting also runs `ApiAuth`'s clean-up, which takes Clerk back from the API client.
+  return () => {
+    stopped = true
+    stopReloading?.()
+    root.unmount()
+  }
 }

@@ -29,6 +29,15 @@ function SignInPage() {
         path="/sign-in"
         signUpUrl="/sign-up"
         forceRedirectUrl={safeReturnPath(redirect)}
+        // Clerk mounts its card once its own code has loaded; until then this box holds the card's place, so the link
+        // and the notices below do not drop (CLS 0.126 on Lighthouse desktop, V1.1 22). The card is 496 px tall and at
+        // most 400 px wide (measured on production, 10 Dec, at 1350 and 390 px).
+        fallback={
+          <div
+            aria-hidden="true"
+            className="h-124 w-full max-w-100 rounded-lg border border-border bg-surface"
+          />
+        }
       />
       <p className="text-center type-body-sm text-muted-foreground">
         {strings.organizerSignUp.ask}{' '}

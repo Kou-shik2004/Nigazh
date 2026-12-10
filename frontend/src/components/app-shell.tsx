@@ -1,7 +1,7 @@
 import { useClerk } from '@clerk/react'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useMatches } from '@tanstack/react-router'
 
 import { ThemeSwitch } from '@/components/theme-switch'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -55,32 +55,37 @@ function AppFrame({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only rounded-full bg-primary type-label-lg text-primary-foreground focus:not-sr-only focus:fixed focus:top-lg focus:left-lg focus:z-50 focus:inline-flex focus:h-11 focus:items-center focus:px-4.5"
-      >
-        {strings.skipToMain}
-      </a>
-      <header className="border-b border-border">
-        {/* On a phone the links take a second row under the name and the theme switch. */}
-        <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-md px-lg py-sm lg:px-xl">
-          {brand}
-          <div className={`ml-auto flex items-center lg:order-last ${nav ? 'lg:ml-0' : ''}`}>
-            {action}
-            <ThemeSwitch />
+    <>
+      {/* The header and the main area fill the first screen, so the footer always starts below it: a page still
+          loading never shows the footer, which would then be pushed off as the page fills (CLS, frontend design 9;
+          V1.1 22, Koushik, 10 Dec). A short page has its footer one scroll away. */}
+      <div className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only rounded-full bg-primary type-label-lg text-primary-foreground focus:not-sr-only focus:fixed focus:top-lg focus:left-lg focus:z-50 focus:inline-flex focus:h-11 focus:items-center focus:px-4.5"
+        >
+          {strings.skipToMain}
+        </a>
+        <header className="border-b border-border">
+          {/* On a phone the links take a second row under the name and the theme switch. */}
+          <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-md px-lg py-sm lg:px-xl">
+            {brand}
+            <div className={`ml-auto flex items-center lg:order-last ${nav ? 'lg:ml-0' : ''}`}>
+              {action}
+              <ThemeSwitch />
+            </div>
+            {nav && <div className="w-full lg:ml-auto lg:w-auto">{nav}</div>}
           </div>
-          {nav && <div className="w-full lg:ml-auto lg:w-auto">{nav}</div>}
-        </div>
-      </header>
-      {/* `main` takes focus when the skip link is used; it is a landmark, not a control, so it draws no ring. */}
-      <main
-        id="main"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-page flex-1 px-lg py-xl focus:outline-none lg:px-xl"
-      >
-        {children}
-      </main>
+        </header>
+        {/* `main` takes focus when the skip link is used; it is a landmark, not a control, so it draws no ring. */}
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-page flex-1 px-lg py-xl focus:outline-none lg:px-xl"
+        >
+          {children}
+        </main>
+      </div>
       <footer className="mt-3xl border-t border-border">
         <div className="mx-auto flex w-full max-w-page flex-wrap items-center justify-between gap-x-xl gap-y-sm px-lg py-lg lg:px-xl">
           <p className="type-body-sm text-muted-foreground">{strings.footerNote}</p>
@@ -97,7 +102,7 @@ function AppFrame({
           </nav>
         </div>
       </footer>
-    </div>
+    </>
   )
 }
 
@@ -151,6 +156,13 @@ function SignOut() {
   )
 }
 
+// On a phone the account links take their own row (`AppFrame`). A page under `_authed` is shown only to a signed-in
+// person, so while Clerk has not answered the row's place is held empty there, or the page would drop by it when the
+// links come (CLS 0.05, V1.1 22). A wide screen has the links in the first row and needs nothing.
+function NavPlaceholder() {
+  return <div aria-hidden="true" className="h-11 lg:hidden" />
+}
+
 // The frame inside the router.
 // `signedIn` is unknown until Clerk has answered: then neither the account links nor the signed-out ones show.
 export function AppShell({
@@ -160,6 +172,9 @@ export function AppShell({
   signedIn: boolean | undefined
   children: React.ReactNode
 }) {
+  const signedInPage = useMatches({
+    select: (matches) => matches.some((match) => match.routeId === '/_authed'),
+  })
   return (
     <AppFrame
       brand={
@@ -167,7 +182,7 @@ export function AppShell({
           <Brand />
         </Link>
       }
-      nav={signedIn && <SessionNav />}
+      nav={signedIn ? <SessionNav /> : signedIn === undefined && signedInPage && <NavPlaceholder />}
       action={
         signedIn === undefined ? null : signedIn ? (
           <SignOut />
