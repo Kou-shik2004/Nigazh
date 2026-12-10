@@ -1,13 +1,16 @@
 # The one front door (3.25 C2, frontend design 10): /api/* to the server, everything else from the private bucket.
 locals {
-  # Frontend design 7. Report-only until 18-13; the same policy as compose/edge/headers.conf with production's hosts.
+  # Frontend design 7, enforced since 18-13 after a week report-only (2 to 10 Dec); the same policy as
+  # compose/edge/headers.conf with production's hosts. `lumberjack.razorpay.com` is Razorpay Checkout's tracking beacon,
+  # the one host the week's reports named (18-13, Decisions). CloudFront allows 1,783 characters here (CloudFront quotas,
+  # "Maximum length of the Content-Security-Policy header value", read 10 Dec).
   csp = join("; ", [
     "default-src 'self'",
     "script-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com https://challenges.cloudflare.com https://checkout.razorpay.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https://img.clerk.com",
     "font-src 'self'",
-    "connect-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com:* ${var.csp_sentry_host} ${var.csp_faro_host}",
+    "connect-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com:* https://lumberjack.razorpay.com ${var.csp_sentry_host} ${var.csp_faro_host}",
     "frame-src https://challenges.cloudflare.com https://*.protect.clerk.com https://api.razorpay.com https://checkout.razorpay.com",
     "worker-src 'self' blob:",
     "object-src 'none'",
@@ -55,8 +58,9 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
   name = "concert-pages"
   security_headers_config {
     strict_transport_security {
-      # The short first step (H7); 18-13 raises it to a year.
-      access_control_max_age_sec = 300
+      # A year (3.24, H7: in steps; 300 until 18-13, now that every path is HTTPS). No includeSubDomains or preload: the
+      # design names neither, and a subdomain run by an outside service (Brevo's links) may not be HTTPS.
+      access_control_max_age_sec = 31536000
       override                   = true
     }
     content_type_options {
@@ -66,10 +70,9 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = true
     }
-    # A report-only policy does not enforce frame-ancestors, so this one directive is also sent enforced. CloudFront
-    # takes Content-Security-Policy only here: as a custom header it is refused ("is a security header").
+    # CloudFront takes Content-Security-Policy only here: as a custom header it is refused ("is a security header").
     content_security_policy {
-      content_security_policy = "frame-ancestors 'none'"
+      content_security_policy = local.csp
       override                = true
     }
     # For browsers that ignore frame-ancestors (the cloudfront skill's secure default).
@@ -86,11 +89,6 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
     }
   }
   custom_headers_config {
-    items {
-      header   = "Content-Security-Policy-Report-Only"
-      value    = local.csp
-      override = true
-    }
     items {
       header   = "Permissions-Policy"
       value    = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()"

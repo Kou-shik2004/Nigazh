@@ -10,6 +10,8 @@ locals {
     CONCERT_SHOWS_POSTERS_PUBLIC_BASE_URL = "https://${var.domain}"
     CONCERT_SHOWS_POSTERS_BUCKET          = aws_s3_bucket.site.bucket
     CONCERT_QUEUE_TURNSTILE_HOSTNAME      = var.domain
+    # HSTS on the API's answers: a year, as on the pages (3.24, 18-13).
+    CONCERT_CORE_HSTS_MAX_AGE_SECONDS = "31536000"
     # The shared demo Buyer (3.27), whose Bookings job 16 cancels each night.
     CONCERT_BOOKINGS_DEMO_BUYER_EMAIL = "demo-buyer@${var.domain}"
     # The two demo logins, which a visitor must not delete (V1.1 03).

@@ -8,8 +8,8 @@ import { test } from './test'
 // out (`compose/edge/headers.conf`).
 const pageHeaders = {
   'content-security-policy':
-    "default-src 'self'; script-src 'self' https://*.clerk.accounts.dev https://*.protect.clerk.com https://challenges.cloudflare.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://img.clerk.com http://127.0.0.1:8333; font-src 'self'; connect-src 'self' https://*.clerk.accounts.dev https://*.protect.clerk.com:* http://localhost:12347; frame-src https://challenges.cloudflare.com https://*.protect.clerk.com https://api.razorpay.com https://checkout.razorpay.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-  'strict-transport-security': 'max-age=300',
+    "default-src 'self'; script-src 'self' https://*.clerk.accounts.dev https://*.protect.clerk.com https://challenges.cloudflare.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://img.clerk.com http://127.0.0.1:8333; font-src 'self'; connect-src 'self' https://*.clerk.accounts.dev https://*.protect.clerk.com:* https://lumberjack.razorpay.com http://localhost:12347; frame-src https://challenges.cloudflare.com https://*.protect.clerk.com https://api.razorpay.com https://checkout.razorpay.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'strict-transport-security': 'max-age=31536000',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy':

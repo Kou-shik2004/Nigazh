@@ -190,7 +190,7 @@ services:
       args:
         VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?set it in .env}
     environment:
-      # Where the page's CSP violations go while the policy only reports (frontend design 7).
+      # Where the page's CSP violations are reported (frontend design 7).
       CSP_REPORT_URI: ${STAGING_CSP_REPORT_URI:?set STAGING_CSP_REPORT_URI in .env (the Sentry security endpoint)}
       # The loose flood limit (3.9): above the app's 3,000 a minute, which stays the real limit.
       EDGE_FLOOD_RATE: ${STAGING_EDGE_FLOOD_RATE:-100r/s}

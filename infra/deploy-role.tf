@@ -20,7 +20,7 @@ data "aws_iam_policy_document" "deploy_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = ["${var.github_subject}:ref:refs/heads/main"]
+      values   = ["${var.github_subject}:ref:refs/heads/main"]
     }
   }
 }

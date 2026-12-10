@@ -135,7 +135,7 @@ class CoreSettings(BaseSettings):
     # The `Host` names the app answers (low-level 3): the site's own names and the one the
     # container's health check uses. `*` allows any, and production refuses it.
     allowed_hosts: list[str]
-    # HSTS starts short (3.24): a mistake stays in browsers this long. A year at launch.
+    # HSTS starts short (3.24): a mistake stays in browsers this long. Production sets a year (`infra/settings.tf`).
     hsts_max_age_seconds: int = Field(default=300, ge=0)
 
     # The IP limits (3.9, the limits table's last two rows): Claude's starting values until the load
