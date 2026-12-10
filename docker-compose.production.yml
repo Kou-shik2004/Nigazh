@@ -41,7 +41,8 @@ x-app-environment: &app-environment
   CONCERT_CORE_CACHE_URL: redis://cache-store:6379/0
   # Celery child processes of the two workers (defaults 4 and 2). Each child is a full Python process of 80 to 190 MB,
   # and with 4 and 2 the nine containers ran the 1.8 GB server out of memory (2 Dec: kernel kills, API 504s). The
-  # general count is also the refunds' cap (3.7 step 5). Ticket 18-12 measures and sets the final numbers.
+  # general count is also the refunds' cap (3.7 step 5). Kept at 2 and 1 after 18-12's reading (10 Dec): with them the
+  # server's active memory fits (memory pressure 0); 4 and 2 would add three children of 80 to 190 MB each.
   CONCERT_CORE_WORKER_CONCURRENCY: "2"
   CONCERT_CORE_CRITICAL_WORKER_CONCURRENCY: "1"
   CONCERT_MIGRATION_DATABASE_USER: concert_migrator
