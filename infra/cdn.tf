@@ -212,5 +212,16 @@ resource "aws_cloudwatch_log_delivery" "site" {
   region                   = "us-east-1"
   delivery_source_name     = aws_cloudwatch_log_delivery_source.site.name
   delivery_destination_arn = aws_cloudwatch_log_delivery_destination.logs_bucket.arn
-  depends_on               = [aws_s3_bucket_policy.logs]
+  # AWS's default fields for CloudFront (DescribeConfigurationTemplates, read 10 Dec), in its order, less three that
+  # carry what a person typed: `cs-uri-query` (the Admin's account search sends `?email=`), `cs(Referer)` (the page's
+  # own address, query included: the referrer policy sends it whole on same-site calls) and `cs(Cookie)` (V1.1 21).
+  # A change updates the delivery in place (UpdateDeliveryConfiguration).
+  record_fields = [
+    "date", "time", "x-edge-location", "sc-bytes", "c-ip", "cs-method", "cs(Host)", "cs-uri-stem", "sc-status",
+    "cs(User-Agent)", "x-edge-result-type", "x-edge-request-id", "x-host-header", "cs-protocol", "cs-bytes",
+    "time-taken", "x-forwarded-for", "ssl-protocol", "ssl-cipher", "x-edge-response-result-type",
+    "cs-protocol-version", "fle-status", "fle-encrypted-fields", "c-port", "time-to-first-byte",
+    "x-edge-detailed-result-type", "sc-content-type", "sc-content-len", "sc-range-start", "sc-range-end",
+  ]
+  depends_on = [aws_s3_bucket_policy.logs]
 }
