@@ -104,7 +104,7 @@
 90001	FAIL	(Insecure JSF ViewState - Passive/release)
 90002	FAIL	(Java Serialization Object - Passive/release)
 90003	FAIL	(Sub Resource Integrity Attribute Missing - Passive/release)
-90004	WARN	(Cross-Origin-Resource-Policy missing) Not in 3.24's header list: open question for Koushik, reported but not failing
+90004	WARN	(Insufficient Site Isolation Against Spectre Vulnerability) CORP and COOP are sent; COEP is off on purpose, both values block Razorpay's Checkout (low-level 10, H11): reported but not failing
 90011	FAIL	(Charset Mismatch - Passive/release)
 90017	FAIL	(XSLT Injection - Active/release)
 90019	FAIL	(Server Side Code Injection - Active/release)

@@ -94,6 +94,20 @@ resource "aws_cloudfront_response_headers_policy" "pages" {
       value    = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()"
       override = true
     }
+    # V1.1 20: only our own pages load these files and posters, so no other site may embed them (ZAP 90004).
+    items {
+      header   = "Cross-Origin-Resource-Policy"
+      value    = "same-origin"
+      override = true
+    }
+    # V1.1 20: a site that opens ours gets no handle on our window. Not `same-origin`: Razorpay's bank window then
+    # loses its opener and stays blank (tried on staging, 10 Dec). No Cross-Origin-Embedder-Policy: both values block
+    # Razorpay's Checkout (low-level 10, H11).
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = "same-origin-allow-popups"
+      override = true
+    }
   }
 }
 

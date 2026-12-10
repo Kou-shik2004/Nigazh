@@ -14,6 +14,8 @@ const pageHeaders = {
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy':
     'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()',
+  'cross-origin-resource-policy': 'same-origin',
+  'cross-origin-opener-policy': 'same-origin-allow-popups',
   'x-robots-tag': 'noindex',
   server: 'nginx',
 }
@@ -109,6 +111,7 @@ test.describe('the API path', () => {
     expect(headers['permissions-policy']).toBe(
       'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
     )
+    expect(headers['cross-origin-resource-policy']).toBe('same-origin')
     expect(headers['x-robots-tag']).toBeUndefined()
   })
 })

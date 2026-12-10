@@ -41,6 +41,9 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": "frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
+    # V1.1 20: only our own pages read the API, so no other site may load an answer
+    # into its page (Spectre-style side channels; ZAP 90004).
+    "Cross-Origin-Resource-Policy": "same-origin",
     # Browser features the app never uses (Razorpay's checkout runs on the page, not on an answer).
     "Permissions-Policy": (
         "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "

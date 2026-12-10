@@ -373,3 +373,21 @@ A build-time transform in `vite.config.ts` (`keepIconWeights`, the approach reac
 and fails the build if Phosphor's file layout changes. On 8 Dec the first page measured 250.16 kB in CI against its
 250 kB budget; locally the transform took it from 248.26 to 242.72 kB brotli. The 28 icons in the build keep exactly
 their `regular` and `fill` entries. A new weight must be added to `keptWeights`, or that icon renders empty.
+
+## Cross-origin headers and Razorpay Checkout
+
+**Razorpay's bank window stays blank under `Cross-Origin-Opener-Policy: same-origin`.** For Netbanking, Checkout opens
+a window from its frame and then steers it to the bank page through the handle it got back. With `same-origin` the
+window lands in a new browsing context group: `window.opener` is `null`, Checkout loses the handle, the window stays on
+`about:blank` and the payment never ends (Chromium, Playwright, a test-mode payment, Dec 2026). `same-origin-allow-popups`
+keeps the handle for a window that sends no COOP header of its own, which is what Razorpay's pages do, and the payment
+completes. A site that opens ours still gets no handle on our window.
+
+**Both `Cross-Origin-Embedder-Policy` values block Checkout.** `require-corp` refuses `checkout.js` itself
+(`ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`: it sends no `Cross-Origin-Resource-Policy`
+header). `credentialless` lets the script load but refuses Checkout's frame (`ERR_BLOCKED_BY_RESPONSE`): a frame inside a
+COEP page must send COEP itself, and Razorpay's does not. The `credentialless` attribute on an iframe would lift that,
+but Checkout makes its own frame. So the pages send no COEP; nothing here needs cross-origin isolation.
+
+**Clerk's Google sign-in is a redirect here, so COOP does not touch it.** `oauthFlow` defaults to `auto`, which picks the
+popup only when the page runs inside an iframe or on a known third-party-cookie host; our pages forbid framing.
