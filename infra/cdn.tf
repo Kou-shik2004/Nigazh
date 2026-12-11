@@ -2,11 +2,12 @@
 locals {
   # Frontend design 7, enforced since 18-13 after a week report-only (2 to 10 Dec); the same policy as
   # compose/edge/headers.conf with production's hosts. `lumberjack.razorpay.com` is Razorpay Checkout's tracking beacon,
-  # the one host the week's reports named (18-13, Decisions). CloudFront allows 1,783 characters here (CloudFront quotas,
+  # the one host the week's reports named (18-13, Decisions). The `cdn.razorpay.com` folder is Checkout's risk-detection
+  # script, which it loads on 5% of page loads (V1.1 23); only that folder, not the whole host. CloudFront allows 1,783 characters here (CloudFront quotas,
   # "Maximum length of the Content-Security-Policy header value", read 10 Dec).
   csp = join("; ", [
     "default-src 'self'",
-    "script-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com https://challenges.cloudflare.com https://checkout.razorpay.com",
+    "script-src 'self' https://clerk.${var.domain} https://*.protect.clerk.com https://challenges.cloudflare.com https://checkout.razorpay.com https://cdn.razorpay.com/static/cx/razorpay-risk-detection/",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https://img.clerk.com",
     "font-src 'self'",
