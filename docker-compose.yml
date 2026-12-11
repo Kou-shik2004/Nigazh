@@ -52,7 +52,7 @@ services:
   postgres:
     # The newest major version RDS supports outside its preview (18), so development matches
     # production (D27 factor 10).
-    image: postgres:18.7-trixie
+    image: postgres:19.0-trixie
     logging: *logging
     # Parallel queries share memory through /dev/shm, and Docker gives 64 MB: the money check on 107,500 Bookings
     # failed with "could not resize shared memory segment" (13-11). The image's docs say to raise it.
