@@ -97,7 +97,7 @@ describe('ApiAuth', () => {
 
     expect(getToken.mock.calls).toEqual([[undefined], [{ skipCache: true }]])
     expect(signOut).toHaveBeenCalledTimes(1)
-    expect(signOut).toHaveBeenCalledWith({ redirectUrl: '/sign-in?redirect=%2Fshows' })
+    expect(signOut).toHaveBeenCalledWith({ redirectUrl: '/sign-in?redirect_url=%2Fshows' })
   })
 
   it('empties the cache when Clerk reports that the session ended', () => {

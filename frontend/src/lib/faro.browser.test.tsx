@@ -122,7 +122,7 @@ describe('what Faro sends', () => {
   })
 
   it.each([
-    ['/sign-in/factor-one?redirect=%2Fshows&email=a%40example.com', '/sign-in/$'],
+    ['/sign-in/factor-one?redirect_url=%2Fshows&email=a%40example.com', '/sign-in/$'],
     ['/privacy?from=footer', '/privacy'],
     ['/shows#top', '/shows'],
     [`/bookings/${showId}`, '/bookings/$bookingId'],

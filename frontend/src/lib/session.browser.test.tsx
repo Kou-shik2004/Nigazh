@@ -198,7 +198,7 @@ describe('a 401', () => {
     // Each request is sent twice: once with the cached token, once with the fresh one.
     expect(seen).toHaveLength(6)
     expect(clerk.signOut).toHaveBeenCalledTimes(1)
-    expect(clerk.signOut).toHaveBeenCalledWith('/sign-in?redirect=%2Fshows%3Fcity%3DPune')
+    expect(clerk.signOut).toHaveBeenCalledWith('/sign-in?redirect_url=%2Fshows%3Fcity%3DPune')
     expect(queryClient.getQueryCache().getAll()).toEqual([])
   })
 

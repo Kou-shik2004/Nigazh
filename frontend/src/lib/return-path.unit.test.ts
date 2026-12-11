@@ -44,7 +44,7 @@ describe('safeReturnPath', () => {
     expect(safeReturnPath(value)).toBe('/')
   })
 
-  // Search params arrive as whatever the address holds: a list when `redirect` is given twice, a number, nothing.
+  // Search params arrive as whatever the address holds: a list when `redirect_url` is given twice, a number, nothing.
   it.each([
     ['nothing', undefined],
     ['null', null],

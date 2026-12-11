@@ -63,7 +63,7 @@ describe('the index page', () => {
 
     await screen.findByText('The Clerk sign-in form')
 
-    expect(router.state.location.href).toBe('/sign-in?redirect=%2F')
+    expect(router.state.location.href).toBe('/sign-in?redirect_url=%2F')
     expect(calls).toEqual([])
   })
 })

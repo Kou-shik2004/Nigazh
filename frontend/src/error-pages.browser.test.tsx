@@ -111,7 +111,7 @@ describe('the page that cannot be shown', () => {
     expect((await heading()).textContent).toBe('Please sign in again')
 
     const link = screen.getByRole('link', { name: 'Sign in' })
-    expect(link.getAttribute('href')).toBe('/sign-in?redirect=%2F%3Fcity%3DPune')
+    expect(link.getAttribute('href')).toBe('/sign-in?redirect_url=%2F%3Fcity%3DPune')
   })
 
   it('says "back soon" and reloads after the seconds the API named', async () => {

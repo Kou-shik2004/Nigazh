@@ -50,7 +50,7 @@ describe('a signed-out visit to a guarded page', () => {
 
     expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
 
-    expect(where(router)).toBe('/sign-in?redirect=%2F')
+    expect(where(router)).toBe('/sign-in?redirect_url=%2F')
     expect(calls).toEqual([])
   })
 
@@ -59,14 +59,14 @@ describe('a signed-out visit to a guarded page', () => {
 
     await screen.findByText('The Clerk sign-in form')
 
-    expect(where(router)).toBe('/sign-in?redirect=%2F%3Fpage%3D2%26city%3DPune')
+    expect(where(router)).toBe('/sign-in?redirect_url=%2F%3Fpage%3D2%26city%3DPune')
   })
 })
 
 describe('the sign-in page', () => {
   it('is public, shows Clerk with path routing, and sends the person back to the wanted page', async () => {
     fakeClerk.set({ isSignedIn: false })
-    renderApp('/sign-in?redirect=%2Fshows%3Fcity%3DPune')
+    renderApp('/sign-in?redirect_url=%2Fshows%3Fcity%3DPune')
 
     await screen.findByText('The Clerk sign-in form')
 
@@ -92,7 +92,7 @@ describe('the sign-in page', () => {
     ['a backslash', '/\\evil.com'],
     ['a javascript URL', 'javascript:alert(1)'],
   ])('does not send the person to %s', async (_name, wanted) => {
-    renderApp(`/sign-in?redirect=${encodeURIComponent(wanted)}`)
+    renderApp(`/sign-in?redirect_url=${encodeURIComponent(wanted)}`)
 
     await screen.findByText('The Clerk sign-in form')
 
@@ -189,7 +189,7 @@ describe('while Clerk loads', () => {
 
     expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
     expect(screen.queryByRole('heading', { level: 1, name: 'Shows' })).toBeNull()
-    expect(where(router)).toBe('/sign-in?redirect=%2Fshows')
+    expect(where(router)).toBe('/sign-in?redirect_url=%2Fshows')
   })
 })
 
@@ -225,7 +225,7 @@ describe('a sign-out in another tab', () => {
     act(() => fakeClerk.set({ isSignedIn: false }))
 
     expect(await screen.findByText('The Clerk sign-in form')).toBeTruthy()
-    expect(where(router)).toBe('/sign-in?redirect=%2Fshows')
+    expect(where(router)).toBe('/sign-in?redirect_url=%2Fshows')
   })
 })
 

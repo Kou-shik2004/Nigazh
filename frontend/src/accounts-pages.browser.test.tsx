@@ -73,7 +73,7 @@ describe('the account page', () => {
 
     await screen.findByText('The Clerk sign-in form')
 
-    expect(router.state.location.search).toEqual({ redirect: '/account' })
+    expect(router.state.location.search).toEqual({ redirect_url: '/account' })
   })
 })
 

@@ -167,6 +167,12 @@ once even with `staleTime: 0`; the stale time matters for a page that reads it w
 gives a one-time token; opening `/sign-in?__clerk_ticket=<token>` signs the user in through Clerk's own `<SignIn>`, no password
 and no email. Delete the user afterwards, and its `account` row (first sign-in makes it).
 
+**After a password sign-in, the page landed on `/shows`, not the page that sent the person to sign-in** (Clerk 6.50,
+`<SignIn routing="path">`). Clerk moves to its password step, `/sign-in/factor-one`, and carries only its own
+`redirect_url` parameter there; our `redirect` was dropped, so the step read no wanted page and went to `/`. Fix: the
+guard, the 401 sign-out and the error screen write `redirect_url`, and the sign-in page still checks it before handing
+it to `forceRedirectUrl`.
+
 **`role="status"` on a `div` fails Oxlint** (`jsx-a11y/prefer-tag-over-role`): use `<output>` for a status region.
 
 ## Error pages, crashes and Sentry

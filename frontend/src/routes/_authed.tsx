@@ -14,7 +14,7 @@ export const Route = createFileRoute('/_authed')({
       throw redirect({
         to: '/sign-in/$',
         params: { _splat: '' },
-        search: { redirect: location.href },
+        search: { redirect_url: location.href },
       })
     }
     await context.queryClient.ensureQueryData(meOptions())

@@ -1,5 +1,5 @@
 // The page a person is sent back to after signing in (standard 04, Redirect targets; D16). It comes from the address
-// bar (`/sign-in?redirect=...`), so anyone can write it: it is used only when it is a path of this site.
+// bar (`/sign-in?redirect_url=...`), so anyone can write it: it is used only when it is a path of this site.
 //
 // The rule is "starts with `/` and not `//`". A browser reads a URL more loosely than that: it removes tab, carriage
 // return and line feed anywhere in it and treats `\` as `/`, so `/\t/evil.com` and `/\evil.com` both mean `//evil.com`.

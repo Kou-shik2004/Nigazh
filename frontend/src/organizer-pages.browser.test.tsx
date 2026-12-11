@@ -80,7 +80,7 @@ describe('the Organizer sign-up page', () => {
       routing: 'path',
       path: '/organizer/sign-up',
       forceRedirectUrl: '/organizer/apply',
-      signInUrl: '/sign-in?redirect=%2Forganizer%2Fapply',
+      signInUrl: '/sign-in?redirect_url=%2Forganizer%2Fapply',
     })
   })
 })

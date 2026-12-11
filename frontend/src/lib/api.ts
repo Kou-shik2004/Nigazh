@@ -144,7 +144,7 @@ function endSession(connection: ClerkConnection): Promise<void> {
   ending ??= (async () => {
     const wanted = `${location.pathname}${location.search}${location.hash}`
     try {
-      await connection.signOut(`/sign-in?redirect=${encodeURIComponent(wanted)}`)
+      await connection.signOut(`/sign-in?redirect_url=${encodeURIComponent(wanted)}`)
     } finally {
       forgetAccount()
     }

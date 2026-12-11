@@ -83,7 +83,7 @@ function PageNotShown({ kind }: { kind: 'signIn' | 'forbidden' | 'notFound' }) {
           <Link
             to="/sign-in/$"
             params={{ _splat: '' }}
-            search={{ redirect: wanted }}
+            search={{ redirect_url: wanted }}
             className={buttonVariants()}
           >
             {strings.failures.signIn.action}

@@ -21,7 +21,7 @@ function OrganizerSignUpPage() {
       <SignUp
         routing="path"
         path="/organizer/sign-up"
-        signInUrl="/sign-in?redirect=%2Forganizer%2Fapply"
+        signInUrl="/sign-in?redirect_url=%2Forganizer%2Fapply"
         forceRedirectUrl="/organizer/apply"
       />
       <AcceptNotices />
