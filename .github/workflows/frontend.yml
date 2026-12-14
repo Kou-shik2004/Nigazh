@@ -109,12 +109,9 @@ jobs:
             echo "The base has no openapi.json yet: nothing to compare."
             exit 0
           fi
-          # Only for the push that adds health's `asleep` status (sleeping database 01): a new value in a response
-          # enum. The probes read health by its HTTP code; no page calls it. Removed in the next commit.
           docker run --rm -v "$PWD:/work:ro" \
             tufin/oasdiff:v1.38.0@sha256:d8e4cfbd36234af05c0d48f679005bace2a0253a93e5064158b720bf24ec4bd6 \
-            breaking /work/base/frontend/openapi.json /work/frontend/openapi.json --fail-on ERR \
-            --err-ignore /work/frontend/oasdiff-ignore.txt
+            breaking /work/base/frontend/openapi.json /work/frontend/openapi.json --fail-on ERR
 
       - name: Generate the client
         run: npm run generate-client

@@ -1,2 +1,0 @@
-GET /api/health added the new `asleep` enum value to the `status` response property for the response status `200`
-GET /api/health added the new `asleep` enum value to the `status` response property for the response status `503`
