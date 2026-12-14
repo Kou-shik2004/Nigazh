@@ -123,6 +123,10 @@ Open [nigazh.app](https://nigazh.app) and sign in with a demo account from the t
 Both accounts are shared. Each Show limits how many Seats one Buyer may buy, so the demo Buyer's bookings are cancelled
 every night at 02:00 India time.
 
+The database sleeps after 30 minutes with no visitor, so that the AWS credit lasts until the free plan ends. The first
+visitor after a quiet spell sees "The demo is waking up" for about 2 minutes, and then the page they asked for opens
+by itself. [ADR 0017](docs/adr/0017-the-database-sleeps-when-nobody-uses-the-site.md) explains the trade-off.
+
 ## Requirements
 
 - Docker Engine with Compose 2.24 or later, usable without `sudo`. Developed on Ubuntu with Docker Engine; see
@@ -272,7 +276,7 @@ are in [DESIGN.md](DESIGN.md#the-system-at-a-glance).
 |---|---|---|
 | CloudFront and S3 | The built React app and the Show posters; `/api` goes on to the server | One HTTPS address for the page and the API, with the static files cached at the edge |
 | One EC2 server (`t4g.small`, ARM) | Docker Compose: Nginx, two FastAPI copies, the Celery workers and scheduler, both Valkey stores and the collector | The same Compose setup as development and staging, on a server the free plan covers |
-| RDS Postgres (`db.t4g.micro`) | The database | The data lives outside the server, with AWS's backups |
+| RDS Postgres (`db.t4g.micro`) | The database | The data lives outside the server, with AWS's backups. It is stopped while nobody uses the site, to save the credit ([ADR 0017](docs/adr/0017-the-database-sleeps-when-nobody-uses-the-site.md)) |
 | Route 53 | The `nigazh.app` DNS | Kept with the rest of the AWS side in OpenTofu |
 | GitHub Actions | Builds and scans the image, then deploys it | It signs in to AWS with OIDC, so no AWS key is stored in GitHub |
 

@@ -39,3 +39,4 @@ next number; numbers are never reused.
 | [0014](0014-the-load-test-signs-its-own-tokens-on-staging.md) | The load test signs its own tokens on staging | Accepted, 29 Nov 2026 |
 | [0015](0015-opentofu-describes-the-aws-side.md) | OpenTofu describes the AWS side of production | Accepted, 1 Dec 2026 |
 | [0016](0016-ci-keeps-the-light-gates-and-the-heavy-ones-run-on-the-development-machine.md) | CI keeps the light gates; the heavy ones run on the development machine | Accepted, 4 Dec 2026 |
+| [0017](0017-the-database-sleeps-when-nobody-uses-the-site.md) | The database sleeps when nobody uses the site, and the first visit wakes it | Accepted, 14 Dec 2026 |

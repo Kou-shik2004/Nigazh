@@ -3,7 +3,8 @@
 To save the AWS credit, the RDS database is stopped while nobody uses the site, and started again when it is needed.
 While it is stopped, starting or stopping, the site's health answers 200 with the status `asleep`, not `down`, and an
 API copy that restarts still starts. This page says what a visit and a deploy do when they find the database asleep,
-and how to wake it by hand.
+and how to wake it by hand. Why the database sleeps, and what else was considered, is in
+[ADR 0017](../adr/0017-the-database-sleeps-when-nobody-uses-the-site.md).
 
 ## What a visit does
 
