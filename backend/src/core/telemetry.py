@@ -253,6 +253,11 @@ _RESERVATIONS = meter.create_counter(
 _HEALTH_FAILED = meter.create_counter(
     "concert.health.failed", description="Health checks of a dependency that failed"
 )
+# Subtracted from the 5xx share in the "Many errors" alert: a wake's 503s are planned (ticket 06).
+_WAKE_ANSWERS = meter.create_counter(
+    "concert.wake.answers",
+    description="Requests answered 503 WAKING_UP while the database sleeps on purpose",
+)
 _STORE_ERRORS = meter.create_counter(
     "concert.store.errors", description="Commands a store did not answer"
 )
@@ -301,6 +306,10 @@ def count_reservation(result: ReservationResult) -> None:
 
 def count_health_failed(dependency: str) -> None:
     _HEALTH_FAILED.add(1, {"dependency": dependency})
+
+
+def count_wake_answer() -> None:
+    _WAKE_ANSWERS.add(1)
 
 
 def count_store_error(client: StoreName, error: BaseException) -> None:

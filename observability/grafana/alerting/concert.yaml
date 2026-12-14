@@ -22,7 +22,9 @@ groups:
             datasourceUid: ${CONCERT_PROMETHEUS_UID}
             model:
               refId: A
-              expr: '(sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count[5m]))'
+              # A wake's 503 WAKING_UP answers are planned: counted by `concert_wake_answers_total` and
+              # taken off (ticket 06). The clamp covers the two series arriving a moment apart.
+              expr: 'clamp_min((sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) or vector(0)) - (sum(rate(concert_wake_answers_total[5m])) or vector(0)), 0) / sum(rate(http_server_request_duration_seconds_count[5m]))'
               instant: true
               range: false
               intervalMs: 1000
@@ -72,7 +74,8 @@ groups:
         annotations:
           summary: More than 2% of requests failed with a 5xx
           description: >-
-            Buyers see errors on pages and bookings. Five minutes above 2% of all requests.
+            Buyers see errors on pages and bookings. Five minutes above 2% of all requests; the 503
+            WAKING_UP answers of a planned database wake do not count.
           runbook_url: https://github.com/Kou-shik2004/Nigazh/blob/main/docs/runbooks/many-errors.md
       - uid: concert-store-down
         title: Store down

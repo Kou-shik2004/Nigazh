@@ -155,6 +155,8 @@ class DatabasePower:
         if state not in SLEEPING:
             return None
         await self.wake(store, reason="visit", route=route)
+        # Every answer from here is a 503 `WAKING_UP` (`core/errors.py`), left out of "Many errors".
+        telemetry.count_wake_answer()
         if state == "going_to_sleep":
             return "going_to_sleep", expected_seconds(state)
         return "waking", expected_seconds(state)

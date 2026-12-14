@@ -4,6 +4,10 @@ Critical. More than 2% of requests got a 5xx answer for 5 minutes
 (`http_server_request_duration_seconds_count` with a status of 500 to 599, against all requests). The Overview
 dashboard shows the share in red, and the latency of failed requests apart from successful ones.
 
+The 503 `WAKING_UP` answers that visitors get while the database wakes from a planned sleep do not count: each one is
+also counted in `concert_wake_answers_total`, and the rule takes them off ([sleeping-database.md](sleeping-database.md)).
+The Overview dashboard still shows them among the 5xx.
+
 ## What Buyers notice
 
 Pages and bookings fail with an error message instead of loading. When the database is down, every route that reads it
