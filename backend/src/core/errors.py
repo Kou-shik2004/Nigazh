@@ -8,7 +8,7 @@ Codes owned by later layers are added with them.
 from collections.abc import Mapping
 from enum import StrEnum
 from http import HTTPStatus
-from typing import Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 import structlog
 from fastapi import APIRouter, FastAPI, Request
@@ -25,7 +25,8 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
-from src.core import power
+if TYPE_CHECKING:
+    from src.core.power import DatabasePower
 
 log = structlog.get_logger(__name__)
 
@@ -405,19 +406,17 @@ async def _unavailable(request: Request, reason: str) -> ServiceUnavailableError
     """The database could not be reached. Asleep on purpose (RDS's own status, `core/power.py`):
     this visit wakes it and the answer is `WAKING_UP`; anything else is "back soon". An awake
     database never comes here, so the normal path makes no AWS call."""
-    power_switch: power.DatabasePower | None = request.app.state.power
-    if power_switch is not None and (state := await power_switch.state()) in power.SLEEPING:
+    # The power object, not its module: `core/power.py` imports the settings, which import area
+    # models that import this module.
+    power_switch: DatabasePower | None = request.app.state.power
+    if power_switch is not None:
         route = request.scope.get("route")
-        await power_switch.wake(
-            request.app.state.store,
-            reason="visit",
-            route=getattr(route, "path", request.url.path),
+        wake = await power_switch.wake_for_visit(
+            request.app.state.store, route=getattr(route, "path", request.url.path)
         )
-        # An `asleep` database is reported as waking: the start was just asked for.
-        shown: Literal["waking", "going_to_sleep"] = (
-            "going_to_sleep" if state == "going_to_sleep" else "waking"
-        )
-        return WakingUpError(WakeInfo(state=shown, expected_seconds=power.expected_seconds(state)))
+        if wake is not None:
+            shown, seconds = wake
+            return WakingUpError(WakeInfo(state=shown, expected_seconds=seconds))
     log.warning("database_unavailable", reason=reason)
     return ServiceUnavailableError(
         ErrorCode.SERVICE_UNAVAILABLE,

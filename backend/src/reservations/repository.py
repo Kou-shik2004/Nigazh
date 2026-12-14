@@ -379,3 +379,10 @@ async def sweep(store: Redis, *, grab_ms: int) -> None:
                 grab_ms,
             ],
         )
+
+
+def has_unfinished_work(store: SyncRedis) -> bool:
+    """The sleeping database (spec, "The sleep job"): Seats held, or seat changes the flush has
+    not written yet. Redis deletes a set when its last member goes, so each is there only while
+    it has work."""
+    return bool(store.exists(RESERVED_SHOWS_KEY, PENDING_SHOWS_KEY))

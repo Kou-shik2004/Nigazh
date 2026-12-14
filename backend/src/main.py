@@ -427,11 +427,13 @@ def create_app(settings: config.Settings, routers: Sequence[APIRouter] = ()) -> 
     app.include_router(payments_router.webhooks)
     app.include_router(errors.catch_all)
     # Low-level 3, Middleware order (D12), outermost first: security headers, host check, IP limits,
-    # request context, access log, body limit, 500 safety net. Each `add_middleware` wraps the ones
-    # added before it, so they are added innermost first.
+    # request context, last visit, access log, body limit, 500 safety net. Each `add_middleware`
+    # wraps the ones added before it, so they are added innermost first.
     app.add_middleware(middleware.SafetyNetMiddleware)
     app.add_middleware(middleware.BodyLimitMiddleware)
     app.add_middleware(middleware.AccessLogMiddleware)
+    # Inside the request context, so its count of a failed store carries the request's IDs.
+    app.add_middleware(middleware.LastVisitMiddleware)
     app.add_middleware(middleware.RequestContextMiddleware, client_ip_source=core.client_ip_source)
     # The IP limits: outside everything that logs or traces (Koushik, round 5), inside the host
     # check.

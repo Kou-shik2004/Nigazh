@@ -4,7 +4,7 @@ Never a module-level app: `build_celery` makes one from the settings it is given
 their own, and tasks are declared with `shared_task`, which binds to whichever app is running.
 """
 
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 import redis
@@ -14,11 +14,12 @@ from celery.schedules import crontab
 from clerk_backend_api import Clerk
 from kombu import Queue
 from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
 
 from src.accounts import models as accounts_models
 from src.bookings import models as bookings_models
 from src.bookings import service as bookings_service
-from src.core import config, telemetry
+from src.core import config, power, telemetry
 from src.notifications import client as notifications_client
 from src.notifications import models as notifications_models
 from src.payments import client as payments_client
@@ -83,11 +84,35 @@ class JobTask(Task[Any, Any]):
             cls.throws = tuple(retried)
         return super().bind(app)
 
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        """A scheduled finder that cannot reach the database while it sleeps on purpose skips
+        with one info line (spec, "Scheduled jobs skip"): its rows are the truth (B14), so the next
+        run catches up. AWS is asked only after the failure, so an awake database costs no call.
+        Any other failure, or one while the database is awake, still fails the task."""
+        try:
+            return super().__call__(*args, **kwargs)
+        except (OperationalError, OSError) as error:
+            database = cast(ConcertCelery, self.app).power
+            if (
+                database is None
+                or self.name not in _skips_while_asleep(self.app)
+                or database.read_now() not in power.SLEEPING
+            ):
+                raise
+            task_log.info("job_skipped_database_asleep", reason=type(error).__name__)
+            return None
+
     def before_start(self, task_id: str, args: Any, kwargs: Any) -> None:
         # Not in the `task_prerun` receiver below: the instrumentation starts the task's span in
         # its own receiver, and ours (connected at import) runs first, so that line would carry no
         # trace. `before_start` runs after every prerun receiver, inside the span.
         task_log.info("task_started")
+
+
+def _skips_while_asleep(app: Celery) -> set[str]:
+    """The scheduler's finders: every entry but the sleeping database's own two jobs."""
+    tasks = {entry["task"] for entry in app.conf.beat_schedule.values()}
+    return tasks - {power.SLEEP_DATABASE, power.WAKE_FOR_DAILY_JOBS}
 
 
 def broker_url(core: config.CoreSettings) -> str:
@@ -137,6 +162,10 @@ class ConcertCelery(Celery):
     # the same way.
     bookings_settings: bookings_models.BookingsSettings
     core_settings: config.CoreSettings
+    # The sleeping database's state, start and stop (`core/power.py`): None where there is no
+    # RDS, the default for an app no worker child set up (the sender, the tests' own apps). Built
+    # in each child after the fork, like the other clients.
+    power: power.DatabasePower | None = None
 
 
 def build_celery(core: config.CoreSettings) -> ConcertCelery:
@@ -228,6 +257,20 @@ def build_celery(core: config.CoreSettings) -> ConcertCelery:
                 "task": bookings_models.FREE_DEMO_BUYER,
                 "schedule": crontab(minute=30, hour=20),
                 "options": {"expires": bookings_models.FREE_DEMO_BUYER_EVERY_SECONDS},
+            },
+            # The sleeping database (spec, "The sleep job"): every 5 minutes, it stops the database
+            # after 30 minutes with no real visit and no unfinished work.
+            "sleep-database": {
+                "task": power.SLEEP_DATABASE,
+                "schedule": float(power.SLEEP_EVERY_SECONDS),
+                "options": {"expires": power.SLEEP_EVERY_SECONDS},
+            },
+            # One daily wake, 10 minutes before the first daily job (spec, "One daily wake").
+            "wake-for-daily-jobs": {
+                "task": power.WAKE_FOR_DAILY_JOBS,
+                "schedule": crontab(minute=power.DAILY_WAKE_MINUTE, hour=power.DAILY_WAKE_HOUR),
+                # Later than 10 minutes, the first daily job has run without it: a visit wakes it.
+                "options": {"expires": 10 * 60},
             },
             # Job 12, weekly: Sunday 21:30 UTC, Monday 03:00 in India, the quietest hour. A
             # crontab, not a period: a restarted scheduler would begin a week's wait again.

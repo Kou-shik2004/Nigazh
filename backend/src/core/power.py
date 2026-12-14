@@ -73,6 +73,24 @@ STOP_SECONDS = 392
 WAKE_LOCK_KEY = "power:wake"
 WAKE_LOCK_SECONDS = 30
 
+# The last real visit (spec, "Only real visits count"): unix seconds, written by every request but
+# the health route, at most once a minute per copy (`LastVisitMiddleware`); a deploy writes it too.
+LAST_VISIT_KEY = "power:last-visit"
+VISIT_WRITE_SECONDS = 60
+# The sleep job's rule: no real visit for 30 minutes. A recruiter's whole look at the site fits,
+# and a start bills at least 10 minutes, so shorter sleeps do not pay (spec, "The sleep job").
+QUIET_SECONDS = 30 * 60
+
+# The scheduler's two jobs of the sleeping database (`core/sleep_tasks.py`), on `default`.
+SLEEP_DATABASE = "power.sleep_database"
+SLEEP_EVERY_SECONDS = 5 * 60
+WAKE_FOR_DAILY_JOBS = "power.wake_for_daily_jobs"
+# The daily jobs run at 20:30, 21:00 and 21:30 UTC (job 12 on Sunday 21:30, its run up to 2
+# minutes): the wake 10 minutes before the first (a wake takes about 130 s, `WAKE_SECONDS`), and
+# no sleep until the last has run. The 30-minute rule alone would stop it at about 20:55.
+DAILY_WAKE_HOUR, DAILY_WAKE_MINUTE = 20, 20
+DAILY_JOBS_END_HOUR, DAILY_JOBS_END_MINUTE = 21, 45
+
 
 def expected_seconds(state: State) -> int:
     """The usual wait from now for a database in `state`: a stop under way must end first."""
@@ -126,6 +144,21 @@ class DatabasePower:
                 self._last_read = state
             return state
 
+    async def wake_for_visit(
+        self, store: Redis, *, route: str
+    ) -> tuple[Literal["waking", "going_to_sleep"], int] | None:
+        """For a visit that could not reach the database: None when it is not asleep on purpose
+        (a real failure); otherwise the visit wakes it and gets what to tell the visitor, the
+        state shown and the usual wait. An `asleep` database is shown as waking: the start was
+        just asked for."""
+        state = await self.state()
+        if state not in SLEEPING:
+            return None
+        await self.wake(store, reason="visit", route=route)
+        if state == "going_to_sleep":
+            return "going_to_sleep", expected_seconds(state)
+        return "waking", expected_seconds(state)
+
     async def wake(self, store: Redis, *, reason: str, route: str) -> None:
         """Asks AWS to start a database that is `asleep`; any other state is left as it is (a start
         is already under way, or a stop must end first: the next visit asks again).
@@ -148,6 +181,33 @@ class DatabasePower:
             async with self._lock:
                 # AWS's own answer to the start (`starting`), so the next visits do not ask again.
                 self._kept = (_STATES.get(status, "other"), time.monotonic())
+
+    def read_now(self) -> State:
+        """The state now, for the worker's jobs: one AWS call, nothing kept (sync, one task at a
+        time in a pool child)."""
+        return self._read()
+
+    def start_now(self, *, reason: str) -> None:
+        """The scheduler's start (the daily wake): only from `stopped`. One scheduler sends it, so
+        no lock; a start AWS refuses is logged by `_call` and harmless."""
+        if self._read() != "asleep":
+            return
+        log.info("database_wake_requested", reason=reason, route=None)
+        self._start()
+
+    def stop_now(self, *, reason: str) -> bool:
+        """Asks AWS to stop the database; True when AWS took the stop. AWS refuses a stop from
+        any status but `available` (`InvalidDBInstanceState`), which `_call` logs: a status read
+        before it cannot close that race, the refusal does (re:Post, rds-stop-seven-days)."""
+        log.info("database_sleep_requested", reason=reason)
+        return (
+            self._call(
+                lambda: self.rds.stop_db_instance(DBInstanceIdentifier=self.instance_id)[
+                    "DBInstance"
+                ].get("DBInstanceStatus", "")
+            )
+            is not None
+        )
 
     def _read(self) -> State:
         status = self._call(

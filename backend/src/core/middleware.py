@@ -21,7 +21,7 @@ from starlette.routing import Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.accounts import service as accounts_service
-from src.core import config, errors, ratelimit
+from src.core import config, errors, power, ratelimit, stores, telemetry
 
 log = structlog.get_logger(__name__)
 # Its own logger, kept out of Sentry (`core/logging.py`): a 5xx access line repeats a failure that
@@ -145,6 +145,35 @@ class IpLimitsMiddleware:
             )(scope, receive, send_with_cookie)
             return
         await self.app(scope, receive, send_with_cookie)
+
+
+class LastVisitMiddleware:
+    """The last real visit, for the sleep job (spec, "Only real visits count"): every request
+    but the health route, so the uptime probe and the containers' health checks never keep the
+    database awake. Written at most once a minute per copy: the sleep job's rule is 30 minutes.
+
+    Only where the database can sleep (`app.state.power`). A kept store that fails is skipped:
+    the request goes on, and the worst case is one early sleep, which the next visit wakes.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self._written = float("-inf")
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] != HEALTH_PATH:
+            state = scope["app"].state
+            now = time.monotonic()
+            if state.power is not None and now - self._written >= power.VISIT_WRITE_SECONDS:
+                # Before the write: a burst in the same moment writes once, not once per request.
+                self._written = now
+                try:
+                    await state.store.set(power.LAST_VISIT_KEY, int(time.time()))
+                except stores.STORE_UNAVAILABLE as error:
+                    telemetry.count_store_error("kept", error)
+                    # Again on the next request, not a minute later.
+                    self._written = float("-inf")
+        await self.app(scope, receive, send)
 
 
 class RequestContextMiddleware:

@@ -24,6 +24,14 @@ case "$flag" in
 esac
 cd "$release"
 
+# A deploy counts as a real visit (spec, "Deploys wake the database first"): written before the wake, so the sleep job
+# finds it fresh the moment the database answers and never stops it under the migration or the new copies' start. The
+# kept store is the running one; on a first install there is none yet, and nothing can sleep the database either.
+if docker inspect concert-production-kept-store-1 >/dev/null 2>&1; then
+  docker exec concert-production-kept-store-1 sh -c '. /run/concert/env
+    REDISCLI_AUTH="$CONCERT_CORE_STORE_PASSWORD" valkey-cli SET power:last-visit "$(date +%s)"' >/dev/null ||
+    echo "warning: the last visit was not written; with the kept store down the sleep job cannot stop anything" >&2
+fi
 # A sleeping database is woken first, before anything on the server changes: a wait that passes its deadline stops the
 # deploy with the server as it was (the sleeping database). A deploy that restarts nothing (above) does not wake it.
 compose/production/wake-database.sh

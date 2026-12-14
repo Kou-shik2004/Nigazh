@@ -19,7 +19,7 @@ from sqlalchemy import Engine as SyncEngine
 from src import ping
 from src.accounts import client as clerk_client
 from src.bookings import service as bookings_service
-from src.core import celery_app, config, database, jobs_monitor, stores, telemetry
+from src.core import celery_app, config, database, jobs_monitor, power, stores, telemetry
 from src.core import logging as core_logging
 from src.notifications import client as notifications_client
 from src.notifications import service as notifications_service
@@ -34,6 +34,8 @@ log = structlog.get_logger(__name__)
 # imports its code (`core/jobs.py`). Each area adds its `tasks.py` here when it gets its first task.
 TASK_MODULES = (
     "src.accounts.tasks",
+    # The sleeping database's sleep job and daily wake (spec, "The sleep job").
+    "src.core.sleep_tasks",
     "src.bookings.tasks",
     "src.payments.tasks",
     # Job 7, apart for its 2-minute time limit (`cancel_tasks.py`).
@@ -145,6 +147,8 @@ def _wire(
         app.email = notifications_client.build_client(settings.notifications)
         notifications_client.log_ready(app.email)
         app.qr = bookings_service.QrSigner(settings.bookings)
+        # The sleeping database's state, start and stop (the sleep job, the finders' skip).
+        app.power = power.build(core)
         if opens_posters:
             # For job 12, the weekly Poster cleanup (3.14).
             app.posters = posters_client.build_client(settings.shows)
@@ -159,6 +163,8 @@ def _wire(
             app.posters.close()
         app.razorpay.close()
         app.kept_store.close()
+        if app.power is not None:
+            app.power.close()
         if providers is not None:
             telemetry.close(providers)
 

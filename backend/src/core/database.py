@@ -111,10 +111,18 @@ class _BreakerListener(pybreaker.CircuitBreakerListener):
             self._trial_until = 0.0
         # Each process has its own breaker, so a count is per process.
         telemetry.count_breaker_change("database", new_state.name)
-        if new_state.name == pybreaker.STATE_OPEN:
+        event = f"database_breaker_{new_state.name.replace('-', '_')}"
+        if new_state.name == pybreaker.STATE_OPEN and (
+            old_state is None or old_state.name == pybreaker.STATE_CLOSED
+        ):
+            # One warning when an outage starts. A failed trial reopens it every reset timeout,
+            # which a sleeping database does all night (14 Dec: a line every 5 s); those changes,
+            # and the half-open ones between them, are only counted, with a debug line.
             log.warning("database_breaker_opened", reset_seconds=cb.reset_timeout)
+        elif new_state.name == pybreaker.STATE_CLOSED:
+            log.info(event)
         else:
-            log.info(f"database_breaker_{new_state.name.replace('-', '_')}")
+            log.debug(event)
 
 
 def _is_not_unreachable(error: BaseException) -> bool:

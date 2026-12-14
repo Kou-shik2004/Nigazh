@@ -348,3 +348,9 @@ def leave_sync(store: SyncRedis, *, show_id: UUID, account_id: UUID) -> None:
         pipe.zrem(inside_key(show_id), str(account_id))
         pipe.zrem(waiting_key(show_id), str(account_id))
         pipe.execute()
+
+
+def has_unfinished_work(store: SyncRedis) -> bool:
+    """The sleeping database (spec, "The sleep job"): Buyers waiting in a queue. Redis deletes
+    the set when its last member goes."""
+    return bool(store.exists(WAITING_SHOWS_KEY))

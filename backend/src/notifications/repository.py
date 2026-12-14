@@ -381,3 +381,23 @@ async def add_schedule_changes(conn: AsyncConnection, *, show_id: UUID) -> int:
     priority = notifications_models.PRIORITY[notifications_models.EmailKind.SCHEDULE_CHANGE]
     result = await conn.execute(ADD_SCHEDULE_CHANGES, {"show_id": show_id, "priority": priority})
     return len(result.all())
+
+
+# The sleeping database (spec, "The sleep job"): emails the finder would take in the next 30
+# minutes (`_DUE`'s rows, looking ahead). A row deferred to tomorrow goes at the next wake.
+UNFINISHED_DUE_MINUTES = 30
+HAS_UNFINISHED_WORK = text(
+    "SELECT EXISTS (SELECT 1 FROM email WHERE"
+    " next_attempt_at <= now() + make_interval(mins => :due_minutes) AND ("
+    "status IN ('ready', 'sending')"
+    " OR (status = 'failed' AND failure_reason = 'unavailable' AND tries < :max_rounds)))"
+)
+
+
+def has_unfinished_work(conn: Connection, *, max_rounds: int) -> bool:
+    return bool(
+        conn.execute(
+            HAS_UNFINISHED_WORK,
+            {"due_minutes": UNFINISHED_DUE_MINUTES, "max_rounds": max_rounds},
+        ).scalar_one()
+    )

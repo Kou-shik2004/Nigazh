@@ -333,3 +333,30 @@ async def payment_by_order(conn: AsyncConnection, *, order_id: str) -> UUID | No
         await conn.execute(PAYMENT_BY_ORDER, {"order_id": order_id})
     ).scalar_one_or_none()
     return payment_id
+
+
+# The sleeping database (spec, "The sleep job"): work of this area the database must stay awake
+# for. A `created` row while its checkout can still end in a payment (the 5-minute Reservation and
+# Razorpay's checkout, with room): later, a late payment comes by webhook, a real visit that wakes
+# the database. A `paid` row reconcile still captures (its own window, `CLAIM_DUE`). A refund not
+# yet made at Razorpay; one made waits there for days and is read on the daily wake (job 7).
+UNFINISHED_CREATED_MINUTES = 30
+HAS_UNFINISHED_WORK = text(
+    "SELECT EXISTS (SELECT 1 FROM payment WHERE"
+    " (status = 'created' AND created_at > now() - make_interval(mins => :created_minutes))"
+    " OR (status = 'paid' AND captured_at IS NULL"
+    " AND created_at > now() - make_interval(mins => :capture_window_minutes + 60))"
+    " OR (status = 'refund_pending' AND gateway_refund_id IS NULL))"
+)
+
+
+def has_unfinished_work(conn: Connection, *, capture_window_minutes: int) -> bool:
+    return bool(
+        conn.execute(
+            HAS_UNFINISHED_WORK,
+            {
+                "created_minutes": UNFINISHED_CREATED_MINUTES,
+                "capture_window_minutes": capture_window_minutes,
+            },
+        ).scalar_one()
+    )

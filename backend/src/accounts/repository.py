@@ -313,3 +313,15 @@ def clerk_id_if_requested(conn: Connection, *, account_id: UUID) -> str | None:
 
 def unfinished_deletions(conn: Connection, *, limit: int) -> list[UUID]:
     return [row.id for row in conn.execute(UNFINISHED_DELETIONS, {"limit": limit})]
+
+
+# The sleeping database (spec, "The sleep job"): a deletion asked for and not finished, which the
+# page promises within 6 hours (migration 0027's partial index holds exactly these rows).
+HAS_UNFINISHED_WORK = text(
+    "SELECT EXISTS (SELECT 1 FROM account"
+    " WHERE deletion_requested_at IS NOT NULL AND clerk_user_id IS NOT NULL)"
+)
+
+
+def has_unfinished_work(conn: Connection) -> bool:
+    return bool(conn.execute(HAS_UNFINISHED_WORK).scalar_one())

@@ -21,6 +21,23 @@ A visit while the database is stopping sends no start (AWS starts only a stopped
 checks send it once the stop has ended. Health stays 200 `asleep` throughout, so the uptime probe stays quiet; it never
 wakes the database itself.
 
+## When it goes to sleep
+
+Every 5 minutes the sleep job (worker, `default` queue) stops the database when all of these hold:
+
+- the last real visit is over 30 minutes old (every request but `/api/health` counts; a deploy counts too);
+- RDS says `available`;
+- no area has unfinished work: a checkout under 30 minutes old, a payment not yet captured, a refund not yet made at
+  Razorpay, an email due within 30 minutes, an account deletion asked for, Seats held, seat changes not yet written, or
+  Buyers waiting in a queue;
+- it is not 20:20 to 21:45 UTC (the daily wake starts the database at 20:20 UTC for the daily jobs).
+
+Each run logs one line: `database_stays_awake` with its `reason`, or `database_sleep_requested`. While it sleeps, the
+scheduled jobs log `job_skipped_database_asleep` and catch up on the next run after a wake. After AWS's own start (a
+stopped database starts by itself after 7 days), the same rule puts it back to sleep.
+
+To keep it awake for a while, visit the site: each visit moves the 30 minutes on.
+
 ## What a deploy does
 
 Every deploy that restarts the backend (a push to `main`, a deploy run by hand, a rollback) runs
