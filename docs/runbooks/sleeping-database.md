@@ -20,21 +20,22 @@ The script reads the database's status from RDS every 10 seconds and acts on it:
 | `starting` | Waits |
 | `available`, or any other status | Goes on with the deploy, as before the database could sleep |
 
-It waits for `available`, AWS's own sign that the start has finished, and only then migrates and restarts the copies.
-Each change of status is printed with the seconds waited, so the deploy's output in GitHub (the "Deploy on the server"
-step) shows the whole wake:
+After `starting`, RDS says `configuring-enhanced-monitoring` or `available`. By then it has written its "DB instance
+started" event and the database answers, so the deploy migrates and restarts the copies. Each change of status is
+printed with the seconds waited, so the deploy's output in GitHub (the "Deploy on the server" step) shows the whole
+wake. This is the deploy of 14 Dec 2026, which arrived while a stop was under way:
 
 ```text
-database concert: stopping (0 s)
-database concert: stopped (270 s)
+database concert: stopping (1 s)
+database concert: stopped (82 s)
 database concert: asking AWS to start it for this deploy
-database concert: starting (280 s)
-database concert: available (530 s)
+database concert: starting (95 s)
+database concert: configuring-enhanced-monitoring (221 s)
 ```
 
-**How long:** a deploy that finds the database asleep takes about 4 minutes longer. The worst case measured (14 Dec
-2026) is a deploy that arrives just as a stop begins: the stop takes up to 392 s and the start to `available` up to
-253 s, about 11 minutes in all.
+**How long:** in that deploy the start took about 130 s (from the start request to the end of `starting`), and the whole
+server step took 5.5 minutes instead of about 2. The longest stop measured is 392 s, so a deploy that arrives just as
+a stop begins can wait about 9 minutes. The deadline is 15 minutes.
 
 ## When the deploy fails with "the database did not wake"
 
@@ -72,7 +73,7 @@ It returns at once when the database is already awake.
 
 ## Check it worked
 
-The status is `available`, and the site's health answers `ok`:
+The site's health answers `ok` (not `asleep`):
 
 ```bash
 curl -s https://nigazh.app/api/health
