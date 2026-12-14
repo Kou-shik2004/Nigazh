@@ -354,7 +354,7 @@ wheels = [
 
 [[package]]
 name = "clerk-backend-api"
-version = "7.1.1"
+version = "7.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -363,9 +363,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyjwt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/9d/7107a3671a56ea9bfcd33729e15cabf759037827c17d946a3848183e200e/clerk_backend_api-7.1.1.tar.gz", hash = "sha256:05359cb6bbbb7e991f05674e880fac23483a90dbada0aa3b99cbe0c96a583fd5", size = 345867, upload-time = "2026-11-19T15:50:58.992Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5e/e4/b711162ffe86b115351d07311be631315bcb3afda9c203287ac4330cf907/clerk_backend_api-7.2.0.tar.gz", hash = "sha256:fca3eb128df3d3a20c7d042d19985a1f36b0384a8379e05a1ac185b4a0c02afb", size = 356015, upload-time = "2026-11-30T22:02:37.096Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/29/a19235315c8c5b91eb1c39ee814aac46e09793ce74cce47af337efc33258/clerk_backend_api-7.1.1-py3-none-any.whl", hash = "sha256:b97ed11dc75819551d0a9967e1fa6672a3a9d2672e8d292ebb34cdd3089fd075", size = 723873, upload-time = "2026-11-19T15:50:57.142Z" },
+    { url = "https://files.pythonhosted.org/packages/46/3c/7e919e0ad33cb165c91c32d5fde76ece35879e3881a9f5afec2e58343e35/clerk_backend_api-7.2.0-py3-none-any.whl", hash = "sha256:e09c25ee5f44a75d60d6b7d751b865ba8d656c6c697f3651d8fbda1549679ff7", size = 740716, upload-time = "2026-11-30T22:02:35.608Z" },
 ]
 
 [[package]]
