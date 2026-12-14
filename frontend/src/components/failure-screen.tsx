@@ -34,6 +34,7 @@ export function FailureScreen({
     failure.kind === 'suspended' ||
     failure.kind === 'beingDeleted' ||
     failure.kind === 'backSoon' ||
+    failure.kind === 'waking' ||
     failure.kind === 'signInUnavailable'
   ) {
     return <FullPageState failure={failure} onReload={onReload} />

@@ -28,7 +28,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from src.core import database, power, telemetry
+from src.core import database, errors, power, telemetry
 from src.core.models import ResponseModel
 
 log = structlog.get_logger(__name__)
@@ -222,3 +222,20 @@ async def read_health(
     else:
         status = "ok"
     return HealthReport(status=status, timestamp=now, environment=state.environment, checks=checks)
+
+
+# Under `/api/v1`: what the waking page asks every 10 s (the sleeping database). Unlike health it
+# needs the database the normal way, so while the database sleeps its failure takes the path every
+# request takes (`core/errors.py`): the start is asked for, again if the last one failed or a stop
+# had to end first, and the answer is 503 `WAKING_UP`.
+wake_router = APIRouter(tags=["system"])
+
+
+@wake_router.get(
+    "/wake",
+    status_code=HTTPStatus.NO_CONTENT,
+    summary="Wake the database if it sleeps: 204 once it answers, 503 WAKING_UP while it wakes",
+    responses={HTTPStatus.SERVICE_UNAVAILABLE: {"model": errors.ErrorBody}},
+)
+async def wake_database(engine: database.Engine) -> None:
+    await _select_one(engine)

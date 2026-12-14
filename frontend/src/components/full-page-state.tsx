@@ -5,18 +5,33 @@ import { PlugsConnectedIcon } from '@phosphor-icons/react/dist/csr/PlugsConnecte
 import { useEffect } from 'react'
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { WakingPage } from '@/components/waking-page'
 import type { FullPageFailure } from '@/lib/failure'
 import { strings } from '@/strings'
 
-// The states that replace the whole page, whatever page it was (frontend design 2): the site is paused for a moment,
-// sign-in cannot be reached, the account is suspended, or it is being deleted. The first two try again by themselves after
-// the seconds the API named (3.13). A suspended account stays as it is and is never signed out (E3); one being deleted
-// stays until Clerk ends its session when the erase is done (V1.1 03).
+// The states that replace the whole page, whatever page it was (frontend design 2): the site is paused for a moment, the
+// database is waking (the waking page), sign-in cannot be reached, the account is suspended, or it is being deleted.
 export function FullPageState({
   failure,
   onReload,
 }: {
   failure: FullPageFailure
+  onReload: () => void
+}) {
+  if (failure.kind === 'waking') {
+    return <WakingPage retryAfter={failure.retryAfter} wake={failure.wake} onReload={onReload} />
+  }
+  return <PausedState failure={failure} onReload={onReload} />
+}
+
+// "Back soon" and "sign-in unavailable" try again by themselves after the seconds the API named (3.13). A suspended
+// account stays as it is and is never signed out (E3); one being deleted stays until Clerk ends its session when the
+// erase is done (V1.1 03).
+function PausedState({
+  failure,
+  onReload,
+}: {
+  failure: Exclude<FullPageFailure, { kind: 'waking' }>
   onReload: () => void
 }) {
   // Only the two passing states carry a wait; a suspended account and one being deleted stay as they are.

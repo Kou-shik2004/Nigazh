@@ -383,6 +383,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     payments_router.admin_router,
     bookings_router.router,
     bookings_router.organizer_router,
+    health.wake_router,
 )
 
 

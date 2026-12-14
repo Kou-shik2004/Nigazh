@@ -8,7 +8,7 @@ Codes owned by later layers are added with them.
 from collections.abc import Mapping
 from enum import StrEnum
 from http import HTTPStatus
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Literal, cast
 
 import structlog
 from fastapi import APIRouter, FastAPI, Request
@@ -24,6 +24,8 @@ from sqlalchemy.exc import DBAPIError, NoResultFound
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
+
+from src.core import power
 
 log = structlog.get_logger(__name__)
 
@@ -44,6 +46,9 @@ class ErrorCode(StrEnum):
     BOOKING_PAUSED = "BOOKING_PAUSED"
     SERVICE_BUSY = "SERVICE_BUSY"
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
+    # The database sleeps on purpose and this visit woke it (the sleeping database): the waking
+    # page, not "back soon".
+    WAKING_UP = "WAKING_UP"
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
 
 
@@ -52,6 +57,8 @@ class ErrorCode(StrEnum):
 BUSY_RETRY_AFTER_SECONDS = 5
 # The "back soon" page reloads after this long (3.13).
 UNAVAILABLE_RETRY_AFTER_SECONDS = 30
+# The waking page checks again this often (ticket 02 of the sleeping database).
+WAKING_RETRY_AFTER_SECONDS = 10
 
 
 class _ErrorModel(BaseModel):
@@ -69,8 +76,16 @@ class ErrorAction(_ErrorModel):
     value: str
 
 
+class WakeInfo(_ErrorModel):
+    """Where the wake is: a start under way, or a stop that must end first; and the usual wait."""
+
+    state: Literal["waking", "going_to_sleep"]
+    expected_seconds: int
+
+
 class ErrorBody(_ErrorModel):
-    """Standard 03: `action` is left out unless the client must do something next."""
+    """Standard 03: `action` is left out unless the client must do something next; `wake` is
+    sent only with `WAKING_UP`."""
 
     code: str
     message: str
@@ -78,6 +93,7 @@ class ErrorBody(_ErrorModel):
     override: bool
     errors: list[FieldError]
     action: ErrorAction | None = None
+    wake: WakeInfo | None = None
 
 
 class AppError(Exception):
@@ -97,6 +113,7 @@ class AppError(Exception):
         errors: list[FieldError] | None = None,
         override: bool = False,
         action: ErrorAction | None = None,
+        wake: WakeInfo | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(code)
@@ -105,6 +122,7 @@ class AppError(Exception):
         self.errors = errors or []
         self.override = override
         self.action = action
+        self.wake = wake
         self.headers = headers
 
     def body(self) -> ErrorBody:
@@ -115,6 +133,7 @@ class AppError(Exception):
             override=self.override,
             errors=self.errors,
             action=self.action,
+            wake=self.wake,
         )
 
 
@@ -217,6 +236,18 @@ class BookingPausedError(ServiceUnavailableError):
             "Booking is paused for a moment. Please try again shortly.",
             # A store restart or a memory recovery is a matter of seconds, like a busy database.
             headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        )
+
+
+class WakingUpError(ServiceUnavailableError):
+    """A request needed the database while it sleeps on purpose: it is waking (3.13)."""
+
+    def __init__(self, wake: WakeInfo) -> None:
+        super().__init__(
+            ErrorCode.WAKING_UP,
+            "The demo is waking up. This usually takes a few minutes.",
+            wake=wake,
+            headers={"Retry-After": str(WAKING_RETRY_AFTER_SECONDS)},
         )
 
 
@@ -365,7 +396,23 @@ def _constraint_error(error: DBAPIError, sqlstate: str) -> AppError | None:
     return None
 
 
-def _unavailable(reason: str) -> ServiceUnavailableError:
+async def _unavailable(request: Request, reason: str) -> ServiceUnavailableError:
+    """The database could not be reached. Asleep on purpose (RDS's own status, `core/power.py`):
+    this visit wakes it and the answer is `WAKING_UP`; anything else is "back soon". An awake
+    database never comes here, so the normal path makes no AWS call."""
+    power_switch: power.DatabasePower | None = request.app.state.power
+    if power_switch is not None and (state := await power_switch.state()) in power.SLEEPING:
+        route = request.scope.get("route")
+        await power_switch.wake(
+            request.app.state.store,
+            reason="visit",
+            route=getattr(route, "path", request.url.path),
+        )
+        # An `asleep` database is reported as waking: the start was just asked for.
+        shown: Literal["waking", "going_to_sleep"] = (
+            "going_to_sleep" if state == "going_to_sleep" else "waking"
+        )
+        return WakingUpError(WakeInfo(state=shown, expected_seconds=power.expected_seconds(state)))
     log.warning("database_unavailable", reason=reason)
     return ServiceUnavailableError(
         ErrorCode.SERVICE_UNAVAILABLE,
@@ -379,12 +426,12 @@ def _busy(**fields: str) -> ServiceUnavailableError:
     return ServiceBusyError(BUSY_RETRY_AFTER_SECONDS)
 
 
-async def _database_error(_request: Request, error: Exception) -> JSONResponse:
+async def _database_error(request: Request, error: Exception) -> JSONResponse:
     """A database error nobody translated where its business context was known."""
     error = cast(DBAPIError, error)
     sqlstate = _sqlstate(error)
     if error.connection_invalidated or (sqlstate and (sqlstate[:2] == "08" or sqlstate in GONE)):
-        return render(_unavailable(sqlstate or "connection_lost"))
+        return render(await _unavailable(request, sqlstate or "connection_lost"))
     if sqlstate in BUSY:
         return render(_busy(sqlstate=sqlstate))
     translated = _constraint_error(error, sqlstate) if sqlstate else None
@@ -398,7 +445,7 @@ async def _pool_timeout(_request: Request, _error: Exception) -> JSONResponse:
     return render(_busy(sqlstate="pool_timeout"))
 
 
-async def _connection_failed(_request: Request, error: Exception) -> JSONResponse:
+async def _connection_failed(request: Request, error: Exception) -> JSONResponse:
     """The database could not be reached: refused, a bad host, or silent past the connect timeout.
 
     asyncpg raises these as plain `OSError`s (`ConnectionRefusedError`, `socket.gaierror`,
@@ -409,7 +456,7 @@ async def _connection_failed(_request: Request, error: Exception) -> JSONRespons
     through httpx, and a dead Clerk raises `httpx.ConnectError`, 02-01), so it means the database.
     A later client must be checked the same way.
     """
-    return render(_unavailable(type(error).__name__))
+    return render(await _unavailable(request, type(error).__name__))
 
 
 async def _no_row(_request: Request, _error: Exception) -> JSONResponse:

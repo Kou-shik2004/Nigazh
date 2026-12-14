@@ -1,6 +1,6 @@
 import isNetworkError from 'is-network-error'
 
-import type { ErrorBody, FieldError } from '@/client/types.gen'
+import type { ErrorBody, FieldError, WakeInfo } from '@/client/types.gen'
 import { zErrorBody } from '@/client/zod.gen'
 import { strings } from '@/strings'
 
@@ -15,6 +15,8 @@ export class ApiError extends Error implements ErrorBody {
   readonly errors: FieldError[]
   readonly override: boolean
   readonly action: ErrorBody['action']
+  // Sent only with `WAKING_UP`: where the database's wake is and the usual wait (the sleeping database).
+  readonly wake: WakeInfo | null
   readonly requestId: string | null
   readonly retryAfter: number | null
 
@@ -26,6 +28,7 @@ export class ApiError extends Error implements ErrorBody {
     this.errors = init.errors
     this.override = init.override
     this.action = init.action
+    this.wake = init.wake ?? null
     this.requestId = init.requestId
     this.retryAfter = init.retryAfter
   }

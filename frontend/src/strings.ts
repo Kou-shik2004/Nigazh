@@ -735,6 +735,43 @@ export const strings = {
       title: 'We will be back in a few minutes',
       body: 'Something on our side needs a moment. This page tries again by itself.',
     },
+    // The sleeping database: the page a visit sees while the database it woke starts (3.13).
+    waking: {
+      title: 'The demo is waking up',
+      why: 'To save cost, the database of this demo sleeps when nobody is using it. Your visit just woke it.',
+      usual: (minutes: number) =>
+        `This usually takes about ${minutes} minute${minutes === 1 ? '' : 's'}. The page you asked for opens by itself.`,
+      goingToSleep: (minutes: number) =>
+        `It had just started going to sleep, so it has to finish that first. This takes about ${minutes} minutes. The page you asked for opens by itself.`,
+      waited: 'Waited',
+      status: 'Waking the database. This page checks every few seconds.',
+      ready: 'The database is awake. Opening your page.',
+      slowTitle: 'This is taking longer than usual',
+      slowBody:
+        'The database has not woken after 10 minutes. Try again, or come back in a little while.',
+      tryAgain: 'Try again',
+      meanwhile: 'While you wait',
+      diagram: {
+        caption: 'How Nigazh is built',
+        alt: 'Architecture diagram: browsers reach CloudFront, which serves the React app and the posters from S3 and passes API calls to Nginx on one EC2 server. Nginx sends them to two FastAPI copies; Celery workers and two Valkey stores run on the same server, and PostgreSQL runs on RDS. Clerk, Razorpay, Brevo, Turnstile, Grafana Cloud and Sentry are outside services.',
+      },
+      screenshots: {
+        queue: {
+          caption: 'The virtual queue',
+          alt: 'The queue page of a Show: the seats of a stadium light up while Buyers wait for the sale.',
+        },
+        seatMap: {
+          caption: 'The live seat map',
+          alt: 'The seat map of a Show: two priced sections, Floor and Balcony, with a few Seats sold.',
+        },
+        ticket: {
+          caption: 'A ticket with its QR code',
+          alt: 'A PDF ticket: the Show, its date and venue, the Seat, the booking code and a QR code.',
+        },
+      },
+      readme: 'Read the README',
+      code: 'See the code on GitHub',
+    },
     signInUnavailable: {
       title: 'Sign-in is unavailable right now',
       body: 'We are trying again. You do not need to do anything.',
@@ -788,6 +825,7 @@ export const strings = {
     RATE_LIMITED: 'Too many tries. Wait a moment and try again.',
     SERVICE_BUSY: 'We are very busy right now. Please try again in a moment.',
     SERVICE_UNAVAILABLE: 'We will be back in a few minutes.',
+    WAKING_UP: 'The demo is waking up. This usually takes about 2 minutes.',
     BOOKING_PAUSED: 'Booking is paused for a moment. You can still browse shows.',
     PAYMENTS_UNAVAILABLE: 'Payments are unavailable, try again.',
     SHOW_NOT_FOUND: 'This show no longer exists.',

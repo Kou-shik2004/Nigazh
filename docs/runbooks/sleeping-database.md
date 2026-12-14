@@ -2,8 +2,24 @@
 
 To save the AWS credit, the RDS database is stopped while nobody uses the site, and started again when it is needed.
 While it is stopped, starting or stopping, the site's health answers 200 with the status `asleep`, not `down`, and an
-API copy that restarts still starts. This page says what a deploy does when it finds the database asleep, and how to
-wake it by hand.
+API copy that restarts still starts. This page says what a visit and a deploy do when they find the database asleep,
+and how to wake it by hand.
+
+## What a visit does
+
+A request that needs the database while it is stopped asks AWS to start it, and answers 503 `WAKING_UP`. The browser
+shows "The demo is waking up" with the usual wait (about 2 minutes; about 9 when a stop was still under way), and
+checks `GET /api/v1/wake` every 10 seconds; when the database answers, it opens the page that was asked for. Only one
+start is sent for a burst of visits, from any API copy: the first visit takes the kept store's `power:wake` key for 30
+seconds. Each start is one `database_wake_requested` line in the API's log, with the route that asked:
+
+```text
+{"event": "database_wake_requested", "reason": "visit", "route": "/api/v1/me", ...}
+```
+
+A visit while the database is stopping sends no start (AWS starts only a stopped database); the waking page's next
+checks send it once the stop has ended. Health stays 200 `asleep` throughout, so the uptime probe stays quiet; it never
+wakes the database itself.
 
 ## What a deploy does
 

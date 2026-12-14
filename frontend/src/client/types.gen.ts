@@ -660,7 +660,8 @@ export type ErrorAction = {
 /**
  * ErrorBody
  *
- * Standard 03: `action` is left out unless the client must do something next.
+ * Standard 03: `action` is left out unless the client must do something next; `wake` is
+ * sent only with `WAKING_UP`.
  */
 export type ErrorBody = {
     /**
@@ -684,6 +685,7 @@ export type ErrorBody = {
      */
     errors: Array<FieldError>;
     action?: ErrorAction | null;
+    wake?: WakeInfo | null;
 };
 
 /**
@@ -1641,6 +1643,22 @@ export type Venue = {
  * The only order `GET /venues` has (3.17); the allow-list `sortBy` is checked against.
  */
 export type VenueSort = 'name';
+
+/**
+ * WakeInfo
+ *
+ * Where the wake is: a start under way, or a stop that must end first; and the usual wait.
+ */
+export type WakeInfo = {
+    /**
+     * State
+     */
+    state: 'waking' | 'going_to_sleep';
+    /**
+     * Expectedseconds
+     */
+    expectedSeconds: number;
+};
 
 export type AccountsReadMeData = {
     body?: never;
@@ -4098,6 +4116,39 @@ export type OrganizerSalesStreamSalesResponses = {
      */
     200: unknown;
 };
+
+export type SystemWakeDatabaseData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/wake';
+};
+
+export type SystemWakeDatabaseErrors = {
+    /**
+     * Validation failed
+     */
+    400: ErrorBody;
+    /**
+     * Too many requests: RATE_LIMITED
+     */
+    429: ErrorBody;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorBody;
+};
+
+export type SystemWakeDatabaseError = SystemWakeDatabaseErrors[keyof SystemWakeDatabaseErrors];
+
+export type SystemWakeDatabaseResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SystemWakeDatabaseResponse = SystemWakeDatabaseResponses[keyof SystemWakeDatabaseResponses];
 
 export type SystemReadHealthData = {
     body?: never;

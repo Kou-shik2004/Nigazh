@@ -211,20 +211,6 @@ export const zFieldError = z.object({
 });
 
 /**
- * ErrorBody
- *
- * Standard 03: `action` is left out unless the client must do something next.
- */
-export const zErrorBody = z.object({
-    code: z.string(),
-    message: z.string(),
-    status: z.int(),
-    override: z.boolean(),
-    errors: z.array(zFieldError),
-    action: zErrorAction.nullish()
-});
-
-/**
  * HealthReport
  *
  * Standard 07's shape: `{status, timestamp, environment, checks}`.
@@ -911,6 +897,32 @@ export const zShowDetail = z.object({
 export const zVenueSort = z.enum(['name']);
 
 /**
+ * WakeInfo
+ *
+ * Where the wake is: a start under way, or a stop that must end first; and the usual wait.
+ */
+export const zWakeInfo = z.object({
+    state: z.enum(['waking', 'going_to_sleep']),
+    expectedSeconds: z.int()
+});
+
+/**
+ * ErrorBody
+ *
+ * Standard 03: `action` is left out unless the client must do something next; `wake` is
+ * sent only with `WAKING_UP`.
+ */
+export const zErrorBody = z.object({
+    code: z.string(),
+    message: z.string(),
+    status: z.int(),
+    override: z.boolean(),
+    errors: z.array(zFieldError),
+    action: zErrorAction.nullish(),
+    wake: zWakeInfo.nullish()
+});
+
+/**
  * Successful Response
  */
 export const zAccountsReadMeResponse = zMeResponse;
@@ -1344,6 +1356,11 @@ export const zOrganizerSalesListBuyersResponse = zCursorPageBuyer;
 export const zOrganizerSalesStreamSalesPath = z.object({
     showId: z.uuid()
 });
+
+/**
+ * Successful Response
+ */
+export const zSystemWakeDatabaseResponse = z.void();
 
 /**
  * Successful Response

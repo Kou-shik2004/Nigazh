@@ -138,6 +138,10 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
   has it stopped on purpose (`core/power.py`, 3.14), 200 `degraded` when a store is down, 200 `ok` otherwise. Each check has its own 2 s limit; the failure kind is `timeout`, `refused` or `error`, read from
   the exception's class, never its text. Each failed check is a `health_check_failed` warning; a good probe's access
   line is at debug, a failed one's at error.
+- `GET /api/v1/wake` (public, `core/health.py`): what the waking page asks every 10 s. It runs `SELECT 1` the normal
+  way and answers 204; while the database sleeps on purpose, the database error handler (`core/errors.py`) asks AWS
+  to start it (`core/power.py`, one start a burst through the kept store's `power:wake`) and answers 503 `WAKING_UP`.
+  The frontend's waking page is `components/waking-page.tsx`, its pictures in `assets/waking/`.
 - Draining: Uvicorn installs its SIGTERM handler before the lifespan; the lifespan installs one that sets
   `app.state.draining` and then calls Uvicorn's, and puts Uvicorn's back on the way out. While draining, health
   answers 503 `draining`. Open requests finish within Uvicorn's 35 s graceful timeout; clients close in reverse order

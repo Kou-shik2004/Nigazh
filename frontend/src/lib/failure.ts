@@ -1,6 +1,7 @@
 import { ClerkOfflineError } from '@clerk/react/errors'
 import isNetworkError from 'is-network-error'
 
+import type { WakeInfo } from '@/client/types.gen'
 import { ApiError, type ErrorCode, errorText } from '@/lib/errors'
 
 // What the person should see for an error (frontend design 7, E8; design 2, the full-page states). The route error page,
@@ -9,6 +10,8 @@ export type Failure =
   | { kind: 'signIn' | 'forbidden' | 'notFound' }
   | { kind: 'suspended' | 'beingDeleted' }
   | { kind: 'backSoon' | 'signInUnavailable'; retryAfter: number }
+  // The database sleeps on purpose and this visit woke it (3.13, the sleeping database): the waking page, not "back soon".
+  | { kind: 'waking'; retryAfter: number; wake: WakeInfo | null }
   | { kind: 'other'; offline: boolean; message: string; requestId: string | null }
 
 // The API sends `Retry-After: 30` on its 503s (`UNAVAILABLE_RETRY_AFTER_SECONDS`, 3.13: the browser checks again every
@@ -37,6 +40,7 @@ export function failureOf(error: unknown): Failure {
     if (error.code === 'SERVICE_UNAVAILABLE') {
       return { kind: 'backSoon', retryAfter }
     }
+    if (error.code === 'WAKING_UP') return { kind: 'waking', retryAfter, wake: error.wake }
     if (error.status === 503 && error.code === 'SIGN_IN_UNAVAILABLE') {
       return { kind: 'signInUnavailable', retryAfter }
     }
@@ -52,7 +56,7 @@ export function failureOf(error: unknown): Failure {
 
 export type FullPageFailure = Extract<
   Failure,
-  { kind: 'suspended' | 'beingDeleted' | 'backSoon' | 'signInUnavailable' }
+  { kind: 'suspended' | 'beingDeleted' | 'backSoon' | 'waking' | 'signInUnavailable' }
 >
 
 // The failures that replace the whole page wherever they happen, a mutation's included (a page shows every other error
@@ -62,6 +66,7 @@ export function fullPageFailureOf(error: unknown): FullPageFailure | null {
   return failure.kind === 'suspended' ||
     failure.kind === 'beingDeleted' ||
     failure.kind === 'backSoon' ||
+    failure.kind === 'waking' ||
     failure.kind === 'signInUnavailable'
     ? failure
     : null
@@ -71,6 +76,7 @@ export function fullPageFailureOf(error: unknown): FullPageFailure | null {
 // the same kind: the API logs it as a warning (D22), and a busy spell would use up Sentry's 5,000 errors a month.
 const EXPECTED_UNAVAILABLE: ErrorCode[] = [
   'SERVICE_UNAVAILABLE',
+  'WAKING_UP',
   'BOOKING_PAUSED',
   'PAYMENTS_UNAVAILABLE',
   'POSTERS_UNAVAILABLE',

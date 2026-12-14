@@ -8,10 +8,15 @@ failure, so an AWS error never hides an outage.
 
 boto3 is synchronous: the call runs in the thread pool, one at a time, and its answer is kept a
 few seconds, so a burst of requests makes one AWS call.
+
+A visit that finds the database asleep wakes it (`wake`): one start for a burst, through a short
+lock in the kept store, and only from `stopped`, the one status AWS starts from (StartDBInstance
+refuses any other with `InvalidDBInstanceState`).
 """
 
 import asyncio
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
 import boto3
@@ -20,6 +25,8 @@ from anyio import to_thread
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, HTTPClientError
 from botocore.exceptions import ConnectionError as BotoConnectionError
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from src.core import config, telemetry
 
@@ -39,6 +46,9 @@ _STATES: dict[str, State] = {
     "starting": "waking",
     "stopping": "going_to_sleep",
     "stopped": "asleep",
+    # After `starting`, before `available` (seen 14 Dec on production, although enhanced monitoring
+    # is off): still the start, so a failed check in it is a wake, not an outage.
+    "configuring-enhanced-monitoring": "waking",
 }
 
 # A stop takes 6.5 min and a start 2 to 4 min (measured 14 Dec), so an answer 10 s old changes
@@ -51,6 +61,24 @@ KEEP_SECONDS = 10
 CONNECT_TIMEOUT_SECONDS = 1
 READ_TIMEOUT_SECONDS = 1
 TRIES = 1
+
+# What a visitor is told to expect (measured on production, 14 Dec): from a start request to health
+# `ok` took 116 to 130 s, and the longest stop took 392 s; a visit during a stop waits for both.
+WAKE_SECONDS = 130
+STOP_SECONDS = 392
+
+# The kept store's lock on a start: one start for a burst, from every copy. Longer than the 10 s
+# another copy may keep an old `asleep` (`KEEP_SECONDS`), so that copy cannot send a second start;
+# short enough that a start which failed is sent again by the waking page's third check (10 s each).
+WAKE_LOCK_KEY = "power:wake"
+WAKE_LOCK_SECONDS = 30
+
+
+def expected_seconds(state: State) -> int:
+    """The usual wait from now for a database in `state`: a stop under way must end first."""
+    if state == "going_to_sleep":
+        return STOP_SECONDS + WAKE_SECONDS
+    return WAKE_SECONDS
 
 
 class DatabasePower:
@@ -98,20 +126,63 @@ class DatabasePower:
                 self._last_read = state
             return state
 
+    async def wake(self, store: Redis, *, reason: str, route: str) -> None:
+        """Asks AWS to start a database that is `asleep`; any other state is left as it is (a start
+        is already under way, or a stop must end first: the next visit asks again).
+
+        The first caller in `WAKE_LOCK_SECONDS` sends the start, whichever copy it is in. With the
+        kept store down the start is sent anyway: a second start is refused by AWS and harmless.
+        """
+        if await self.state() != "asleep":
+            return
+        try:
+            first = await store.set(WAKE_LOCK_KEY, route, nx=True, ex=WAKE_LOCK_SECONDS)
+        except RedisError as error:
+            log.warning("database_wake_lock_skipped", reason=type(error).__name__)
+            first = True
+        if not first:
+            return
+        log.info("database_wake_requested", reason=reason, route=route)
+        status = await to_thread.run_sync(self._start)
+        if status is not None:
+            async with self._lock:
+                # AWS's own answer to the start (`starting`), so the next visits do not ask again.
+                self._kept = (_STATES.get(status, "other"), time.monotonic())
+
     def _read(self) -> State:
+        status = self._call(
+            lambda: self.rds.describe_db_instances(DBInstanceIdentifier=self.instance_id)[
+                "DBInstances"
+            ][0].get("DBInstanceStatus", "")
+        )
+        state = _STATES.get(status or "", "other")
+        if status is not None and state == "other":
+            log.warning("database_status_unexpected", status=status)
+        return state
+
+    def _start(self) -> str | None:
+        """The status AWS answers a start with, or None when the start was not made."""
+        return self._call(
+            lambda: self.rds.start_db_instance(DBInstanceIdentifier=self.instance_id)[
+                "DBInstance"
+            ].get("DBInstanceStatus", "")
+        )
+
+    def _call(self, call: Callable[[], str]) -> str | None:
+        """One RDS call: its answer, or None with a log line when it failed."""
         outcome: telemetry.CallOutcome = "error"
         started = time.perf_counter()
-        status = ""
         try:
-            answer = self.rds.describe_db_instances(DBInstanceIdentifier=self.instance_id)
-            status = answer["DBInstances"][0].get("DBInstanceStatus", "")
+            answer = call()
             outcome = "ok"
+            return answer
         except (BotoConnectionError, HTTPClientError) as error:
             # Refused, unreachable or timed out. The type's name only: its text holds the address.
             outcome = "unavailable"
             log.warning("rds_unreachable", reason=type(error).__name__)
         except ClientError as error:
-            # Refused by AWS (no permission, throttled, no such database) or a 5xx after the try.
+            # Refused by AWS (no permission, throttled, no such database, a start from a status
+            # other than `stopped`) or a 5xx after the try.
             code = error.response.get("Error", {}).get("Code", "")
             log.warning("rds_refused", code=code)
         except BotoCoreError as error:
@@ -120,10 +191,7 @@ class DatabasePower:
         finally:
             seconds = time.perf_counter() - started
             telemetry.record_outside_call("rds", outcome, seconds)
-        state = _STATES.get(status, "other")
-        if outcome == "ok" and state == "other":
-            log.warning("database_status_unexpected", status=status)
-        return state
+        return None
 
 
 def build(core: config.CoreSettings) -> DatabasePower | None:

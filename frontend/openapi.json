@@ -5263,6 +5263,50 @@
         }
       }
     },
+    "/api/v1/wake": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Wake the database if it sleeps: 204 once it answers, 503 WAKING_UP while it wakes",
+        "operationId": "system-wake_database",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -6544,6 +6588,16 @@
                 "type": "null"
               }
             ]
+          },
+          "wake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WakeInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6555,7 +6609,7 @@
           "errors"
         ],
         "title": "ErrorBody",
-        "description": "Standard 03: `action` is left out unless the client must do something next."
+        "description": "Standard 03: `action` is left out unless the client must do something next; `wake` is\nsent only with `WAKING_UP`."
       },
       "FailedRefund": {
         "properties": {
@@ -8079,6 +8133,29 @@
         ],
         "title": "VenueSort",
         "description": "The only order `GET /venues` has (3.17); the allow-list `sortBy` is checked against."
+      },
+      "WakeInfo": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "waking",
+              "going_to_sleep"
+            ],
+            "title": "State"
+          },
+          "expectedSeconds": {
+            "type": "integer",
+            "title": "Expectedseconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "expectedSeconds"
+        ],
+        "title": "WakeInfo",
+        "description": "Where the wake is: a start under way, or a stop that must end first; and the usual wait."
       }
     },
     "securitySchemes": {

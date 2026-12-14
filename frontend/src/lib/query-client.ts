@@ -16,10 +16,12 @@ declare module '@tanstack/react-query' {
 }
 
 // Frontend design 3, E3: a read is tried again twice, so three tries in all, and never after a 4xx: the same request
-// would get the same refusal. `failureCount` is the library's count: 0 when the first try has failed.
+// would get the same refusal. Nor after `WAKING_UP`: the database takes minutes to wake, and the waking page checks
+// again by itself. `failureCount` is the library's count: 0 when the first try has failed.
 export function shouldRetryRead(failureCount: number, error: Error): boolean {
   const refused = error instanceof ApiError && error.status >= 400 && error.status < 500
-  return !refused && failureCount < 2
+  const waking = error instanceof ApiError && error.code === 'WAKING_UP'
+  return !refused && !waking && failureCount < 2
 }
 
 export function createQueryClient(): QueryClient {
