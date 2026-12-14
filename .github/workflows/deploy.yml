@@ -97,7 +97,8 @@ jobs:
     needs: pick
     if: needs.pick.outputs.backend != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The server's 30 minutes below and 10 for the rest. Was 30 before a deploy could wait for a sleeping database.
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write # to take the AWS role
@@ -141,11 +142,13 @@ jobs:
                 "tar -xzf /tmp/server.tar.gz -C \($release)",
                 "\($release)/compose/production/deploy.sh \($sha) \($flag)"
               ],
-              executionTimeout: ["900"]
+              executionTimeout: ["1800"]
             }')
           id=$(aws ssm send-command --instance-ids "$SERVER_ID" --document-name AWS-RunShellScript \
             --parameters "$parameters" --query Command.CommandId --output text)
-          deadline=$((SECONDS + 960))
+          # 15 minutes for the deploy itself (it took 104 to 125 s, 11 and 14 Dec) and 15 for waking a sleeping
+          # database (wake-database.sh's deadline), as the server's limit above; a minute more to read the end.
+          deadline=$((SECONDS + 1860))
           status=Pending
           while [ "$SECONDS" -lt "$deadline" ]; do
             sleep 5

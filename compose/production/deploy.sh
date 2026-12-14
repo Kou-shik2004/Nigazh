@@ -24,6 +24,10 @@ case "$flag" in
 esac
 cd "$release"
 
+# A sleeping database is woken first, before anything on the server changes: a wait that passes its deadline stops the
+# deploy with the server as it was (the sleeping database). A deploy that restarts nothing (above) does not wake it.
+compose/production/wake-database.sh
+
 compose/production/install.sh
 compose/production/render-settings.sh
 

@@ -1,0 +1,79 @@
+# The sleeping database
+
+To save the AWS credit, the RDS database is stopped while nobody uses the site, and started again when it is needed.
+While it is stopped, starting or stopping, the site's health answers 200 with the status `asleep`, not `down`, and an
+API copy that restarts still starts. This page says what a deploy does when it finds the database asleep, and how to
+wake it by hand.
+
+## What a deploy does
+
+Every deploy that restarts the backend (a push to `main`, a deploy run by hand, a rollback) runs
+[`compose/production/wake-database.sh`](../../compose/production/wake-database.sh) on the server before it changes
+anything. A deploy whose backend commit is already live restarts nothing and does not wake the database.
+
+The script reads the database's status from RDS every 10 seconds and acts on it:
+
+| RDS status | What the deploy does |
+|---|---|
+| `stopped` | Asks AWS to start the database, then waits |
+| `stopping` | Waits until it is `stopped` (AWS refuses a start before that), then starts it |
+| `starting` | Waits |
+| `available`, or any other status | Goes on with the deploy, as before the database could sleep |
+
+It waits for `available`, AWS's own sign that the start has finished, and only then migrates and restarts the copies.
+Each change of status is printed with the seconds waited, so the deploy's output in GitHub (the "Deploy on the server"
+step) shows the whole wake:
+
+```text
+database concert: stopping (0 s)
+database concert: stopped (270 s)
+database concert: asking AWS to start it for this deploy
+database concert: starting (280 s)
+database concert: available (530 s)
+```
+
+**How long:** a deploy that finds the database asleep takes about 4 minutes longer. The worst case measured (14 Dec
+2026) is a deploy that arrives just as a stop begins: the stop takes up to 392 s and the start to `available` up to
+253 s, about 11 minutes in all.
+
+## When the deploy fails with "the database did not wake"
+
+The wait has a 15-minute deadline. Past it, the deploy stops with this line and changes nothing on the server: the old
+release keeps running.
+
+```text
+the database did not wake within 15 minutes (last status: starting); nothing was deployed
+```
+
+1. Read the status (from your own machine, signed in with `aws login`):
+
+   ```bash
+   aws rds describe-db-instances --region ap-southeast-2 --db-instance-identifier concert \
+     --query 'DBInstances[0].DBInstanceStatus' --output text
+   ```
+
+2. `starting`: AWS is slower than usual, and the start the deploy asked for keeps going. `stopping`: the stop is
+   slower than usual. Either way, run the deploy again (Actions, `deploy`, "Run workflow", branch `main`): it waits
+   again from where the database is, and starts it if it is `stopped`.
+
+A deploy that ends with an AWS error right after "asking AWS to start it" was refused the start (a permission, or no
+capacity for the instance class): nothing was deployed either. Act on AWS's message, then run the deploy again.
+
+## Wake it by hand
+
+Before a migration or any work run by hand on the server, open a shell on the server
+([production-data.md](production-data.md)) and run the same script as root:
+
+```bash
+/opt/concert/current/compose/production/wake-database.sh
+```
+
+It returns at once when the database is already awake.
+
+## Check it worked
+
+The status is `available`, and the site's health answers `ok`:
+
+```bash
+curl -s https://nigazh.app/api/health
+```

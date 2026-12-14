@@ -28,5 +28,7 @@ was broken.
   image runs against the newer database. A migration that broke data is fixed forward, or the database is restored
   ([database-restore.md](database-restore.md)).
 - The bucket keeps the files of the last three page builds, so the page can go back two builds at most.
+- A backend rollback wakes a sleeping database first, like every deploy, and can take up to 15 minutes longer
+  ([sleeping-database.md](sleeping-database.md)).
 
 Run a rollback once on a quiet day before it is ever needed.

@@ -78,6 +78,7 @@ and [`observability/grafana/cloud/alerts.yaml`](../../observability/grafana/clou
 |---|---|
 | [first-deploy.md](first-deploy.md) | Follow the first production deploy, in order |
 | [rollback.md](rollback.md) | Go back to the previous backend or page |
+| [sleeping-database.md](sleeping-database.md) | Know what a deploy does when the database is asleep, and wake it by hand |
 | [database-restore.md](database-restore.md) | Restore the database to a point in time, and run the drill |
 | [store-upgrade.md](store-upgrade.md) | Upgrade or restart an in-memory store safely |
 | [production-data.md](production-data.md) | Open a shell on the server and read production data |
