@@ -1124,7 +1124,7 @@ export const organizerSalesListBuyersInfiniteOptions = (options: Options<Organiz
 export const systemReadHealthQueryKey = (options?: Options<SystemReadHealthData>) => createQueryKey('systemReadHealth', options);
 
 /**
- * The app's health: 503 when the database is down or the app is draining
+ * The app's health: 503 when the database is down (not asleep on purpose) or the app is draining
  */
 export const systemReadHealthOptions = (options?: Options<SystemReadHealthData>) => queryOptions<SystemReadHealthResponse, SystemReadHealthError, SystemReadHealthResponse, ReturnType<typeof systemReadHealthQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

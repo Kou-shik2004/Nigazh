@@ -233,6 +233,7 @@ export const zHealthReport = z.object({
     status: z.enum([
         'ok',
         'degraded',
+        'asleep',
         'down',
         'draining'
     ]),

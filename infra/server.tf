@@ -72,6 +72,11 @@ data "aws_iam_policy_document" "server" {
     actions   = ["sns:Publish"]
     resources = [aws_sns_topic.alerts.arn]
   }
+  # The database's power (the sleeping database): read, start and stop this one database only.
+  statement {
+    actions   = ["rds:DescribeDBInstances", "rds:StartDBInstance", "rds:StopDBInstance"]
+    resources = [aws_db_instance.main.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "server" {

@@ -492,7 +492,7 @@ export const organizerSalesStreamSales = <ThrowOnError extends boolean = false>(
 });
 
 /**
- * The app's health: 503 when the database is down or the app is draining
+ * The app's health: 503 when the database is down (not asleep on purpose) or the app is draining
  */
 export const systemReadHealth = <ThrowOnError extends boolean = false>(options?: Options<SystemReadHealthData, ThrowOnError>): RequestResult<SystemReadHealthResponses, SystemReadHealthErrors, ThrowOnError> => (options?.client ?? client).get<SystemReadHealthResponses, SystemReadHealthErrors, ThrowOnError>({ url: '/api/health', ...options });
 

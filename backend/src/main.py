@@ -32,6 +32,7 @@ from src.core import (
     health,
     loops,
     middleware,
+    power,
     ratelimit,
     sse,
     stores,
@@ -107,6 +108,23 @@ def _open_thread_pool(size: int) -> Callable[[], None]:
         limiter.total_tokens = before
 
     return put_back
+
+
+def _open_database(app: FastAPI, core: config.CoreSettings) -> Callable[[], Awaitable[None]]:
+    """The engine, then the database's power (`core/power.py`), asked only when the database
+    fails a check: no AWS call at start otherwise. The answer closes both, in reverse."""
+    # Built here, not at import, so tests point it at their own database (low-level 6).
+    app.state.engine = database.build_engine(core)
+    database.log_ready(app.state.engine)
+    app.state.power = power.build(core)
+    power.log_ready(app.state.power)
+
+    async def close() -> None:
+        if app.state.power is not None:
+            app.state.power.close()
+        await app.state.engine.dispose()
+
+    return close
 
 
 def _open_sender(app: FastAPI, core: config.CoreSettings) -> None:
@@ -274,9 +292,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         debug_before = loop.get_debug()
         # Coverage 04: in development, log every callback that holds the event loop over 100 ms.
         loop.set_debug(core.environment is config.Environment.DEVELOPMENT)
-        # Built here, not at import, so tests point it at their own database (low-level 6).
-        app.state.engine = database.build_engine(core)
-        database.log_ready(app.state.engine)
+        close_database = _open_database(app, core)
         clients = stores.build_clients(core)
         # The copies are opened last, so they close first.
         app.state.store, app.state.broker, app.state.cache, app.state.copies = (
@@ -302,14 +318,16 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
         uvicorn_handler, on_sigterm = _drain_on_sigterm(app, loop)
 
         try:
-            # The same list the health route checks (3.14, D39): the database stops the start.
+            # The same list the health route checks (3.14, D39): the database stops the start,
+            # unless it sleeps on purpose.
             checks = await health.check_at_start(
                 {
                     "database": app.state.engine,
                     "kept": app.state.store,
                     "broker": app.state.broker,
                     "cache": app.state.cache,
-                }
+                },
+                app.state.power,
             )
             # Only a store that answered can name its server or check a script (3.14: a store
             # that is down leaves the app serving degraded).
@@ -337,7 +355,7 @@ def _lifespan(settings: config.Settings) -> Callable[[FastAPI], AbstractAsyncCon
             await app.state.copies.close()
             for client in reversed(clients.values()):
                 await client.aclose()
-            await app.state.engine.dispose()
+            await close_database()
             loop.set_debug(debug_before)
             put_back_thread_pool()
             log.info("app_stopped")

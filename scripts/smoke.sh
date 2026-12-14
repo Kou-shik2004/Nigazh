@@ -12,13 +12,16 @@ fail() {
 }
 code() { curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' "$@"; }
 
-# A cold start: wait up to 90 s for health, through CloudFront.
+# A cold start: wait up to 90 s for health, through CloudFront. A 200 `asleep` (the database stopped on purpose,
+# 3.14) is not enough: the new copies must reach the database.
+health() { curl --silent --max-time 10 --write-out '\n%{http_code}' "$site/api/health" || true; }
+awake() { [ "${1##*$'\n'}" = 200 ] && ! grep -q '"status":"asleep"' <<<"${1%$'\n'*}"; }
 deadline=$((SECONDS + 90))
-until [ "$(code "$site/api/health")" = 200 ]; do
-  [ "$SECONDS" -lt "$deadline" ] || fail "health did not answer 200 within 90 s (last: $(code "$site/api/health"))"
+until awake "$(health)"; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "health did not answer 200 with the database awake within 90 s (last: $(health | tr '\n' ' '))"
   sleep 3
 done
-echo "health: 200"
+echo "health: 200, database awake"
 
 # Nothing that must stay hidden answers (C8).
 for path in /api/docs /api/redoc /api/openapi.json /.env /.git/config /server-status; do

@@ -10,7 +10,7 @@ from redis.exceptions import AuthenticationError, TimeoutError
 from structlog.testing import capture_logs
 
 from src import main
-from src.core import config, health, stores
+from src.core import config, health, power, stores
 from tests.support import (
     PRODUCTION_READY,
     SCRIPT_CACHE_GROUP,
@@ -145,10 +145,12 @@ def _time_the_start_check(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     took: list[float] = []
     check = health.check_at_start
 
-    async def timed(clients: Mapping[str, object]) -> dict[str, health.Check]:
+    async def timed(
+        clients: Mapping[str, object], power_switch: power.DatabasePower | None
+    ) -> dict[str, health.Check]:
         started = time.monotonic()
         try:
-            return await check(clients)
+            return await check(clients, power_switch)
         finally:
             took.append(time.monotonic() - started)
 

@@ -131,10 +131,11 @@ asyncio's debug mode, which logs any callback that holds the event loop for more
 - One list in `core/health.py` drives both start-up and `GET /api/health`: the database is required; the kept store,
   the broker and the cache store are optional. Outside services (Razorpay, email, Turnstile) are never checked.
 - At start every dependency is checked together. Each one down is a `dependency_unreachable` error line (with
-  `required` and the failure kind); a required one down stops the start, and `python -m src` exits with code 3.
+  `required` and the failure kind); a required one down stops the start, and `python -m src` exits with code 3. The
+  database asleep on purpose is the exception: one `database_asleep_at_start` info line, and the start goes on.
 - `GET /api/health` (public, outside `/api/v1`): `{status, timestamp, environment, checks}`, each check
-  `{status, responseTimeMs, error}`. 503 `down` when the database is down, 200 `degraded` when a store is down, 200
-  `ok` otherwise. Each check has its own 2 s limit; the failure kind is `timeout`, `refused` or `error`, read from
+  `{status, responseTimeMs, error}`. 503 `down` when the database is down, 200 `asleep` when it is down because RDS
+  has it stopped on purpose (`core/power.py`, 3.14), 200 `degraded` when a store is down, 200 `ok` otherwise. Each check has its own 2 s limit; the failure kind is `timeout`, `refused` or `error`, read from
   the exception's class, never its text. Each failed check is a `health_check_failed` warning; a good probe's access
   line is at debug, a failed one's at error.
 - Draining: Uvicorn installs its SIGTERM handler before the lifespan; the lifespan installs one that sets

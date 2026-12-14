@@ -4,7 +4,7 @@ from dataclasses import dataclass, fields
 from enum import StrEnum
 from typing import Literal, Self
 
-from pydantic import Field, FilePath, RedisDsn, SecretStr, ValidationError, model_validator
+from pydantic import Field, FilePath, HttpUrl, RedisDsn, SecretStr, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -96,6 +96,14 @@ class CoreSettings(BaseSettings):
     database_breaker_reset_seconds: float = Field(default=5, gt=0)
     # Ten times a normal query (low-level 7); the load test sets the real value.
     database_slow_query_ms: int = Field(default=500, ge=1)
+    # The database's power (the sleeping database, `core/power.py`): RDS's identifier of this
+    # database. Unset where there is no RDS (development, CI, staging on the Lenovo): there every
+    # database failure is a real one.
+    database_instance_id: str | None = Field(default=None, min_length=1)
+    # The region of that RDS database; production's, the only one.
+    database_region: str = Field(default="ap-southeast-2", min_length=1)
+    # Only the tests' fake RDS server; boto3 builds AWS's address from the region otherwise.
+    database_power_endpoint_url: HttpUrl | None = None
 
     # The two in-memory stores (3.11): the kept store (database 0), Celery's broker (the kept
     # store's database 1, its own client) and the cache store. Each password is its own setting,

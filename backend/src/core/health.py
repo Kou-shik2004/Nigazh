@@ -3,6 +3,10 @@
 Each check has its own short limit and reports its status, its time and the kind of failure, never
 the error's text: the route is public. Outside services (Razorpay, the email provider, Turnstile)
 are not checked: their failures are handled per call (3.14).
+
+A database that fails its check while RDS says it sleeps on purpose (`core/power.py`) is not down:
+health answers 200 `asleep`, and a copy still starts, so the uptime probe stays green and the site
+serves while the database sleeps (the sleeping database).
 """
 
 import asyncio
@@ -24,7 +28,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from src.core import database, telemetry
+from src.core import database, power, telemetry
 from src.core.models import ResponseModel
 
 log = structlog.get_logger(__name__)
@@ -72,7 +76,7 @@ class Check(ResponseModel):
 class HealthReport(ResponseModel):
     """Standard 07's shape: `{status, timestamp, environment, checks}`."""
 
-    status: Literal["ok", "degraded", "down", "draining"]
+    status: Literal["ok", "degraded", "asleep", "down", "draining"]
     timestamp: datetime
     environment: str
     checks: dict[str, Check]
@@ -134,12 +138,26 @@ class RequiredDependencyDownError(RuntimeError):
     """A required dependency did not answer at start: every request would fail (standard 07)."""
 
 
-async def check_at_start(clients: Mapping[str, object]) -> dict[str, Check]:
-    """A required dependency that is down stops the start; an optional one is an error line.
+async def _sleeping(power_switch: power.DatabasePower | None) -> power.State | None:
+    """The database's state when it sleeps on purpose; None when it does not, or with no RDS."""
+    if power_switch is None:
+        return None
+    state = await power_switch.state()
+    return state if state in power.SLEEPING else None
+
+
+async def check_at_start(
+    clients: Mapping[str, object], power_switch: power.DatabasePower | None
+) -> dict[str, Check]:
+    """A required dependency that is down stops the start; an optional one is an error line. A
+    database asleep on purpose is neither: one info line, and the copy starts.
 
     Returns every check, so the start can tell which stores answered."""
     checks = await check_all(clients)
     down = [item for item in DEPENDENCIES if checks[item.name].error is not None]
+    if checks["database"].error is not None and (state := await _sleeping(power_switch)):
+        log.info("database_asleep_at_start", state=state, error=checks["database"].error)
+        down = [item for item in down if item.name != "database"]
     for item in down:
         log.error(
             "dependency_unreachable",
@@ -157,7 +175,10 @@ router = APIRouter(tags=["system"])
 
 @router.get(
     "/api/health",
-    summary="The app's health: 503 when the database is down or the app is draining",
+    summary=(
+        "The app's health: 503 when the database is down (not asleep on purpose) or the app is "
+        "draining"
+    ),
     responses={HTTPStatus.SERVICE_UNAVAILABLE: {"model": HealthReport}},
 )
 async def read_health(
@@ -178,8 +199,10 @@ async def read_health(
         "cache": state.cache,
     }
     checks = await check_all(clients)
+    asleep = checks["database"].error is not None and await _sleeping(state.power) is not None
     for name, check in checks.items():
-        if check.error is not None:
+        # A database asleep on purpose is not a failure: not logged, not counted.
+        if check.error is not None and not (asleep and name == "database"):
             log.warning(
                 "health_check_failed",
                 dependency=name,
@@ -188,9 +211,12 @@ async def read_health(
             )
             telemetry.count_health_failed(name)
     required_down = any(checks[item.name].error for item in DEPENDENCIES if item.required)
-    if required_down:
+    status: Literal["ok", "degraded", "asleep", "down"]
+    if asleep:
+        status = "asleep"
+    elif required_down:
         response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
-        status: Literal["ok", "degraded", "down"] = "down"
+        status = "down"
     elif any(check.error for check in checks.values()):
         status = "degraded"
     else:

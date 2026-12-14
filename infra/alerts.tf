@@ -63,7 +63,8 @@ resource "aws_cloudwatch_metric_alarm" "database_cpu" {
   threshold           = 80
   period              = 300
   evaluation_periods  = 3
-  # No CPU figure does not mean a busy database; a database that stops reporting trips the storage alarm.
+  # No CPU figure does not mean a busy database: a stopped one (the sleeping database) sends none. A database that is
+  # really down makes health answer 503, which fires Grafana's "Site down"; the RDS event rule reports its failures.
   treat_missing_data = "notBreaching"
   alarm_actions      = [aws_sns_topic.alerts.arn]
   ok_actions         = [aws_sns_topic.alerts.arn]
@@ -80,8 +81,9 @@ resource "aws_cloudwatch_metric_alarm" "database_storage" {
   threshold           = 5 * 1024 * 1024 * 1024
   period              = 300
   evaluation_periods  = 1
-  # RDS reports this every period while it runs: no figure means the database is down.
-  treat_missing_data = "breaching"
+  # RDS reports this every period only while it runs: a database stopped on purpose (the sleeping database) sends none,
+  # so no figure is not a full disk. A database that is really down is caught by Grafana's "Site down".
+  treat_missing_data = "notBreaching"
   alarm_actions      = [aws_sns_topic.alerts.arn]
   ok_actions         = [aws_sns_topic.alerts.arn]
 }

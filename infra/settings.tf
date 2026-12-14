@@ -16,6 +16,8 @@ locals {
     CONCERT_BOOKINGS_DEMO_BUYER_EMAIL = "demo-buyer@${var.domain}"
     # The two demo logins, which a visitor must not delete (V1.1 03).
     CONCERT_ACCOUNTS_DEMO_EMAILS = jsonencode(["demo-buyer@${var.domain}", "demo-organizer@${var.domain}"])
+    # The database's power (the sleeping database): health says `asleep`, not `down`, while RDS has it stopped.
+    CONCERT_CORE_DATABASE_INSTANCE_ID = aws_db_instance.main.identifier
   }
   server_settings = {
     DOMAIN           = var.domain

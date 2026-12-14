@@ -58,7 +58,7 @@ dev = [
     "respx>=0.23.1",
     "ruff>=0.17.5",
     "time-machine>=3.6.0",
-    "types-boto3[s3]>=1.44.7",
+    "types-boto3[rds,s3]>=1.44.7",
     "types-pyyaml>=6.0.12.20261113",
     "types-requests>=2.33.0.20261030",
 ]

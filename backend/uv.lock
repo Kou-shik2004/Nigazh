@@ -479,7 +479,7 @@ dev = [
     { name = "respx" },
     { name = "ruff" },
     { name = "time-machine" },
-    { name = "types-boto3", extra = ["s3"] },
+    { name = "types-boto3", extra = ["rds", "s3"] },
     { name = "types-pyyaml" },
     { name = "types-requests" },
 ]
@@ -536,7 +536,7 @@ dev = [
     { name = "respx", specifier = ">=0.23.1" },
     { name = "ruff", specifier = ">=0.17.5" },
     { name = "time-machine", specifier = ">=3.6.0" },
-    { name = "types-boto3", extras = ["s3"], specifier = ">=1.44.7" },
+    { name = "types-boto3", extras = ["rds", "s3"], specifier = ">=1.44.7" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261113" },
     { name = "types-requests", specifier = ">=2.33.0.20261030" },
 ]
@@ -1792,8 +1792,20 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+rds = [
+    { name = "types-boto3-rds" },
+]
 s3 = [
     { name = "types-boto3-s3" },
+]
+
+[[package]]
+name = "types-boto3-rds"
+version = "1.44.18"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/5b/8d732b91909788d71fc14548136b864101e8ab86a244edc16138f4adfaa9/types_boto3_rds-1.44.18.tar.gz", hash = "sha256:0b97953d26bd9b3e4f32d8f2aed30189112b176cd95761c7910733aa54633719", size = 99557, upload-time = "2026-12-03T18:32:54.23Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1c/59/4d03f36a1a8bb27f2fb1b224b1c4eda5c46a48395752270f0c0e1edf623d/types_boto3_rds-1.44.18-py3-none-any.whl", hash = "sha256:d93211385d5f759710fb311ce135f653abd57f4a29342e5d9b17c52f8aecb7e2", size = 107211, upload-time = "2026-12-03T18:32:52.917Z" },
 ]
 
 [[package]]

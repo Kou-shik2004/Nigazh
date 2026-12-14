@@ -775,7 +775,7 @@ export type HealthReport = {
     /**
      * Status
      */
-    status: 'ok' | 'degraded' | 'down' | 'draining';
+    status: 'ok' | 'degraded' | 'asleep' | 'down' | 'draining';
     /**
      * Timestamp
      */

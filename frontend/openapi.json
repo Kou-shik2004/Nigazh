@@ -5268,7 +5268,7 @@
         "tags": [
           "system"
         ],
-        "summary": "The app's health: 503 when the database is down or the app is draining",
+        "summary": "The app's health: 503 when the database is down (not asleep on purpose) or the app is draining",
         "operationId": "system-read_health",
         "responses": {
           "200": {
@@ -6684,6 +6684,7 @@
             "enum": [
               "ok",
               "degraded",
+              "asleep",
               "down",
               "draining"
             ],
