@@ -62,7 +62,12 @@ WAKING_RETRY_AFTER_SECONDS = 10
 
 
 class _ErrorModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, serialize_by_alias=True)
+    # Built in code by its Python names (`expected_seconds`) and sent by its camelCase ones; without
+    # `validate_by_name` a field of two words is refused by its own constructor (found on
+    # production, 14 Dec: the first `WAKING_UP` answer became a 500).
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, serialize_by_alias=True
+    )
 
 
 class FieldError(_ErrorModel):
