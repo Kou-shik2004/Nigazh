@@ -7,14 +7,13 @@ stops warm, finishing its running tasks and then exiting (3.14). The container's
 
 import sys
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
-import redis
 import structlog
 from celery import signals
-from sqlalchemy import Engine as SyncEngine
 
 from src import ping
 from src.accounts import client as clerk_client
@@ -176,6 +175,44 @@ def _parse(argv: list[str]) -> tuple[str, list[str]] | None:
     return argv[0], argv[1:]
 
 
+def _start_scheduler(
+    core: config.CoreSettings,
+    app: celery_app.ConcertCelery,
+    settings: config.Settings,
+    cleanup: ExitStack,
+) -> tuple[object, ...]:
+    """The scheduler reads the queues and the workers every 30 s (low-level 7), the email table
+    (10-06) and the refunds that need the Admin (13-05); a worker's children start their own
+    telemetry after the fork (`_wire`). Returns the readers, which the caller holds; `cleanup`
+    closes what they opened, telemetry first: its last export reads the gauges.
+    """
+    store = jobs_monitor.build_store(core)
+    cleanup.callback(store.close)
+    monitor = jobs_monitor.JobsMonitor(store, app, celery_app.QUEUES)
+    providers = telemetry.start(core, "scheduler", export_every_seconds=30)
+    # After `start`: the instrumentation wraps the creation of the engine (`_wire`) and the
+    # RDS client's calls.
+    engine = database.build_sync_engine(core)
+    cleanup.callback(engine.dispose)
+    database.log_ready_sync(engine)
+    outbox = notifications_service.OutboxCounts(engine, settings.notifications)
+    refunds = payments_refunds.RefundCounts(engine, settings.payments)
+    telemetry.watch_jobs(monitor)
+    telemetry.watch_emails(outbox)
+    telemetry.watch_refunds(refunds)
+    # Asked by those two gauges after a failed read, so a database asleep on purpose is no
+    # warning at each collection (sleeping database, ticket 07).
+    database_power = power.build(core)
+    power.log_ready(database_power)
+    if database_power is not None:
+        cleanup.callback(database_power.close)
+        telemetry.watch_power(database_power)
+    if providers is not None:
+        # Registered last, so it runs first (an ExitStack closes in reverse).
+        cleanup.callback(telemetry.close, providers)
+    return monitor, outbox, refunds, database_power
+
+
 def main(argv: list[str]) -> int:
     parsed = _parse(argv)
     if parsed is None:
@@ -205,34 +242,11 @@ def main(argv: list[str]) -> int:
     _wire(app, settings, role.service, opens_posters=role.opens_posters)
     celery_app.log_ready(app)
     log.info("job_process_started", role=name, environment=core.environment.value)
-    providers: telemetry.Providers | None = None
-    store: redis.Redis | None = None
-    engine: SyncEngine | None = None
-    try:
-        if scheduling:
-            # The scheduler reads the queues and the workers every 30 s (low-level 7), and the
-            # email table (10-06); a worker's children start their own telemetry after the fork
-            # (`_wire`). The readers are held here: the gauges keep them only weakly.
-            store = jobs_monitor.build_store(core)
-            monitor = jobs_monitor.JobsMonitor(store, app, celery_app.QUEUES)
-            providers = telemetry.start(core, "scheduler", export_every_seconds=30)
-            # After `start`: the instrumentation wraps the creation of the engine (`_wire`).
-            engine = database.build_sync_engine(core)
-            database.log_ready_sync(engine)
-            outbox = notifications_service.OutboxCounts(engine, settings.notifications)
-            refunds = payments_refunds.RefundCounts(engine, settings.payments)
-            telemetry.watch_jobs(monitor)
-            telemetry.watch_emails(outbox)
-            telemetry.watch_refunds(refunds)
+    with ExitStack() as cleanup:
+        # Held for the process's life: the gauges keep the readers only weakly.
+        _readers = _start_scheduler(core, app, settings, cleanup) if scheduling else ()
         # Celery returns the exit code only for a failed start; a stop on SIGTERM returns normally.
         code: int | None = app.start([*role.command(core), *extra])
-    finally:
-        if providers is not None:
-            telemetry.close(providers)
-        if store is not None:
-            store.close()
-        if engine is not None:
-            engine.dispose()
     log.info("job_process_stopped", role=name)
     return code or 0
 

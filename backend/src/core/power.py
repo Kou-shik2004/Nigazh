@@ -189,6 +189,11 @@ class DatabasePower:
         time in a pool child)."""
         return self._read()
 
+    def sleeping_now(self) -> bool:
+        """For the scheduler's database gauges, after a read failed: whether RDS says the database
+        sleeps on purpose. One AWS call, nothing kept; a failed call is `other`, so False."""
+        return self._read() in SLEEPING
+
     def start_now(self, *, reason: str) -> None:
         """The scheduler's start (the daily wake): only from `stopped`. One scheduler sends it, so
         no lock; a start AWS refuses is logged by `_call` and harmless."""

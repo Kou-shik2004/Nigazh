@@ -443,16 +443,44 @@ def watch_emails(reader: OutboxReader) -> None:
     _OUTBOX.watch(reader)
 
 
+class PowerReader(Protocol):
+    """The database's power (`power.DatabasePower`), named by its shape: `power` imports this
+    module."""
+
+    def sleeping_now(self) -> bool: ...
+
+
+_POWER: _Watched[PowerReader] = _Watched()
+
+
+def watch_power(reader: PowerReader) -> None:
+    """The scheduler's database gauges ask it after a failed read (the sleeping database)."""
+    _POWER.watch(reader)
+
+
+def _counts_failed(event: str) -> None:
+    """A database gauge's read that the database did not answer: a warning, unless RDS says the
+    database sleeps on purpose (sleeping database, ticket 07; 427 a day from each gauge before).
+    RDS is asked only after the failure, as the finders do, so an awake database costs no call;
+    a failed AWS call is not "asleep", so it never hides an outage."""
+    power = _POWER.get()
+    if power is not None and power.sleeping_now():
+        log.debug("gauge_skipped_database_asleep", gauge=event)
+        return
+    log.warning(event)
+
+
 def _observe_outbox(_options: CallbackOptions) -> Iterable[Observation]:
-    """One statement per collection. A database that does not answer is one warning and no
-    observation: the series goes silent, as the queue gauges do with a down broker."""
+    """One statement per collection. A database that does not answer is no observation: the
+    series goes silent, as the queue gauges do with a down broker; and one warning, unless it
+    sleeps on purpose (`_counts_failed`)."""
     reader = _OUTBOX.get()
     if reader is None:
         return
     try:
         counts = reader.read()
     except DatabaseUnavailable:
-        log.warning("email_counts_failed")
+        _counts_failed("email_counts_failed")
         return
     for name, value in counts.items():
         yield Observation(value, {"count": name})
@@ -474,15 +502,15 @@ def watch_refunds(reader: RefundReader) -> None:
 
 
 def _observe_refunds(_options: CallbackOptions) -> Iterable[Observation]:
-    """One statement per collection; a database that does not answer is one warning and no
-    observation, as the email gauge does."""
+    """One statement per collection; a database that does not answer is no observation and one
+    warning unless it sleeps on purpose, as the email gauge does."""
     reader = _REFUND_COUNTS.get()
     if reader is None:
         return
     try:
         counts = reader.read()
     except DatabaseUnavailable:
-        log.warning("refund_counts_failed")
+        _counts_failed("refund_counts_failed")
         return
     for name, value in counts.items():
         yield Observation(value, {"problem": name})
