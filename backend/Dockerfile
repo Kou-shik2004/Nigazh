@@ -5,7 +5,7 @@
 
 FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
-FROM python:3.15.2-slim-trixie AS base
+FROM python:3.15.3-slim-trixie AS base
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
